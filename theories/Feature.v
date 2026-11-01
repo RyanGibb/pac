@@ -175,7 +175,7 @@ Module Feature (N V F : UsualOrderedType).
         VSet.In v vs.
     Proof.
       intros vs v; unfold embedVS.
-      exact (SOvt.mem_map_inj (fun w => w) vs v (fun x y H => H)).
+      exact (SOvt.mem_map_inj (fun w => w) vs v (fun u w H => H)).
     Qed.
 
     Lemma mem_targets : forall m vs fs h,
@@ -231,7 +231,7 @@ Module Feature (N V F : UsualOrderedType).
         PackageSet.In (n, v) R.
     Proof.
       intros R support n v; rewrite mem_reduceReal; split.
-      - intros [[[pn pv] [HR E]] | [n' [v' [f' [_ [_ E]]]]]]; cbn in E;
+      - intros [[[n' v'] [HR E]] | [n' [v' [f' [_ [_ E]]]]]]; cbn in E;
           [injection E as -> ->; exact HR | discriminate E].
       - intro HR; left; exists (n, v); split; [exact HR | reflexivity].
     Qed.
@@ -242,7 +242,7 @@ Module Feature (N V F : UsualOrderedType).
         SupportRel.In ((n, v), f) support /\ PackageSet.In (n, v) R.
     Proof.
       intros R support n f v; rewrite mem_reduceReal; split.
-      - intros [[[pn pv] [_ E]] | [n' [v' [f' [Hs [HR E]]]]]]; cbn in E;
+      - intros [[[n' v'] [_ E]] | [n' [v' [f' [Hs [HR E]]]]]]; cbn in E;
           [discriminate E | injection E as -> -> ->; auto].
       - intros [Hs HR]; right; exists n, v, f; auto.
     Qed.
@@ -363,8 +363,8 @@ Module Feature (N V F : UsualOrderedType).
     Module SOts :=
       SetOps Reduced.Package Featured Reduced.PackageSet FeaturedSet.
     Definition featureResolution (S : Reduced.PackageSet.t) : FeaturedSet.t :=
-      SOts.filterMap (fun p' =>
-          match p' with
+      SOts.filterMap (fun p =>
+          match p with
           | (Name.Orig n, v) => Some ((n, v), featsOf n v S)
           | _ => None
           end)
@@ -383,8 +383,8 @@ Module Feature (N V F : UsualOrderedType).
         exists (Name.Orig n, v); split; [exact HS | reflexivity].
     Qed.
 
-    Lemma dep_closure_step : forall RR D r S q n vs fs,
-        Reduced.IsResolution RR D r S ->
+    Lemma dep_closure_step : forall R D r S q n vs fs,
+        Reduced.IsResolution R D r S ->
         (forall m f v, Reduced.PackageSet.In (Name.FeaturePackage m f, v) S ->
            Reduced.PackageSet.In (Name.Orig m, v) S) ->
         Reduced.PackageSet.In q S ->
@@ -397,13 +397,13 @@ Module Feature (N V F : UsualOrderedType).
           exists fs', FSet.Subset fs fs' /\
             FeaturedSet.In ((n, v), fs') (featureResolution S).
     Proof.
-      intros RR D r S q n vs fs [_ _ Hdep Huniq] HfeatOrig HqS Horig Hfeat.
+      intros R D r S q n vs fs [_ _ Hdep Huniq] HfeatOrig HqS Horig Hfeat.
       destruct (FSet.is_empty fs) eqn:E.
       - apply FSet.is_empty_iff in E.
         destruct (Hdep _ HqS _ _ (Horig E)) as [v [Hv HvS]].
         exists v; split; [apply mem_embedVS; exact Hv |].
         exists (featsOf n v S); split.
-        + subst fs; intros x Hx; destruct (FSet.empty_spec Hx).
+        + subst fs; intros f Hf; destruct (FSet.empty_spec Hf).
         + apply mem_featureResolution; split; [exact HvS | reflexivity].
       - destruct (FSet.choose_nonempty _ E) as [f0 Hf0].
         destruct (Hdep _ HqS _ _ (Hfeat f0 eq_refl Hf0)) as [v [Hv HvS]].
@@ -428,7 +428,7 @@ Module Feature (N V F : UsualOrderedType).
     Proof.
       intros R support Df Da r S Hnosupp Hres.
       pose proof Hres as [Hsub Hroot Hdep Huniq].
-      destruct r as [rn rv].
+      destruct r as [n_r v_r].
       unfold embedPkg in Hroot; simpl in Hroot.
       assert (HorigR : forall n v,
                  Reduced.PackageSet.In (Name.Orig n, v) S ->
@@ -456,18 +456,18 @@ Module Feature (N V F : UsualOrderedType).
       - intros [n v] fs Hmem.
         apply mem_featureResolution in Hmem; destruct Hmem as [HS _].
         exact (HorigR n v HS).
-      - assert (Hfe : featsOf rn rv S = FSet.empty).
+      - assert (Hfe : featsOf n_r v_r S = FSet.empty).
         { apply FSet.ext; intro f; rewrite featsOf_spec; split; intro H.
           + exfalso; exact (Hnosupp f (proj1 (HfeatR _ _ _ H))).
           + exfalso; exact (FSet.empty_spec H). }
         rewrite <- Hfe.
         apply mem_featureResolution; split; [exact Hroot | reflexivity].
-      - intros [pn pv] fs_p Hmem n vs fs Hdf.
+      - intros [n' v] fs_p Hmem n vs fs Hdf.
         apply mem_featureResolution in Hmem; destruct Hmem as [HpS ->].
         apply (dep_closure_step _ _ _ S _ n vs fs Hres HfeatOrig HpS);
           [intro; subst fs | intros f E Hf]; apply mem_reduceDeps;
           [apply EdgeDepOrig | eapply EdgeDepFeatPkg]; eassumption.
-      - intros [pn pv] fs_p Hmem f Hf n vs fs Hda.
+      - intros [n' v] fs_p Hmem f Hf n vs fs Hda.
         apply mem_featureResolution in Hmem; destruct Hmem as [HpS ->].
         rewrite featsOf_spec in Hf.
         apply (dep_closure_step _ _ _ S _ n vs fs Hres HfeatOrig Hf);
@@ -508,11 +508,11 @@ Module Feature (N V F : UsualOrderedType).
       intros S_f q; unfold coreResolution.
       rewrite Reduced.PackageSet.union_spec, SOsw.mem_map, SOsw.mem_unionMap.
       split.
-      - intros [[[[pn pv] fs0] [HxS Hy]] | [[[pn pv] fs0] [HxS Hy]]];
+      - intros [[[[n v] fs0] [HxS Hy]] | [[[n v] fs0] [HxS Hy]]];
           cbn beta iota in Hy.
-        + left; exists pn, pv, fs0; split; [exact HxS | exact Hy].
+        + left; exists n, v, fs0; split; [exact HxS | exact Hy].
         + apply SOft.mem_map in Hy; destruct Hy as [f [Hf Hy]].
-          right; exists pn, pv, fs0, f;
+          right; exists n, v, fs0, f;
             split; [exact HxS | split; [exact Hf | exact Hy]].
       - intros [[n [v [fs [HxS ->]]]] | [n [v [fs [f [HxS [Hf ->]]]]]]].
         + left; exists ((n, v), fs); split; [exact HxS | reflexivity].
@@ -531,7 +531,7 @@ Module Feature (N V F : UsualOrderedType).
     Proof.
       intros R support Df Da r S_f Hres.
       destruct Hres as [Hsubset Hrootm Hdepc Haddlc Hfu Hvu Hsm].
-      destruct r as [rn rv].
+      destruct r as [n_r v_r].
       constructor.
       - intros q Hq; rewrite mem_coreResolution in Hq.
         destruct Hq as [[n [v [fs [HS ->]]]] | [n [v [fs [f [HS [Hf ->]]]]]]].
@@ -539,11 +539,11 @@ Module Feature (N V F : UsualOrderedType).
         + apply mem_reduceReal_featPkg;
             exact (conj (Hsm _ fs f HS Hf) (Hsubset _ _ HS)).
       - rewrite mem_coreResolution.
-        left; exists rn, rv, FSet.empty; split; [exact Hrootm | reflexivity].
+        left; exists n_r, v_r, FSet.empty; split; [exact Hrootm | reflexivity].
       - intros q Hq m vs Hd.
         rewrite mem_coreResolution in Hq; rewrite mem_reduceDeps in Hd.
-        destruct Hq as [[pn [pv [fs [HS ->]]]] |
-                        [pn [pv [fs [f0 [HS [Hf0 ->]]]]]]];
+        destruct Hq as [[n [v [fs [HS ->]]]] |
+                        [n [v [fs [f0 [HS [Hf0 ->]]]]]]];
           inversion Hd; subst.
         + destruct (Hdepc _ _ HS _ _ _ ltac:(eassumption))
             as [v' [Hv' [fs' [_ Hfs']]]].
@@ -649,8 +649,8 @@ Module Feature (N V F : UsualOrderedType).
           AdditionalDependencyRel.
       Definition supportFibre (support : SupportRel.t) (n : N.t) (f : F.t)
           : SupportRel.t :=
-        SupportRel.filter (fun '((m, _), g) =>
-            if N.eq_dec m n then if F.eq_dec g f then true else false
+        SupportRel.filter (fun '((m, _), f') =>
+            if N.eq_dec m n then if F.eq_dec f' f then true else false
             else false)
           support.
 
@@ -685,7 +685,7 @@ Module Feature (N V F : UsualOrderedType).
                AdditionalDependencyRel.empty)
             (Name.Orig n, v).
       Proof.
-        intros R support Df Da n v; apply Reduced.dependees_ext; intros [m ws].
+        intros R support Df Da n v; apply Reduced.dependees_ext; intros [m vs].
         split; [| apply reduceDeps_mono;
                   [apply PackageSet.empty_subset
                   | apply SupportRel.empty_subset
@@ -724,7 +724,7 @@ Module Feature (N V F : UsualOrderedType).
             (Name.FeaturePackage n f, v).
       Proof.
         intros R support Df Da n v f; apply Reduced.dependees_ext;
-          intros [m ws].
+          intros [m vs].
         split; [| apply reduceDeps_mono;
                   [apply PackageSetFibred.idFibre_subset
                   | apply SupportRelFibred.idFibre_subset
@@ -761,7 +761,7 @@ Module Feature (N V F : UsualOrderedType).
         apply mem_reduceReal_featPkg in Hin; destruct Hin as [Hs HR].
         assert (PackageSetFibred.idFibre R (n, v) =
           PackageSet.singleton (n, v)) as ER.
-        { apply PackageSet.ext; intro x.
+        { apply PackageSet.ext; intro p.
           rewrite PackageSetFibred.mem_idFibre, PackageSet.singleton_spec.
           split; [intros [_ E]; exact E
                  | intro E; split; [rewrite E; exact HR | exact E]]. }
