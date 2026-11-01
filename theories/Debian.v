@@ -855,28 +855,28 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
       rewrite !Reduced.DependeeSet.union_spec, !SOde.mem_filterMap,
         SOge.mem_unionMap.
       split.
-      - intros [[[cp cA] [Hc Hy]] |
-                [[[rp rA] [Hr Hy]] |
-                 [[ep [ea ex]] [He Hy]]]];
+      - intros [[[p A] [Hc Hy]] |
+                [[[p A] [Hr Hy]] |
+                 [[p [a e]] [He Hy]]]];
           cbn [fst snd] in Hy.
-        + destruct (Package.eq_dec cp (n, v)) as [-> | NE]; [| discriminate].
-          destruct (AtomSet.cardinal (clauseAtoms cA) =? 1) eqn:Hcard.
-          * destruct (AtomSet.min_elt (clauseAtoms cA)) as [a0 |] eqn:Hmin;
+        + destruct (Package.eq_dec p (n, v)) as [-> | NE]; [| discriminate].
+          destruct (AtomSet.cardinal (clauseAtoms A) =? 1) eqn:Hcard.
+          * destruct (AtomSet.min_elt (clauseAtoms A)) as [a0 |] eqn:Hmin;
               [| discriminate].
             injection Hy as <-.
-            left; exists cA; split; [exact Hc |].
+            left; exists A; split; [exact Hc |].
             left; split; [exact Hcard |].
             exists a0; split; [exact Hmin | reflexivity].
           * injection Hy as <-.
-            left; exists cA; split; [exact Hc |].
+            left; exists A; split; [exact Hc |].
             right; split; [exact Hcard | reflexivity].
-        + destruct (Package.eq_dec rp (n, v)) as [-> | NE]; [| discriminate].
+        + destruct (Package.eq_dec p (n, v)) as [-> | NE]; [| discriminate].
           injection Hy as <-.
-          right; left; exists rA; split; [exact Hr | reflexivity].
-        + destruct (Package.eq_dec ep (n, v)) as [-> | NE];
+          right; left; exists A; split; [exact Hr | reflexivity].
+        + destruct (Package.eq_dec p (n, v)) as [-> | NE];
             [| exfalso; exact (SOde.empty_in _ Hy)].
           apply mem_confEdges in Hy; destruct Hy as [m [Hqn [Hne [Hx ->]]]].
-          right; right; exists ea, ex, m.
+          right; right; exists a, e, m.
           split; [exact He | split; [exact Hqn | split; [exact Hne |]]].
           split; [| reflexivity].
           intros ->; exact Hx.
@@ -1383,7 +1383,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
             as [qn0 [qv0 [Hq0S [Hq0m ->]]]].
           exists (chosenVersion (qn0, qv0) a); split.
           + apply (Hus (qn0, qv0)); [exact Hq0S | apply matchb_iff; exact Hq0m].
-          + destruct Hcl as [cp [cA [Hc [HcpS HaA]]]].
+          + destruct Hcl as [p [A [Hc [HcpS HaA]]]].
             apply mem_coreResolution; eapply CoreSelector; try eassumption.
             apply PackageSet.mem_spec; exact HcpS.
         - destruct q as [m qv], a as [an af].
@@ -1406,19 +1406,19 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         apply mem_coreResolution in Hp'; unfold reduceReal.
         rewrite !Reduced.PackageSet.union_spec, mem_realOrig, mem_realDisjunct,
           mem_realSoft, mem_realSelector, mem_absentPkgs.
-        destruct Hp' as [n v Hp | cp cA a0 Hc Hm Hcard Hmin | cp cA Hc Hm
-                       | cp cA a0 w0 Hc Hm Ha0 Hp0 Hcs | n0 v0 Hn0 _].
+        destruct Hp' as [n v Hp | p A a0 Hc Hm Hcard Hmin | p A Hc Hm
+                       | p A a0 w0 Hc Hm Ha0 Hp0 Hcs | n0 v0 Hn0 _].
         + left; exists n, v; split; [apply Hsub; exact Hp | reflexivity].
-        + right; left; exists cp, cA; split; [exact Hc |].
+        + right; left; exists p, A; split; [exact Hc |].
           split; [exact Hcard |].
           apply AtomSet.min_elt_spec1, mem_satAtoms in Hmin.
           exists a0; split; [exact (proj1 Hmin) | reflexivity].
-        + right; right; left; exists cp, cA; split; [exact Hc |].
-          pose proof (cwSoft_versionsSoft (inst_prov I) S cA) as Hw.
+        + right; right; left; exists p, A; split; [exact Hc |].
+          pose proof (cwSoft_versionsSoft (inst_prov I) S A) as Hw.
           apply mem_versionsSoft in Hw.
           destruct Hw as [-> | [a [Ha ->]]]; [left; reflexivity |].
           right; exists a; split; [exact Ha | reflexivity].
-        + right; right; right; left; exists cp, cA; split; [exact Hc |].
+        + right; right; right; left; exists p, A; split; [exact Hc |].
           exists a0; split; [exact Ha0 |]; split; [exact Hp0 |].
           exists w0; split; [| reflexivity].
           apply chooseSatisfier_spec in Hcs.
@@ -1431,8 +1431,8 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
       - intros p' Hp' n vs Hd.
         apply mem_coreResolution in Hp'.
         apply mem_reduceDeps in Hd; destruct Hd as [_ Hout].
-        destruct Hp' as [pn pv HpS | cp cA a0 Hc Hmem Hcard Hmin | cp cA Hc Hmem
-                       | cp cA a0 w0 Hc Hmem Ha0 Hpv Hcs | n0 _ _ _].
+        destruct Hp' as [pn pv HpS | p A a0 Hc Hmem Hcard Hmin | p A Hc Hmem
+                       | p A a0 w0 Hc Hmem Ha0 Hpv Hcs | n0 _ _ _].
         + apply (dependees_orig_spec I pn pv) in Hout.
           destruct Hout as [[A [HA Hcase]] |
                             [[A [HA Heq]] |
@@ -1496,17 +1496,17 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
           apply mem_satAtoms in Hmin1; destruct Hmin1 as [Ha0A [q [HqS Hqm]]].
           apply (Hfwd a0 q n vs HqS);
             [apply matchb_iff; exact Hqm | | exact Heq].
-          exists cp, cA; split; [apply allClauses_inL; exact Hc |].
+          exists p, A; split; [apply allClauses_inL; exact Hc |].
           split; [apply PackageSet.mem_spec; exact Hmem | exact Ha0A].
         + unfold cwSoft, satClause in Hout.
-          destruct (AtomSet.min_elt (satAtoms (inst_prov I) S cA))
+          destruct (AtomSet.min_elt (satAtoms (inst_prov I) S A))
             as [a0 |] eqn:Hmin.
           * apply dependees_soft_spec in Hout; rename Hout into Heq.
             assert (Hmin1 := AtomSet.min_elt_spec1 Hmin).
             apply mem_satAtoms in Hmin1; destruct Hmin1 as [Ha0A [q [HqS Hqm]]].
             apply (Hfwd a0 q n vs HqS);
               [apply matchb_iff; exact Hqm | | exact Heq].
-            exists cp, cA; split; [apply allClauses_inR; exact Hc |].
+            exists p, A; split; [apply allClauses_inR; exact Hc |].
             split; [apply PackageSet.mem_spec; exact Hmem | exact Ha0A].
           * rewrite dependees_soft_escape in Hout.
             exfalso; exact (SOde.empty_in _ Hout).
