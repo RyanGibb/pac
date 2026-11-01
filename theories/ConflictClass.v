@@ -119,9 +119,9 @@ Module ConflictClass (N V : UsualOrderedType).
     Proof.
       intros ps Om p; unfold classPkgs; rewrite SOit.mem_filterMap.
       split.
-      - intros [[[n v] k] [Hc Hy]]; cbn beta iota in Hy.
+      - intros [[[n v] k] [Hc Hp]]; cbn beta iota in Hp.
         destruct (PackageSet.mem (n, v) ps) eqn:Hm; [| discriminate].
-        injection Hy as <-.
+        injection Hp as <-.
         exists n, v, k; split; [exact Hc |].
         split; [apply PackageSet.mem_spec; exact Hm | reflexivity].
       - intros [n [v [k [Hc [Hq ->]]]]].
@@ -219,7 +219,7 @@ Module ConflictClass (N V : UsualOrderedType).
     Lemma tryInvPkg_some : forall (p' : Reduced.Package.t) (p : Package.t),
         tryInvPkg p' = Some p -> embedPkg p = p'.
     Proof.
-      intros [[n | k] [v | q]] p H; simpl in H; try discriminate.
+      intros [[n | k] [v | n']] p H; simpl in H; try discriminate.
       injection H as <-; reflexivity.
     Qed.
 
@@ -247,9 +247,9 @@ Module ConflictClass (N V : UsualOrderedType).
           PackageSet.In p R.
     Proof.
       intros p R Om H; apply mem_reduceReal in H.
-      destruct H as [[q [HqR Hq]] | [n [v [k [_ [_ Hy]]]]]].
+      destruct H as [[q [HqR Hq]] | [n [v [k [_ [_ Hp']]]]]].
       - apply embedPkg_injective in Hq; subst q; exact HqR.
-      - discriminate Hy.
+      - discriminate Hp'.
     Qed.
 
     Theorem conflict_class_soundness :
@@ -294,12 +294,12 @@ Module ConflictClass (N V : UsualOrderedType).
           exists v; split;
             [exact Hv | apply mem_conflictClassResolution; exact HwS].
         + exact Hvu.
-      - intros k [pn pv] [qn qv] Hp Hq Hpk Hqk.
-        assert (E : Version.Name pn = Version.Name qn)
+      - intros k [n v] [m u] Hp Hq Hpk Hqk.
+        assert (E : Version.Name n = Version.Name m)
           by exact (Huniq (Name.Class k) _ _ (Hcls _ k Hp Hpk)
             (Hcls _ k Hq Hqk)).
         injection E as <-.
-        rewrite (Hvu pn pv qv Hp Hq); reflexivity.
+        rewrite (Hvu n v u Hp Hq); reflexivity.
     Qed.
 
     Definition coreResolution (Om : ConflictClassRel.t) (S : PackageSet.t) :
@@ -314,34 +314,34 @@ Module ConflictClass (N V : UsualOrderedType).
     Proof.
       intros R D Om r S [[Hsub Hroot Hdep Huniq] Hexcl].
       unfold coreResolution; constructor.
-      - intros p' Hy; apply mem_reduceReal in Hy; apply mem_reduceReal.
-        destruct Hy as [[p [Hp ->]] | [n [v [k [Hc [Hq ->]]]]]].
+      - intros p' Hp'; apply mem_reduceReal in Hp'; apply mem_reduceReal.
+        destruct Hp' as [[p [Hp ->]] | [n [v [k [Hc [Hq ->]]]]]].
         + left; exists p; split; [exact (Hsub _ Hp) | reflexivity].
         + right; exists n, v, k; split; [exact Hc |].
           split; [exact (Hsub _ Hq) | reflexivity].
       - apply mem_reduceReal; left; exists r; split;
           [exact Hroot | reflexivity].
-      - intros p' Hy m ws Hd; apply mem_reduceDeps in Hd.
-        destruct Hd as [[p [n [vs [HD Hyd]]]] | [qn [qv [k [Hc Hyd]]]]];
+      - intros p' Hp' m vs' Hd; apply mem_reduceDeps in Hd.
+        destruct Hd as [[p [n [vs [HD Hyd]]]] | [m' [u [k [Hc Hyd]]]]];
           injection Hyd as -> -> ->.
-        + apply embedPkg_mem_real in Hy.
-          destruct (Hdep p Hy n vs HD) as [v [Hv HvS]].
+        + apply embedPkg_mem_real in Hp'.
+          destruct (Hdep p Hp' n vs HD) as [v [Hv HvS]].
           exists (Version.Orig v); split.
           * unfold embedVS; apply SOvt.mem_map; exists v; auto.
           * apply mem_reduceReal; left; exists (n, v);
               split; [exact HvS | reflexivity].
-        + apply embedPkg_mem_real in Hy.
-          exists (Version.Name qn); split.
+        + apply embedPkg_mem_real in Hp'.
+          exists (Version.Name m'); split.
           * apply SOvt.singleton_in; reflexivity.
-          * apply mem_reduceReal; right; exists qn, qv, k;
-              split; [exact Hc | split; [exact Hy | reflexivity]].
-      - intros n w w' Hw Hw'; apply mem_reduceReal in Hw, Hw'.
-        destruct Hw as [[p [Hp E]] | [qn [qv [k [Hc [Hq E]]]]]];
-          destruct Hw' as [[p' [Hp' E']] | [qn' [qv' [k' [Hc' [Hq' E']]]]]];
+          * apply mem_reduceReal; right; exists m', u, k;
+              split; [exact Hc | split; [exact Hp' | reflexivity]].
+      - intros n' w w' Hw Hw'; apply mem_reduceReal in Hw, Hw'.
+        destruct Hw as [[p [Hp E]] | [m [u [k [Hc [Hq E]]]]]];
+          destruct Hw' as [[p' [Hp' E']] | [m' [u' [k' [Hc' [Hq' E']]]]]];
           unfold embedPkg in *; try congruence.
-        + destruct p as [pn pv], p' as [pn' pv']; cbn [fst snd] in E, E'.
-          assert (pn' = pn) as -> by congruence.
-          rewrite (Huniq pn pv pv' Hp Hp') in E; congruence.
+        + destruct p as [n v], p' as [n'' v']; cbn [fst snd] in E, E'.
+          assert (n'' = n) as -> by congruence.
+          rewrite (Huniq n v v' Hp Hp') in E; congruence.
         + assert (k' = k) as -> by congruence.
           injection (Hexcl k _ _ Hq Hq' Hc Hc') as -> _; congruence.
     Qed.
@@ -402,8 +402,8 @@ Module ConflictClass (N V : UsualOrderedType).
         intros R Om k; apply Reduced.VSet.ext; intro w.
         rewrite Reduced.mem_versions, mem_reduceReal, SOpv.mem_map.
         split.
-        - intros [[p [_ Hp]] | [n [v [k' [Hc [Hq Hy]]]]]]; [discriminate Hp |].
-          injection Hy as -> ->.
+        - intros [[p [_ Hp]] | [n [v [k' [Hc [Hq Hp']]]]]]; [discriminate Hp |].
+          injection Hp' as -> ->.
           exists (n, v); split; [apply mem_inClass; auto | reflexivity].
         - intros [[n v] [Hq ->]]; apply mem_inClass in Hq.
           right; exists n, v, k; tauto.
@@ -418,11 +418,11 @@ Module ConflictClass (N V : UsualOrderedType).
         intros R Om n; apply Reduced.versions_ext; intro w.
         rewrite !mem_reduceReal.
         split.
-        - intros [[[qn qv] [HR Hq]] | [m [u [k [_ [_ Hy]]]]]];
-            [| discriminate Hy].
+        - intros [[[m u] [HR Hq]] | [m [u [k [_ [_ Hp']]]]]];
+            [| discriminate Hp'].
           unfold embedPkg in Hq; cbn [fst snd] in Hq.
           injection Hq as -> ->.
-          left; exists (qn, qv); split;
+          left; exists (m, u); split;
             [apply PackageSetFibred.mem_tailFibre; split;
               [exact HR | reflexivity]
             | reflexivity].
@@ -439,24 +439,24 @@ Module ConflictClass (N V : UsualOrderedType).
                (ConflictClassRelFibred.tailFibre Om p))
             (embedPkg p).
       Proof.
-        intros D Om p; apply Reduced.dependees_ext; intros [m ws].
+        intros D Om p; apply Reduced.dependees_ext; intros [m vs'].
         rewrite !mem_reduceDeps.
         split.
-        - intros [[q [n [vs [HD Hy]]]] | [qn [qv [k [Hc Hy]]]]].
+        - intros [[q [n [vs [HD Hy]]]] | [m' [u [k [Hc Hy]]]]].
           + assert (q = p) as -> by (apply embedPkg_injective; congruence).
             left; exists p, n, vs; split; [| exact Hy].
             apply DependencyRelFibred.mem_tailFibre; split;
               [exact HD | reflexivity].
-          + assert ((qn, qv) = p) as <-
+          + assert ((m', u) = p) as <-
               by (apply embedPkg_injective; congruence).
-            right; exists qn, qv, k; split; [| exact Hy].
+            right; exists m', u, k; split; [| exact Hy].
             apply ConflictClassRelFibred.mem_tailFibre; split;
               [exact Hc | reflexivity].
-        - intros [[q [n [vs [HD Hy]]]] | [qn [qv [k [Hc Hy]]]]].
+        - intros [[q [n [vs [HD Hy]]]] | [m' [u [k [Hc Hy]]]]].
           + apply DependencyRelFibred.tailFibre_subset in HD.
             left; exists q, n, vs; split; [exact HD | exact Hy].
           + apply ConflictClassRelFibred.tailFibre_subset in Hc.
-            right; exists qn, qv, k; split; [exact Hc | exact Hy].
+            right; exists m', u, k; split; [exact Hc | exact Hy].
       Qed.
 
       Theorem versions_lookupClass : forall R Om (k : N.t),
