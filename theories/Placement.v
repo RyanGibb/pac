@@ -172,15 +172,15 @@ Module Placement (N V : UsualOrderedType).
     assert (Hnone : forall l, VSet.choose (occupants L l a) = None ->
                VSet.choose (occupants L' l a) = None).
     { intros l0 Hc; apply VSet.choose_spec2 in Hc.
-      destruct (VSet.choose (occupants L' l0 a)) as [x |] eqn:Hc';
+      destruct (VSet.choose (occupants L' l0 a)) as [v |] eqn:Hc';
         [| reflexivity].
       apply VSet.choose_spec1, mem_occupants, Hsub in Hc'.
-      destruct (Hc x); apply mem_occupants; exact Hc'. }
+      destruct (Hc v); apply mem_occupants; exact Hc'. }
     assert (Hsome : forall l v, VSet.choose (occupants L l a) = Some v ->
                LayoutRel.In (l, (a, v)) L' ->
                VSet.choose (occupants L' l a) = Some v).
     { intros l0 v Hc Hin; apply VSet.choose_spec1, mem_occupants in Hc.
-      destruct (VSet.choose (occupants L' l0 a)) as [x |] eqn:Hc'.
+      destruct (VSet.choose (occupants L' l0 a)) as [v' |] eqn:Hc'.
       - apply VSet.choose_spec1, mem_occupants, Hsub in Hc'.
         rewrite (Hocc _ _ _ _ Hc' Hc); reflexivity.
       - apply VSet.choose_spec2 in Hc'; destruct (Hc' v).
@@ -202,10 +202,10 @@ Module Placement (N V : UsualOrderedType).
     assert (Hnone : forall l, VSet.choose (occupants L l a) = None ->
                VSet.choose (occupants L' l a) = None).
     { intros l0 Hc; apply VSet.choose_spec2 in Hc.
-      destruct (VSet.choose (occupants L' l0 a)) as [x |] eqn:Hc';
+      destruct (VSet.choose (occupants L' l0 a)) as [v |] eqn:Hc';
         [| reflexivity].
       apply VSet.choose_spec1, mem_occupants, Hsub in Hc'.
-      destruct (Hc x); apply mem_occupants; exact Hc'. }
+      destruct (Hc v); apply mem_occupants; exact Hc'. }
     induction l as [| b l IH]; intro Hw; cbn [walk] in Hw |- *;
       destruct (VSet.choose (occupants L _ a)) eqn:Hc; try discriminate Hw;
       rewrite (Hnone _ Hc); [reflexivity | exact (IH Hw)].
@@ -222,14 +222,14 @@ Module Placement (N V : UsualOrderedType).
       forall l a v, Reaches I L (l, (a, v)) -> Settled I L (a :: l).
   Proof.
     intros I L Hocc.
-    assert (Hstep : forall w n l' u, Settled I L w ->
-               walk L w n = Some (l', u) -> Reaches I L (l', (n, u)) ->
+    assert (Hstep : forall l n l' u, Settled I L l ->
+               walk L l n = Some (l', u) -> Reaches I L (l', (n, u)) ->
                Settled I L (n :: l')).
-    { intros w n l' u Hset Hw Hr b m u' Hs Hin.
+    { intros l n l' u Hset Hw Hr b l'' u' Hs Hin.
       inversion Hs as [| b0 l0 Hs']; subst.
       - assert (u' = u) as -> by exact (Hocc _ _ _ _ Hin (reaches_in _ _ _ Hr)).
         exact Hr.
-      - apply (Hset b m u'); [| exact Hin].
+      - apply (Hset b l'' u'); [| exact Hin].
         exact (suffix_trans _ _ _ Hs' (proj2 (walk_found _ _ _ _ _ Hw))). }
     enough (Hg : forall o, Reaches I L o -> Settled I L (fst (snd o) :: fst o))
       by (intros l a v H; exact (Hg _ H)).
@@ -237,7 +237,7 @@ Module Placement (N V : UsualOrderedType).
       cbn [fst snd] in *.
     - apply (Hstep nil n l' u);
         [| exact Hw | exact (ReachesRoot I L n l' u He Hw)].
-      intros b m u' Hs; inversion Hs.
+      intros b l u' Hs; inversion Hs.
     - apply (Hstep (a :: l) n l' u IH Hw).
       exact (ReachesStep I L l a v n l' u Hr He Hw).
   Qed.
@@ -257,18 +257,18 @@ Module Placement (N V : UsualOrderedType).
       by (intros o H; exact (proj1 (proj1 (HL' o) H))).
     assert (Hin' : forall o, Reaches I L o -> LayoutRel.In o L')
       by (intros o H; apply HL'; split; [exact (reaches_in _ _ _ H) | exact H]).
-    assert (Hholds : forall w p, Holds I L w p ->
-               (forall n l' u, Edge I p n -> walk L w n = Some (l', u) ->
+    assert (Hholds : forall l p, Holds I L l p ->
+               (forall n l' u, Edge I p n -> walk L l n = Some (l', u) ->
                   Reaches I L (l', (n, u))) ->
-               Holds I L' w p).
-    { intros w p Hh Hr peer optional n vs HE.
+               Holds I L' l p).
+    { intros l p Hh Hr peer optional n vs HE.
       assert (He : Edge I p n) by (exists peer, optional, vs; exact HE).
       destruct (Hh _ _ _ _ HE) as [[l' [u [Hw [Hs Hu]]]] | [Ho Hw]].
       - left; exists l', u; split; [| split; assumption].
-        apply (walk_restrict L L' w n l' u HinL Hocc Hw), Hin'.
+        apply (walk_restrict L L' l n l' u HinL Hocc Hw), Hin'.
         exact (Hr _ _ _ He Hw).
       - right; split; [exact Ho |].
-        exact (walk_none_restrict L L' w n HinL Hw). }
+        exact (walk_none_restrict L L' l n HinL Hw). }
     constructor.
     - intros l p H; exact (Hsub _ _ (HinL _ H)).
     - intros l a v v' H H'; exact (Hocc _ _ _ _ (HinL _ H) (HinL _ H')).
@@ -521,13 +521,13 @@ Module Placement (N V : UsualOrderedType).
     intros L l a; apply VSet.ext; intro v; rewrite mem_occupants.
     unfold index; rewrite LayoutRel.fold_spec, <- LayoutRel.elements_spec1,
       SetoidList.InA_alt.
-    assert (G : forall xs ix,
+    assert (G : forall os ix,
                VSet.In v (occupantsIx (List.fold_left (fun ix o =>
                    let '(l, (a, v)) := o in
                    LocMap.add (l, a) (VSet.add v (occupantsIx ix l a)) ix)
-                 xs ix) l a) <->
-               VSet.In v (occupantsIx ix l a) \/ List.In (l, (a, v)) xs).
-    { induction xs as [| [l' [a' v']] xs IH]; intro ix;
+                 os ix) l a) <->
+               VSet.In v (occupantsIx ix l a) \/ List.In (l, (a, v)) os).
+    { induction os as [| [l' [a' v']] os IH]; intro ix;
         cbn [List.fold_left List.In]; [tauto |].
       rewrite IH, occupantsIx_add.
       destruct (LocationName.eq_dec (l', a') (l, a)) as [E | NE].
@@ -541,7 +541,7 @@ Module Placement (N V : UsualOrderedType).
     unfold occupantsIx at 1; rewrite LocMapFacts.empty_o.
     split; [intros [H | H]; [destruct (VSet.empty_spec H) |] | intro H].
     - exists (l, (a, v)); split; [reflexivity | exact H].
-    - right; destruct H as [y [<- H]]; exact H.
+    - right; destruct H as [o [<- H]]; exact H.
   Qed.
 
   Lemma walkIx_index : forall L l a, walkIx (index L) l a = walk L l a.
@@ -614,38 +614,42 @@ Module Placement (N V : UsualOrderedType).
           exists m, l1, u1; auto.
   Qed.
 
-  Lemma visit_fold : forall xs s t s' t',
-      List.fold_left visit xs (s, t) = (s', t') ->
-      (forall o, LayoutRel.In o s' <-> LayoutRel.In o s \/ List.In o xs) /\
-      (forall o, List.In o t' <->
-         List.In o t \/ (List.In o xs /\ ~ LayoutRel.In o s)) /\
-      length t' + LayoutRel.cardinal s = length t + LayoutRel.cardinal s'.
+  Lemma visit_fold : forall os seen queue seen' queue',
+      List.fold_left visit os (seen, queue) = (seen', queue') ->
+      (forall o, LayoutRel.In o seen' <->
+         LayoutRel.In o seen \/ List.In o os) /\
+      (forall o, List.In o queue' <->
+         List.In o queue \/ (List.In o os /\ ~ LayoutRel.In o seen)) /\
+      length queue' + LayoutRel.cardinal seen =
+        length queue + LayoutRel.cardinal seen'.
   Proof.
-    induction xs as [| x xs IH]; intros s t s' t' H; cbn [List.fold_left] in H.
+    induction os as [| o' os IH]; intros seen queue seen' queue' H;
+      cbn [List.fold_left] in H.
     - injection H as <- <-; cbn [List.In]; split; [| split]; [tauto | tauto |].
       reflexivity.
-    - assert (E : visit (s, t) x =
-                  if LayoutRel.mem x s then (s, t) else
-                    (LayoutRel.add x s, x :: t))
+    - assert (E : visit (seen, queue) o' =
+                  if LayoutRel.mem o' seen then (seen, queue) else
+                    (LayoutRel.add o' seen, o' :: queue))
         by reflexivity.
       rewrite E in H; clear E.
-      destruct (LayoutRel.mem x s) eqn:Hm.
+      destruct (LayoutRel.mem o' seen) eqn:Hm.
       + apply LayoutRel.mem_spec in Hm.
-        destruct (IH _ _ _ _ H) as [Hs [Ht Hc]].
-        split; [| split; [| exact Hc]]; intro o; [rewrite Hs | rewrite Ht];
+        destruct (IH _ _ _ _ H) as [Hseen' [Hqueue' Hc]].
+        split; [| split; [| exact Hc]]; intro o;
+          [rewrite Hseen' | rewrite Hqueue'];
           cbn [List.In]; split; try tauto.
         * intros [Ho | [<- | Ho]]; tauto.
         * intros [Ho | [[<- | Ho] Hn]]; tauto.
-      + assert (Hn : ~ LayoutRel.In x s)
-          by (intro Hx; apply LayoutRel.mem_spec in Hx; congruence).
-        destruct (IH _ _ _ _ H) as [Hs [Ht Hc]].
+      + assert (Hn : ~ LayoutRel.In o' seen)
+          by (intro Ho'; apply LayoutRel.mem_spec in Ho'; congruence).
+        destruct (IH _ _ _ _ H) as [Hseen' [Hqueue' Hc]].
         split; [| split].
-        * intro o; rewrite Hs, LayoutRel.add_spec; cbn [List.In].
+        * intro o; rewrite Hseen', LayoutRel.add_spec; cbn [List.In].
           split; [intros [[-> | Ho] | Ho]; tauto | intros [Ho | [<- | Ho]]];
             auto.
-        * intro o; rewrite Ht, LayoutRel.add_spec; cbn [List.In].
-          destruct (LayoutElt.eq_dec o x) as [-> | Hox]; [tauto |].
-          assert (x <> o) by congruence; tauto.
+        * intro o; rewrite Hqueue', LayoutRel.add_spec; cbn [List.In].
+          destruct (LayoutElt.eq_dec o o') as [-> | Hoo']; [tauto |].
+          assert (o' <> o) by congruence; tauto.
         * rewrite (LayoutRelProperties.add_cardinal_2 Hn) in Hc;
             cbn [length] in Hc; lia.
   Qed.
@@ -705,9 +709,9 @@ Module Placement (N V : UsualOrderedType).
     Proof.
       induction fuel as [| k IH]; intros seen todo Hinv Hc.
       - assert (Hle : LayoutRel.cardinal seen <= LayoutRel.cardinal L).
-        { apply LayoutRelProperties.subset_cardinal; intros x Hx.
-          exact (reaches_in _ _ _ (proj1 Hinv _ Hx)). }
-        destruct todo as [| x todo]; [| cbn [length] in Hc; lia].
+        { apply LayoutRelProperties.subset_cardinal; intros o Ho.
+          exact (reaches_in _ _ _ (proj1 Hinv _ Ho)). }
+        destruct todo as [| o todo]; [| cbn [length] in Hc; lia].
         exact (reachW_done _ Hinv).
       - destruct todo as [| [l [a v]] todo']; [exact (reachW_done _ Hinv) |].
         cbn [reachW].
@@ -757,21 +761,21 @@ Module Placement (N V : UsualOrderedType).
                   (landingsBy dirs (index L) nil (inst_root I))
                   (LayoutRel.empty, nil)) as [seen todo] eqn:Hf.
       destruct (visit_fold _ _ _ _ _ Hf) as [Hs [Ht Hc]].
-      assert (Hseen : forall x, LayoutRel.In x seen <->
-                 List.In x (landingsBy dirs (index L) nil (inst_root I))).
-      { intro x; rewrite Hs; split; [| auto].
+      assert (Hseen : forall o', LayoutRel.In o' seen <->
+                 List.In o' (landingsBy dirs (index L) nil (inst_root I))).
+      { intro o'; rewrite Hs; split; [| auto].
         intros [H | H]; [destruct (LayoutRel.empty_spec H) | exact H]. }
       rewrite (reachW_spec (LayoutRel.cardinal L) seen todo).
       - split; [intro H; split; [exact (reaches_in _ _ _ H) | exact H] |].
         intros [_ H]; exact H.
       - split; [| split; [| split]].
-        + intros x Hx; apply Hseen, landingsBy_root in Hx.
-          destruct Hx as [n [l' [u [He [Hw ->]]]]].
+        + intros o' Ho'; apply Hseen, landingsBy_root in Ho'.
+          destruct Ho' as [n [l' [u [He [Hw ->]]]]].
           exact (ReachesRoot I L n l' u He Hw).
-        + intros x Hx; apply Ht in Hx; destruct Hx as [[] | [Hx _]].
-          apply Hseen; exact Hx.
-        + intros x Hx; apply Hseen; exact Hx.
-        + intros l a v x H Hn; exfalso; apply Hn, Ht; right.
+        + intros o' Ho'; apply Ht in Ho'; destruct Ho' as [[] | [Ho' _]].
+          apply Hseen; exact Ho'.
+        + intros o' Ho'; apply Hseen; exact Ho'.
+        + intros l a v o' H Hn; exfalso; apply Hn, Ht; right.
           split; [apply Hseen; exact H | exact (@LayoutRel.empty_spec _)].
       - rewrite LayoutRelProperties.empty_cardinal in Hc;
           cbn [length] in Hc; lia.
@@ -975,16 +979,16 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Definition rangeNames (I : Inst) (depth : nat) : list Name.t :=
-      let ks := NSet.elements (locNames I) in
+      let ns := NSet.elements (locNames I) in
       Name.Root :: List.flat_map (fun l =>
-          List.flat_map (fun a => Name.Location l a :: Name.Walk l a :: nil) ks)
-        (within ks depth).
+          List.flat_map (fun a => Name.Location l a :: Name.Walk l a :: nil) ns)
+        (within ns depth).
 
     Lemma in_rangeNames : forall I depth n,
         List.In n (rangeNames I depth) <-> InRange I depth n.
     Proof.
       intros I depth n; unfold rangeNames, InRange, LocPath; cbn [List.In].
-      assert (Hks : forall l,
+      assert (Hns : forall l,
                  List.Forall (fun b => List.In b (NSet.elements (locNames I))) l <->
                  List.Forall (fun b => NSet.In b (locNames I)) l).
       { intro l; rewrite !List.Forall_forall.
@@ -999,10 +1003,10 @@ Module Placement (N V : UsualOrderedType).
         injection H as <- <-; apply in_within in Hl';
         destruct Hl' as [Hlen Hk]; split; [exact Hlen |];
         apply List.Forall_cons;
-        [apply SOnn.elements_in; exact Ha' | apply Hks; exact Hk].
+        [apply SOnn.elements_in; exact Ha' | apply Hns; exact Hk].
       all: intros [Hlen Hk]; right; exists l; split;
         [apply in_within; split;
-         [exact Hlen | apply Hks; exact (List.Forall_inv_tail Hk)] |];
+         [exact Hlen | apply Hns; exact (List.Forall_inv_tail Hk)] |];
         apply List.in_flat_map; exists a; split;
         [apply SOnn.elements_in; exact (List.Forall_inv Hk)
         | cbn [List.In]; first [left; reflexivity | right; left; reflexivity]].
@@ -1089,8 +1093,8 @@ Module Placement (N V : UsualOrderedType).
     Proof.
       intros I depth n v; unfold reduceReal;
         rewrite Reduced.PackageSet.mem_unions; split.
-      - intros [s [Hs Hv]]; apply List.in_map_iff in Hs.
-        destruct Hs as [m [<- Hm]]; apply SOvp.mem_map in Hv.
+      - intros [ps [Hps Hv]]; apply List.in_map_iff in Hps.
+        destruct Hps as [m [<- Hm]]; apply SOvp.mem_map in Hv.
         destruct Hv as [v' [Hv' E]]; injection E as -> ->.
         split; [apply in_rangeNames; exact Hm | exact Hv'].
       - intros [Hn Hv]; exists (SOvp.map (fun v => (n, v)) (versions I depth n)).
@@ -1294,13 +1298,13 @@ Module Placement (N V : UsualOrderedType).
         walk (placementResolution S) l a = walkOf v.
     Proof.
       intros I depth S [Hsub _ Hdep Huniq] l a.
-      assert (Hone : forall l0 w n x,
+      assert (Hone : forall l0 w n v,
         Reduced.PackageSet.In (Name.Walk l0 a, w) S ->
-                 Reduced.DependeeSet.In (n, Reduced.VSet.singleton x)
+                 Reduced.DependeeSet.In (n, Reduced.VSet.singleton v)
                    (walkDeps l0 a w) ->
-                 Reduced.PackageSet.In (n, x) S).
-      { intros l0 w n x Hq Hh.
-        destruct (Hdep _ Hq n (Reduced.VSet.singleton x)) as [w' [Hw' HS]];
+                 Reduced.PackageSet.In (n, v) S).
+      { intros l0 w n v Hq Hh.
+        destruct (Hdep _ Hq n (Reduced.VSet.singleton v)) as [w' [Hw' HS]];
           [apply mem_reduceDeps; split; [exact (Hsub _ Hq) | exact Hh] |].
         apply Reduced.VSet.singleton_spec in Hw'; subst w'; exact HS. }
       induction l as [| b l IH]; intros w Hw;
@@ -1345,8 +1349,9 @@ Module Placement (N V : UsualOrderedType).
 
     Lemma holds_decode : forall I depth S l p,
         Reduced.IsResolution (reduceReal I depth) (reduceDeps I depth) (rootPkg I) S ->
-        (forall n ws, Reduced.DependeeSet.In (n, ws) (edgeAtoms I p l) ->
-           exists v, Reduced.VSet.In v ws /\ Reduced.PackageSet.In (n, v) S) ->
+        (forall n' vs', Reduced.DependeeSet.In (n', vs') (edgeAtoms I p l) ->
+           exists v, Reduced.VSet.In v vs' /\
+             Reduced.PackageSet.In (n', v) S) ->
         Holds I (placementResolution S) l p.
     Proof.
       intros I depth S l p Hres Hcl peer optional n vs HE.
@@ -1383,11 +1388,11 @@ Module Placement (N V : UsualOrderedType).
         Depth depth (reachable I (placementResolution S)).
     Proof.
       intros I depth S Hres; pose proof Hres as [Hsub Hroot Hdep Huniq].
-      assert (Hcl : forall q n ws, Reduced.PackageSet.In q S ->
-                 Reduced.DependeeSet.In (n, ws) (dependees I q) ->
-                 exists w, Reduced.VSet.In w ws /\
+      assert (Hcl : forall q n vs, Reduced.PackageSet.In q S ->
+                 Reduced.DependeeSet.In (n, vs) (dependees I q) ->
+                 exists w, Reduced.VSet.In w vs /\
                    Reduced.PackageSet.In (n, w) S)
-        by (intros q n ws Hq Hh; apply (Hdep _ Hq), mem_reduceDeps;
+        by (intros q n vs Hq Hh; apply (Hdep _ Hq), mem_reduceDeps;
             split; [exact (Hsub _ Hq) | exact Hh]).
       pose proof (placementResolution_loc I depth S Hres) as Hloc.
       split;
@@ -1398,10 +1403,10 @@ Module Placement (N V : UsualOrderedType).
       - intros l [a v] H; exact (proj2 (Hloc _ _ _ H)).
       - intros l a v v' H H'; apply mem_placementResolution in H, H'.
         pose proof (Huniq _ _ _ H H') as E; injection E as E; exact E.
-      - apply (holds_decode I depth S _ _ Hres); intros n ws Hh.
+      - apply (holds_decode I depth S _ _ Hres); intros n vs Hh.
         exact (Hcl _ _ _ Hroot Hh).
       - intros l a v H; apply mem_placementResolution in H.
-        apply (holds_decode I depth S _ _ Hres); intros n ws Hh.
+        apply (holds_decode I depth S _ _ Hres); intros n vs Hh.
         exact (Hcl _ _ _ H Hh).
     Qed.
 
@@ -1439,7 +1444,7 @@ Module Placement (N V : UsualOrderedType).
         LayoutRel.In (l, (a, v)) L -> VSet.choose (occupants L l a) = Some v.
     Proof.
       intros I L l a v [_ Hocc _ _ _] H.
-      destruct (VSet.choose (occupants L l a)) as [x |] eqn:Hc.
+      destruct (VSet.choose (occupants L l a)) as [v' |] eqn:Hc.
       - apply VSet.choose_spec1, mem_occupants in Hc.
         f_equal; exact (Hocc _ _ _ _ Hc H).
       - apply VSet.choose_spec2 in Hc.
@@ -1462,19 +1467,19 @@ Module Placement (N V : UsualOrderedType).
 
     Lemma holds_met : forall I depth L l p,
         length l <= depth -> LocPath I l -> Holds I L l p ->
-        forall n ws, Reduced.DependeeSet.In (n, ws) (edgeAtoms I p l) ->
-        exists v, Reduced.VSet.In v ws /\ Reduced.PackageSet.In (n, v) (coreResolution I depth L).
+        forall n' vs', Reduced.DependeeSet.In (n', vs') (edgeAtoms I p l) ->
+        exists v, Reduced.VSet.In v vs' /\ Reduced.PackageSet.In (n', v) (coreResolution I depth L).
     Proof.
-      intros I depth L l p Hlen Hk Hh n ws Hn.
-      apply mem_edgeAtoms in Hn;
-        destruct Hn as [peer [optional [m [vs [HE E]]]]].
+      intros I depth L l p Hlen Hk Hh n' vs' Hn'.
+      apply mem_edgeAtoms in Hn';
+        destruct Hn' as [peer [optional [n [vs [HE E]]]]].
       injection E as -> ->.
-      assert (Hr : InRange I depth (Name.Walk l m))
+      assert (Hr : InRange I depth (Name.Walk l n))
         by (split; [exact Hlen |];
             apply List.Forall_cons;
-            [exact (locNames_deps I peer optional p m vs HE) | exact Hk]).
+            [exact (locNames_deps I peer optional p n vs HE) | exact Hk]).
       destruct (Hh _ _ _ _ HE) as [Hres | [Ho Hw]].
-      - destruct (resolves_met I depth L l (land peer l) m vs Hlen
+      - destruct (resolves_met I depth L l (land peer l) n vs Hlen
                     (proj2 Hr) Hres) as [w [Hw HS]].
         exists w; split; [apply mem_optAccept; right; exact Hw | exact HS].
       - exists Version.Bot; split; [apply mem_optAccept; left; split;
@@ -1500,10 +1505,10 @@ Module Placement (N V : UsualOrderedType).
           (coreResolution I depth L).
     Proof.
       intros I depth L [Hsub _ _ Hroot Hdeps] Hdepth.
-      assert (Hmet : forall n ws, InRange I depth n -> Reduced.VSet.In (value I L n) ws ->
-                 exists w, Reduced.VSet.In w ws /\
+      assert (Hmet : forall n vs, InRange I depth n -> Reduced.VSet.In (value I L n) vs ->
+                 exists w, Reduced.VSet.In w vs /\
                    Reduced.PackageSet.In (n, w) (coreResolution I depth L))
-        by (intros n ws Hn Hw; exists (value I L n); split;
+        by (intros n vs Hn Hw; exists (value I L n); split;
             [exact Hw | apply mem_coreResolution; split;
                         [exact Hn | reflexivity]]).
       constructor.
@@ -1525,7 +1530,7 @@ Module Placement (N V : UsualOrderedType).
           split; [exact (Hdepth _ _ Hin) |].
           split; [exact (Hsub _ _ Hin) | reflexivity].
       - apply mem_coreResolution; split; [exact Logic.I | reflexivity].
-      - intros [n w] Hq n' ws Hh; apply mem_coreResolution in Hq.
+      - intros [n w] Hq n' vs Hh; apply mem_coreResolution in Hq.
         destruct Hq as [Hn ->]; apply mem_reduceDeps in Hh.
         destruct Hh as [_ Hh].
         destruct n as [| l a | l a]; cbn [value dependees] in Hh.
@@ -1547,10 +1552,10 @@ Module Placement (N V : UsualOrderedType).
             apply Hmet; [exact Hn |].
             cbn [value]; rewrite Hc; apply Reduced.VSet.singleton_spec;
               reflexivity.
-          * assert (Hbot : forall ws', Reduced.VSet.In Version.Bot ws' ->
-                      exists w, Reduced.VSet.In w ws' /\
+          * assert (Hbot : forall vs', Reduced.VSet.In Version.Bot vs' ->
+                      exists w, Reduced.VSet.In w vs' /\
                         Reduced.PackageSet.In (Name.Location l a, w) (coreResolution I depth L))
-              by (intros ws' Hb; apply Hmet;
+              by (intros vs' Hb; apply Hmet;
                   [exact Hn | cbn [value]; rewrite Hc; exact Hb]).
             destruct l as [| b l]; cbn [walk] in Hh; rewrite Hc in Hh.
             -- cbn [walkDeps] in Hh; apply Reduced.DependeeSet.add_spec in Hh.
@@ -1600,7 +1605,7 @@ Module Placement (N V : UsualOrderedType).
       rewrite mem_placementResolution, mem_coreResolution; cbn [value].
       split.
       - intros [_ E].
-        destruct (VSet.choose (occupants L l a)) as [x |] eqn:Hc;
+        destruct (VSet.choose (occupants L l a)) as [v' |] eqn:Hc;
           [| discriminate E].
         injection E as <-; apply mem_occupants, VSet.choose_spec1; exact Hc.
       - intro H; rewrite (choose_occupants I L l a v Hres H).
@@ -1609,33 +1614,34 @@ Module Placement (N V : UsualOrderedType).
         split; [lia | exact (keyed_layout I L l a v Hres H)].
     Qed.
 
-    Lemma edgeAtoms_inRange : forall I depth l p n ws,
+    Lemma edgeAtoms_inRange : forall I depth l p n' vs',
         length l <= depth -> LocPath I l ->
-        Reduced.DependeeSet.In (n, ws) (edgeAtoms I p l) -> InRange I depth n.
+        Reduced.DependeeSet.In (n', vs') (edgeAtoms I p l) ->
+        InRange I depth n'.
     Proof.
-      intros I depth l p n ws Hlen Hk Hh.
+      intros I depth l p n' vs' Hlen Hk Hh.
       apply mem_edgeAtoms in Hh;
-        destruct Hh as [peer [optional [m [vs [HE E]]]]].
+        destruct Hh as [peer [optional [n [vs [HE E]]]]].
       injection E as -> _; split; [exact Hlen |].
       apply List.Forall_cons;
-        [exact (locNames_deps I peer optional p m vs HE) | exact Hk].
+        [exact (locNames_deps I peer optional p n vs HE) | exact Hk].
     Qed.
 
-    Lemma dependees_inRange : forall I depth q n ws,
+    Lemma dependees_inRange : forall I depth q n vs,
         Reduced.PackageSet.In q (reduceReal I depth) ->
-        Reduced.DependeeSet.In (n, ws) (dependees I q) -> InRange I depth n.
+        Reduced.DependeeSet.In (n, vs) (dependees I q) -> InRange I depth n.
     Proof.
-      intros I depth [m w] n ws Hq Hh.
+      intros I depth [m w] n vs Hq Hh.
       apply mem_reduceReal in Hq; destruct Hq as [Hm Hw].
       destruct m as [| l a | l a].
       - destruct w; cbn [dependees] in Hh;
           try destruct (Reduced.DependeeSet.empty_spec Hh).
-        apply (edgeAtoms_inRange I depth nil (inst_root I) n ws);
+        apply (edgeAtoms_inRange I depth nil (inst_root I) n vs);
           [cbn [length]; lia | constructor | exact Hh].
       - destruct Hm as [Hlen Hk]; apply mem_versions_loc in Hw.
         destruct Hw as [-> | [v [Hl [_ ->]]]]; cbn [dependees] in Hh;
           [destruct (Reduced.DependeeSet.empty_spec Hh) |].
-        apply (edgeAtoms_inRange I depth (a :: l) (a, v) n ws);
+        apply (edgeAtoms_inRange I depth (a :: l) (a, v) n vs);
           [cbn [length]; lia | exact Hk | exact Hh].
       - pose proof (walk_par_inRange I depth l a Hm) as Hup.
         destruct w as [v | l' u |]; cbn [dependees walkDeps] in Hh;
@@ -1712,7 +1718,7 @@ Module Placement (N V : UsualOrderedType).
          ; inst_root := inst_root I |}.
 
       Definition Reached (I : Inst) (depth : nat) (n : Name.t) : Prop :=
-        exists q h, Reduced.DependencyRel.In (q, (n, h)) (reduceDeps I depth).
+        exists q vs, Reduced.DependencyRel.In (q, (n, vs)) (reduceDeps I depth).
 
       Lemma versions_fibre : forall R a,
           Source.versions (PackageSetFibred.tailFibre R a) a =
@@ -1745,8 +1751,8 @@ Module Placement (N V : UsualOrderedType).
 
       Lemma reached_inRange : forall I depth n, Reached I depth n -> InRange I depth n.
       Proof.
-        intros I depth n [q [h Hh]]; apply mem_reduceDeps in Hh.
-        exact (dependees_inRange I depth q n h (proj1 Hh) (proj2 Hh)).
+        intros I depth n [q [vs Hvs]]; apply mem_reduceDeps in Hvs.
+        exact (dependees_inRange I depth q n vs (proj1 Hvs) (proj2 Hvs)).
       Qed.
 
       Lemma versions_reduceReal : forall I depth n, InRange I depth n ->
