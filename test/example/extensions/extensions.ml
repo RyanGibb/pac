@@ -855,7 +855,7 @@ module Concurrent_features = struct
 
   let pp_name f = function
     | R.Name.GranularOrig (n, w) -> Format.fprintf f "<%s,%s>" n w
-    | R.Name.GranularFeatPkg (n, x, w) -> Format.fprintf f "<<%s,%s>,%s>" n x w
+    | R.Name.GranularFeaturePackage (n, x, w) -> Format.fprintf f "<<%s,%s>,%s>" n x w
     | R.Name.Intermediate (n, v, m) -> Format.fprintf f "<%s,%s,%s>" n v m
     | R.Name.IntermediateF (n, v, m, x) ->
         Format.fprintf f "<%s,%s,%s,%s>" n v m x
@@ -917,7 +917,7 @@ module Concurrent_features = struct
                F.ParameterisedDependencyRel.empty
                F.AdditionalDependencyRel.empty g)
             n
-      | R.Name.GranularFeatPkg (m, x, w) ->
+      | R.Name.GranularFeaturePackage (m, x, w) ->
           R.Reduced.versions
             (R.reduceReal (L.granFibre g r m w)
                (F.Reduction.Lookup.supportFibre sup m x)
@@ -954,7 +954,7 @@ module Concurrent_features = struct
                (L.ParameterisedDependencyRelFibred.tailFibre df (m, v))
                F.AdditionalDependencyRel.empty g)
             p
-      | R.Name.GranularFeatPkg (m, x, _) ->
+      | R.Name.GranularFeaturePackage (m, x, _) ->
           R.Reduced.dependees
             (R.reduceDeps
                (M.PackageSet.singleton (m, v))
