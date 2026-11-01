@@ -141,10 +141,10 @@ Placement.walk
 Placement.walkIx
 Placement.walkIx_index
 Placement.Reduction.Lookup.dependees_lookupAbsent
-Placement.Reduction.Lookup.dependees_lookupLoc
+Placement.Reduction.Lookup.dependees_lookupLocation
 Placement.Reduction.Lookup.dependees_lookupRoot
 Placement.Reduction.Lookup.dependees_lookupWalk
-Placement.Reduction.Lookup.versions_lookupLoc
+Placement.Reduction.Lookup.versions_lookupLocation
 Placement.Reduction.Lookup.versions_lookupRoot
 Placement.Reduction.Lookup.versions_lookupWalk
 Placement.Reduction.coreResolution
@@ -417,13 +417,13 @@ Npm.Reduction.versions
 Npm.rootPkg
 
 NpmPlacement.Reduction.Lookup.dependees_lookupAbsent
-NpmPlacement.Reduction.Lookup.dependees_lookupOcc
+NpmPlacement.Reduction.Lookup.dependees_lookupOccupant
 NpmPlacement.Reduction.Lookup.dependees_lookupRoot
 NpmPlacement.Reduction.Lookup.dependees_lookupWalk
 NpmPlacement.Reduction.Lookup.edgeAtom
-NpmPlacement.Reduction.Lookup.occAtoms_parts
-NpmPlacement.Reduction.Lookup.versions_lookupLoc
-NpmPlacement.Reduction.Lookup.versions_lookupLoc_sub
+NpmPlacement.Reduction.Lookup.occupantAtoms_parts
+NpmPlacement.Reduction.Lookup.versions_lookupLocation
+NpmPlacement.Reduction.Lookup.versions_lookupLocation_sub
 NpmPlacement.Reduction.Lookup.versions_lookupWalk
 NpmPlacement.Reduction.Lookup.versions_lookupWalk_sub
 NpmPlacement.Reduction.npm_placement_completeness

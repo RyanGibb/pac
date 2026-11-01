@@ -485,20 +485,23 @@ Module Placement (N V : UsualOrderedType).
      with a version per location. *)
   Module LocationName := PairUOT Location N.
   Module LocationNameBackport := OrdersAlt.Backport_OT LocationName.
-  Module LocMap := FMapAVL.Make LocationNameBackport.
-  Module LocMapFacts := FMapFacts.WFacts_fun LocMap.E LocMap.
+  Module LocationMap := FMapAVL.Make LocationNameBackport.
+  Module LocationMapFacts := FMapFacts.WFacts_fun LocationMap.E LocationMap.
 
-  Definition occupantsIx (ix : LocMap.t VSet.t) (l : Location.t) (a : N.t)
+  Definition occupantsIx (ix : LocationMap.t VSet.t) (l : Location.t) (a : N.t)
       : VSet.t :=
-    match LocMap.find (l, a) ix with Some vs => vs | None => VSet.empty end.
+    match LocationMap.find (l, a) ix with
+    | Some vs => vs
+    | None => VSet.empty
+    end.
 
-  Definition index (L : LayoutRel.t) : LocMap.t VSet.t :=
+  Definition index (L : LayoutRel.t) : LocationMap.t VSet.t :=
     LayoutRel.fold (fun o ix =>
         let '(l, (a, v)) := o in
-        LocMap.add (l, a) (VSet.add v (occupantsIx ix l a)) ix)
-      L (LocMap.empty VSet.t).
+        LocationMap.add (l, a) (VSet.add v (occupantsIx ix l a)) ix)
+      L (LocationMap.empty VSet.t).
 
-  Fixpoint walkIx (ix : LocMap.t VSet.t) (l : Location.t) (a : N.t)
+  Fixpoint walkIx (ix : LocationMap.t VSet.t) (l : Location.t) (a : N.t)
       : option (Location.t * V.t) :=
     match VSet.choose (occupantsIx ix l a) with
     | Some v => Some (l, v)
@@ -506,11 +509,11 @@ Module Placement (N V : UsualOrderedType).
     end.
 
   Lemma occupantsIx_add : forall ix l' a' vs l a,
-      occupantsIx (LocMap.add (l', a') vs ix) l a =
+      occupantsIx (LocationMap.add (l', a') vs ix) l a =
       if LocationName.eq_dec (l', a') (l, a) then vs else occupantsIx ix l a.
   Proof.
-    intros ix l' a' vs l a; unfold occupantsIx; rewrite LocMapFacts.add_o.
-    destruct (LocMap.E.eq_dec (l', a') (l, a)) as [E | NE],
+    intros ix l' a' vs l a; unfold occupantsIx; rewrite LocationMapFacts.add_o.
+    destruct (LocationMap.E.eq_dec (l', a') (l, a)) as [E | NE],
       (LocationName.eq_dec (l', a') (l, a)) as [E' | NE'];
       [reflexivity | destruct (NE' E) | destruct (NE E') | reflexivity].
   Qed.
@@ -524,7 +527,7 @@ Module Placement (N V : UsualOrderedType).
     assert (G : forall os ix,
                VSet.In v (occupantsIx (List.fold_left (fun ix o =>
                    let '(l, (a, v)) := o in
-                   LocMap.add (l, a) (VSet.add v (occupantsIx ix l a)) ix)
+                   LocationMap.add (l, a) (VSet.add v (occupantsIx ix l a)) ix)
                  os ix) l a) <->
                VSet.In v (occupantsIx ix l a) \/ List.In (l, (a, v)) os).
     { induction os as [| [l' [a' v']] os IH]; intro ix;
@@ -538,7 +541,7 @@ Module Placement (N V : UsualOrderedType).
         intros [H | [E | H]]; auto; injection E as -> -> ->.
         destruct (NE eq_refl). }
     etransitivity; [exact (G _ _) |].
-    unfold occupantsIx at 1; rewrite LocMapFacts.empty_o.
+    unfold occupantsIx at 1; rewrite LocationMapFacts.empty_o.
     split; [intros [H | H]; [destruct (VSet.empty_spec H) |] | intro H].
     - exists (l, (a, v)); split; [reflexivity | exact H].
     - right; destruct H as [o [<- H]]; exact H.
@@ -555,8 +558,9 @@ Module Placement (N V : UsualOrderedType).
      slow for a driver to run.  reachableBy visits each occupant once, and
      reads its edges' directories from dirs, which a driver supplies from
      its lookups; given they are the instance's, the two agree. *)
-  Definition landingsBy (dirs : Package.t -> list N.t) (ix : LocMap.t VSet.t)
-      (l : Location.t) (p : Package.t) : list LayoutElt.t :=
+  Definition landingsBy (dirs : Package.t -> list N.t)
+      (ix : LocationMap.t VSet.t) (l : Location.t) (p : Package.t)
+      : list LayoutElt.t :=
     List.fold_right (fun n acc =>
         match walkIx ix l n with
         | Some (l', u) => (l', (n, u)) :: acc
@@ -568,7 +572,7 @@ Module Placement (N V : UsualOrderedType).
     if LayoutRel.mem o (fst st) then st else
       (LayoutRel.add o (fst st), o :: snd st).
 
-  Fixpoint reachW (dirs : Package.t -> list N.t) (ix : LocMap.t VSet.t)
+  Fixpoint reachW (dirs : Package.t -> list N.t) (ix : LocationMap.t VSet.t)
       (fuel : nat) (seen : LayoutRel.t) (todo : list LayoutElt.t) :
         LayoutRel.t :=
     match fuel, todo with
@@ -912,23 +916,23 @@ Module Placement (N V : UsualOrderedType).
     Definition relNames (E : Source.DependencyRel.t) : NSet.t :=
       SOdn.map (fun e => fst (snd e)) E.
 
-    Definition locNames (I : Inst) : NSet.t :=
+    Definition locationNames (I : Inst) : NSet.t :=
       NSet.union (SOpn.map fst (inst_real I))
         (NSet.union
            (NSet.union (relNames (inst_deps I)) (relNames (inst_peers I)))
            (NSet.union (relNames (inst_optDeps I))
               (relNames (inst_optPeers I)))).
 
-    Lemma locNames_repo : forall I a v,
-        PackageSet.In (a, v) (inst_real I) -> NSet.In a (locNames I).
+    Lemma locationNames_repo : forall I a v,
+        PackageSet.In (a, v) (inst_real I) -> NSet.In a (locationNames I).
     Proof.
       intros I a v H; apply NSet.union_spec; left.
       apply SOpn.mem_map; exists (a, v); split; [exact H | reflexivity].
     Qed.
 
-    Lemma locNames_deps : forall I peer optional p n vs,
+    Lemma locationNames_deps : forall I peer optional p n vs,
         Source.DependencyRel.In (p, (n, vs)) (rel I peer optional) ->
-          NSet.In n (locNames I).
+          NSet.In n (locationNames I).
     Proof.
       intros I peer optional p n vs H; apply NSet.union_spec; right.
       assert (Hn : NSet.In n (relNames (rel I peer optional)))
@@ -938,14 +942,14 @@ Module Placement (N V : UsualOrderedType).
       destruct peer, optional; cbn [rel] in Hn; tauto.
     Qed.
 
-    Definition LocPath (I : Inst) (l : Location.t) : Prop :=
-      List.Forall (fun b => NSet.In b (locNames I)) l.
+    Definition LocationPath (I : Inst) (l : Location.t) : Prop :=
+      List.Forall (fun b => NSet.In b (locationNames I)) l.
 
     Definition InRange (I : Inst) (depth : nat) (n : Name.t) : Prop :=
       match n with
       | Name.Root => True
       | Name.Location l a | Name.Walk l a =>
-          length l <= depth /\ LocPath I (a :: l)
+          length l <= depth /\ LocationPath I (a :: l)
       end.
 
     (* The core's repository is a finite set, so the names under the depth
@@ -979,7 +983,7 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Definition rangeNames (I : Inst) (depth : nat) : list Name.t :=
-      let ns := NSet.elements (locNames I) in
+      let ns := NSet.elements (locationNames I) in
       Name.Root :: List.flat_map (fun l =>
           List.flat_map (fun a => Name.Location l a :: Name.Walk l a :: nil) ns)
         (within ns depth).
@@ -987,10 +991,11 @@ Module Placement (N V : UsualOrderedType).
     Lemma in_rangeNames : forall I depth n,
         List.In n (rangeNames I depth) <-> InRange I depth n.
     Proof.
-      intros I depth n; unfold rangeNames, InRange, LocPath; cbn [List.In].
+      intros I depth n; unfold rangeNames, InRange, LocationPath; cbn [List.In].
       assert (Hns : forall l,
-                 List.Forall (fun b => List.In b (NSet.elements (locNames I))) l <->
-                 List.Forall (fun b => NSet.In b (locNames I)) l).
+                 List.Forall
+                   (fun b => List.In b (NSet.elements (locationNames I))) l <->
+                 List.Forall (fun b => NSet.In b (locationNames I)) l).
       { intro l; rewrite !List.Forall_forall.
         setoid_rewrite SOnn.elements_in; reflexivity. }
       rewrite List.in_flat_map.
@@ -1452,7 +1457,7 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Lemma resolves_met : forall I depth L l la n vs,
-        length l <= depth -> LocPath I (n :: l) -> Resolves L l la n vs ->
+        length l <= depth -> LocationPath I (n :: l) -> Resolves L l la n vs ->
         exists v, Reduced.VSet.In v (accept la vs) /\
           Reduced.PackageSet.In (Name.Walk l n, v) (coreResolution I depth L).
     Proof.
@@ -1466,7 +1471,7 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Lemma holds_met : forall I depth L l p,
-        length l <= depth -> LocPath I l -> Holds I L l p ->
+        length l <= depth -> LocationPath I l -> Holds I L l p ->
         forall n' vs', Reduced.DependeeSet.In (n', vs') (edgeAtoms I p l) ->
         exists v, Reduced.VSet.In v vs' /\ Reduced.PackageSet.In (n', v) (coreResolution I depth L).
     Proof.
@@ -1477,7 +1482,7 @@ Module Placement (N V : UsualOrderedType).
       assert (Hr : InRange I depth (Name.Walk l n))
         by (split; [exact Hlen |];
             apply List.Forall_cons;
-            [exact (locNames_deps I peer optional p n vs HE) | exact Hk]).
+            [exact (locationNames_deps I peer optional p n vs HE) | exact Hk]).
       destruct (Hh _ _ _ _ HE) as [Hres | [Ho Hw]].
       - destruct (resolves_met I depth L l (land peer l) n vs Hlen
                     (proj2 Hr) Hres) as [w [Hw HS]].
@@ -1588,11 +1593,12 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Lemma keyed_layout : forall I L l a v, IsResolution I L ->
-        LayoutRel.In (l, (a, v)) L -> LocPath I (a :: l).
+        LayoutRel.In (l, (a, v)) L -> LocationPath I (a :: l).
     Proof.
       intros I L l; induction l as [| b l IH]; intros a v Hres H;
         pose proof Hres as [Hsub _ Htree _ _];
-        apply List.Forall_cons; try exact (locNames_repo I _ _ (Hsub _ _ H));
+        apply List.Forall_cons;
+        try exact (locationNames_repo I _ _ (Hsub _ _ H));
         [constructor |].
       destruct (Htree _ _ _ H) as [u Hu]; exact (IH _ _ Hres Hu).
     Qed.
@@ -1615,7 +1621,7 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Lemma edgeAtoms_inRange : forall I depth l p n' vs',
-        length l <= depth -> LocPath I l ->
+        length l <= depth -> LocationPath I l ->
         Reduced.DependeeSet.In (n', vs') (edgeAtoms I p l) ->
         InRange I depth n'.
     Proof.
@@ -1624,7 +1630,7 @@ Module Placement (N V : UsualOrderedType).
         destruct Hh as [peer [optional [n [vs [HE E]]]]].
       injection E as -> _; split; [exact Hlen |].
       apply List.Forall_cons;
-        [exact (locNames_deps I peer optional p n vs HE) | exact Hk].
+        [exact (locationNames_deps I peer optional p n vs HE) | exact Hk].
     Qed.
 
     Lemma dependees_inRange : forall I depth q n vs,
@@ -1778,7 +1784,7 @@ Module Placement (N V : UsualOrderedType).
         reflexivity.
       Qed.
 
-      Theorem versions_lookupLoc : forall I depth l a,
+      Theorem versions_lookupLocation : forall I depth l a,
           Reached I depth (Name.Location l a) ->
           Reduced.versions (reduceReal I depth) (Name.Location l a) =
           versions (nameSubInst I a) depth (Name.Location l a).
@@ -1810,7 +1816,7 @@ Module Placement (N V : UsualOrderedType).
           apply Reduced.VSet.singleton_spec; reflexivity.
       Qed.
 
-      Theorem dependees_lookupLoc : forall I depth l a v,
+      Theorem dependees_lookupLocation : forall I depth l a v,
           Reduced.PackageSet.In (Name.Location l a, Version.Occupant v)
             (reduceReal I depth) ->
           Reduced.dependees (reduceDeps I depth)

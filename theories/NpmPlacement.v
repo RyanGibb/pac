@@ -196,11 +196,11 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         apply mem_realVersions; exact Hv.
     Qed.
 
-    Definition rootOcc (I : Inst) : Placement.Package.t :=
+    Definition rootOccupant (I : Inst) : Placement.Package.t :=
         (inst_root I, Occupant.Proj).
 
     Definition occs (I : Inst) : Placement.PackageSet.t :=
-      Placement.PackageSet.add (rootOcc I) (placeReal I).
+      Placement.PackageSet.add (rootOccupant I) (placeReal I).
 
     Module SOvo := SetOps V OccupantOT VSet Placement.VSet.
     Definition acceptsIn (m : N.t) (rg : Range) (vs : VSet.t) :
@@ -260,7 +260,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
        ; Placement.inst_peers := edgeRel I true false
        ; Placement.inst_optDeps := edgeRel I false true
        ; Placement.inst_optPeers := edgeRel I true true
-       ; Placement.inst_root := rootOcc I |}.
+       ; Placement.inst_root := rootOccupant I |}.
 
     Lemma rel_tr : forall I peer optional,
         Placement.rel (tr I) peer optional = edgeRel I peer optional.
@@ -297,7 +297,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         + intros l a o H; apply mem_placeReal, (Hsub l (a, o) H).
         + exact Hocc.
         + exact Htree.
-        + exact (Hholds (rootOcc I) nil Hroot
+        + exact (Hholds (rootOccupant I) nil Hroot
                    (proj2 (Placement.PackageSet.add_spec _ _ _)
                      (or_introl eq_refl))).
         + intros l a o H; apply (Hholds (a, o) (a :: l) (Hdeps l a o H)).
@@ -458,9 +458,9 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
          ; Placement.inst_peers := Placement.Source.DependencyRel.empty
          ; Placement.inst_optDeps := Placement.Source.DependencyRel.empty
          ; Placement.inst_optPeers := Placement.Source.DependencyRel.empty
-         ; Placement.inst_root := rootOcc I |}.
+         ; Placement.inst_root := rootOccupant I |}.
 
-      Theorem versions_lookupLoc : forall I I' depth l a,
+      Theorem versions_lookupLocation : forall I I' depth l a,
           Placement.Reduction.Lookup.Reached (tr I) depth
             (Placement.Reduction.Name.Location l a) ->
           AgreesAtKey I' I a ->
@@ -470,10 +470,10 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             (Placement.Reduction.Name.Location l a).
       Proof.
         intros I I' depth l a H Ha; unfold reduceReal.
-        rewrite (Placement.Reduction.Lookup.versions_lookupLoc _ _ _ _ H).
+        rewrite (Placement.Reduction.Lookup.versions_lookupLocation _ _ _ _ H).
         unfold Placement.Reduction.versions,
           Placement.Reduction.Lookup.nameSubInst, nameInst,
-          tr, rootOcc; cbn [Placement.inst_real].
+          tr, rootOccupant; cbn [Placement.inst_real].
         rewrite Placement.Reduction.Lookup.versions_fibre,
           (keyVersions_agree _ _ _ Ha).
         reflexivity.
@@ -492,7 +492,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         rewrite (Placement.Reduction.Lookup.versions_lookupWalk _ _ _ _ H).
         unfold Placement.Reduction.versions,
           Placement.Reduction.Lookup.nameSubInst, nameInst,
-          tr, rootOcc; cbn [Placement.inst_real].
+          tr, rootOccupant; cbn [Placement.inst_real].
         rewrite Placement.Reduction.Lookup.versions_fibre,
           (keyVersions_agree _ _ _ Ha).
         reflexivity.
@@ -507,7 +507,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         exists m, v; split; [reflexivity | exact (H m v Hk)].
       Qed.
 
-      Theorem versions_lookupLoc_sub : forall I I' depth l a,
+      Theorem versions_lookupLocation_sub : forall I I' depth l a,
           Placement.Reduction.Lookup.Reached (tr I) depth
             (Placement.Reduction.Name.Location l a) ->
           SubAtKey I' I a ->
@@ -518,7 +518,8 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                (Placement.Reduction.Name.Location l a)).
       Proof.
         intros I I' depth l a H Ha w.
-        rewrite (versions_lookupLoc I I depth l a H (fun m v => iff_refl _)).
+        rewrite (versions_lookupLocation I I depth l a H
+                   (fun m v => iff_refl _)).
         rewrite !Placement.Reduction.mem_versions_loc.
         intros [-> | [o [Hl [Hx ->]]]]; [left; reflexivity |].
         right; exists o; split; [exact Hl |].
@@ -559,17 +560,17 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         Placement.Reduction.Reduced.Dependee
         Placement.Reduction.Reduced.DependeeSet
           Placement.Reduction.Reduced.DependeeSet.
-      Definition occAtoms (I : Inst) (l : Placement.Location.t) (o : Occupant.t)
-          : Placement.Reduction.Reduced.DependeeSet.t :=
+      Definition occupantAtoms (I : Inst) (l : Placement.Location.t)
+          (o : Occupant.t) : Placement.Reduction.Reduced.DependeeSet.t :=
         SOhh.ofList (List.map (edgeAtom I l) (edgesOf I o)).
 
       Lemma edgeAtoms_tr : forall I a' o l,
           Placement.PackageSet.In (a', o) (occs I) ->
-          Placement.Reduction.edgeAtoms (tr I) (a', o) l = occAtoms I l o.
+          Placement.Reduction.edgeAtoms (tr I) (a', o) l = occupantAtoms I l o.
       Proof.
         intros I a' o l Hp;
           apply Placement.Reduction.Reduced.DependeeSet.ext; intro h.
-        rewrite Placement.Reduction.mem_edgeAtoms; unfold occAtoms.
+        rewrite Placement.Reduction.mem_edgeAtoms; unfold occupantAtoms.
         rewrite SOhh.mem_ofList, in_map_iff; split.
         - intros [peer [optional [n [vs [HE ->]]]]];
             rewrite rel_tr, mem_edgeRel in HE.
@@ -613,15 +614,15 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         forall u, RealPackageSet.In (m, u) (inst_real I') <->
                   RealPackageSet.In (m, u) (inst_real I).
 
-      Definition AgreesAtOcc (Vq : N.t -> VSet.t) (I' I : Inst) (o : Occupant.t)
-          : Prop :=
+      Definition AgreesAtOccupant (Vq : N.t -> VSet.t) (I' I : Inst)
+          (o : Occupant.t) : Prop :=
         inst_ovr I' = inst_ovr I /\
         activeDeps I' o = activeDeps I o /\ declPeers I' o = declPeers I o /\
         forall d m, In d (activeDeps I o) -> d_optional d = true ->
           m = ovrName I (d_dir d) (d_name d) ->
           Vq m = realVersions (inst_real I) m.
 
-      Lemma edgesOfBy_agree : forall Vq I' I o, AgreesAtOcc Vq I' I o ->
+      Lemma edgesOfBy_agree : forall Vq I' I o, AgreesAtOccupant Vq I' I o ->
           edgesOfBy Vq I' o = edgesOf I o.
       Proof.
         intros Vq I' I o [Ho [Hd [Hp Hr]]].
@@ -648,29 +649,29 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           exact (Hr u).
       Qed.
 
-      Theorem occAtoms_parts : forall I I' Vq (at_ : Edge -> Inst) l o,
-          AgreesAtOcc Vq I' I o ->
+      Theorem occupantAtoms_parts : forall I I' Vq (at_ : Edge -> Inst) l o,
+          AgreesAtOccupant Vq I' I o ->
           (forall e, In e (edgesOf I o) -> AgreesAtName (at_ e) I (e_name e)) ->
-          occAtoms I l o =
+          occupantAtoms I l o =
           SOhh.ofList
             (List.map (fun e => edgeAtom (at_ e) l e) (edgesOfBy Vq I' o)).
       Proof.
-        intros I I' Vq at_ l o HI' He; unfold occAtoms.
+        intros I I' Vq at_ l o HI' He; unfold occupantAtoms.
         rewrite (edgesOfBy_agree _ _ _ _ HI'); f_equal.
         apply map_ext_in; intros e Hin.
         exact (eq_sym (edgeAtom_agree _ _ _ _ (He e Hin))).
       Qed.
 
-      Lemma dependees_occAtomsRoot : forall I depth,
+      Lemma dependees_occupantAtomsRoot : forall I depth,
           Placement.Reduction.Reduced.dependees (reduceDeps I depth)
             (rootPkg I) =
-          occAtoms I nil Occupant.Proj.
+          occupantAtoms I nil Occupant.Proj.
       Proof.
         intros I depth; unfold reduceDeps, rootPkg.
         rewrite Placement.Reduction.dependees_reduceDeps.
         - cbn [Placement.Reduction.rootPkg Placement.Reduction.dependees tr
             Placement.inst_root
-                 rootOcc snd].
+                 rootOccupant snd].
           exact (edgeAtoms_tr I (inst_root I) Occupant.Proj nil
                    (proj2 (Placement.PackageSet.add_spec _ _ _)
                      (or_introl eq_refl))).
@@ -678,7 +679,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           apply Placement.Reduction.Reduced.VSet.singleton_spec; reflexivity.
       Qed.
 
-      Lemma dependees_occAtomsOcc : forall I depth l a o,
+      Lemma dependees_occupantAtomsOccupant : forall I depth l a o,
           Placement.Reduction.Reduced.PackageSet.In
             (Placement.Reduction.Name.Location l a,
               Placement.Reduction.Version.Occupant o)
@@ -686,7 +687,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           Placement.Reduction.Reduced.dependees (reduceDeps I depth)
             (Placement.Reduction.Name.Location l a,
               Placement.Reduction.Version.Occupant o) =
-          occAtoms I (a :: l) o.
+          occupantAtoms I (a :: l) o.
       Proof.
         intros I depth l a o H; unfold reduceDeps.
         rewrite (Placement.Reduction.dependees_reduceDeps _ _ _ H).
@@ -715,21 +716,21 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           exists n; split; [exact Hn | apply NEqb.eqb_refl].
       Qed.
 
-      Lemma occAtoms_sub : forall I' I ns l o,
+      Lemma occupantAtoms_sub : forall I' I ns l o,
           inst_real I' =
             RealPackageSet.filter
               (fun '(n, _) => List.existsb (NEqb.eqb n) ns) (inst_real I) ->
           inst_ovr I' = inst_ovr I ->
           activeDeps I' o = activeDeps I o -> declPeers I' o = declPeers I o ->
           incl (List.map e_name (edgesOf I o)) ns ->
-          occAtoms I' l o = occAtoms I l o.
+          occupantAtoms I' l o = occupantAtoms I l o.
       Proof.
         intros I' I ns l o HR Ho Hd Hp Hns.
         assert (Ha : forall n, In n (List.map e_name (edgesOf I o)) ->
                    AgreesAtName I' I n)
           by (intros n Hn u; rewrite HR, mem_repoPreimage;
               pose proof (Hns n Hn); tauto).
-        assert (HI' : AgreesAtOcc (realVersions (inst_real I')) I' I o).
+        assert (HI' : AgreesAtOccupant (realVersions (inst_real I')) I' I o).
         { split; [exact Ho |]; split; [exact Hd |]; split; [exact Hp |].
           intros d m Hin _ ->.
           assert (Hm : In (ovrName I (d_dir d) (d_name d))
@@ -741,7 +742,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             apply in_map; exact Hin. }
           apply VSet.ext; intro u; rewrite !mem_realVersions;
             exact (Ha _ Hm u). }
-        symmetry; exact (occAtoms_parts I I' (realVersions (inst_real I'))
+        symmetry; exact (occupantAtoms_parts I I' (realVersions (inst_real I'))
                            (fun _ => I') l o HI'
                            (fun e He => Ha _ (in_map e_name _ e He))).
       Qed.
@@ -794,13 +795,13 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                    (inst_rootPeers I)))
             (rootPkg I).
       Proof.
-        intros I depth; rewrite dependees_occAtomsRoot.
+        intros I depth; rewrite dependees_occupantAtomsRoot.
         match goal with
         | |- _ = Placement.Reduction.dependees (tr ?J) _ => set (I' := J)
         end.
-        transitivity (occAtoms I' nil Occupant.Proj).
+        transitivity (occupantAtoms I' nil Occupant.Proj).
         - symmetry;
-            apply (occAtoms_sub I' I
+            apply (occupantAtoms_sub I' I
               (List.map e_name (edgesOf I Occupant.Proj)));
             [reflexivity | reflexivity | reflexivity | reflexivity
             | intros n Hn; exact Hn].
@@ -809,7 +810,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                                 (or_introl eq_refl))).
       Qed.
 
-      Theorem dependees_lookupOcc : forall I depth l a m v,
+      Theorem dependees_lookupOccupant : forall I depth l a m v,
           Placement.Reduction.Reduced.PackageSet.In
             (Placement.Reduction.Name.Location l a,
              Placement.Reduction.Version.Occupant (Occupant.Reg m v))
@@ -854,7 +855,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
              Placement.Reduction.Version.Occupant (Occupant.Reg m v)).
       Proof.
         intros I depth l a m v H.
-        rewrite (dependees_occAtomsOcc I depth l a _ H).
+        rewrite (dependees_occupantAtomsOccupant I depth l a _ H).
         assert (Hk : SourceNameSet.In (a, m) (keysOf I) /\
                      RealPackageSet.In (m, v) (inst_real I)).
         { apply Placement.Reduction.mem_reduceReal in H; destruct H as [_ H].
@@ -895,11 +896,11 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                 rewrite Em, Ea, !NEqb.eqb_refl; apply Bool.orb_true_r.
           - unfold I'; cbn [inst_real]; apply mem_repoPreimage.
             split; [exact Hr | left; reflexivity]. }
-        transitivity (occAtoms I' (a :: l) (Occupant.Reg m v));
+        transitivity (occupantAtoms I' (a :: l) (Occupant.Reg m v));
           [| symmetry;
             exact (edgeAtoms_tr I' a (Occupant.Reg m v) (a :: l) Hocc)].
         symmetry;
-          apply (occAtoms_sub I' I
+          apply (occupantAtoms_sub I' I
                    (m :: List.map e_name (edgesOf I (Occupant.Reg m v))));
           [reflexivity | reflexivity | | | intros n Hn; right; exact Hn].
         - unfold I'; cbn [activeDeps inst_deps].
