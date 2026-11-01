@@ -253,9 +253,9 @@ Module Conflict (N V : UsualOrderedType).
           PackageSet.In p R.
     Proof.
       intros p R D G H; apply mem_reduceReal in H.
-      destruct H as [[q [HqR Hq]] | [n [_ Hy]]].
+      destruct H as [[q [HqR Hq]] | [n [_ Hq]]].
       - apply embedPkg_injective in Hq; subst q; exact HqR.
-      - destruct p; unfold embedPkg in Hy; simpl in Hy; congruence.
+      - destruct p; unfold embedPkg in Hq; simpl in Hq; congruence.
     Qed.
 
     Theorem conflict_soundness :
@@ -342,12 +342,12 @@ Module Conflict (N V : UsualOrderedType).
     Proof.
       intros R D G r S [[Hsub Hroot Hdep Huniq] Havoid].
       constructor.
-      - intros p' Hy; apply mem_coreResolution in Hy; apply mem_reduceReal.
-        destruct Hy as [[p [HpS ->]] | [n [Hn [_ ->]]]].
+      - intros p' Hp'; apply mem_coreResolution in Hp'; apply mem_reduceReal.
+        destruct Hp' as [[p [HpS ->]] | [n [Hn [_ ->]]]].
         + left; exists p; split; [apply Hsub; exact HpS | reflexivity].
         + right; exists n; auto.
       - apply mem_coreResolution; left; exists r; auto.
-      - intros q Hq m ws Hd; apply mem_reduceDeps in Hd.
+      - intros q Hq m vs' Hd; apply mem_reduceDeps in Hd.
         destruct Hd as [[p [m0 [vs [HD Hy]]]] | [p [n [vs [HG Hy]]]]];
           injection Hy as -> -> ->.
         + assert (HpS : PackageSet.In p S)
@@ -372,10 +372,10 @@ Module Conflict (N V : UsualOrderedType).
             split; [| split; [| reflexivity]].
             -- apply mem_instNames; right; right; exists p, vs; exact HG.
             -- intros v Hv; apply E; exists v; exact Hv.
-      - intros n v v' Hv Hv'.
-        apply mem_coreResolution in Hv, Hv'.
-        destruct Hv as [[[pn pv] [HpS Hp]] | [m [_ [Hnone Hp]]]];
-          destruct Hv' as [[[pn' pv'] [Hp'S Hp']] | [m' [_ [Hnone' Hp']]]];
+      - intros n' v' v'' Hv' Hv''.
+        apply mem_coreResolution in Hv', Hv''.
+        destruct Hv' as [[[n v] [HpS Hp]] | [m [_ [Hnone Hp]]]];
+          destruct Hv'' as [[[n'' v'''] [Hp'S Hp']] | [m' [_ [Hnone' Hp']]]];
           unfold embedPkg in *; cbn [fst snd] in *.
         + injection Hp as -> ->; injection Hp' as -> ->.
           f_equal; exact (Huniq _ _ _ HpS Hp'S).
@@ -419,11 +419,11 @@ Module Conflict (N V : UsualOrderedType).
       Qed.
 
       Lemma reachable_instNames : forall R D G (n : N.t),
-          (exists p h,
-            Reduced.DependencyRel.In (p, (n, h)) (reduceDeps R D G)) ->
+          (exists p vs,
+            Reduced.DependencyRel.In (p, (n, vs)) (reduceDeps R D G)) ->
           NSet.In n (instNames R D G).
       Proof.
-        intros R D G n [p [h Hd]]; apply mem_reduceDeps in Hd.
+        intros R D G n [p [vs' Hd]]; apply mem_reduceDeps in Hd.
         apply mem_instNames.
         destruct Hd as [[q [m [vs [HD Hy]]]] | [q [m [vs [HG Hy]]]]];
           injection Hy as _ <- _.
@@ -439,13 +439,13 @@ Module Conflict (N V : UsualOrderedType).
         rewrite !SOvt.add_in, Reduced.mem_versions, mem_reduceReal.
         unfold embedVS; rewrite SOvt.mem_map.
         split.
-        - intros [-> | [[[qn qv] [HR Hq]] | [m [_ Hy]]]];
+        - intros [-> | [[[m u] [HR Hq]] | [m [_ Hq]]]];
             [left; reflexivity | |].
           + unfold embedPkg in Hq; cbn [fst snd] in Hq.
             injection Hq as -> ->.
-            right; exists qv; split; [apply Source.mem_versions; exact HR |].
+            right; exists u; split; [apply Source.mem_versions; exact HR |].
             reflexivity.
-          + injection Hy as -> ->; left; reflexivity.
+          + injection Hq as -> ->; left; reflexivity.
         - intros [-> | [v [Hv ->]]]; [left; reflexivity |].
           right; left; exists (n, v); split; [| reflexivity].
           apply Source.mem_versions; exact Hv.
@@ -454,8 +454,8 @@ Module Conflict (N V : UsualOrderedType).
       Theorem versions_lookupOrig :
         forall R D G (m : N.t) (u : V.t) (n : N.t),
           PackageSet.In (m, u) R ->
-          (exists p h,
-            Reduced.DependencyRel.In (p, (n, h)) (reduceDeps R D G)) \/
+          (exists p vs,
+            Reduced.DependencyRel.In (p, (n, vs)) (reduceDeps R D G)) \/
           n = m ->
           Reduced.versions (reduceReal R D G) n =
           Reduced.VSet.add Version.Bot
@@ -474,12 +474,12 @@ Module Conflict (N V : UsualOrderedType).
         rewrite Reduced.mem_versions, mem_reduceReal, SOvt.add_in.
         unfold embedVS; rewrite SOvt.mem_map.
         split.
-        - intros [[[qn qv] [HR Hq]] | [m' [_ Hy]]].
+        - intros [[[m' u'] [HR Hq]] | [m' [_ Hq]]].
           + unfold embedPkg in Hq; cbn [fst snd] in Hq.
             injection Hq as -> ->.
-            right; exists qv; split; [| reflexivity].
+            right; exists u'; split; [| reflexivity].
             apply Source.mem_versions, PackageSetFibred.mem_tailFibre; auto.
-          + injection Hy as -> ->; left; reflexivity.
+          + injection Hq as -> ->; left; reflexivity.
         - intros [-> | [v [Hv ->]]].
           + right; exists n; auto.
           + apply Source.mem_versions, PackageSetFibred.mem_tailFibre in Hv.
@@ -497,7 +497,7 @@ Module Conflict (N V : UsualOrderedType).
                (ConflictRelFibred.tailFibre G (n, v)))
             (embedPkg (n, v)).
       Proof.
-        intros R D G n v; apply Reduced.dependees_ext; intros [m ws].
+        intros R D G n v; apply Reduced.dependees_ext; intros [m vs'].
         assert (Hc : forall n' vs, ConflictRel.In ((n, v), (n', vs)) G ->
                   complementVS (Source.namePreimage R (conflictNames
                     (ConflictRelFibred.tailFibre G (n, v)))) n' vs =
@@ -508,7 +508,7 @@ Module Conflict (N V : UsualOrderedType).
           apply ConflictRelFibred.mem_tailFibre; auto. }
         rewrite !mem_reduceDeps.
         split; intros [[q [n' [vs [HD Hy]]]] | [q [n' [vs [HG Hy]]]]];
-          destruct q as [qn qv]; unfold embedPkg in Hy; simpl in Hy;
+          destruct q as [m' u]; unfold embedPkg in Hy; simpl in Hy;
           injection Hy as <- <- -> ->; [left | right | left | right];
           exists (n, v), n', vs.
         - split; [apply DependencyRelFibred.mem_tailFibre; auto | reflexivity].
@@ -524,7 +524,7 @@ Module Conflict (N V : UsualOrderedType).
           Reduced.dependees (reduceDeps R D G) (n, Version.Bot) =
           Reduced.DependeeSet.empty.
       Proof.
-        intros R D G n; apply Reduced.dependees_empty_iff; intros [m ws] H.
+        intros R D G n; apply Reduced.dependees_empty_iff; intros [m vs'] H.
         apply mem_reduceDeps in H.
         destruct H as [[q [n' [vs [_ Hy]]]] | [q [n' [vs [_ Hy]]]]];
           destruct q; unfold embedPkg in Hy; simpl in Hy; congruence.
