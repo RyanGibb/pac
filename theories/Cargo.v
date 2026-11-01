@@ -2314,7 +2314,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
       Definition fdefFibre (Df : FeatureDefinitionRel.t) (p : Package.t) :
           FeatureDefinitionRel.t :=
-        FeatureDefinitionRelPreimage.preimage (fun '((p, _), _) => p)
+        FeatureDefinitionRelPreimage.preimage (fun '((p', _), _) => p')
           (fun q => PackageEqb.eqb q p) Df.
 
       Definition reads (Sigma : SlotRel.t) (p : Package.t) : NSet.t :=
