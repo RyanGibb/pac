@@ -509,7 +509,7 @@ Module Visibility (N V : UsualOrderedType).
     Module SOdtd :=
       SetOps Source.DependencyElt Reduced.DependencyElt Source.DependencyRel
       Reduced.DependencyRel.
-    Definition reduceDepsOccToInt (D : Source.DependencyRel.t)
+    Definition reduceDepsOccurrenceToIntermediate (D : Source.DependencyRel.t)
         (pub : PublicDependencyRel.t)
         (origins : PackageSet.t) : Reduced.DependencyRel.t :=
       SOdtd.unionMap (fun '((n, v), (m, vs)) =>
@@ -522,7 +522,7 @@ Module Visibility (N V : UsualOrderedType).
         D.
 
     Module SOvtd := SetOps V Reduced.DependencyElt VSet Reduced.DependencyRel.
-    Definition reduceDepsIntToOcc (D : Source.DependencyRel.t)
+    Definition reduceDepsIntermediateToOccurrence (D : Source.DependencyRel.t)
         (pub : PublicDependencyRel.t)
         (origins : PackageSet.t) : Reduced.DependencyRel.t :=
       SOdtd.unionMap (fun '((n, v), (m, vs)) =>
@@ -555,9 +555,9 @@ Module Visibility (N V : UsualOrderedType).
         (r : Package.t) : Reduced.DependencyRel.t :=
       Reduced.DependencyRel.union (reduceDepsSelf R D pub (origins R D pub r))
         (Reduced.DependencyRel.union
-           (reduceDepsOccToInt D pub (origins R D pub r))
+           (reduceDepsOccurrenceToIntermediate D pub (origins R D pub r))
            (Reduced.DependencyRel.union
-              (reduceDepsIntToOcc D pub (origins R D pub r))
+              (reduceDepsIntermediateToOccurrence D pub (origins R D pub r))
               (reduceDepsIntToAgr D pub (origins R D pub r)))).
 
     Lemma mem_reduceRealOccurrence : forall R origins p,
@@ -665,8 +665,9 @@ Module Visibility (N V : UsualOrderedType).
           privb_iff; auto.
     Qed.
 
-    Lemma mem_reduceDepsOccToInt : forall D pub origins y,
-        Reduced.DependencyRel.In y (reduceDepsOccToInt D pub origins) <->
+    Lemma mem_reduceDepsOccurrenceToIntermediate : forall D pub origins y,
+        Reduced.DependencyRel.In y
+          (reduceDepsOccurrenceToIntermediate D pub origins) <->
         exists n v m vs q,
           Source.DependencyRel.In ((n, v), (m, vs)) D /\
             PackageSet.In q origins /\
@@ -674,7 +675,7 @@ Module Visibility (N V : UsualOrderedType).
           y = ((Name.Occurrence n q, v),
                (Name.Intermediate n v m q, embedVS vs)).
     Proof.
-      intros D pub origins y; unfold reduceDepsOccToInt.
+      intros D pub origins y; unfold reduceDepsOccurrenceToIntermediate.
       rewrite SOdtd.mem_unionMap.
       split.
       - intros [[[n v] [m vs]] [HD Hh]]; cbn beta iota in Hh.
@@ -686,8 +687,9 @@ Module Visibility (N V : UsualOrderedType).
         rewrite carriedb_iff; auto.
     Qed.
 
-    Lemma mem_reduceDepsIntToOcc : forall D pub origins y,
-        Reduced.DependencyRel.In y (reduceDepsIntToOcc D pub origins) <->
+    Lemma mem_reduceDepsIntermediateToOccurrence : forall D pub origins y,
+        Reduced.DependencyRel.In y
+          (reduceDepsIntermediateToOccurrence D pub origins) <->
         exists n v m vs q u,
           Source.DependencyRel.In ((n, v), (m, vs)) D /\
             PackageSet.In q origins /\
@@ -695,7 +697,7 @@ Module Visibility (N V : UsualOrderedType).
           y = ((Name.Intermediate n v m q, u),
                (Name.Occurrence m q, Reduced.VSet.singleton u)).
     Proof.
-      intros D pub origins y; unfold reduceDepsIntToOcc.
+      intros D pub origins y; unfold reduceDepsIntermediateToOccurrence.
       rewrite SOdtd.mem_unionMap.
       split.
       - intros [[[n v] [m vs]] [HD Hh]]; cbn beta iota in Hh.
@@ -741,12 +743,12 @@ Module Visibility (N V : UsualOrderedType).
         DepsSpec R D pub r
           ((Name.Occurrence n q, v),
            (Name.Occurrence n (n, v), Reduced.VSet.singleton v))
-    | DepsOccToInt : forall n v m vs q,
+    | DepsOccurrenceToIntermediate : forall n v m vs q,
         Source.DependencyRel.In ((n, v), (m, vs)) D ->
         PackageSet.In q (origins R D pub r) -> Carried pub q (n, v) m ->
         DepsSpec R D pub r
           ((Name.Occurrence n q, v), (Name.Intermediate n v m q, embedVS vs))
-    | DepsIntToOcc : forall n v m vs q u,
+    | DepsIntermediateToOccurrence : forall n v m vs q u,
         Source.DependencyRel.In ((n, v), (m, vs)) D ->
         PackageSet.In q (origins R D pub r) -> Carried pub q (n, v) m ->
         VSet.In u vs ->
@@ -767,8 +769,8 @@ Module Visibility (N V : UsualOrderedType).
     Proof.
       intros R D pub r y; unfold reduceDeps.
       rewrite !Reduced.DependencyRel.union_spec, mem_reduceDepsSelf,
-        mem_reduceDepsOccToInt,
-        mem_reduceDepsIntToOcc, mem_reduceDepsIntToAgr.
+        mem_reduceDepsOccurrenceToIntermediate,
+        mem_reduceDepsIntermediateToOccurrence, mem_reduceDepsIntToAgr.
       split.
       - intros [H | [H | [H | H]]]; mem_destruct; econstructor; eassumption.
       - destruct 1 as [n v q | n v m vs q | n v m vs q u | n v m vs q u].
