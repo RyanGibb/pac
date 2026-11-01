@@ -136,62 +136,65 @@ Module Feature (N V F : UsualOrderedType).
           else None)
         support.
 
+    Module SOfh := SetOps F Reduced.Dependee FSet Reduced.DependeeSet.
+    Definition targets (m : N.t) (vs : VSet.t) (fs : FSet.t) :
+        Reduced.DependeeSet.t :=
+      if FSet.is_empty fs
+      then Reduced.DependeeSet.singleton (Name.Orig m, embedVS vs)
+      else SOfh.map (fun f' => (Name.FeaturePackage m f', embedVS vs)) fs.
+
+    Module SOhd :=
+      SetOps Reduced.Dependee Reduced.DependencyElt Reduced.DependeeSet
+      Reduced.DependencyRel.
     Module SOfd :=
       SetOps ParameterisedDependencyElt Reduced.DependencyElt
       ParameterisedDependencyRel Reduced.DependencyRel.
-    Definition featDepOrigEdges (Df : ParameterisedDependencyRel.t) :
-        Reduced.DependencyRel.t :=
-      SOfd.filterMap (fun '(p, (n, (vs, fs))) =>
-          if FSet.is_empty fs
-          then Some (embedPkg p, (Name.Orig n, embedVS vs))
-          else None)
-        Df.
-
-    Module SOfsd := SetOps F Reduced.DependencyElt FSet Reduced.DependencyRel.
-    Definition featDepFeatPkgEdges (Df : ParameterisedDependencyRel.t) :
+    Definition featDepEdges (Df : ParameterisedDependencyRel.t) :
         Reduced.DependencyRel.t :=
       SOfd.unionMap (fun '(p, (n, (vs, fs))) =>
-          if FSet.is_empty fs then Reduced.DependencyRel.empty
-          else SOfsd.map (fun f =>
-                   (embedPkg p, (Name.FeaturePackage n f, embedVS vs)))
-                 fs)
+          SOhd.map (fun h => (embedPkg p, h)) (targets n vs fs))
         Df.
 
     Module SOad :=
       SetOps AdditionalDependencyElt Reduced.DependencyElt
       AdditionalDependencyRel Reduced.DependencyRel.
-    Definition addlDepOrigEdges (Da : AdditionalDependencyRel.t) :
-        Reduced.DependencyRel.t :=
-      SOad.filterMap (fun '(((n, v), f), (m, (vs, fs))) =>
-          if FSet.is_empty fs
-          then Some ((Name.FeaturePackage n f, v), (Name.Orig m, embedVS vs))
-          else None)
-        Da.
-
-    Definition addlDepFeatPkgEdges (Da : AdditionalDependencyRel.t) :
+    Definition addlDepEdges (Da : AdditionalDependencyRel.t) :
         Reduced.DependencyRel.t :=
       SOad.unionMap (fun '(((n, v), f), (m, (vs, fs))) =>
-          if FSet.is_empty fs then Reduced.DependencyRel.empty
-          else SOfsd.map (fun f' =>
-                   ((Name.FeaturePackage n f, v),
-                    (Name.FeaturePackage m f', embedVS vs)))
-                 fs)
+          SOhd.map (fun h => ((Name.FeaturePackage n f, v), h))
+            (targets m vs fs))
         Da.
 
     Definition reduceDeps (R : PackageSet.t) (support : SupportRel.t)
         (Df : ParameterisedDependencyRel.t) (Da : AdditionalDependencyRel.t) :
           Reduced.DependencyRel.t :=
       Reduced.DependencyRel.union (supportEdges R support)
-        (Reduced.DependencyRel.union (featDepOrigEdges Df)
-           (Reduced.DependencyRel.union (featDepFeatPkgEdges Df)
-              (Reduced.DependencyRel.union (addlDepOrigEdges Da)
-                 (addlDepFeatPkgEdges Da)))).
+        (Reduced.DependencyRel.union (featDepEdges Df) (addlDepEdges Da)).
 
     Lemma mem_embedVS : forall vs v, Reduced.VSet.In v (embedVS vs) <->
         VSet.In v vs.
     Proof.
       intros vs v; unfold embedVS.
       exact (SOvt.mem_map_inj (fun w => w) vs v (fun x y H => H)).
+    Qed.
+
+    Lemma mem_targets : forall m vs fs h,
+        Reduced.DependeeSet.In h (targets m vs fs) <->
+        (FSet.is_empty fs = true /\ h = (Name.Orig m, embedVS vs)) \/
+        (FSet.is_empty fs = false /\
+         exists f', FSet.In f' fs /\
+           h = (Name.FeaturePackage m f', embedVS vs)).
+    Proof.
+      intros m vs fs h; unfold targets.
+      destruct (FSet.is_empty fs).
+      - rewrite SOfh.singleton_in; split.
+        + intro H; left; split; [reflexivity | exact H].
+        + intros [[_ H] | [E _]]; [exact H | discriminate E].
+      - rewrite SOfh.mem_map; split.
+        + intros [f' [Hf' ->]]; right; split; [reflexivity |].
+          exists f'; split; [exact Hf' | reflexivity].
+        + intros [[E _] | [_ [f' [Hf' ->]]]]; [discriminate E |].
+          exists f'; split; [exact Hf' | reflexivity].
     Qed.
 
     Lemma mem_featPkgReal : forall R support q,
@@ -274,45 +277,50 @@ Module Feature (N V F : UsualOrderedType).
         EncodedEdge R support Df Da y.
     Proof.
       intros R support Df Da y; unfold reduceDeps, supportEdges,
-        featDepOrigEdges, featDepFeatPkgEdges, addlDepOrigEdges,
-        addlDepFeatPkgEdges.
+        featDepEdges, addlDepEdges.
       rewrite !Reduced.DependencyRel.union_spec, SOsd.mem_filterMap,
-        SOfd.mem_filterMap,
-        SOfd.mem_unionMap, SOad.mem_filterMap, SOad.mem_unionMap.
+        SOfd.mem_unionMap, SOad.mem_unionMap.
       split.
       - intros [[[[n v] f] [Hs Hy]] | [[[[n v] [m [vs fs]]] [Hd Hy]]
-          | [[[[n v] [m [vs fs]]] [Hd Hy]] | [[[[[n v] f] [m [vs fs]]] [Hd Hy]]
-          | [[[[n v] f] [m [vs fs]]] [Hd Hy]]]]]];
+          | [[[[n v] f] [m [vs fs]]] [Hd Hy]]]];
           cbn beta iota delta [embedPkg] in Hy.
         + destruct (PackageSet.mem (n, v) R) eqn:E; [| discriminate].
           injection Hy as <-; apply PackageSet.mem_spec in E.
           apply EdgeSupport; assumption.
-        + destruct (FSet.is_empty fs) eqn:E; [| discriminate].
-          injection Hy as <-; apply FSet.is_empty_iff in E; subst fs.
-          apply EdgeDepOrig; exact Hd.
-        + destruct (FSet.is_empty fs) eqn:E; [destruct (SOfd.empty_in _ Hy) |].
-          apply SOfsd.mem_map in Hy as [f [Hf ->]].
-          eapply EdgeDepFeatPkg; eassumption.
-        + destruct (FSet.is_empty fs) eqn:E; [| discriminate].
-          injection Hy as <-; apply FSet.is_empty_iff in E; subst fs.
-          apply EdgeAddlOrig; exact Hd.
-        + destruct (FSet.is_empty fs) eqn:E; [destruct (SOad.empty_in _ Hy) |].
-          apply SOfsd.mem_map in Hy as [f' [Hf' ->]].
-          eapply EdgeAddlFeatPkg; eassumption.
+        + apply SOhd.mem_map in Hy as [h [Hh ->]]; cbn beta.
+          apply mem_targets in Hh as [[E ->] | [E [f [Hf ->]]]].
+          * apply FSet.is_empty_iff in E; subst fs.
+            apply EdgeDepOrig; exact Hd.
+          * eapply EdgeDepFeatPkg; eassumption.
+        + apply SOhd.mem_map in Hy as [h [Hh ->]]; cbn beta.
+          apply mem_targets in Hh as [[E ->] | [E [f' [Hf' ->]]]].
+          * apply FSet.is_empty_iff in E; subst fs.
+            apply EdgeAddlOrig; exact Hd.
+          * eapply EdgeAddlFeatPkg; eassumption.
       - intros [n v f Hs HR | n v m vs Hd | n v m vs fs f Hd E Hf
           | n v f m vs Hd | n v f m vs fs f' Hd E Hf'].
         + left; exists ((n, v), f); split; [exact Hs | cbn beta iota].
           apply PackageSet.mem_spec in HR; rewrite HR; reflexivity.
         + right; left; exists ((n, v), (m, (vs, FSet.empty))).
-          split; [exact Hd | reflexivity].
-        + do 2 right; left; exists ((n, v), (m, (vs, fs))).
-          split; [exact Hd | cbn beta iota; rewrite E].
-          apply SOfsd.mem_map; exists f; split; [exact Hf | reflexivity].
-        + do 3 right; left; exists (((n, v), f), (m, (vs, FSet.empty))).
-          split; [exact Hd | reflexivity].
-        + do 4 right; exists (((n, v), f), (m, (vs, fs))).
-          split; [exact Hd | cbn beta iota; rewrite E].
-          apply SOfsd.mem_map; exists f'; split; [exact Hf' | reflexivity].
+          split; [exact Hd | cbn beta iota; apply SOhd.mem_map].
+          exists (Name.Orig m, embedVS vs); split; [| reflexivity].
+          apply mem_targets; left.
+          split; [apply FSet.is_empty_iff; reflexivity | reflexivity].
+        + right; left; exists ((n, v), (m, (vs, fs))).
+          split; [exact Hd | cbn beta iota; apply SOhd.mem_map].
+          exists (Name.FeaturePackage m f, embedVS vs); split; [| reflexivity].
+          apply mem_targets; right.
+          split; [exact E | exists f; split; [exact Hf | reflexivity]].
+        + do 2 right; exists (((n, v), f), (m, (vs, FSet.empty))).
+          split; [exact Hd | cbn beta iota; apply SOhd.mem_map].
+          exists (Name.Orig m, embedVS vs); split; [| reflexivity].
+          apply mem_targets; left.
+          split; [apply FSet.is_empty_iff; reflexivity | reflexivity].
+        + do 2 right; exists (((n, v), f), (m, (vs, fs))).
+          split; [exact Hd | cbn beta iota; apply SOhd.mem_map].
+          exists (Name.FeaturePackage m f', embedVS vs); split; [| reflexivity].
+          apply mem_targets; right.
+          split; [exact E | exists f'; split; [exact Hf' | reflexivity]].
     Qed.
 
     Module SOtf := SetOps Reduced.Package F Reduced.PackageSet FSet.
@@ -616,17 +624,14 @@ Module Feature (N V F : UsualOrderedType).
           Reduced.DependencyRel.In y (reduceDeps R support Df Da).
       Proof.
         intros R R' support support' Df Df' Da Da' y HR Hs HDf HDa; revert y.
-        unfold reduceDeps, supportEdges, featDepOrigEdges,
-          featDepFeatPkgEdges, addlDepOrigEdges, addlDepFeatPkgEdges.
+        unfold reduceDeps, supportEdges, featDepEdges, addlDepEdges.
         repeat apply SOsd.union_subset.
         - apply SOsd.filterMap_mono; [exact Hs |].
           intros [[n v] f] z Hz; cbn beta iota in Hz |- *.
           destruct (PackageSet.mem (n, v) R') eqn:Em; [| discriminate Hz].
           rewrite PackageSet.mem_spec in Em; apply HR in Em.
           rewrite <- PackageSet.mem_spec in Em; rewrite Em; exact Hz.
-        - apply SOfd.filterMap_mono; [exact HDf | intros x z Hz; exact Hz].
         - apply SOfd.unionMap_mono; [exact HDf | intros x z Hz; exact Hz].
-        - apply SOad.filterMap_mono; [exact HDa | intros x z Hz; exact Hz].
         - apply SOad.unionMap_mono; [exact HDa | intros x z Hz; exact Hz].
       Qed.
 

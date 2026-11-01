@@ -168,6 +168,7 @@ Feature.Reduction.feature_retraction
 Feature.Reduction.feature_soundness
 Feature.Reduction.reduceDeps
 Feature.Reduction.reduceReal
+Feature.Reduction.targets
 
 Virtual.Reduction.Lookup.dependees_lookupOrig
 Virtual.Reduction.Lookup.dependees_lookupSelector
