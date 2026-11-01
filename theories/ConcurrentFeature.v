@@ -786,7 +786,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                    PackageSet.In (n, v) R).
       { intros n f v HS; pose proof (Hsub _ HS) as HF.
         apply mem_reduceReal in HF; inversion HF; subst.
-        eapply Feature.Reduction.mem_reduceReal_featPkg; eassumption. }
+        eapply Feature.Reduction.mem_reduceReal_featurePackage; eassumption. }
       constructor.
       - intros [n v] fs Hmem.
         rewrite mem_concurrentFeatureResolution in Hmem.
@@ -1050,7 +1050,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           | n v f m vs fs f' u HD Hf' Hu _].
         + apply RealOrig, Feature.Reduction.mem_reduceReal_orig.
           exact (Hsubset _ _ HS).
-        + apply RealFeatPkg, Feature.Reduction.mem_reduceReal_featPkg.
+        + apply RealFeatPkg, Feature.Reduction.mem_reduceReal_featurePackage.
           exact (conj (Hsm _ fs f HS Hf) (Hsubset _ _ HS)).
         + eapply RealFInter; eassumption.
         + eapply RealAInter; eassumption.
@@ -1352,7 +1352,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         intros R support Df Da g n f w; apply Reduced.versions_ext; intro v.
         rewrite !mem_reduceReal.
         split; intro H; inversion H; subst; apply RealFeatPkg;
-          rewrite Feature.Reduction.mem_reduceReal_featPkg in *;
+          rewrite Feature.Reduction.mem_reduceReal_featurePackage in *;
           rewrite mem_granFibre, Feature.Reduction.Lookup.mem_supportFibre in *;
           intuition.
       Qed.
@@ -1409,7 +1409,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           PackageSet.In (n, v) R)
           as [Hs HR].
         { apply mem_reduceReal in Hin; inversion Hin; subst.
-          eapply Feature.Reduction.mem_reduceReal_featPkg; eassumption. }
+          eapply Feature.Reduction.mem_reduceReal_featurePackage; eassumption. }
         assert (PackageSetFibred.idFibre R (n, v) =
           PackageSet.singleton (n, v)) as ER.
         { apply PackageSet.ext; intro p.

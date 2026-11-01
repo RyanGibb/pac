@@ -113,7 +113,7 @@ Module Feature (N V F : UsualOrderedType).
 
     Module SOst :=
       SetOps PackageF Reduced.Package SupportRel Reduced.PackageSet.
-    Definition featPkgReal (R : PackageSet.t)
+    Definition featurePackageReal (R : PackageSet.t)
         (support : SupportRel.t) : Reduced.PackageSet.t :=
       SOst.filterMap (fun '((n, v), f) =>
           if PackageSet.mem (n, v) R
@@ -123,7 +123,7 @@ Module Feature (N V F : UsualOrderedType).
 
     Definition reduceReal (R : PackageSet.t) (support : SupportRel.t)
         : Reduced.PackageSet.t :=
-      Reduced.PackageSet.union (embedSet R) (featPkgReal R support).
+      Reduced.PackageSet.union (embedSet R) (featurePackageReal R support).
 
     Module SOsd :=
       SetOps PackageF Reduced.DependencyElt SupportRel Reduced.DependencyRel.
@@ -197,13 +197,13 @@ Module Feature (N V F : UsualOrderedType).
           exists f'; split; [exact Hf' | reflexivity].
     Qed.
 
-    Lemma mem_featPkgReal : forall R support q,
-        Reduced.PackageSet.In q (featPkgReal R support) <->
+    Lemma mem_featurePackageReal : forall R support q,
+        Reduced.PackageSet.In q (featurePackageReal R support) <->
         exists n v f, SupportRel.In ((n, v), f) support /\
           PackageSet.In (n, v) R /\
           q = (Name.FeaturePackage n f, v).
     Proof.
-      intros R support q; unfold featPkgReal; rewrite SOst.mem_filterMap.
+      intros R support q; unfold featurePackageReal; rewrite SOst.mem_filterMap.
       split.
       - intros [[[n v] f] [Hs Hq]]; cbn beta iota in Hq.
         destruct (PackageSet.mem (n, v) R) eqn:Em; [| discriminate].
@@ -222,8 +222,8 @@ Module Feature (N V F : UsualOrderedType).
            q = (Name.FeaturePackage n f, v)).
     Proof.
       intros R support q; unfold reduceReal, embedSet.
-      rewrite Reduced.PackageSet.union_spec, SOpt.mem_map, mem_featPkgReal;
-        reflexivity.
+      rewrite Reduced.PackageSet.union_spec, SOpt.mem_map,
+        mem_featurePackageReal; reflexivity.
     Qed.
 
     Lemma mem_reduceReal_orig : forall R support n v,
@@ -236,7 +236,7 @@ Module Feature (N V F : UsualOrderedType).
       - intro HR; left; exists (n, v); split; [exact HR | reflexivity].
     Qed.
 
-    Lemma mem_reduceReal_featPkg : forall R support n f v,
+    Lemma mem_reduceReal_featurePackage : forall R support n f v,
         Reduced.PackageSet.In (Name.FeaturePackage n f, v)
           (reduceReal R support) <->
         SupportRel.In ((n, v), f) support /\ PackageSet.In (n, v) R.
@@ -438,8 +438,9 @@ Module Feature (N V F : UsualOrderedType).
       assert (HfeatR : forall n f v,
                  Reduced.PackageSet.In (Name.FeaturePackage n f, v) S ->
                  SupportRel.In ((n, v), f) support /\ PackageSet.In (n, v) R)
-        by (intros n f v HS; exact (proj1 (mem_reduceReal_featPkg _ _ _ _ _)
-                                      (Hsub _ HS))).
+        by (intros n f v HS;
+            exact (proj1 (mem_reduceReal_featurePackage _ _ _ _ _)
+                     (Hsub _ HS))).
       assert (HfeatOrig : forall n f v,
                  Reduced.PackageSet.In (Name.FeaturePackage n f, v) S ->
                  Reduced.PackageSet.In (Name.Orig n, v) S).
@@ -536,7 +537,7 @@ Module Feature (N V F : UsualOrderedType).
       - intros q Hq; rewrite mem_coreResolution in Hq.
         destruct Hq as [[n [v [fs [HS ->]]]] | [n [v [fs [f [HS [Hf ->]]]]]]].
         + apply mem_reduceReal_orig; exact (Hsubset _ _ HS).
-        + apply mem_reduceReal_featPkg;
+        + apply mem_reduceReal_featurePackage;
             exact (conj (Hsm _ fs f HS Hf) (Hsubset _ _ HS)).
       - rewrite mem_coreResolution.
         left; exists n_r, v_r, FSet.empty; split; [exact Hrootm | reflexivity].
@@ -701,7 +702,7 @@ Module Feature (N V F : UsualOrderedType).
             | eassumption | eassumption].
       Qed.
 
-      Theorem versions_lookupFeatPkg : forall R support n f,
+      Theorem versions_lookupFeaturePackage : forall R support n f,
           Reduced.versions (reduceReal R support) (Name.FeaturePackage n f) =
           Reduced.versions
             (reduceReal (PackageSetFibred.tailFibre R n)
@@ -709,11 +710,11 @@ Module Feature (N V F : UsualOrderedType).
             (Name.FeaturePackage n f).
       Proof.
         intros R support n f; apply Reduced.versions_ext; intro v.
-        rewrite !mem_reduceReal_featPkg, mem_supportFibre,
+        rewrite !mem_reduceReal_featurePackage, mem_supportFibre,
           PackageSetFibred.mem_tailFibre; intuition.
       Qed.
 
-      Lemma dependees_lookupFeatPkg_any : forall R support Df Da n v f,
+      Lemma dependees_lookupFeaturePackage_any : forall R support Df Da n v f,
           Reduced.dependees (reduceDeps R support Df Da)
             (Name.FeaturePackage n f, v) =
           Reduced.dependees
@@ -745,7 +746,7 @@ Module Feature (N V F : UsualOrderedType).
       Qed.
 
       (* The membership premise is what collapses the fibres to singletons. *)
-      Theorem dependees_lookupFeatPkg : forall R support Df Da n v f,
+      Theorem dependees_lookupFeaturePackage : forall R support Df Da n v f,
           Reduced.PackageSet.In (Name.FeaturePackage n f, v)
             (reduceReal R support) ->
           Reduced.dependees (reduceDeps R support Df Da)
@@ -758,7 +759,7 @@ Module Feature (N V F : UsualOrderedType).
             (Name.FeaturePackage n f, v).
       Proof.
         intros R support Df Da n v f Hin.
-        apply mem_reduceReal_featPkg in Hin; destruct Hin as [Hs HR].
+        apply mem_reduceReal_featurePackage in Hin; destruct Hin as [Hs HR].
         assert (PackageSetFibred.idFibre R (n, v) =
           PackageSet.singleton (n, v)) as ER.
         { apply PackageSet.ext; intro p.
@@ -771,7 +772,7 @@ Module Feature (N V F : UsualOrderedType).
           rewrite SupportRelFibred.mem_idFibre, SupportRel.singleton_spec.
           split; [intros [_ E]; exact E
                  | intro E; split; [rewrite E; exact Hs | exact E]]. }
-        rewrite dependees_lookupFeatPkg_any, ER, ES; reflexivity.
+        rewrite dependees_lookupFeaturePackage_any, ER, ES; reflexivity.
       Qed.
 
     End Lookup.

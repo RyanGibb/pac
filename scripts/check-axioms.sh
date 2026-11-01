@@ -159,9 +159,9 @@ Placement.Reduction.reduceDeps
 Placement.Reduction.reduceReal
 Placement.Reduction.versions
 
-Feature.Reduction.Lookup.dependees_lookupFeatPkg
+Feature.Reduction.Lookup.dependees_lookupFeaturePackage
 Feature.Reduction.Lookup.dependees_lookupOrig
-Feature.Reduction.Lookup.versions_lookupFeatPkg
+Feature.Reduction.Lookup.versions_lookupFeaturePackage
 Feature.Reduction.Lookup.versions_lookupOrig
 Feature.Reduction.feature_completeness
 Feature.Reduction.feature_retraction
