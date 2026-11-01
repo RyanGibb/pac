@@ -240,7 +240,8 @@ module Make (Encoding : Encoding.S) = struct
         let rw = fibres_of st (n, v) in
         List.iter (fun m -> ignore (name_versions st m)) rw.r_reads;
         call { e with inst_slots = rw.r_slots; inst_links = rw.r_links }
-    | Cargo.Reduction.Name.CFeaturePackage (n, _, _), Cargo.Reduction.Version.WOrig v ->
+    | ( Cargo.Reduction.Name.CFeaturePackage (n, _, _),
+        Cargo.Reduction.Version.WOrig v ) ->
         let rw = fibres_of st (n, v) in
         List.iter (fun m -> ignore (name_versions st m)) rw.r_reads;
         call

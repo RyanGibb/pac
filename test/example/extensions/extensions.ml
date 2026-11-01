@@ -855,7 +855,8 @@ module Concurrent_features = struct
 
   let pp_name f = function
     | R.Name.GranularOrig (n, w) -> Format.fprintf f "<%s,%s>" n w
-    | R.Name.GranularFeaturePackage (n, x, w) -> Format.fprintf f "<<%s,%s>,%s>" n x w
+    | R.Name.GranularFeaturePackage (n, x, w) ->
+        Format.fprintf f "<<%s,%s>,%s>" n x w
     | R.Name.Intermediate (n, v, m) -> Format.fprintf f "<%s,%s,%s>" n v m
     | R.Name.IntermediateF (n, v, m, x) ->
         Format.fprintf f "<%s,%s,%s,%s>" n v m x
