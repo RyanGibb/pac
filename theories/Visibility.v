@@ -73,15 +73,15 @@ Module Visibility (N V : UsualOrderedType).
 
   Definition children (pi : ParentRel.t) (p : Package.t) : PackageSet.t :=
     SOpp.filterMap
-      (fun '(c, d) => if Package.eq_dec d p then Some c else None) pi.
+      (fun '(q, p') => if Package.eq_dec p' p then Some q else None) pi.
 
   Lemma mem_children : forall pi p q,
       PackageSet.In q (children pi p) <-> ParentRel.In (q, p) pi.
   Proof.
     intros pi p q; unfold children; rewrite SOpp.mem_filterMap.
     split.
-    - intros [[q' d] [He Hc]]; cbn beta iota in Hc.
-      destruct (Package.eq_dec d p); [mem_destruct; exact He | discriminate].
+    - intros [[q' p'] [He Hc]]; cbn beta iota in Hc.
+      destruct (Package.eq_dec p' p); [mem_destruct; exact He | discriminate].
     - intro H; exists (q, p); split; [exact H | cbn beta iota].
       apply dec_refl.
   Qed.
@@ -89,9 +89,9 @@ Module Visibility (N V : UsualOrderedType).
   Definition pubChildren (pub : PublicDependencyRel.t) (pi : ParentRel.t)
       (p : Package.t)
       : PackageSet.t :=
-    SOpp.filterMap (fun '(c, d) =>
-        if Package.eq_dec d p
-        then if PublicDependencyRel.mem (p, fst c) pub then Some c else None
+    SOpp.filterMap (fun '(q, p') =>
+        if Package.eq_dec p' p
+        then if PublicDependencyRel.mem (p, fst q) pub then Some q else None
         else None)
       pi.
 
@@ -101,8 +101,8 @@ Module Visibility (N V : UsualOrderedType).
   Proof.
     intros pub pi p n v; unfold pubChildren; rewrite SOpp.mem_filterMap.
     split.
-    - intros [[q' d] [He Hc]]; cbn beta iota in Hc.
-      destruct (Package.eq_dec d p) as [-> |]; [| discriminate].
+    - intros [[q' p'] [He Hc]]; cbn beta iota in Hc.
+      destruct (Package.eq_dec p' p) as [-> |]; [| discriminate].
       destruct (PublicDependencyRel.mem (p, fst q') pub) eqn:Hm;
         [| discriminate].
       mem_destruct; split;
@@ -162,9 +162,9 @@ Module Visibility (N V : UsualOrderedType).
   Lemma subIter_incl : forall pub pi fuel acc,
       PackageSet.Subset acc (subIter pub pi fuel acc).
   Proof.
-    intros pub pi fuel; induction fuel as [| k IH]; intros acc c Hc.
-    - exact Hc.
-    - apply IH, subStep_incl; exact Hc.
+    intros pub pi fuel; induction fuel as [| k IH]; intros acc p Hp.
+    - exact Hp.
+    - apply IH, subStep_incl; exact Hp.
   Qed.
 
   Lemma subIter_fix : forall pub pi fuel acc,
@@ -207,10 +207,10 @@ Module Visibility (N V : UsualOrderedType).
   Lemma subBase_universe : forall pi q,
       PackageSet.Subset (subBase pi q) (subUniverse pi q).
   Proof.
-    intros pi q c Hc; apply mem_subBase in Hc.
-    destruct Hc as [-> | He];
+    intros pi q p Hp; apply mem_subBase in Hp.
+    destruct Hp as [-> | He];
       [apply SOppp.add_in; left; reflexivity
-      | exact (mem_subUniverse_tail pi q c q He)].
+      | exact (mem_subUniverse_tail pi q p q He)].
   Qed.
 
   Lemma subStep_universe : forall pub pi q acc,
@@ -244,17 +244,17 @@ Module Visibility (N V : UsualOrderedType).
     - destruct (PackageSet.is_empty
         (PackageSet.diff (subStep pub pi acc) acc)) eqn:He.
       + assert (Hfix : subStep pub pi acc = acc).
-        { apply PackageSet.ext; intro x; split; [| apply subStep_incl].
-          intro Hx; destruct (PackageSet.mem x acc) eqn:Hm;
+        { apply PackageSet.ext; intro p; split; [| apply subStep_incl].
+          intro Hp; destruct (PackageSet.mem p acc) eqn:Hm;
             [apply PackageSet.mem_spec; exact Hm | exfalso].
           rewrite PackageSet.is_empty_spec in He.
-          apply (He x), PackageSet.diff_spec; split; [exact Hx |].
+          apply (He p), PackageSet.diff_spec; split; [exact Hp |].
           intro Hc; rewrite <- PackageSet.mem_spec in Hc; congruence. }
         left; simpl; rewrite Hfix, (subIter_fix pub pi k acc Hfix); exact Hfix.
-      + destruct (PackageSet.choose_nonempty _ He) as [x Hx].
-        apply PackageSet.diff_spec in Hx; destruct Hx as [Hx1 Hx2].
+      + destruct (PackageSet.choose_nonempty _ He) as [p Hp].
+        apply PackageSet.diff_spec in Hp; destruct Hp as [Hp1 Hp2].
         pose proof (PackageSetProperties.subset_cardinal_lt
-                      (subStep_incl pub pi acc) Hx1 Hx2) as Hlt.
+                      (subStep_incl pub pi acc) Hp1 Hp2) as Hlt.
         simpl; destruct (IH (subStep pub pi acc)) as [E | Hc];
           [left; exact E | right; lia].
   Qed.
@@ -1010,22 +1010,22 @@ Module Visibility (N V : UsualOrderedType).
         InSub pub (parents R D pub r S) (n, v) (m, u) ->
         Reduced.PackageSet.In (Name.Occurrence m q, u) S.
     Proof.
-      intros R D pub r S n v q m0 u0 Hres Hc0 Hocc Htr Hins.
+      intros R D pub r S n v q m0 u0 Hres Hq Hocc Htr Hins.
       enough (H : forall p, InSub pub (parents R D pub r S) (n, v) p ->
                   Reduced.PackageSet.In (Name.Occurrence (fst p) q, snd p) S)
         by exact (H (m0, u0) Hins).
       clear m0 u0 Hins; intros p Hins.
-      induction Hins as [| cn cv He | p' m u Hp IH He Hm].
+      induction Hins as [| m u He | p' m u Hp IH He Hm].
       - exact Hocc.
       - apply mem_parents in He.
         destruct He as (vs2 & HD & _ & _ & Hagr).
-        exact (proj2 (occurrence_step_at R D pub r S n v cn vs2 q cv Hres HD
-                        Hc0 (Htr cn vs2 HD) Hocc Hagr)).
-      - destruct p' as [pn pv].
+        exact (proj2 (occurrence_step_at R D pub r S n v m vs2 q u Hres HD
+                        Hq (Htr m vs2 HD) Hocc Hagr)).
+      - destruct p' as [n' v'].
         apply mem_parents in He.
         destruct He as (vs2 & HD & _ & _ & Hagr).
-        exact (proj2 (occurrence_step_at R D pub r S pn pv m vs2 q u Hres HD
-                        Hc0 (or_introl Hm) IH Hagr)).
+        exact (proj2 (occurrence_step_at R D pub r S n' v' m vs2 q u Hres HD
+                        Hq (or_introl Hm) IH Hagr)).
     Qed.
 
     Theorem visibility_soundness :
@@ -1042,22 +1042,22 @@ Module Visibility (N V : UsualOrderedType).
       destruct Hres0 as [Hsub Hroot Hdc Huniq].
       constructor.
       - constructor.
-        + intros [pn pv] Hp; apply mem_visibilityResolution in Hp.
+        + intros [n v] Hp; apply mem_visibilityResolution in Hp.
           exact (proj1 Hp).
-        + destruct r as [rn rv].
-          exact (occurrence_mem_visibilityResolution R D pub (rn, rv) S rn rv
-                   (rn, rv) Hsub Hroot).
-        + intros [pn pv] Hp m vs HD.
-          destruct (base_occurrence R D pub r S pn pv Hres Hp)
-            as [c0 [Hc0 [Hocc Htr]]].
-          destruct (occurrence_step R D pub r S pn pv m vs c0 Hres HD Hc0
+        + destruct r as [n_r v_r].
+          exact (occurrence_mem_visibilityResolution R D pub (n_r, v_r) S n_r
+                   v_r (n_r, v_r) Hsub Hroot).
+        + intros [n v] Hp m vs HD.
+          destruct (base_occurrence R D pub r S n v Hres Hp)
+            as [q [Hq [Hocc Htr]]].
+          destruct (occurrence_step R D pub r S n v m vs q Hres HD Hq
                       (Htr m vs HD) Hocc) as [u [Hu [_ [Hagr Hcp]]]].
           exists u; split; [exact Hu | split].
-          * exact (occurrence_mem_visibilityResolution R D pub r S m u c0
+          * exact (occurrence_mem_visibilityResolution R D pub r S m u q
                      Hsub Hcp).
           * apply mem_parents.
             exists vs; repeat split; assumption.
-        + intros m u u' [pn pv] H1 H2.
+        + intros m u u' [n v] H1 H2.
           apply mem_parents in H1, H2.
           destruct H1 as (vs & _ & _ & _ & Hagr).
           destruct H2 as (vs' & _ & _ & _ & Hagr').
@@ -1067,19 +1067,19 @@ Module Visibility (N V : UsualOrderedType).
           destruct Hcp as (vs & HD & Hu & Hnv & Hagr).
           split; [| exact Hnv].
           destruct (base_occurrence R D pub r S n v Hres Hnv)
-            as [c0 [Hc0 [Hocc Htr]]].
-          destruct (occurrence_step_at R D pub r S n v m vs c0 u Hres HD Hc0
+            as [q [Hq [Hocc Htr]]].
+          destruct (occurrence_step_at R D pub r S n v m vs q u Hres HD Hq
                       (Htr m vs HD) Hocc Hagr) as [_ Hcp2].
-          exact (occurrence_mem_visibilityResolution R D pub r S m u c0
+          exact (occurrence_mem_visibilityResolution R D pub r S m u q
                    Hsub Hcp2).
-      - intros [pn pv] Hp n v v' Hv Hv'.
-        destruct (base_occurrence R D pub r S pn pv Hres Hp)
-          as [c0 [Hc0 [Hocc Htr]]].
-        assert (H1 : Reduced.PackageSet.In (Name.Occurrence n c0, v) S)
-          by exact (inSub_occurrence R D pub r S pn pv c0 n v Hres Hc0 Hocc
+      - intros [n' v''] Hp n v v' Hv Hv'.
+        destruct (base_occurrence R D pub r S n' v'' Hres Hp)
+          as [q [Hq [Hocc Htr]]].
+        assert (H1 : Reduced.PackageSet.In (Name.Occurrence n q, v) S)
+          by exact (inSub_occurrence R D pub r S n' v'' q n v Hres Hq Hocc
                       Htr Hv).
-        assert (H2 : Reduced.PackageSet.In (Name.Occurrence n c0, v') S)
-          by exact (inSub_occurrence R D pub r S pn pv c0 n v' Hres Hc0 Hocc
+        assert (H2 : Reduced.PackageSet.In (Name.Occurrence n q, v') S)
+          by exact (inSub_occurrence R D pub r S n' v'' q n v' Hres Hq Hocc
                       Htr Hv').
         exact (Huniq _ _ _ H1 H2).
     Qed.
@@ -1278,7 +1278,7 @@ Module Visibility (N V : UsualOrderedType).
       constructor.
       - intros p Hp; apply mem_coreResolution in Hp; apply mem_reduceReal.
         destruct Hp; econstructor; try apply Hsub; eassumption.
-      - destruct r as [rn rv].
+      - destruct r as [n_r v_r].
         apply mem_coreResolution; constructor;
           [exact Hroot | apply mem_origins; left; reflexivity
           | left; reflexivity | apply Self].
@@ -1449,7 +1449,7 @@ Module Visibility (N V : UsualOrderedType).
       Proof.
         intros D p m u; unfold depRange; rewrite Source.Merge.SOdv.mem_unionMap.
         split.
-        - intros [[x [m1 vs]] [He Hu]]; cbn beta iota in Hu.
+        - intros [[p' [m1 vs]] [He Hu]]; cbn beta iota in Hu.
           apply DependencyRelFibred.mem_endsFibre in He;
             destruct He as [HD [-> ->]].
           exists vs; split; [exact HD | exact Hu].
@@ -1460,15 +1460,15 @@ Module Visibility (N V : UsualOrderedType).
 
       Lemma reduceDeps_dependee_potentialOrigin :
         forall R D pub r (p : Reduced.Package.t) (o : Name.t)
-          (h : Reduced.VSet.t)
+          (vs' : Reduced.VSet.t)
                (q : Package.t),
-          Reduced.DependencyRel.In (p, (o, h)) (reduceDeps R D pub r) ->
+          Reduced.DependencyRel.In (p, (o, vs')) (reduceDeps R D pub r) ->
           (exists n : N.t, o = Name.Occurrence n q) \/
           (exists (n : N.t) (v : V.t) (m : N.t),
               o = Name.Intermediate n v m q) ->
           PackageSet.In q (origins R D pub r).
       Proof.
-        intros R D pub r p o h q Hin Hname; apply mem_reduceDeps in Hin.
+        intros R D pub r p o vs' q Hin Hname; apply mem_reduceDeps in Hin.
         inversion Hin; subst;
           destruct Hname as [[n2 Hn] | [n2 [v2 [m2 Hn]]]];
           try discriminate Hn; injection Hn; intros; subst;
@@ -1478,7 +1478,7 @@ Module Visibility (N V : UsualOrderedType).
 
       Theorem versions_lookupOccurrence :
         forall R D pub (m : N.t) (u : V.t) (n : N.t) (q : Package.t),
-          (exists p h, Reduced.DependencyRel.In (p, (Name.Occurrence n q, h))
+          (exists p vs, Reduced.DependencyRel.In (p, (Name.Occurrence n q, vs))
                          (reduceDeps R D pub (m, u))) \/
           Name.Occurrence n q = Name.Occurrence m (m, u) ->
           Reduced.versions (reduceReal R D pub (m, u)) (Name.Occurrence n q) =
@@ -1487,11 +1487,11 @@ Module Visibility (N V : UsualOrderedType).
               Source.DependencyRel.empty PublicDependencyRel.empty q)
             (Name.Occurrence n q).
       Proof.
-        intros R D pub rn rv n q Hreach; set (r := (rn, rv)) in *.
+        intros R D pub n_r v_r n q Hreach; set (r := (n_r, v_r)) in *.
         assert (Hq : PackageSet.In q (origins R D pub r)).
-        { destruct Hreach as [[p [h Hin]] | Heq].
+        { destruct Hreach as [[p [vs Hin]] | Heq].
           - apply (reduceDeps_dependee_potentialOrigin R D pub r p
-                     (Name.Occurrence n q) h q Hin).
+                     (Name.Occurrence n q) vs q Hin).
             left; exists n; reflexivity.
           - injection Heq as _ ->.
             apply mem_origins; left; reflexivity. }
@@ -1549,8 +1549,8 @@ Module Visibility (N V : UsualOrderedType).
 
       Theorem versions_lookupIntermediate :
         forall R D pub r (n : N.t) (v : V.t) (m : N.t) (q : Package.t),
-          (exists p h,
-            Reduced.DependencyRel.In (p, (Name.Intermediate n v m q, h))
+          (exists p vs,
+            Reduced.DependencyRel.In (p, (Name.Intermediate n v m q, vs))
                          (reduceDeps R D pub r)) ->
           Reduced.versions (reduceReal R D pub r) (Name.Intermediate n v m q) =
           Reduced.versions
@@ -1561,9 +1561,9 @@ Module Visibility (N V : UsualOrderedType).
       Proof.
         intros R D pub r n v m q Hreach.
         assert (Hq : PackageSet.In q (origins R D pub r)).
-        { destruct Hreach as [p [h Hin]].
+        { destruct Hreach as [p [vs Hin]].
           apply (reduceDeps_dependee_potentialOrigin R D pub r p
-                   (Name.Intermediate n v m q) h q Hin).
+                   (Name.Intermediate n v m q) vs q Hin).
           right; exists n, v, m; reflexivity. }
         apply Reduced.VSet.ext; intro u.
         rewrite !Reduced.mem_versions, !mem_reduceReal.
