@@ -1039,10 +1039,10 @@ Module MultiarchDebian (N V : UsualOrderedType)
               as [Hc0 [Hcq Hveq]].
             rewrite Hc0 in Hcm.
             exact (Hcm (eq_sym Hveq)).
-      - intros n v v' Hv Hv'.
-        unfold reduceReal in *; rewrite SOmr.mem_map in Hv, Hv'.
-        destruct Hv as [p [HpS Hpe]]; destruct Hv' as [p' [Hp'S Hp'e]].
-        destruct p as [[pn pa] pv]; destruct p' as [[pn' pa'] pv'].
+      - intros n' v' v'' Hv' Hv''.
+        unfold reduceReal in *; rewrite SOmr.mem_map in Hv', Hv''.
+        destruct Hv' as [p [HpS Hpe]]; destruct Hv'' as [p' [Hp'S Hp'e]].
+        destruct p as [[n alpha] v]; destruct p' as [[n'' alpha'] v'''].
         unfold embedPkg, pname, parch, pver in Hpe, Hp'e;
           cbn [fst snd] in Hpe, Hp'e.
         pose proof (f_equal fst Hpe) as Hn1;
@@ -1050,14 +1050,14 @@ Module MultiarchDebian (N V : UsualOrderedType)
           pose proof (f_equal fst Hp'e) as Hn2;
           pose proof (f_equal snd Hp'e) as Hv2;
           cbn [fst snd] in Hn1, Hv1, Hn2, Hv2.
-        subst v v'.
+        subst v' v''.
         rewrite Hn1 in Hn2.
         pose proof (f_equal fst Hn2) as Hnn;
           pose proof (f_equal snd Hn2) as Haa;
           cbn [fst snd] in Hnn, Haa.
         injection Haa as Haa.
-        subst pn' pa'.
-        exact (HSvu (pn, pa) pv pv' HpS Hp'S).
+        subst n'' alpha'.
+        exact (HSvu (n, alpha) v v''' HpS Hp'S).
     Qed.
 
     Corollary multiarch_core_soundness : forall I S,
