@@ -278,8 +278,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Reduced.PackageSet.ofList
         (List.map (fun i => (n, Version.Idx i)) (List.seq 0 k)).
 
-    Definition absentVS (m : N.t) (ws : Reduced.VSet.t) : Reduced.VSet.t :=
-      if AbsentNames.hasAbsent m then Reduced.VSet.add Version.Bot ws else ws.
+    Definition absentVS (m : N.t) (vs : Reduced.VSet.t) : Reduced.VSet.t :=
+      if AbsentNames.hasAbsent m then Reduced.VSet.add Version.Bot vs else vs.
 
     Definition complementVS (Vq : N.t -> VSet.t) (m : N.t) (vs : VSet.t)
       : Reduced.VSet.t :=
@@ -503,8 +503,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Proof.
       intros D n; unfold depNames; rewrite SOen.mem_unionMap.
       split.
-      - intros [[q chi] [He Hn]]; exists q, chi; split; [exact He | exact Hn].
-      - intros [q [chi [Hq Hn]]]; exists (q, chi); split; [exact Hq | exact Hn].
+      - intros [[q psi] [He Hn]]; exists q, psi; split; [exact He | exact Hn].
+      - intros [q [psi [Hq Hn]]]; exists (q, psi); split; [exact Hq | exact Hn].
     Qed.
 
     Lemma mem_instNames : forall R D (n : N.t),
@@ -546,12 +546,12 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       rewrite !Reduced.PackageSet.union_spec, SOpt.mem_map, SOet.mem_unionMap,
         mem_absentPkgs.
       split.
-      - intros [H | [[[q chi] [He Hy]] | H]];
+      - intros [H | [[[q psi] [He Hp']] | H]];
           [left; exact H | | right; right; exact H].
-        right; left; exists q, chi; split; [exact He | exact Hy].
-      - intros [H | [[q [chi [Hd Hy]]] | H]];
+        right; left; exists q, psi; split; [exact He | exact Hp'].
+      - intros [H | [[q [psi [Hd Hp']]] | H]];
           [left; exact H | | right; right; exact H].
-        right; left; exists (q, chi); split; [exact Hd | exact Hy].
+        right; left; exists (q, psi); split; [exact Hd | exact Hp'].
     Qed.
 
     Lemma mem_reduceDepsBy : forall Vq D (d : Reduced.DependencyElt.t),
@@ -561,8 +561,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Proof.
       intros Vq D d; unfold reduceDepsBy; rewrite SOed.mem_unionMap.
       split.
-      - intros [[q chi] [He Hd]]; exists q, chi; split; [exact He | exact Hd].
-      - intros [q [chi [Hq Hd]]]; exists (q, chi); split; [exact Hq | exact Hd].
+      - intros [[q psi] [He Hd]]; exists q, psi; split; [exact He | exact Hd].
+      - intros [q [psi [Hq Hd]]]; exists (q, psi); split; [exact Hq | exact Hd].
     Qed.
 
     Lemma mem_reduceDeps : forall R D (d : Reduced.DependencyElt.t),
@@ -626,7 +626,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Proof.
       unfold SyntheticName;
         induction psi
-          as [m ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
+          as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
       - split4; intros; exfalso; eapply SOpt.empty_in; eassumption.
       - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
           destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
@@ -682,18 +682,19 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         Reduced.PackageSet.In (embedPkg p) (reduceReal R D) ->
           PackageSet.In p R.
     Proof.
-      intros [pn pv] R D H; apply mem_reduceReal in H.
-      destruct H as [[q [HqR Hq]] | [[q [chi [_ Hy]]] | [n [_ [_ Hy]]]]].
+      intros [n' v] R D H; apply mem_reduceReal in H.
+      destruct H as [[q [HqR Hq]] | [[q [psi [_ Hp']]] | [n [_ [_ Hp']]]]].
       - apply embedPkg_injective in Hq as ->; exact HqR.
-      - exfalso; exact (arisingPkgs_not_orig _ _ _ _ Hy).
-      - discriminate Hy.
+      - exfalso; exact (arisingPkgs_not_orig _ _ _ _ Hp').
+      - discriminate Hp'.
     Qed.
 
-    Definition AgreesOn (S : Reduced.PackageSet.t) (ps : PackageSet.t) : Prop :=
+    Definition AgreesOn (S : Reduced.PackageSet.t) (S_Psi : PackageSet.t) :
+        Prop :=
       forall m v,
         (AbsentNames.hasAbsent m = true \/
          exists u, Reduced.PackageSet.In (Name.Orig m, Version.Orig u) S) ->
-        (PackageSet.In (m, v) ps <->
+        (PackageSet.In (m, v) S_Psi <->
          Reduced.PackageSet.In (Name.Orig m, Version.Orig v) S).
 
     Lemma agreesOn_resolution : forall S,
@@ -705,42 +706,42 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Lemma encode_satisfies :
         forall (R : Reduced.PackageSet.t) (D : Reduced.DependencyRel.t)
                                     (r : Reduced.Package.t)
-                                      (S : Reduced.PackageSet.t) ps,
-        Reduced.IsResolution R D r S -> AgreesOn S ps ->
+                                      (S : Reduced.PackageSet.t) S_Psi,
+        Reduced.IsResolution R D r S -> AgreesOn S S_Psi ->
         forall (Vq : N.t -> VSet.t) (q : Reduced.Package.t) (psi : Formula),
           (forall d, Reduced.DependencyRel.In d (encode Vq q psi) ->
             Reduced.DependencyRel.In d D) ->
           Reduced.PackageSet.In q S ->
-          Satisfies ps psi.
+          Satisfies S_Psi psi.
     Proof.
-      intros R D r S ps Hres HM Vq; destruct Hres as [Hsub Hroot Hdep Huniq].
+      intros R D r S S_Psi Hres HM Vq; destruct Hres as [Hsub Hroot Hdep Huniq].
       cut (forall psi : Formula,
         (forall q : Reduced.Package.t,
             (forall d, Reduced.DependencyRel.In d (encode Vq q psi) ->
               Reduced.DependencyRel.In d D) ->
-            Reduced.PackageSet.In q S -> Satisfies ps psi) /\
+            Reduced.PackageSet.In q S -> Satisfies S_Psi psi) /\
         (forall q : Reduced.Package.t,
             (forall d, Reduced.DependencyRel.In d (encodeNNFneg Vq q psi) ->
                Reduced.DependencyRel.In d D) ->
-            Reduced.PackageSet.In q S -> ~ Satisfies ps psi) /\
+            Reduced.PackageSet.In q S -> ~ Satisfies S_Psi psi) /\
         (forall (n : Name.t) (i0 i : nat),
             (forall d, Reduced.DependencyRel.In d (encodeDisj Vq n i0 psi) ->
                Reduced.DependencyRel.In d D) ->
             Reduced.PackageSet.In (n, Version.Idx i) S ->
             i0 <= i -> i < i0 + List.length (spine psi) ->
-            Satisfies ps psi) /\
+            Satisfies S_Psi psi) /\
         (forall (n : Name.t) (i0 i : nat),
             (forall d,
                 Reduced.DependencyRel.In d (encodeConjNeg Vq n i0 psi) ->
                   Reduced.DependencyRel.In d D) ->
             Reduced.PackageSet.In (n, Version.Idx i) S ->
             i0 <= i -> i < i0 + List.length (negSpine psi) ->
-            ~ Satisfies ps psi)).
+            ~ Satisfies S_Psi psi)).
       { intros H q psi; exact (proj1 (H psi) q). }
       assert (Hpos : forall (q : Reduced.Package.t) m vs,
                  Reduced.DependencyRel.In (q, (Name.Orig m, embedVS vs)) D ->
                  Reduced.PackageSet.In q S ->
-                 Satisfies ps (FAtom m vs)).
+                 Satisfies S_Psi (FAtom m vs)).
       { intros q m vs Hd HqS.
         destruct (Hdep q HqS _ _ Hd) as [w [Hw HwS]].
         unfold embedVS in Hw; apply SOvv.mem_map in Hw;
@@ -751,7 +752,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                  Reduced.DependencyRel.In
                    (q, (Name.Orig m, complementVS Vq m vs)) D ->
                  Reduced.PackageSet.In q S ->
-                 ~ Satisfies ps (FAtom m vs)).
+                 ~ Satisfies S_Psi (FAtom m vs)).
       { intros q m vs Hd HqS.
         destruct (Hdep q HqS _ _ Hd) as [w [Hw HwS]].
         intros [v [Hv HvM]].
@@ -896,13 +897,13 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
     Lemma package_formula_soundness_agree :
       forall (R : PackageSet.t) (D : DependencyRel.t) (r : Package.t)
-        (S : Reduced.PackageSet.t) ps,
+        (S : Reduced.PackageSet.t) S_Psi,
         Reduced.IsResolution (reduceReal R D) (reduceDeps R D) (embedPkg r) S ->
-        AgreesOn S ps ->
+        AgreesOn S S_Psi ->
         forall p psi, PackageSet.In p (packageFormulaResolution S) ->
-          DependencyRel.In (p, psi) D -> Satisfies ps psi.
+          DependencyRel.In (p, psi) D -> Satisfies S_Psi psi.
     Proof.
-      intros R D r S ps Hres HM p psi Hp Hdf.
+      intros R D r S S_Psi Hres HM p psi Hp Hdf.
       apply mem_packageFormulaResolution in Hp.
       apply (encode_satisfies _ _ _ _ _ Hres HM (Source.versions R)
                (embedPkg p) psi); [| exact Hp].
@@ -998,11 +999,12 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Proof.
       intros S chis; induction chis as [| chi chis IH]; intro Hne.
       - contradiction Hne; reflexivity.
-      - destruct chis as [| h t]; [simpl; lia |].
-        change (firstSatIdx S (chi :: h :: t))
+      - destruct chis as [| chi' chis']; [simpl; lia |].
+        change (firstSatIdx S (chi :: chi' :: chis'))
           with (if satisfiesb S chi then 0
-                else Datatypes.S (firstSatIdx S (h :: t))).
-        assert (Hlt : firstSatIdx S (h :: t) < List.length (h :: t))
+                else Datatypes.S (firstSatIdx S (chi' :: chis'))).
+        assert (Hlt : firstSatIdx S (chi' :: chis') <
+                        List.length (chi' :: chis'))
           by (apply IH; discriminate).
         destruct (satisfiesb S chi); simpl List.length in *; lia.
     Qed.
@@ -1018,7 +1020,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         firstSatIdx S (chi :: chis) =
         (if satisfiesb S chi then 0 else Datatypes.S (firstSatIdx S chis)).
     Proof.
-      intros S chi [| h t] Hne;
+      intros S chi [| chi' chis'] Hne;
         [contradiction Hne; reflexivity | reflexivity].
     Qed.
 
@@ -1035,20 +1037,20 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa];
         intro Hsat;
         try (eexists; split; [reflexivity |]; split;
-             [exact Hsat | intros p Hy; exact Hy]).
+             [exact Hsat | intros p Hp; exact Hp]).
       cbn [spine];
         rewrite (firstSatIdx_cons S psiL (spine psiR)
             (spine_nonnil psiR)).
       destruct (satisfiesb S psiL) eqn:Ea.
       - exists psiL; split; [reflexivity |]; split;
           [apply satisfiesb_iff; exact Ea |].
-        intros p Hy; simpl; rewrite Ea; exact Hy.
+        intros p Hp; simpl; rewrite Ea; exact Hp.
       - assert (Hb : Satisfies S psiR).
         { destruct Hsat as [Ha | Hb]; [| exact Hb].
           exfalso; exact (proj1 (satisfiesb_false_iff S psiL) Ea Ha). }
         destruct (IHb Hb) as [chi [Hg [Hsg Hsub]]].
         exists chi; split; [exact Hg |]; split; [exact Hsg |].
-        intros p Hy; simpl; rewrite Ea; exact (Hsub p Hy).
+        intros p Hp; simpl; rewrite Ea; exact (Hsub p Hp).
     Qed.
 
     Lemma takenConjNeg_firstSat : forall S psi,
@@ -1064,7 +1066,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa];
         intro Hsat;
         try (eexists; split; [reflexivity |]; split;
-             [exact Hsat | intros p Hy; exact Hy]).
+             [exact Hsat | intros p Hp; exact Hp]).
       cbn [negSpine];
         rewrite (firstSatIdx_cons S (FNeg psiL) (negSpine psiR)
                    (negSpine_nonnil psiR)).
@@ -1076,12 +1078,12 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         exists chi; split;
           [change (satisfiesb S (FNeg psiL)) with (negb (satisfiesb S psiL));
            rewrite Ea; exact Hg |]; split; [exact Hsg |].
-        intros p Hy; simpl; rewrite Ea; exact (Hsub p Hy).
+        intros p Hp; simpl; rewrite Ea; exact (Hsub p Hp).
       - exists (FNeg psiL); split;
           [change (satisfiesb S (FNeg psiL)) with (negb (satisfiesb S psiL));
            rewrite Ea; reflexivity |]; split;
           [apply satisfiesb_false_iff; exact Ea |].
-        intros p Hy; simpl; rewrite Ea; exact Hy.
+        intros p Hp; simpl; rewrite Ea; exact Hp.
     Qed.
 
     Definition coreResolution (R : PackageSet.t) (D : DependencyRel.t)
@@ -1110,16 +1112,16 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Proof.
       intros S psi;
         induction psi
-          as [m ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
+          as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
       - split4; intros; intros q H; exfalso; exact (SOpt.empty_in _ H).
       - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
           destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-        + intros p y; simpl; intro H;
+        + intros p q; simpl; intro H;
             apply Reduced.PackageSet.union_spec in H;
               apply Reduced.PackageSet.union_spec;
             destruct H as [H | H];
             [left; exact (IHa1 p _ H) | right; exact (IHb1 p _ H)].
-        + intros p y; rewrite witnessSetNeg_conj_eq; intro H;
+        + intros p q; rewrite witnessSetNeg_conj_eq; intro H;
             apply SOpt.add_in in H; simpl arisingNeg;
             apply Reduced.PackageSet.union_spec.
           destruct H as [-> | H].
@@ -1130,18 +1132,18 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               destruct (satisfiesb S psiL); intro H;
               apply Reduced.PackageSet.union_spec;
               [right; exact (IHb4 _ _ _ H) | left; exact (IHa2 _ _ H)].
-        + intros n i y; simpl; intro H;
+        + intros n i q; simpl; intro H;
             apply Reduced.PackageSet.union_spec in H;
               apply Reduced.PackageSet.union_spec;
             destruct H as [H | H];
             [left; exact (IHa1 _ _ H) | right; exact (IHb1 _ _ H)].
-        + intros n i y; rewrite takenConjNeg_conj_eq; simpl arisingConjNeg;
+        + intros n i q; rewrite takenConjNeg_conj_eq; simpl arisingConjNeg;
             destruct (satisfiesb S psiL); intro H;
             apply Reduced.PackageSet.union_spec;
             [right; exact (IHb4 _ _ _ H) | left; exact (IHa2 _ _ H)].
       - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
           destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-        + intros p y; rewrite witnessSet_disj_eq; intro H;
+        + intros p q; rewrite witnessSet_disj_eq; intro H;
             apply SOpt.add_in in H; simpl arisingPkgs;
             apply Reduced.PackageSet.union_spec.
           destruct H as [-> | H].
@@ -1152,25 +1154,25 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               destruct (satisfiesb S psiL); intro H;
               apply Reduced.PackageSet.union_spec;
               [left; exact (IHa1 _ _ H) | right; exact (IHb3 _ _ _ H)].
-        + intros p y; simpl; intro H;
+        + intros p q; simpl; intro H;
             apply Reduced.PackageSet.union_spec in H;
               apply Reduced.PackageSet.union_spec;
             destruct H as [H | H];
             [left; exact (IHa2 p _ H) | right; exact (IHb2 p _ H)].
-        + intros n i y; rewrite takenDisj_disj_eq; simpl arisingDisj;
+        + intros n i q; rewrite takenDisj_disj_eq; simpl arisingDisj;
             destruct (satisfiesb S psiL); intro H;
             apply Reduced.PackageSet.union_spec;
             [left; exact (IHa1 _ _ H) | right; exact (IHb3 _ _ _ H)].
-        + intros n i y; simpl; intro H;
+        + intros n i q; simpl; intro H;
             apply Reduced.PackageSet.union_spec in H;
               apply Reduced.PackageSet.union_spec;
             destruct H as [H | H];
             [left; exact (IHa2 _ _ H) | right; exact (IHb2 _ _ H)].
       - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4); split4.
-        + intros p y; exact (IHa2 p y).
-        + intros p y; exact (IHa1 p y).
-        + intros n i y; exact (IHa2 _ y).
-        + intros n i y; exact (IHa1 _ y).
+        + intros p q; exact (IHa2 p q).
+        + intros p q; exact (IHa1 p q).
+        + intros n i q; exact (IHa2 _ q).
+        + intros n i q; exact (IHa1 _ q).
     Qed.
 
     Lemma witnessSet_subset_arisingPkgs : forall S (p : Reduced.Package.t) psi,
@@ -1198,7 +1200,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Proof.
       intros S psi;
         induction psi
-          as [m ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
+          as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
       - split4; intros chis v; simpl; intro H;
           exfalso; exact (SOpt.empty_in _ H).
       - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
@@ -1261,7 +1263,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Proof.
       unfold SyntheticName; intros S psi;
         induction psi
-          as [m ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
+          as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
       - split4; intros n v; simpl; intro H;
           exfalso; exact (SOpt.empty_in _ H).
       - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
@@ -1322,21 +1324,21 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       rewrite !Reduced.PackageSet.union_spec, SOpt.mem_map, SOet.mem_unionMap,
         mem_absentPkgs.
       split.
-      - intros [H | [[[q chi] [He Hy]] | [n [Hn [Ha ->]]]]];
+      - intros [H | [[[q psi] [He Hp']] | [n [Hn [Ha ->]]]]];
           [left; exact H | |].
-        + right; left; cbn beta iota in Hy.
+        + right; left; cbn beta iota in Hp'.
           destruct (PackageSet.mem q S) eqn:E;
-            [| exfalso; exact (SOpt.empty_in _ Hy)].
-          exists q, chi; split; [exact He |];
-            split; [apply PackageSet.mem_spec; exact E | exact Hy].
+            [| exfalso; exact (SOpt.empty_in _ Hp')].
+          exists q, psi; split; [exact He |];
+            split; [apply PackageSet.mem_spec; exact E | exact Hp'].
         + right; right; apply Source.mem_absentIn in Hn;
             destruct Hn as [Hn Hnone].
           exists n; auto.
-      - intros [H | [[q [chi [Hd [HqS Hy]]]] | [n [Hn [Ha [Hnone ->]]]]]];
+      - intros [H | [[q [psi [Hd [HqS Hp']]]] | [n [Hn [Ha [Hnone ->]]]]]];
           [left; exact H | |].
-        + right; left; exists (q, chi); split; [exact Hd |].
+        + right; left; exists (q, psi); split; [exact Hd |].
           apply PackageSet.mem_spec in HqS; cbn beta iota;
-            rewrite HqS; exact Hy.
+            rewrite HqS; exact Hp'.
         + right; right; exists n; split; [| split; [exact Ha | reflexivity]].
           apply Source.mem_absentIn; auto.
     Qed.
@@ -1359,7 +1361,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         DependencyRel.In (p, psi) D -> PackageSet.In p S ->
         Reduced.PackageSet.Subset (witnessSet S psi) (coreResolution R D S).
     Proof.
-      intros S R D p psi Hd HpS y Hy; apply mem_coreResolution; right; left.
+      intros S R D p psi Hd HpS q Hq; apply mem_coreResolution; right; left.
       exists p, psi; auto.
     Qed.
 
@@ -1400,7 +1402,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Proof.
       intros S psi;
         induction psi
-          as [m ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
+          as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
       - split4; intros Hyp chis i; simpl; intro H;
           exfalso; exact (SOpt.empty_in _ H).
       - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
@@ -1490,15 +1492,15 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Proof.
       intros S R D chis i Hclo H; apply mem_coreResolution in H.
       destruct H
-        as [[p [_ Hp]] | [[p [chi [Hd [HpS Hw]]]] | [n [_ [_ [_ Hn]]]]]].
-      - destruct p as [pn pv]; unfold embedPkg in Hp; discriminate.
-      - assert (Hsat : Satisfies S chi) by exact (Hclo p HpS chi Hd).
-        destruct (proj1 (witnessSet_disj_mono_aux S chi) Hsat chis i Hw)
-          as [h [Hh [Hsh Hsubh]]].
-        exists h; split; [exact Hh |]; split; [exact Hsh |].
-        intros q Hy;
-          apply (witnessSet_subset_coreResolution S R D p chi Hd HpS), Hsubh;
-          exact Hy.
+        as [[p [_ Hp]] | [[p [psi [Hd [HpS Hw]]]] | [n [_ [_ [_ Hn]]]]]].
+      - destruct p as [n v]; unfold embedPkg in Hp; discriminate.
+      - assert (Hsat : Satisfies S psi) by exact (Hclo p HpS psi Hd).
+        destruct (proj1 (witnessSet_disj_mono_aux S psi) Hsat chis i Hw)
+          as [chi [Hchi [Hschi Hsubchi]]].
+        exists chi; split; [exact Hchi |]; split; [exact Hschi |].
+        intros q Hq;
+          apply (witnessSet_subset_coreResolution S R D p psi Hd HpS), Hsubchi;
+          exact Hq.
       - discriminate Hn.
     Qed.
 
@@ -1525,21 +1527,21 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               (Satisfies S_Psi psi /\
                  Reduced.PackageSet.Subset (witnessSet S_Psi psi) S) ->
               forall (q : Reduced.Package.t) (n : NameOT.t)
-                (ws : Reduced.VSet.t),
-                Reduced.DependencyRel.In (q, (n, ws)) (encode Vq q0 psi) ->
+                (vs : Reduced.VSet.t),
+                Reduced.DependencyRel.In (q, (n, vs)) (encode Vq q0 psi) ->
                 Reduced.PackageSet.In q S ->
-                exists v, Reduced.VSet.In v ws /\
+                exists v, Reduced.VSet.In v vs /\
                   Reduced.PackageSet.In (n, v) S) /\
           (forall q0 : Reduced.Package.t,
               ~ Reduced.PackageSet.In q0 S \/
               (~ Satisfies S_Psi psi /\
                Reduced.PackageSet.Subset (witnessSetNeg S_Psi psi) S) ->
               forall (q : Reduced.Package.t) (n : NameOT.t)
-                (ws : Reduced.VSet.t),
-                Reduced.DependencyRel.In (q, (n, ws))
+                (vs : Reduced.VSet.t),
+                Reduced.DependencyRel.In (q, (n, vs))
                   (encodeNNFneg Vq q0 psi) ->
                 Reduced.PackageSet.In q S ->
-                exists v, Reduced.VSet.In v ws /\
+                exists v, Reduced.VSet.In v vs /\
                   Reduced.PackageSet.In (n, v) S) /\
           (forall (n' : Name.t) (i0 : nat),
               (forall k chi, List.nth_error (spine psi) k = Some chi ->
@@ -1547,11 +1549,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                  (Satisfies S_Psi chi /\
                   Reduced.PackageSet.Subset (witnessSet S_Psi chi) S)) ->
               forall (q : Reduced.Package.t) (n : NameOT.t)
-                (ws : Reduced.VSet.t),
-                Reduced.DependencyRel.In (q, (n, ws))
+                (vs : Reduced.VSet.t),
+                Reduced.DependencyRel.In (q, (n, vs))
                   (encodeDisj Vq n' i0 psi) ->
                 Reduced.PackageSet.In q S ->
-                exists v, Reduced.VSet.In v ws /\
+                exists v, Reduced.VSet.In v vs /\
                   Reduced.PackageSet.In (n, v) S) /\
           (forall (n' : Name.t) (i0 : nat),
               (forall k chi, List.nth_error (negSpine psi) k = Some chi ->
@@ -1559,11 +1561,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                  (Satisfies S_Psi chi /\
                   Reduced.PackageSet.Subset (witnessSet S_Psi chi) S)) ->
               forall (q : Reduced.Package.t) (n : NameOT.t)
-                (ws : Reduced.VSet.t),
-                Reduced.DependencyRel.In (q, (n, ws))
+                (vs : Reduced.VSet.t),
+                Reduced.DependencyRel.In (q, (n, vs))
                   (encodeConjNeg Vq n' i0 psi) ->
                 Reduced.PackageSet.In q S ->
-                exists v, Reduced.VSet.In v ws /\
+                exists v, Reduced.VSet.In v vs /\
                   Reduced.PackageSet.In (n, v) S).
     Proof.
       intros S_Psi Vq ns S Hemb HVq Hbot Htot Hdisj psi.
@@ -1591,7 +1593,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       - assert (Hm : NSet.In m ns)
           by (apply Hsub; simpl; apply NSet.singleton_spec; reflexivity).
         split4.
-        + intros q0 Hwit q n ws Henc Hqw.
+        + intros q0 Hwit q n vs' Henc Hqw.
           apply SOed.singleton_in in Henc; injection Henc as -> -> ->.
           destruct Hwit as [Hq0 | [Hsat _]]; [exfalso; exact (Hq0 Hqw) |].
           destruct Hsat as [u [Hu HuS]].
@@ -1599,11 +1601,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             [unfold embedVS; apply SOvv.mem_map;
              exists u; split; [exact Hu | reflexivity]
             | exact (Hemb (m, u) HuS)].
-        + intros q0 Hwit q n ws Henc Hqw.
+        + intros q0 Hwit q n vs' Henc Hqw.
           apply SOed.singleton_in in Henc; injection Henc as -> -> ->.
           destruct Hwit as [Hq0 | [Hns _]]; [exfalso; exact (Hq0 Hqw) |].
           exact (Hneg m vs Hm Hns).
-        + intros n' i0 Hspine q n ws Henc Hqw.
+        + intros n' i0 Hspine q n vs' Henc Hqw.
           assert (Hwit := Hspine 0 (FAtom m vs) eq_refl);
             replace (i0 + 0) with i0 in Hwit by lia.
           apply SOed.singleton_in in Henc; injection Henc as -> -> ->.
@@ -1613,32 +1615,32 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             [unfold embedVS; apply SOvv.mem_map;
              exists u; split; [exact Hu | reflexivity]
             | exact (Hemb (m, u) HuS)].
-        + intros n' i0 Hspine q n ws Henc Hqw.
+        + intros n' i0 Hspine q n vs' Henc Hqw.
           assert (Hwit := Hspine 0 (FNeg (FAtom m vs)) eq_refl);
             replace (i0 + 0) with i0 in Hwit by lia.
           apply SOed.singleton_in in Henc; injection Henc as -> -> ->.
           destruct Hwit as [Hq0 | [Hns _]]; [exfalso; exact (Hq0 Hqw) |].
           exact (Hneg m vs Hm Hns).
       - assert (Hsa : NSet.Subset (fnames psiL) ns)
-          by (intros x Hx; apply Hsub; simpl; apply NSet.union_spec; left; exact Hx).
+          by (intros n Hn; apply Hsub; simpl; apply NSet.union_spec; left; exact Hn).
         assert (Hsb : NSet.Subset (fnames psiR) ns)
-          by (intros x Hx; apply Hsub; simpl; apply NSet.union_spec; right; exact Hx).
+          by (intros n Hn; apply Hsub; simpl; apply NSet.union_spec; right; exact Hn).
         destruct (IHa Hsa) as (IHa1 & IHa2 & IHa3 & IHa4);
           destruct (IHb Hsb) as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-        + intros q0 Hwit q n ws Henc Hqw.
+        + intros q0 Hwit q n vs Henc Hqw.
           apply Reduced.DependencyRel.union_spec in Henc;
             destruct Henc as [He | He].
-          * refine (IHa1 q0 _ q n ws He Hqw).
+          * refine (IHa1 q0 _ q n vs He Hqw).
             destruct Hwit as [Hq0 | [Hsat Hsub']];
               [left; exact Hq0 | right; split; [exact (proj1 Hsat) |]];
-              intros p' Hy; apply Hsub', Reduced.PackageSet.union_spec;
-                left; exact Hy.
-          * refine (IHb1 q0 _ q n ws He Hqw).
+              intros p' Hp'; apply Hsub', Reduced.PackageSet.union_spec;
+                left; exact Hp'.
+          * refine (IHb1 q0 _ q n vs He Hqw).
             destruct Hwit as [Hq0 | [Hsat Hsub']];
               [left; exact Hq0 | right; split; [exact (proj2 Hsat) |]];
-              intros p' Hy; apply Hsub', Reduced.PackageSet.union_spec;
-                right; exact Hy.
-        + intros q0 Hwit q n ws Henc Hqw.
+              intros p' Hp'; apply Hsub', Reduced.PackageSet.union_spec;
+                right; exact Hp'.
+        + intros q0 Hwit q n vs Henc Hqw.
           apply SOed.add_in in Henc; destruct Henc as [He | He].
           * injection He as -> -> ->.
             destruct Hwit as [Hq0 | [_ Hsub']]; [exfalso; exact (Hq0 Hqw) |].
@@ -1654,7 +1656,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           * apply Reduced.DependencyRel.union_spec in He;
               destruct He as [He | He].
             -- refine (IHa2 (Name.Disjunct (FNeg psiL :: negSpine psiR),
-                             Version.Idx 0) _ q n ws He Hqw).
+                             Version.Idx 0) _ q n vs He Hqw).
                destruct (Reduced.PackageSet.mem
                            (Name.Disjunct (FNeg psiL :: negSpine psiR),
                             Version.Idx 0) S) eqn:EM.
@@ -1665,7 +1667,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                ++ left; intro Hin; apply Reduced.PackageSet.mem_spec in Hin;
                     discriminate (eq_trans (eq_sym Hin) EM).
             -- refine (IHb4 (Name.Disjunct (FNeg psiL :: negSpine psiR)) 1
-                         _ q n ws He Hqw).
+                         _ q n vs He Hqw).
                intros k chi Hg.
                assert (Hg' : List.nth_error (FNeg psiL :: negSpine psiR)
                                (1 + k) = Some chi) by exact Hg.
@@ -1678,40 +1680,40 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                   right; split; [exact Hsg | exact Hsub'].
                ++ left; intro Hin; apply Reduced.PackageSet.mem_spec in Hin;
                     discriminate (eq_trans (eq_sym Hin) EM).
-        + intros n' i0 Hspine q n ws Henc Hqw.
+        + intros n' i0 Hspine q n vs Henc Hqw.
           assert (Hwit := Hspine 0 (FConj psiL psiR) eq_refl);
             replace (i0 + 0) with i0 in Hwit by lia.
           apply Reduced.DependencyRel.union_spec in Henc;
             destruct Henc as [He | He].
-          * refine (IHa1 (n', Version.Idx i0) _ q n ws He Hqw).
+          * refine (IHa1 (n', Version.Idx i0) _ q n vs He Hqw).
             destruct Hwit as [Hq0 | [Hsat Hsub']];
               [left; exact Hq0 | right; split; [exact (proj1 Hsat) |]];
-              intros p' Hy; apply Hsub', Reduced.PackageSet.union_spec;
-                left; exact Hy.
-          * refine (IHb1 (n', Version.Idx i0) _ q n ws He Hqw).
+              intros p' Hp'; apply Hsub', Reduced.PackageSet.union_spec;
+                left; exact Hp'.
+          * refine (IHb1 (n', Version.Idx i0) _ q n vs He Hqw).
             destruct Hwit as [Hq0 | [Hsat Hsub']];
               [left; exact Hq0 | right; split; [exact (proj2 Hsat) |]];
-              intros p' Hy; apply Hsub', Reduced.PackageSet.union_spec;
-                right; exact Hy.
-        + intros n' i0 Hspine q n ws Henc Hqw.
+              intros p' Hp'; apply Hsub', Reduced.PackageSet.union_spec;
+                right; exact Hp'.
+        + intros n' i0 Hspine q n vs Henc Hqw.
           apply Reduced.DependencyRel.union_spec in Henc;
             destruct Henc as [He | He].
-          * refine (IHa2 (n', Version.Idx i0) _ q n ws He Hqw).
+          * refine (IHa2 (n', Version.Idx i0) _ q n vs He Hqw).
             assert (Hwit := Hspine 0 (FNeg psiL) eq_refl);
               replace (i0 + 0) with i0 in Hwit by lia.
             exact Hwit.
-          * refine (IHb4 n' (Datatypes.S i0) _ q n ws He Hqw).
+          * refine (IHb4 n' (Datatypes.S i0) _ q n vs He Hqw).
             intros k chi Hg.
             assert (H := Hspine (Datatypes.S k) chi Hg).
             replace (Datatypes.S i0 + k) with (i0 + Datatypes.S k) by lia.
             exact H.
       - assert (Hsa : NSet.Subset (fnames psiL) ns)
-          by (intros x Hx; apply Hsub; simpl; apply NSet.union_spec; left; exact Hx).
+          by (intros n Hn; apply Hsub; simpl; apply NSet.union_spec; left; exact Hn).
         assert (Hsb : NSet.Subset (fnames psiR) ns)
-          by (intros x Hx; apply Hsub; simpl; apply NSet.union_spec; right; exact Hx).
+          by (intros n Hn; apply Hsub; simpl; apply NSet.union_spec; right; exact Hn).
         destruct (IHa Hsa) as (IHa1 & IHa2 & IHa3 & IHa4);
           destruct (IHb Hsb) as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-        + intros q0 Hwit q n ws Henc Hqw.
+        + intros q0 Hwit q n vs Henc Hqw.
           apply SOed.add_in in Henc; destruct Henc as [He | He].
           * injection He as -> -> ->.
             destruct Hwit as [Hq0 | [_ Hsub']]; [exfalso; exact (Hq0 Hqw) |].
@@ -1725,7 +1727,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           * apply Reduced.DependencyRel.union_spec in He;
               destruct He as [He | He].
             -- refine (IHa1 (Name.Disjunct (psiL :: spine psiR),
-                             Version.Idx 0) _ q n ws He Hqw).
+                             Version.Idx 0) _ q n vs He Hqw).
                destruct (Reduced.PackageSet.mem
                  (Name.Disjunct (psiL :: spine psiR),
                                        Version.Idx 0) S) eqn:EM.
@@ -1736,7 +1738,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                ++ left; intro Hin; apply Reduced.PackageSet.mem_spec in Hin;
                     discriminate (eq_trans (eq_sym Hin) EM).
             -- refine (IHb3 (Name.Disjunct (psiL :: spine psiR)) 1
-                         _ q n ws He Hqw).
+                         _ q n vs He Hqw).
                intros k chi Hg.
                assert (Hg' : List.nth_error (psiL :: spine psiR) (1 + k)
                              = Some chi) by exact Hg.
@@ -1749,73 +1751,73 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                   right; split; [exact Hsg | exact Hsub'].
                ++ left; intro Hin; apply Reduced.PackageSet.mem_spec in Hin;
                     discriminate (eq_trans (eq_sym Hin) EM).
-        + intros q0 Hwit q n ws Henc Hqw.
+        + intros q0 Hwit q n vs Henc Hqw.
           apply Reduced.DependencyRel.union_spec in Henc;
             destruct Henc as [He | He].
-          * refine (IHa2 q0 _ q n ws He Hqw).
+          * refine (IHa2 q0 _ q n vs He Hqw).
             destruct Hwit as [Hq0 | [Hns Hsub']];
               [left; exact Hq0
               | right; split; [intro Ha; exact (Hns (or_introl Ha)) |]];
-              intros p' Hy; apply Hsub', Reduced.PackageSet.union_spec;
-                left; exact Hy.
-          * refine (IHb2 q0 _ q n ws He Hqw).
+              intros p' Hp'; apply Hsub', Reduced.PackageSet.union_spec;
+                left; exact Hp'.
+          * refine (IHb2 q0 _ q n vs He Hqw).
             destruct Hwit as [Hq0 | [Hns Hsub']];
               [left; exact Hq0
               | right; split; [intro Hb; exact (Hns (or_intror Hb)) |]];
-              intros p' Hy; apply Hsub', Reduced.PackageSet.union_spec;
-                right; exact Hy.
-        + intros n' i0 Hspine q n ws Henc Hqw.
+              intros p' Hp'; apply Hsub', Reduced.PackageSet.union_spec;
+                right; exact Hp'.
+        + intros n' i0 Hspine q n vs Henc Hqw.
           apply Reduced.DependencyRel.union_spec in Henc;
             destruct Henc as [He | He].
-          * refine (IHa1 (n', Version.Idx i0) _ q n ws He Hqw).
+          * refine (IHa1 (n', Version.Idx i0) _ q n vs He Hqw).
             assert (Hwit := Hspine 0 psiL eq_refl);
               replace (i0 + 0) with i0 in Hwit by lia.
             exact Hwit.
-          * refine (IHb3 n' (Datatypes.S i0) _ q n ws He Hqw).
+          * refine (IHb3 n' (Datatypes.S i0) _ q n vs He Hqw).
             intros k chi Hg.
             assert (H := Hspine (Datatypes.S k) chi Hg).
             replace (Datatypes.S i0 + k) with (i0 + Datatypes.S k) by lia.
             exact H.
-        + intros n' i0 Hspine q n ws Henc Hqw.
+        + intros n' i0 Hspine q n vs Henc Hqw.
           assert (Hwit := Hspine 0 (FNeg (FDisj psiL psiR)) eq_refl);
             replace (i0 + 0) with i0 in Hwit by lia.
           apply Reduced.DependencyRel.union_spec in Henc;
             destruct Henc as [He | He].
-          * refine (IHa2 (n', Version.Idx i0) _ q n ws He Hqw).
+          * refine (IHa2 (n', Version.Idx i0) _ q n vs He Hqw).
             destruct Hwit as [Hq0 | [Hns Hsub']];
               [left; exact Hq0
               | right; split; [intro Ha; exact (Hns (or_introl Ha)) |]];
-              intros p' Hy; apply Hsub', Reduced.PackageSet.union_spec;
-                left; exact Hy.
-          * refine (IHb2 (n', Version.Idx i0) _ q n ws He Hqw).
+              intros p' Hp'; apply Hsub', Reduced.PackageSet.union_spec;
+                left; exact Hp'.
+          * refine (IHb2 (n', Version.Idx i0) _ q n vs He Hqw).
             destruct Hwit as [Hq0 | [Hns Hsub']];
               [left; exact Hq0
               | right; split; [intro Hb; exact (Hns (or_intror Hb)) |]];
-              intros p' Hy; apply Hsub', Reduced.PackageSet.union_spec;
-                right; exact Hy.
+              intros p' Hp'; apply Hsub', Reduced.PackageSet.union_spec;
+                right; exact Hp'.
       - destruct (IHa Hsub) as (IHa1 & IHa2 & IHa3 & IHa4); split4.
-        + intros q0 Hwit q n ws Henc Hqw.
-          exact (IHa2 q0 Hwit q n ws Henc Hqw).
-        + intros q0 Hwit q n ws Henc Hqw.
+        + intros q0 Hwit q n vs Henc Hqw.
+          exact (IHa2 q0 Hwit q n vs Henc Hqw).
+        + intros q0 Hwit q n vs Henc Hqw.
           destruct Hwit as [Hq0 | [Hnn Hsub']];
-            [exact (IHa1 q0 (or_introl Hq0) q n ws Henc Hqw)
+            [exact (IHa1 q0 (or_introl Hq0) q n vs Henc Hqw)
             | exact (IHa1 q0
                        (or_intror
                           (conj (satisfies_double_neg S_Psi psi' Hnn) Hsub'))
-                       q n ws Henc Hqw)].
-        + intros n' i0 Hspine q n ws Henc Hqw.
+                       q n vs Henc Hqw)].
+        + intros n' i0 Hspine q n vs Henc Hqw.
           assert (Hwit := Hspine 0 (FNeg psi') eq_refl);
             replace (i0 + 0) with i0 in Hwit by lia.
-          exact (IHa2 (n', Version.Idx i0) Hwit q n ws Henc Hqw).
-        + intros n' i0 Hspine q n ws Henc Hqw.
+          exact (IHa2 (n', Version.Idx i0) Hwit q n vs Henc Hqw).
+        + intros n' i0 Hspine q n vs Henc Hqw.
           assert (Hwit := Hspine 0 (FNeg (FNeg psi')) eq_refl);
             replace (i0 + 0) with i0 in Hwit by lia.
           destruct Hwit as [Hq0 | [Hnn Hsub']];
-            [exact (IHa1 (n', Version.Idx i0) (or_introl Hq0) q n ws Henc Hqw)
+            [exact (IHa1 (n', Version.Idx i0) (or_introl Hq0) q n vs Henc Hqw)
             | exact (IHa1 (n', Version.Idx i0)
                        (or_intror
                           (conj (satisfies_double_neg S_Psi psi' Hnn) Hsub'))
-                       q n ws Henc Hqw)].
+                       q n vs Henc Hqw)].
     Qed.
 
     Theorem formula_calculus_completeness :
@@ -1847,40 +1849,40 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             (coreResolution R D S) ->
           PackageSet.In (m, v) S).
       { intros m v Hv; apply mem_coreResolution in Hv.
-        destruct Hv as [[[pn pv] [Hp Hpe]] | [[p [chi [_ [_ Hw]]]]
+        destruct Hv as [[[n v'] [Hp Hpe]] | [[p [psi [_ [_ Hw]]]]
                        | [n [_ [_ [_ Hn]]]]]].
         - unfold embedPkg in Hpe; injection Hpe as -> ->; exact Hp.
         - exfalso; exact (witnessSet_not_orig _ _ _ _ Hw).
         - discriminate Hn. }
       assert (Hdisj := fun chis i => coreResolution_disj S R D chis i Hclo).
       constructor.
-      - intros p' Hy; apply mem_coreResolution in Hy.
+      - intros p' Hp'; apply mem_coreResolution in Hp'.
         apply mem_reduceReal.
-        destruct Hy as [[p [Hp ->]] | [[p [chi [Hd [_ Hw]]]]
+        destruct Hp' as [[p [Hp ->]] | [[p [psi [Hd [_ Hw]]]]
                        | [n [Hn [Ha [_ ->]]]]]].
         + left; exists p; split; [apply Hsub; exact Hp | reflexivity].
-        + right; left; exists p, chi; split; [exact Hd |].
-          exact (witnessSet_subset_arisingPkgs S (embedPkg p) chi _ Hw).
+        + right; left; exists p, psi; split; [exact Hd |].
+          exact (witnessSet_subset_arisingPkgs S (embedPkg p) psi _ Hw).
         + right; right; exists n; auto.
       - exact (Hemb r Hroot).
       - intros q Hq m vs Hd.
-        apply mem_reduceDeps in Hd; destruct Hd as [p [chi [Hpg Henc]]].
-        assert (Hfn : NSet.Subset (fnames chi) (depNames D)).
-        { intros x Hx; apply mem_depNames; exists p, chi; auto. }
+        apply mem_reduceDeps in Hd; destruct Hd as [p [psi [Hppsi Henc]]].
+        assert (Hfn : NSet.Subset (fnames psi) (depNames D)).
+        { intros n Hn; apply mem_depNames; exists p, psi; auto. }
         refine (proj1 (encode_dep_closure_aux S (Source.versions R) (depNames D)
-                         _ Hemb HVq Hbot Htot Hdisj chi Hfn)
+                         _ Hemb HVq Hbot Htot Hdisj psi Hfn)
                   (embedPkg p) _ q m vs Henc Hq).
         destruct (PackageSet.mem p S) eqn:Ep.
         + apply PackageSet.mem_spec in Ep.
-          right; split; [exact (Hclo p Ep chi Hpg) |].
-          exact (witnessSet_subset_coreResolution S R D p chi Hpg Ep).
-        + left; intro Hin; destruct p as [pn pv].
+          right; split; [exact (Hclo p Ep psi Hppsi) |].
+          exact (witnessSet_subset_coreResolution S R D p psi Hppsi Ep).
+        + left; intro Hin; destruct p as [n v].
           apply Horig, PackageSet.mem_spec in Hin; congruence.
       - intros n v v' Hv Hv'.
         apply mem_coreResolution in Hv, Hv'.
-        destruct Hv as [[[n1 w1] [Hp1 He1]] | [[p1 [g1 [Hd1 [Hp1 Hw1]]]]
+        destruct Hv as [[[n1 w1] [Hp1 He1]] | [[p1 [psi1 [Hd1 [Hp1 Hw1]]]]
                        | [m1 [_ [_ [Hn1 He1]]]]]];
-          destruct Hv' as [[[n2 w2] [Hp2 He2]] | [[p2 [g2 [Hd2 [Hp2 Hw2]]]]
+          destruct Hv' as [[[n2 w2] [Hp2 He2]] | [[p2 [psi2 [Hd2 [Hp2 Hw2]]]]
                           | [m2 [_ [_ [Hn2 He2]]]]]];
           unfold embedPkg in *.
         + injection He1 as -> ->; injection He2 as -> ->.
@@ -1936,7 +1938,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Proof.
         intros Vq psi;
           induction psi
-            as [o ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
+            as [o vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
         - split4.
           + intros q m w d H; apply SOed.singleton_in in H; congruence.
           + intros q m w d H; apply SOed.singleton_in in H; congruence.
@@ -1988,22 +1990,22 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Lemma encode_dependee_orig_aux : forall Vq psi,
-          (forall (q q' : Reduced.Package.t) m (ws : Reduced.VSet.t),
-              Reduced.DependencyRel.In (q', (Name.Orig m, ws))
+          (forall (q q' : Reduced.Package.t) m (vs : Reduced.VSet.t),
+              Reduced.DependencyRel.In (q', (Name.Orig m, vs))
                 (encode Vq q psi) ->
               NSet.In m (fnames psi)) /\
-          (forall (q q' : Reduced.Package.t) m (ws : Reduced.VSet.t),
-              Reduced.DependencyRel.In (q', (Name.Orig m, ws))
+          (forall (q q' : Reduced.Package.t) m (vs : Reduced.VSet.t),
+              Reduced.DependencyRel.In (q', (Name.Orig m, vs))
                 (encodeNNFneg Vq q psi) ->
               NSet.In m (fnames psi)) /\
           (forall (n : Name.t) (i0 : nat) (q' : Reduced.Package.t) m
-            (ws : Reduced.VSet.t),
-              Reduced.DependencyRel.In (q', (Name.Orig m, ws))
+            (vs : Reduced.VSet.t),
+              Reduced.DependencyRel.In (q', (Name.Orig m, vs))
                 (encodeDisj Vq n i0 psi) ->
               NSet.In m (fnames psi)) /\
           (forall (n : Name.t) (i0 : nat) (q' : Reduced.Package.t) m
-            (ws : Reduced.VSet.t),
-              Reduced.DependencyRel.In (q', (Name.Orig m, ws))
+            (vs : Reduced.VSet.t),
+              Reduced.DependencyRel.In (q', (Name.Orig m, vs))
                 (encodeConjNeg Vq n i0 psi) ->
               NSet.In m (fnames psi)).
       Proof.
@@ -2014,47 +2016,47 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             simpl; apply NSet.singleton_spec; reflexivity.
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
             destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-          + intros q q' m ws H; simpl in H; simpl.
+          + intros q q' m vs H; simpl in H; simpl.
             apply Reduced.DependencyRel.union_spec in H; apply NSet.union_spec;
               destruct H as [H | H];
               [left; exact (IHa1 _ _ _ _ H) | right; exact (IHb1 _ _ _ _ H)].
-          + intros q q' m ws H; simpl in H; simpl.
+          + intros q q' m vs H; simpl in H; simpl.
             apply SOed.add_in in H; destruct H as [H | H]; [discriminate |].
             apply Reduced.DependencyRel.union_spec in H; apply NSet.union_spec;
               destruct H as [H | H];
               [left; exact (IHa2 _ _ _ _ H) | right; exact (IHb4 _ _ _ _ _ H)].
-          + intros n i0 q' m ws H; simpl in H; simpl.
+          + intros n i0 q' m vs H; simpl in H; simpl.
             apply Reduced.DependencyRel.union_spec in H; apply NSet.union_spec;
               destruct H as [H | H];
               [left; exact (IHa1 _ _ _ _ H) | right; exact (IHb1 _ _ _ _ H)].
-          + intros n i0 q' m ws H; simpl in H; simpl.
+          + intros n i0 q' m vs H; simpl in H; simpl.
             apply Reduced.DependencyRel.union_spec in H; apply NSet.union_spec;
               destruct H as [H | H];
               [left; exact (IHa2 _ _ _ _ H) | right; exact (IHb4 _ _ _ _ _ H)].
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
             destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-          + intros q q' m ws H; simpl in H; simpl.
+          + intros q q' m vs H; simpl in H; simpl.
             apply SOed.add_in in H; destruct H as [H | H]; [discriminate |].
             apply Reduced.DependencyRel.union_spec in H; apply NSet.union_spec;
               destruct H as [H | H];
               [left; exact (IHa1 _ _ _ _ H) | right; exact (IHb3 _ _ _ _ _ H)].
-          + intros q q' m ws H; simpl in H; simpl.
+          + intros q q' m vs H; simpl in H; simpl.
             apply Reduced.DependencyRel.union_spec in H; apply NSet.union_spec;
               destruct H as [H | H];
               [left; exact (IHa2 _ _ _ _ H) | right; exact (IHb2 _ _ _ _ H)].
-          + intros n i0 q' m ws H; simpl in H; simpl.
+          + intros n i0 q' m vs H; simpl in H; simpl.
             apply Reduced.DependencyRel.union_spec in H; apply NSet.union_spec;
               destruct H as [H | H];
               [left; exact (IHa1 _ _ _ _ H) | right; exact (IHb3 _ _ _ _ _ H)].
-          + intros n i0 q' m ws H; simpl in H; simpl.
+          + intros n i0 q' m vs H; simpl in H; simpl.
             apply Reduced.DependencyRel.union_spec in H; apply NSet.union_spec;
               destruct H as [H | H];
               [left; exact (IHa2 _ _ _ _ H) | right; exact (IHb2 _ _ _ _ H)].
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4); split4.
-          + intros q q' m ws H; exact (IHa2 _ _ _ _ H).
-          + intros q q' m ws H; exact (IHa1 _ _ _ _ H).
-          + intros n i0 q' m ws H; exact (IHa2 _ _ _ _ H).
-          + intros n i0 q' m ws H; exact (IHa1 _ _ _ _ H).
+          + intros q q' m vs H; exact (IHa2 _ _ _ _ H).
+          + intros q q' m vs H; exact (IHa1 _ _ _ _ H).
+          + intros n i0 q' m vs H; exact (IHa2 _ _ _ _ H).
+          + intros n i0 q' m vs H; exact (IHa1 _ _ _ _ H).
       Qed.
 
       Lemma encode_agree_aux : forall Vq Vq' psi,
@@ -2190,7 +2192,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               Reduced.PackageSet.In (n', v) (syntheticPkgs n')).
       Proof.
         induction psi
-          as [m ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
+          as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
         - split4; intros; exfalso; eapply SOpt.empty_in; eassumption.
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
             destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
@@ -2264,7 +2266,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Proof.
         intros Vq psi;
           induction psi
-            as [m ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
+            as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
         - split4; intros; apply SOed.singleton_in in H;
             injection H as -> -> ->;
             cbn [fst snd syntheticPkgs]; apply Reduced.PackageSet.empty_subset.
@@ -2334,11 +2336,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Lemma reachable_instNames : forall R D (m : N.t),
-          (exists p h,
-            Reduced.DependencyRel.In (p, (Name.Orig m, h)) (reduceDeps R D)) ->
+          (exists p vs,
+            Reduced.DependencyRel.In (p, (Name.Orig m, vs)) (reduceDeps R D)) ->
           NSet.In m (instNames R D).
       Proof.
-        intros R D m [p [h Hd]]; apply mem_reduceDeps in Hd.
+        intros R D m [p [vs Hd]]; apply mem_reduceDeps in Hd.
         destruct Hd as [q [psi [Hq He]]].
         apply mem_instNames; right; apply mem_depNames; exists q, psi.
         split; [exact Hq |].
@@ -2355,13 +2357,14 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         rewrite !SOvv.add_in, Reduced.mem_versions, mem_reduceReal.
         unfold embedVS; rewrite SOvv.mem_map.
         split.
-        - intros [-> | [[[qn qv] [HR Hq]] | [[p [psi [_ Hw]]] | [m [_ [_ Hy]]]]]];
+        - intros [-> | [[[m u] [HR Hq]] | [[p [psi [_ Hw]]]
+                                           | [m [_ [_ Hp']]]]]];
             [left; reflexivity | | |].
           + unfold embedPkg in Hq; injection Hq as -> ->.
-            right; exists qv; split; [apply Source.mem_versions; exact HR |].
+            right; exists u; split; [apply Source.mem_versions; exact HR |].
             reflexivity.
           + exfalso; exact (arisingPkgs_not_orig _ _ _ _ Hw).
-          + injection Hy as -> ->; left; reflexivity.
+          + injection Hp' as -> ->; left; reflexivity.
         - intros [-> | [v [Hv ->]]]; [left; reflexivity |].
           right; left; exists (n, v); split; [| reflexivity].
           apply Source.mem_versions; exact Hv.
@@ -2370,8 +2373,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Theorem versions_lookupOrig :
         forall R D (m : N.t) (u : V.t) (n : N.t),
           PackageSet.In (m, u) R ->
-          (exists p h,
-            Reduced.DependencyRel.In (p, (Name.Orig n, h)) (reduceDeps R D)) \/
+          (exists p vs,
+            Reduced.DependencyRel.In (p, (Name.Orig n, vs)) (reduceDeps R D)) \/
           n = m ->
           AbsentNames.hasAbsent n = true ->
           Reduced.versions (reduceReal R D) (Name.Orig n) =
@@ -2390,12 +2393,12 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         rewrite Reduced.mem_versions, mem_reduceReal, SOvv.add_in.
         unfold embedVS; rewrite SOvv.mem_map.
         split.
-        - intros [[[qn qv] [HR Hq]] | [[p [psi [_ Hw]]] | [m' [_ [_ Hy]]]]].
+        - intros [[[m' u'] [HR Hq]] | [[p [psi [_ Hw]]] | [m' [_ [_ Hp']]]]].
           + unfold embedPkg in Hq; injection Hq as -> ->.
-            right; exists qv; split; [| reflexivity].
+            right; exists u'; split; [| reflexivity].
             apply Source.mem_versions, PackageSetFibred.mem_tailFibre; auto.
           + exfalso; exact (arisingPkgs_not_orig _ _ _ _ Hw).
-          + injection Hy as -> ->; left; reflexivity.
+          + injection Hp' as -> ->; left; reflexivity.
         - intros [-> | [v [Hv ->]]].
           + right; right; exists n; auto.
           + apply Source.mem_versions, PackageSetFibred.mem_tailFibre in Hv.
@@ -2412,12 +2415,12 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         rewrite Reduced.mem_versions, mem_reduceReal.
         unfold embedVS; rewrite SOvv.mem_map.
         split.
-        - intros [[[qn qv] [HR Hq]] | [[p [psi [_ Hw]]] | [m [_ [Hn Hy]]]]].
+        - intros [[[m u] [HR Hq]] | [[p [psi [_ Hw]]] | [m [_ [Hn Hp']]]]].
           + unfold embedPkg in Hq; injection Hq as -> ->.
-            exists qv; split; [| reflexivity].
+            exists u; split; [| reflexivity].
             apply Source.mem_versions, PackageSetFibred.mem_tailFibre; auto.
           + exfalso; exact (arisingPkgs_not_orig _ _ _ _ Hw).
-          + injection Hy as -> _; rewrite Ha in Hn; discriminate Hn.
+          + injection Hp' as -> _; rewrite Ha in Hn; discriminate Hn.
         - intros [v [Hv ->]].
           apply Source.mem_versions, PackageSetFibred.mem_tailFibre in Hv.
           destruct Hv as [Hv _].
@@ -2450,8 +2453,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Proof.
         intros D n; unfold ownNegDepNames; rewrite SOen.mem_unionMap.
         split.
-        - intros [[q chi] [He Hn]]; exists q, chi; split; [exact He | exact Hn].
-        - intros [q [chi [Hq Hn]]]; exists (q, chi); split;
+        - intros [[q psi] [He Hn]]; exists q, psi; split; [exact He | exact Hn].
+        - intros [q [psi [Hq Hn]]]; exists (q, psi); split;
             [exact Hq | exact Hn].
       Qed.
 
@@ -2483,7 +2486,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               apply Reduced.DependencyRel.union_spec.
             destruct H as [H | H]; [left | right];
               [refine (IHa1 _ _ _ _ _ H) | refine (IHb1 _ _ _ _ _ H)];
-              intros m Hx; apply Hag; simpl; apply NSet.union_spec; tauto.
+              intros m Hm; apply Hag; simpl; apply NSet.union_spec; tauto.
           + apply SOed.add_in in H; apply SOed.add_in.
             destruct H as [H | H]; [left; exact H | exfalso].
             apply Reduced.DependencyRel.union_spec in H; destruct H as [H | H];
@@ -2508,7 +2511,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               apply Reduced.DependencyRel.union_spec.
             destruct H as [H | H]; [left | right];
               [refine (IHa2 _ _ _ _ _ H) | refine (IHb2 _ _ _ _ _ H)];
-              intros m Hx; apply Hag; simpl; apply NSet.union_spec; tauto.
+              intros m Hm; apply Hag; simpl; apply NSet.union_spec; tauto.
         - destruct IHa as [IHa1 IHa2]; split; intros Hag q n w d H;
             simpl in H |- *;
             [exact (IHa2 Hag _ _ _ _ H) | exact (IHa1 Hag _ _ _ _ H)].
@@ -2524,9 +2527,9 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         rewrite !mem_reduceDepsBy.
         split; intros [p [psi [Hd He]]]; exists p, psi; split; try exact Hd.
         - exact (proj1 (encode_agreeOwn_aux Vq Vq' psi)
-                   (fun m Hx => Hag p psi m Hd Hx) _ _ _ _ He).
+                   (fun m Hm => Hag p psi m Hd Hm) _ _ _ _ He).
         - exact (proj1 (encode_agreeOwn_aux Vq' Vq psi)
-                   (fun m Hx => eq_sym (Hag p psi m Hd Hx)) _ _ _ _ He).
+                   (fun m Hm => eq_sym (Hag p psi m Hd Hm)) _ _ _ _ He).
       Qed.
 
       Lemma dependees_tailFibreBy : forall Vq D m v,
@@ -2540,7 +2543,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         split.
         - intros [p [psi [Hd He]]].
           assert (E := proj1 (encode_depender_orig_aux Vq psi) _ _ _ _ He).
-          destruct p as [pn pv]; unfold embedPkg in E; injection E as -> ->.
+          destruct p as [n v']; unfold embedPkg in E; injection E as -> ->.
           exists (m, v), psi; split; [| exact He].
           apply DependencyRelFibred.mem_tailFibre; auto.
         - intros [p [psi [Hd He]]].
@@ -2560,7 +2563,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Proof.
         intros R D Vq n v HVq; unfold reduceDeps.
         rewrite dependees_tailFibreBy; apply dependees_origAgree.
-        intros p psi x Hpf Hx; symmetry; apply HVq.
+        intros p psi m Hpf Hm; symmetry; apply HVq.
         apply mem_ownNegDepNames; exists p, psi; auto.
       Qed.
 
@@ -2586,36 +2589,36 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Proof.
         intros R D n; apply Reduced.dependees_empty_iff; intros h H.
         apply mem_reduceDeps in H.
-        destruct H as [[pn pv] [psi [_ He]]].
+        destruct H as [[n' v] [psi [_ He]]].
         assert (E := proj1 (encode_depender_orig_aux (Source.versions R) psi)
                        _ _ _ _ He).
         unfold embedPkg in E; discriminate.
       Qed.
 
       Theorem versions_lookupDisjunct : forall R D (chis : list Formula),
-          (exists p h,
-              Reduced.DependencyRel.In (p, (Name.Disjunct chis, h))
+          (exists p vs,
+              Reduced.DependencyRel.In (p, (Name.Disjunct chis, vs))
                 (reduceDeps R D)) ->
           Reduced.versions (reduceReal R D) (Name.Disjunct chis) =
           idxSet (List.length chis).
       Proof.
-        intros R D chis [p [h Hd]].
-        apply mem_reduceDeps in Hd; destruct Hd as [r [chi [HD He]]].
+        intros R D chis [p [vs Hd]].
+        apply mem_reduceDeps in Hd; destruct Hd as [q [psi [HD He]]].
         pose proof (proj1
-          (encode_dependee_synthetic_aux (Source.versions R) chi)
-                      (embedPkg r) p (Name.Disjunct chis) h He) as Hsub.
+          (encode_dependee_synthetic_aux (Source.versions R) psi)
+                      (embedPkg q) p (Name.Disjunct chis) vs He) as Hsub.
         cbn [fst snd] in Hsub.
         apply Reduced.VSet.ext; intro w.
         rewrite Reduced.mem_versions, mem_idxSet, mem_reduceReal.
         split.
-        - intros [[[qn qv] [_ Hq]] | [[r1 [g1 [_ Hw]]] | [n [_ [_ Hy]]]]].
+        - intros [[[m u] [_ Hq]] | [[q1 [psi1 [_ Hw]]] | [n [_ [_ Hp']]]]].
           + unfold embedPkg in Hq; discriminate Hq.
-          + pose proof (proj1 (arisingPkgs_synthetic_aux g1) _ _ _ Hw) as Hg.
+          + pose proof (proj1 (arisingPkgs_synthetic_aux psi1) _ _ _ Hw) as Hg.
             cbn [fst syntheticPkgs] in Hg; apply mem_idxPkgs in Hg.
             destruct Hg as [i [Hi Hq]]; exists i;
               split; [exact Hi | congruence].
-          + discriminate Hy.
-        - intros [i [Hi ->]]; right; left; exists r, chi; split; [exact HD |].
+          + discriminate Hp'.
+        - intros [i [Hi ->]]; right; left; exists q, psi; split; [exact HD |].
           apply Hsub; cbn [syntheticPkgs]; apply mem_idxPkgs;
             exists i; split; [exact Hi | reflexivity].
       Qed.
@@ -2630,7 +2633,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Proof.
         intros Vq psi;
           induction psi
-            as [m ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa];
+            as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa];
           intros n i0 j chi d Hg Hd; simpl in Hg.
         - destruct j as [| j]; [| destruct j; discriminate].
           injection Hg as <-; replace (i0 + 0) with i0 in * by lia; exact Hd.
@@ -2657,7 +2660,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Proof.
         intros Vq psi;
           induction psi
-            as [m ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa];
+            as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa];
           intros n i0 j chi d Hg Hd; simpl in Hg.
         - destruct j as [| j]; [| destruct j; discriminate].
           injection Hg as <-; replace (i0 + 0) with i0 in * by lia; exact Hd.
@@ -2715,7 +2718,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Proof.
         intros Vq psi;
           induction psi
-            as [m ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
+            as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
         - split4; intros; exfalso; eapply SOpt.empty_in; eassumption.
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
             destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
@@ -2852,7 +2855,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Proof.
         intros Vq psi;
           induction psi
-            as [m ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
+            as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
         - split4.
           + intros q chis i d H; apply SOed.singleton_in in H;
               left; congruence.
@@ -2860,12 +2863,12 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               left; congruence.
           + intros n i0 chis i d H; apply SOed.singleton_in in H;
               injection H as H1 H2 H3; left; split; [congruence |].
-            exists 0, (FAtom m ws); subst i;
+            exists 0, (FAtom m vs); subst i;
               split; [lia | split; [reflexivity |]].
             apply SOed.singleton_in; subst d; reflexivity.
           + intros n i0 chis i d H; apply SOed.singleton_in in H;
               injection H as H1 H2 H3; left; split; [congruence |].
-            exists 0, (FNeg (FAtom m ws)); subst i;
+            exists 0, (FNeg (FAtom m vs)); subst i;
               split; [lia | split; [reflexivity |]].
             simpl; apply SOed.singleton_in; subst d; reflexivity.
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
@@ -2996,8 +2999,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           end.
       Proof.
         intros R D chis i H; apply mem_reduceReal in H.
-        destruct H as [[[pn pv] [_ Hq]] | [[p [psi [HD Hw]]] | [n [_ [_ Hy]]]]];
-          [unfold embedPkg in Hq; discriminate Hq | | discriminate Hy].
+        destruct H as [[[n v] [_ Hq]] | [[p [psi [HD Hw]]] | [n [_ [_ Hp']]]]];
+          [unfold embedPkg in Hq; discriminate Hq | | discriminate Hp'].
         pose proof (proj1 (arisingPkgs_synthetic_aux psi) _ _ _ Hw) as Hgd.
         cbn [fst syntheticPkgs] in Hgd; apply mem_idxPkgs in Hgd.
         destruct Hgd as [k [Hk Hi]].
@@ -3010,7 +3013,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         - intros [q [psi' [_ He]]].
           destruct (proj1 (encode_alt_aux (Source.versions R) psi') _ _ _ _ He)
             as [Eq | [chi' [Hg' Hin]]].
-          + destruct q as [qn qv]; unfold embedPkg in Eq; simpl in Eq;
+          + destruct q as [m u]; unfold embedPkg in Eq; simpl in Eq;
               discriminate.
           + rewrite E in Hg'; injection Hg' as <-; exact Hin.
         - intro Hin; exists p, psi; split; [exact HD |].
@@ -3023,15 +3026,15 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Proof.
         induction psi
           as [o vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa];
-          intros m Hx; cbn [negNames fnames] in *.
-        - destruct (NSet.empty_spec Hx).
-        - apply NSet.union_spec in Hx; apply NSet.union_spec.
-          destruct Hx as [Hx | Hx];
-            [left; exact (IHa _ Hx) | right; exact (IHb _ Hx)].
-        - apply NSet.union_spec in Hx; apply NSet.union_spec.
-          destruct Hx as [Hx | Hx];
-            [left; exact (IHa _ Hx) | right; exact (IHb _ Hx)].
-        - exact Hx.
+          intros m Hm; cbn [negNames fnames] in *.
+        - destruct (NSet.empty_spec Hm).
+        - apply NSet.union_spec in Hm; apply NSet.union_spec.
+          destruct Hm as [Hm | Hm];
+            [left; exact (IHa _ Hm) | right; exact (IHb _ Hm)].
+        - apply NSet.union_spec in Hm; apply NSet.union_spec.
+          destruct Hm as [Hm | Hm];
+            [left; exact (IHa _ Hm) | right; exact (IHb _ Hm)].
+        - exact Hm.
       Qed.
 
       Lemma spine_negNames : forall psiR chi m,
@@ -3040,10 +3043,10 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Proof.
         induction psiR
           as [o vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa];
-          intros chi m Hg Hx; cbn [spine] in Hg;
-          try (destruct Hg as [<- | []]; exact Hx).
+          intros chi m Hg Hm; cbn [spine] in Hg;
+          try (destruct Hg as [<- | []]; exact Hm).
         destruct Hg as [<- | Hg]; cbn [negNames]; apply NSet.union_spec;
-          [left; exact Hx | right; exact (IHb _ _ Hg Hx)].
+          [left; exact Hm | right; exact (IHb _ _ Hg Hm)].
       Qed.
 
       Lemma negSpine_negNames : forall psiR chi m,
@@ -3052,10 +3055,10 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Proof.
         induction psiR
           as [o vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa];
-          intros chi m Hg Hx; cbn [negSpine] in Hg;
-          try (destruct Hg as [<- | []]; exact Hx).
+          intros chi m Hg Hm; cbn [negSpine] in Hg;
+          try (destruct Hg as [<- | []]; exact Hm).
         destruct Hg as [<- | Hg]; cbn [fnames]; apply NSet.union_spec;
-          [left; exact Hx | right; exact (IHb _ _ Hg Hx)].
+          [left; exact Hm | right; exact (IHb _ _ Hg Hm)].
       Qed.
 
       Lemma arisingPkgs_negNames_aux : forall psi : Formula,
@@ -3085,69 +3088,69 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         - split4; intros; exfalso; eapply SOpt.empty_in; eassumption.
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
             destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-          + intros p chis v chi m H Hg Hx; simpl in H; cbn [negNames].
+          + intros p chis v chi m H Hg Hm; simpl in H; cbn [negNames].
             apply NSet.union_spec; apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H];
-              [left; exact (IHa1 _ _ _ _ _ H Hg Hx)
-              | right; exact (IHb1 _ _ _ _ _ H Hg Hx)].
-          + intros p chis v chi m H Hg Hx; simpl in H; cbn [fnames].
+              [left; exact (IHa1 _ _ _ _ _ H Hg Hm)
+              | right; exact (IHb1 _ _ _ _ _ H Hg Hm)].
+          + intros p chis v chi m H Hg Hm; simpl in H; cbn [fnames].
             apply NSet.union_spec.
             apply Reduced.PackageSet.union_spec in H; destruct H as [H | H];
               [| apply Reduced.PackageSet.union_spec in H;
                 destruct H as [H | H]].
             * apply mem_idxPkgs in H; destruct H as [k [_ E]].
               injection E as -> _; destruct Hg as [<- | Hg];
-                [left; exact Hx
-                | right; exact (negSpine_negNames _ _ _ Hg Hx)].
-            * left; exact (IHa2 _ _ _ _ _ H Hg Hx).
-            * right; exact (IHb4 _ _ _ _ _ _ H Hg Hx).
-          + intros n i chis v chi m H Hg Hx; simpl in H; cbn [negNames].
+                [left; exact Hm
+                | right; exact (negSpine_negNames _ _ _ Hg Hm)].
+            * left; exact (IHa2 _ _ _ _ _ H Hg Hm).
+            * right; exact (IHb4 _ _ _ _ _ _ H Hg Hm).
+          + intros n i chis v chi m H Hg Hm; simpl in H; cbn [negNames].
             apply NSet.union_spec; apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H];
-              [left; exact (IHa1 _ _ _ _ _ H Hg Hx)
-              | right; exact (IHb1 _ _ _ _ _ H Hg Hx)].
-          + intros n i chis v chi m H Hg Hx; simpl in H; cbn [fnames].
+              [left; exact (IHa1 _ _ _ _ _ H Hg Hm)
+              | right; exact (IHb1 _ _ _ _ _ H Hg Hm)].
+          + intros n i chis v chi m H Hg Hm; simpl in H; cbn [fnames].
             apply NSet.union_spec; apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H];
-              [left; exact (IHa2 _ _ _ _ _ H Hg Hx)
-              | right; exact (IHb4 _ _ _ _ _ _ H Hg Hx)].
+              [left; exact (IHa2 _ _ _ _ _ H Hg Hm)
+              | right; exact (IHb4 _ _ _ _ _ _ H Hg Hm)].
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
             destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-          + intros p chis v chi m H Hg Hx; simpl in H; cbn [negNames].
+          + intros p chis v chi m H Hg Hm; simpl in H; cbn [negNames].
             apply NSet.union_spec.
             apply Reduced.PackageSet.union_spec in H; destruct H as [H | H];
               [| apply Reduced.PackageSet.union_spec in H;
                 destruct H as [H | H]].
             * apply mem_idxPkgs in H; destruct H as [k [_ E]].
               injection E as -> _; destruct Hg as [<- | Hg];
-                [left; exact Hx
-                | right; exact (spine_negNames _ _ _ Hg Hx)].
-            * left; exact (IHa1 _ _ _ _ _ H Hg Hx).
-            * right; exact (IHb3 _ _ _ _ _ _ H Hg Hx).
-          + intros p chis v chi m H Hg Hx; simpl in H; cbn [fnames].
+                [left; exact Hm
+                | right; exact (spine_negNames _ _ _ Hg Hm)].
+            * left; exact (IHa1 _ _ _ _ _ H Hg Hm).
+            * right; exact (IHb3 _ _ _ _ _ _ H Hg Hm).
+          + intros p chis v chi m H Hg Hm; simpl in H; cbn [fnames].
             apply NSet.union_spec; apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H];
-              [left; exact (IHa2 _ _ _ _ _ H Hg Hx)
-              | right; exact (IHb2 _ _ _ _ _ H Hg Hx)].
-          + intros n i chis v chi m H Hg Hx; simpl in H; cbn [negNames].
+              [left; exact (IHa2 _ _ _ _ _ H Hg Hm)
+              | right; exact (IHb2 _ _ _ _ _ H Hg Hm)].
+          + intros n i chis v chi m H Hg Hm; simpl in H; cbn [negNames].
             apply NSet.union_spec; apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H];
-              [left; exact (IHa1 _ _ _ _ _ H Hg Hx)
-              | right; exact (IHb3 _ _ _ _ _ _ H Hg Hx)].
-          + intros n i chis v chi m H Hg Hx; simpl in H; cbn [fnames].
+              [left; exact (IHa1 _ _ _ _ _ H Hg Hm)
+              | right; exact (IHb3 _ _ _ _ _ _ H Hg Hm)].
+          + intros n i chis v chi m H Hg Hm; simpl in H; cbn [fnames].
             apply NSet.union_spec; apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H];
-              [left; exact (IHa2 _ _ _ _ _ H Hg Hx)
-              | right; exact (IHb2 _ _ _ _ _ H Hg Hx)].
+              [left; exact (IHa2 _ _ _ _ _ H Hg Hm)
+              | right; exact (IHb2 _ _ _ _ _ H Hg Hm)].
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4); split4.
-          + intros p chis v chi m H Hg Hx; simpl in H.
-            exact (IHa2 _ _ _ _ _ H Hg Hx).
-          + intros p chis v chi m H Hg Hx; simpl in H.
-            exact (negNames_fnames _ _ (IHa1 _ _ _ _ _ H Hg Hx)).
-          + intros n i chis v chi m H Hg Hx; simpl in H.
-            exact (IHa2 _ _ _ _ _ H Hg Hx).
-          + intros n i chis v chi m H Hg Hx; simpl in H.
-            exact (negNames_fnames _ _ (IHa1 _ _ _ _ _ H Hg Hx)).
+          + intros p chis v chi m H Hg Hm; simpl in H.
+            exact (IHa2 _ _ _ _ _ H Hg Hm).
+          + intros p chis v chi m H Hg Hm; simpl in H.
+            exact (negNames_fnames _ _ (IHa1 _ _ _ _ _ H Hg Hm)).
+          + intros n i chis v chi m H Hg Hm; simpl in H.
+            exact (IHa2 _ _ _ _ _ H Hg Hm).
+          + intros n i chis v chi m H Hg Hm; simpl in H.
+            exact (negNames_fnames _ _ (IHa1 _ _ _ _ _ H Hg Hm)).
       Qed.
 
       Lemma dependees_disjunctBy : forall Vq D chis i,
@@ -3175,7 +3178,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         - intros [q [psi' [_ He]]].
           destruct (proj1 (encode_alt_aux Vq psi') _ _ _ _ He)
             as [Eq | [chi' [Hg' Hin]]].
-          + destruct q as [qn qv]; unfold embedPkg in Eq; simpl in Eq;
+          + destruct q as [m u]; unfold embedPkg in Eq; simpl in Eq;
               discriminate.
           + rewrite E in Hg'; injection Hg' as <-; exact Hin.
         - intro Hin; exists p, psi; split; [exact HD |].
@@ -3193,9 +3196,9 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Proof.
         intros R D R' D' Vq chis i Hsub Hin HVq.
         apply mem_reduceReal in Hin.
-        destruct Hin as [[[pn pv] [_ Hq]] | [[p [psi [HD Hw]]]
-                        | [n [_ [_ Hy]]]]];
-          [unfold embedPkg in Hq; discriminate Hq | | discriminate Hy].
+        destruct Hin as [[[n v] [_ Hq]] | [[p [psi [HD Hw]]]
+                        | [n [_ [_ Hp']]]]];
+          [unfold embedPkg in Hq; discriminate Hq | | discriminate Hp'].
         unfold reduceDeps.
         rewrite (dependees_disjunctBy (Source.versions R) D chis i)
           by (exists p, psi; split; [exact (Hsub _ HD) | exact Hw]).
@@ -3206,10 +3209,10 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         { destruct i as [v | k |]; cbn [disjAlt] in Eg; try discriminate.
           exact (nth_error_In _ _ Eg). }
         rewrite (proj1 (encode_agreeNeg_aux (Source.versions R) Vq chi
-                          (fun x Hx =>
-                             eq_sym (HVq p psi x HD
+                          (fun m Hm =>
+                             eq_sym (HVq p psi m HD
                                        (proj1 (arisingPkgs_negNames_aux psi)
-                                          _ _ _ _ _ Hw Hg Hx))))).
+                                          _ _ _ _ _ Hw Hg Hm))))).
         reflexivity.
       Qed.
 
