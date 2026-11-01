@@ -836,9 +836,9 @@ Module MultiarchDebian (N V : UsualOrderedType)
                        (reduceDeps D)).
         { rewrite mem_reduceDeps; exists p, A; split;
             [exact HA | reflexivity]. }
-        destruct (Hcc (embedPkg p) HpT _ Hd) as [a' [Ha [q' [Hq'S Hq'M]]]].
-        unfold reduceClause in Ha; apply List.in_map_iff in Ha;
-          destruct Ha as [a [Hae Hat]]; subst a'.
+        destruct (Hcc (embedPkg p) HpT _ Hd) as [a' [Ha' [q' [Hq'S Hq'M]]]].
+        unfold reduceClause in Ha'; apply List.in_map_iff in Ha';
+          destruct Ha' as [a [Hae Hat]]; subst a'.
         pose proof (Hsub _ Hq'S) as Hq'R.
         unfold reduceReal in *; rewrite SOmr.mem_map in Hq'R; destruct Hq'R as [q [HqR Hqe]]; subst q'.
         exists a; split; [exact Hat |].
@@ -953,8 +953,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
       - exact (SOmr.map_mono _ _ _ _ HSsub (fun _ => eq_refl)).
       - unfold reduceReal; apply (SOmr.mem_map_inj _ _ _ embedPkg_injective).
         exact HSroot.
-      - intros p'' Hp''T A' HA'.
-        unfold reduceReal in *; rewrite SOmr.mem_map in Hp''T; destruct Hp''T as [p [HpS Hpe]]; subst p''.
+      - intros p' Hp'T A' HA'.
+        unfold reduceReal in *; rewrite SOmr.mem_map in Hp'T; destruct Hp'T as [p [HpS Hpe]]; subst p'.
         rewrite mem_reduceDeps in HA'.
         destruct HA' as [p0 [A [HD Heq]]].
         pose proof (f_equal fst Heq) as Hp2;
@@ -969,26 +969,26 @@ Module MultiarchDebian (N V : UsualOrderedType)
         { unfold reduceReal; apply (SOmr.mem_map_inj _ _ _ embedPkg_injective).
           exact HqS. }
         exact (proj1 (match_transfer R Pi mu (parch p) a q (HSsub q HqS)) HqM).
-      - intros phn phv Hp''T a' x HaG [qhn [qhv [HqhT [Hne [Hex HM]]]]].
-        unfold reduceReal in *; rewrite SOmr.mem_map in Hp''T; destruct Hp''T as [p1 [Hp1S Hp1e]].
-        unfold reduceReal in *; rewrite SOmr.mem_map in HqhT.
-        destruct HqhT as [q [HqS Hqe]].
+      - intros n' v' Hp'T a' e' HaG [m' [u' [Hq'T [Hne [Hex HM]]]]].
+        unfold reduceReal in *; rewrite SOmr.mem_map in Hp'T; destruct Hp'T as [p1 [Hp1S Hp1e]].
+        unfold reduceReal in *; rewrite SOmr.mem_map in Hq'T.
+        destruct Hq'T as [q [HqS Hqe]].
         injection Hqe as -> ->.
-        set (p'' := (phn, phv)) in *.
-        change ((pname q, QAArch (parch q), pver q) <> p'') in Hne.
+        set (p' := (n', v')) in *.
+        change ((pname q, QAArch (parch q), pver q) <> p') in Hne.
         change (Debian.Match (reduceProv R Pi mu) (embedPkg q) a') in HM.
-        change (x = true ->
-          NameGroup.groupEq (fst (embedPkg q)) (fst p'') = false)
+        change (e' = true ->
+          NameGroup.groupEq (fst (embedPkg q)) (fst p') = false)
           in Hex.
-        clearbody p''.
+        clearbody p'.
         rewrite mem_reduceConf in HaG.
         destruct HaG as [[e [HG Hce]] | [p0 [Hp0R Heq]]].
         + destruct e as [p0 a].
-          pose proof (declConfOf_pkg p0 a p'' a' x Hce) as Hf.
+          pose proof (declConfOf_pkg p0 a p' a' e' Hce) as Hf.
           rewrite Hp1e in Hf; apply embedPkg_injective in Hf; subst p1.
-          subst p''.
-          pose proof (declConfOf_flag p0 a (embedPkg p0) a' x Hce) as Hx;
-            subst x.
+          subst p'.
+          pose proof (declConfOf_flag p0 a (embedPkg p0) a' e' Hce) as He';
+            subst e'.
           assert (Hnp : pname q <> pname p0).
           { intro En.
             specialize (Hex eq_refl).
@@ -1012,7 +1012,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
             pose proof (f_equal snd Heq) as Hs;
             cbn [fst snd] in Hf, Hs.
           rewrite Hp1e in Hf; apply embedPkg_injective in Hf; subst p1.
-          subst p''.
+          subst p'.
           pose proof (f_equal fst Hs) as Ha; cbn [fst] in Ha; subst a'.
           pose proof (HSsub q HqS) as HqR.
           destruct (proj1 (impl_conf_transfer R Pi mu p0 q HqR) HM)

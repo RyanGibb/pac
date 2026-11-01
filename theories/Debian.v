@@ -1383,9 +1383,9 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
             as [qn0 [qv0 [Hq0S [Hq0m ->]]]].
           exists (chosenVersion (qn0, qv0) a); split.
           + apply (Hus (qn0, qv0)); [exact Hq0S | apply matchb_iff; exact Hq0m].
-          + destruct Hcl as [p [A [Hc [HcpS HaA]]]].
+          + destruct Hcl as [p [A [Hc [HpS HaA]]]].
             apply mem_coreResolution; eapply CoreSelector; try eassumption.
-            apply PackageSet.mem_spec; exact HcpS.
+            apply PackageSet.mem_spec; exact HpS.
         - destruct q as [m qv], a as [an af].
           destruct HM as [[Hfq Hh] | [vt [Hin Hvt]]].
           2:{ exfalso.
