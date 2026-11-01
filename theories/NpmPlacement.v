@@ -648,15 +648,15 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           exact (Hr u).
       Qed.
 
-      Theorem occAtoms_parts : forall I Ix Vq (at_ : Edge -> Inst) l o,
-          AgreesAtOcc Vq Ix I o ->
+      Theorem occAtoms_parts : forall I I' Vq (at_ : Edge -> Inst) l o,
+          AgreesAtOcc Vq I' I o ->
           (forall e, In e (edgesOf I o) -> AgreesAtName (at_ e) I (e_name e)) ->
           occAtoms I l o =
           SOhh.ofList
-            (List.map (fun e => edgeAtom (at_ e) l e) (edgesOfBy Vq Ix o)).
+            (List.map (fun e => edgeAtom (at_ e) l e) (edgesOfBy Vq I' o)).
       Proof.
-        intros I Ix Vq at_ l o Hx He; unfold occAtoms.
-        rewrite (edgesOfBy_agree _ _ _ _ Hx); f_equal.
+        intros I I' Vq at_ l o HI' He; unfold occAtoms.
+        rewrite (edgesOfBy_agree _ _ _ _ HI'); f_equal.
         apply map_ext_in; intros e Hin.
         exact (eq_sym (edgeAtom_agree _ _ _ _ (He e Hin))).
       Qed.
@@ -729,7 +729,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                    AgreesAtName I' I n)
           by (intros n Hn u; rewrite HR, mem_repoPreimage;
               pose proof (Hns n Hn); tauto).
-        assert (Hx : AgreesAtOcc (realVersions (inst_real I')) I' I o).
+        assert (HI' : AgreesAtOcc (realVersions (inst_real I')) I' I o).
         { split; [exact Ho |]; split; [exact Hd |]; split; [exact Hp |].
           intros d m Hin _ ->.
           assert (Hm : In (ovrName I (d_dir d) (d_name d))
@@ -742,7 +742,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           apply VSet.ext; intro u; rewrite !mem_realVersions;
             exact (Ha _ Hm u). }
         symmetry; exact (occAtoms_parts I I' (realVersions (inst_real I'))
-                           (fun _ => I') l o Hx
+                           (fun _ => I') l o HI'
                            (fun e He => Ha _ (in_map e_name _ e He))).
       Qed.
 
@@ -766,8 +766,8 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           SourceNameSet.In k (keysOf I) -> SourceNameSet.In k (keysOf I').
       Proof.
         intros I' I k Ho Hd Hp Hk.
-        assert (Hn : forall a n, ovrName I' a n = ovrName I a n)
-          by (intros a n; unfold ovrName; rewrite Ho; reflexivity).
+        assert (Hn : forall a m, ovrName I' a m = ovrName I a m)
+          by (intros a m; unfold ovrName; rewrite Ho; reflexivity).
         unfold keysOf in Hk |- *; rewrite SOkk.mem_ofList in Hk |- *.
         apply in_app_or in Hk; apply in_or_app.
         destruct Hk as [Hk | Hk]; apply in_map_iff in Hk;
