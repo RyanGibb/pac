@@ -207,7 +207,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
     BaseMatch Pi q n phi /\
     match x with
     | QUnq => alpha' = alpha \/ classOf mu q = Foreign
-    | QExplicit alpha'' => alpha' = alpha''
+    | QExplicit x' => alpha' = x'
     | QAny => classOf mu q = Allowed
     end.
 
@@ -216,7 +216,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
     BaseMatch Pi q n phi /\
     match x with
     | QUnq => True
-    | QExplicit alpha'' => alpha' = alpha''
+    | QExplicit x' => alpha' = x'
     | QAny => classOf mu q = Allowed
     end.
 
@@ -268,7 +268,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
       ((aname a,
         match aqual a with
         | QUnq => QAArch alpha
-        | QExplicit alpha' => QAExplicit alpha'
+        | QExplicit x => QAExplicit x
         | QAny => QAAny
         end), aform a).
 
@@ -303,7 +303,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
       (embedPkg p, ((m, QAExplicit (parch p)), v))
         :: match classOf mu p with
            | Foreign =>
-               List.map (fun b => (embedPkg p, ((m, QAArch b), v)))
+               List.map (fun alpha => (embedPkg p, ((m, QAArch alpha), v)))
                  Architecture.enum
            | Allowed =>
                (embedPkg p, ((m, QAAny), v))
@@ -319,8 +319,9 @@ Module MultiarchDebian (N V : UsualOrderedType)
         :: match classOf mu p with
            | Foreign =>
                List.map
-                 (fun b =>
-                    (embedPkg p, ((pname p, QAArch b), Debian.DTVal (pver p))))
+                 (fun alpha =>
+                    (embedPkg p,
+                     ((pname p, QAArch alpha), Debian.DTVal (pver p))))
                  Architecture.enum
            | Allowed =>
                (embedPkg p, ((pname p, QAAny), Debian.DTVal (pver p))) :: nil
@@ -351,9 +352,9 @@ Module MultiarchDebian (N V : UsualOrderedType)
           (embedPkg p, (((n, QAGroup), phi), true))
             :: (embedPkg p, (((n, QAAny), phi), true))
             :: List.map
-              (fun b => (embedPkg p, (((n, QAArch b), phi), true)))
+              (fun alpha => (embedPkg p, (((n, QAArch alpha), phi), true)))
                 Architecture.enum
-      | QExplicit b => (embedPkg p, (((n, QAExplicit b), phi), true)) :: nil
+      | QExplicit x => (embedPkg p, (((n, QAExplicit x), phi), true)) :: nil
       | QAny => (embedPkg p, (((n, QAAny), phi), true)) :: nil
       end.
 
@@ -393,21 +394,22 @@ Module MultiarchDebian (N V : UsualOrderedType)
     Definition tryInvPkg (p : Debian.VersionFormula.Source.Package.t) :
         option Package.t :=
       match p with
-      | ((n, QAArch b), v) => Some ((n, b), v)
+      | ((n, QAArch alpha), v) => Some ((n, alpha), v)
       | _ => None
       end.
 
     Lemma tryInvPkg_embed : forall p, tryInvPkg (embedPkg p) = Some p.
     Proof.
-      intros [[n b] v]; unfold tryInvPkg, embedPkg, pname, parch, pver;
+      intros [[n alpha] v]; unfold tryInvPkg, embedPkg, pname, parch, pver;
         cbn [fst snd]; reflexivity.
     Qed.
 
     Lemma tryInvPkg_some :
-        forall (q : Debian.VersionFormula.Source.Package.t) (p : Package.t),
-        tryInvPkg q = Some p -> embedPkg p = q.
+        forall (p' : Debian.VersionFormula.Source.Package.t) (p : Package.t),
+        tryInvPkg p' = Some p -> embedPkg p = p'.
     Proof.
-      intros [[n [b | b | |]] v] p H; cbn [tryInvPkg] in H; try discriminate.
+      intros [[n [alpha | alpha | |]] v] p H; cbn [tryInvPkg] in H;
+        try discriminate.
       injection H as <-; unfold embedPkg, pname, parch, pver;
         cbn [fst snd]; reflexivity.
     Qed.
@@ -484,8 +486,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
         List.In e (declProv mu (p, (m, v))) <->
         exists y, e = (embedPkg p, ((m, y), v)) /\
           match y with
-          | QAArch b => parch p = b \/ classOf mu p = Foreign
-          | QAExplicit b => parch p = b
+          | QAArch alpha => parch p = alpha \/ classOf mu p = Foreign
+          | QAExplicit alpha => parch p = alpha
           | QAAny => classOf mu p = Allowed
           | QAGroup => False
           end.
@@ -497,8 +499,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
         + destruct (classOf mu p) eqn:Hc.
           * destruct H as [<- | []].
             exists (QAArch (parch p)); split; [reflexivity | left; reflexivity].
-          * apply in_map_iff in H; destruct H as [b [<- _]].
-            exists (QAArch b); split; [reflexivity | right; reflexivity].
+          * apply in_map_iff in H; destruct H as [alpha [<- _]].
+            exists (QAArch alpha); split; [reflexivity | right; reflexivity].
           * destruct H as [<- | []].
             exists (QAArch (parch p)); split; [reflexivity | left; reflexivity].
           * destruct H as [<- | [<- | []]].
@@ -506,11 +508,11 @@ Module MultiarchDebian (N V : UsualOrderedType)
             -- exists (QAArch (parch p)); split;
                  [reflexivity | left; reflexivity].
       - intros [y [-> Hy]].
-        destruct y as [b | b | |].
+        destruct y as [alpha | alpha | |].
         + right.
           destruct (classOf mu p) eqn:Hc.
           * destruct Hy as [<- | Hf]; [left; reflexivity | congruence].
-          * apply in_map_iff; exists b; split;
+          * apply in_map_iff; exists alpha; split;
               [reflexivity | apply Architecture.enum_complete].
           * destruct Hy as [<- | Hf]; [left; reflexivity | congruence].
           * destruct Hy as [<- | Hf]; [right; left; reflexivity | congruence].
@@ -524,7 +526,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         exists y, e = (embedPkg p, ((pname p, y), Debian.DTVal (pver p))) /\
           match y with
           | QAArch _ => classOf mu p = Foreign
-          | QAExplicit b => parch p = b
+          | QAExplicit alpha => parch p = alpha
           | QAAny => classOf mu p = Allowed
           | QAGroup => True
           end.
@@ -535,14 +537,14 @@ Module MultiarchDebian (N V : UsualOrderedType)
         + exists QAGroup; split; [reflexivity | exact I].
         + exists (QAExplicit (parch p)); split; reflexivity.
         + destruct (classOf mu p) eqn:Hc; cbn [List.In] in H; try contradiction.
-          * apply in_map_iff in H; destruct H as [b [<- _]].
-            exists (QAArch b); split; [reflexivity | reflexivity].
+          * apply in_map_iff in H; destruct H as [alpha [<- _]].
+            exists (QAArch alpha); split; [reflexivity | reflexivity].
           * destruct H as [<- | []].
             exists QAAny; split; [reflexivity | reflexivity].
       - intros [y [-> Hy]].
-        destruct y as [b | b | |].
+        destruct y as [alpha | alpha | |].
         + right; right; rewrite Hy.
-          apply in_map_iff; exists b; split;
+          apply in_map_iff; exists alpha; split;
             [reflexivity | apply Architecture.enum_complete].
         + right; left; rewrite Hy; reflexivity.
         + right; right; rewrite Hy; left; reflexivity.
@@ -553,15 +555,16 @@ Module MultiarchDebian (N V : UsualOrderedType)
         PackageSet.In q R ->
         (Debian.Match (reduceProv R Pi mu) (embedPkg q) ((n, y), phi) <->
          match y with
-         | QAArch b =>
-             BaseMatch Pi q n phi /\ (parch q = b \/ classOf mu q = Foreign)
-         | QAExplicit b => BaseMatch Pi q n phi /\ parch q = b
+         | QAArch alpha =>
+             BaseMatch Pi q n phi /\ (parch q = alpha \/ classOf mu q = Foreign)
+         | QAExplicit alpha => BaseMatch Pi q n phi /\ parch q = alpha
          | QAAny => BaseMatch Pi q n phi /\ classOf mu q = Allowed
          | QAGroup => pname q = n /\
              Debian.VersionFormula.satisfiesb (pver q) phi = true
          end).
     Proof.
-      intros R Pi mu [[m b0] u] n y phi HqR; set (q := ((m, b0), u)) in *.
+      intros R Pi mu [[m alpha'] u] n y phi HqR;
+        set (q := ((m, alpha'), u)) in *.
       unfold Debian.Match; cbn [Debian.aname Debian.aform fst snd].
       split.
       - intros [[He Hv] | [v [Hin Hvt]]].
@@ -572,33 +575,33 @@ Module MultiarchDebian (N V : UsualOrderedType)
           destruct Hin as [[[p0 [m0 v0]] [HePi Hl]] | [p0 [Hp0 Hl]]].
           * apply in_declProv in Hl; destruct Hl as [y' [Heq Hy']].
             destruct (provElt_eq _ _ _ _ _ _ _ _ Heq) as [<- [<- [<- <-]]].
-            destruct y as [b | b | |];
+            destruct y as [alpha | alpha | |];
               try (split; [right; exists v; split; assumption | exact Hy']);
               contradiction.
           * apply in_implProv in Hl; destruct Hl as [y' [Heq Hy']].
             destruct (provElt_eq _ _ _ _ _ _ _ _ Heq) as [<- [-> [<- ->]]].
-            destruct y as [b | b | |];
+            destruct y as [alpha | alpha | |];
               [ split;
                 [left; split; [reflexivity | exact Hvt] | right; exact Hy']
               | split; [left; split; [reflexivity | exact Hvt] | exact Hy']
               | split; [left; split; [reflexivity | exact Hvt] | exact Hy']
               | split; [reflexivity | exact Hvt] ].
-      - destruct y as [b | b | |].
+      - destruct y as [alpha | alpha | |].
         + intros [HB Harch].
           destruct HB as [[Hn Hv] | [v [HPi Hvt]]].
-          * destruct Harch as [Hb | Hf].
-            -- subst n b; left; split; [reflexivity | exact Hv].
+          * destruct Harch as [Halpha | Hf].
+            -- subst n alpha; left; split; [reflexivity | exact Hv].
             -- subst n; right; exists (Debian.DTVal (pver q)); split;
                  [| exact Hv].
                rewrite mem_reduceProv; right; exists q; split; [exact HqR |].
-               apply in_implProv; exists (QAArch b); split;
+               apply in_implProv; exists (QAArch alpha); split;
                  [reflexivity | exact Hf].
           * right; exists v; split; [| exact Hvt].
             rewrite mem_reduceProv; left; exists (q, (n, v)); split;
               [exact HPi |].
-            apply in_declProv; exists (QAArch b); split;
+            apply in_declProv; exists (QAArch alpha); split;
               [reflexivity | exact Harch].
-        + intros [HB Hb]; subst b.
+        + intros [HB Halpha]; subst alpha.
           destruct HB as [[Hn Hv] | [v [HPi Hvt]]].
           * subst n; right; exists (Debian.DTVal (pver q)); split; [| exact Hv].
             rewrite mem_reduceProv; right; exists q; split; [exact HqR |].
@@ -631,16 +634,16 @@ Module MultiarchDebian (N V : UsualOrderedType)
         (Match Pi mu alpha q a <->
          Debian.Match (reduceProv R Pi mu) (embedPkg q) (reduceAtom alpha a)).
     Proof.
-      intros R Pi mu alpha [n [x phi]] [[m b0] u] HqR.
+      intros R Pi mu alpha [n [x phi]] [[m alpha'] u] HqR.
       unfold Match, reduceAtom; cbn [aname aqual aform fst snd].
-      set (q := ((m, b0), u)) in *.
-      destruct x as [ | | b].
+      set (q := ((m, alpha'), u)) in *.
+      destruct x as [ | | x].
       - exact (iff_sym
           (debMatch_char R Pi mu q n (QAArch alpha) phi HqR)).
       - exact (iff_sym
           (debMatch_char R Pi mu q n QAAny phi HqR)).
       - exact (iff_sym
-          (debMatch_char R Pi mu q n (QAExplicit b) phi HqR)).
+          (debMatch_char R Pi mu q n (QAExplicit x) phi HqR)).
     Qed.
 
     Lemma conf_transfer : forall R Pi mu (p : Package.t) a q,
@@ -649,10 +652,10 @@ Module MultiarchDebian (N V : UsualOrderedType)
             Debian.Match (reduceProv R Pi mu) (embedPkg q) a') <->
          ConflictMatch Pi mu q a).
     Proof.
-      intros R Pi mu p [n [x phi]] [[m b0] u] HqR.
+      intros R Pi mu p [n [x phi]] [[m alpha'] u] HqR.
       unfold ConflictMatch, declConf; cbn [fst snd aname aqual aform].
-      set (q := ((m, b0), u)) in *.
-      destruct x as [ | | b].
+      set (q := ((m, alpha'), u)) in *.
+      destruct x as [ | | x].
       - split.
         + intros [q' [a' [e [Hce HM]]]].
           split; [| exact I].
@@ -664,9 +667,9 @@ Module MultiarchDebian (N V : UsualOrderedType)
           * injection E as _ <- _.
             exact (proj1 (proj1 (debMatch_char R Pi mu q n QAAny
                                    phi HqR) HM)).
-          * apply in_map_iff in Hce; destruct Hce as [b [E Hb]].
+          * apply in_map_iff in Hce; destruct Hce as [alpha [E Halpha]].
             injection E as _ <- _.
-            exact (proj1 (proj1 (debMatch_char R Pi mu q n (QAArch b)
+            exact (proj1 (proj1 (debMatch_char R Pi mu q n (QAArch alpha)
                                    phi HqR) HM)).
         + intros [HB _].
           destruct HB as [[Hn Hv] | [v [HPi Hvt]]].
@@ -698,12 +701,12 @@ Module MultiarchDebian (N V : UsualOrderedType)
         + intros [q' [a' [e [Hce HM]]]].
           destruct Hce as [E | []].
           injection E as _ <- _.
-          exact (proj1 (debMatch_char R Pi mu q n (QAExplicit b)
+          exact (proj1 (debMatch_char R Pi mu q n (QAExplicit x)
                           phi HqR) HM).
         + intros H.
-          exists (embedPkg p), ((n, QAExplicit b), phi), true.
+          exists (embedPkg p), ((n, QAExplicit x), phi), true.
           split; [left; reflexivity |].
-          exact (proj2 (debMatch_char R Pi mu q n (QAExplicit b)
+          exact (proj2 (debMatch_char R Pi mu q n (QAExplicit x)
                           phi HqR) H).
     Qed.
 
@@ -760,38 +763,38 @@ Module MultiarchDebian (N V : UsualOrderedType)
           split; [exact Hn | reflexivity].
     Qed.
 
-    Lemma declConf_pkg : forall p a q a' e,
-        List.In (q, (a', e)) (declConf (p, a)) -> q = embedPkg p.
+    Lemma declConf_pkg : forall p a p' a' e,
+        List.In (p', (a', e)) (declConf (p, a)) -> p' = embedPkg p.
     Proof.
-      intros p a q a' e H; unfold declConf in H; cbn [fst snd] in H.
-      destruct (aqual a) as [ | | b]; simpl in H;
+      intros p a p' a' e H; unfold declConf in H; cbn [fst snd] in H.
+      destruct (aqual a) as [ | | x]; simpl in H;
         repeat (destruct H as [E | H]; [congruence |]);
         try contradiction.
-      apply in_map_iff in H; destruct H as [b' [E _]]; congruence.
+      apply in_map_iff in H; destruct H as [alpha [E _]]; congruence.
     Qed.
 
-    Lemma declConf_flag : forall p a q a' e,
-        List.In (q, (a', e)) (declConf (p, a)) -> e = true.
+    Lemma declConf_flag : forall p a p' a' e,
+        List.In (p', (a', e)) (declConf (p, a)) -> e = true.
     Proof.
-      intros p a q a' e H; unfold declConf in H; cbn [fst snd] in H.
-      destruct (aqual a) as [ | | b]; simpl in H;
+      intros p a p' a' e H; unfold declConf in H; cbn [fst snd] in H.
+      destruct (aqual a) as [ | | x]; simpl in H;
         repeat (destruct H as [E | H]; [congruence |]);
         try contradiction.
-      apply in_map_iff in H; destruct H as [b' [E _]]; congruence.
+      apply in_map_iff in H; destruct H as [alpha [E _]]; congruence.
     Qed.
 
     Lemma declConf_name : forall (p : Package.t) (a : Atom.t)
-        (q : Debian.VersionFormula.Source.Package.t)
+        (p' : Debian.VersionFormula.Source.Package.t)
           (m : N.t) (y : ReducedQualifier) phi (e : bool),
-        List.In (q, (((m, y), phi), e)) (declConf (p, a)) ->
+        List.In (p', (((m, y), phi), e)) (declConf (p, a)) ->
         m = aname a.
     Proof.
-      intros p a q m y phi e H; unfold declConf in H; cbn [fst snd] in H.
-      destruct (aqual a) as [ | | b]; simpl in H;
+      intros p a p' m y phi e H; unfold declConf in H; cbn [fst snd] in H.
+      destruct (aqual a) as [ | | x]; simpl in H;
         repeat (destruct H as [E | H];
                 [injection E as _ E2 _; rewrite <- E2; reflexivity |]);
         try contradiction.
-      apply in_map_iff in H; destruct H as [b' [E _]].
+      apply in_map_iff in H; destruct H as [alpha [E _]].
       injection E as _ E2 _; rewrite <- E2; reflexivity.
     Qed.
 
@@ -854,14 +857,14 @@ Module MultiarchDebian (N V : UsualOrderedType)
         pose proof HpS as HpT; rewrite mem_multiarchResolution in HpT.
         pose proof (HinR q HqS) as HqR.
         destruct (proj2 (conf_transfer R Pi mu p a q HqR) HCM)
-          as [c1 [c2 [c3 [Hce HM]]]].
-        pose proof (declConf_pkg p a c1 c2 c3 Hce) as Hf; subst c1.
-        pose proof (declConf_flag p a (embedPkg p) c2 c3 Hce) as Hx;
-          subst c3.
-        assert (HceG : Debian.ConflictRel.In (embedPkg p, (c2, true)) (reduceConf R G mu)).
+          as [p' [a' [e [Hce HM]]]].
+        pose proof (declConf_pkg p a p' a' e Hce) as Hf; subst p'.
+        pose proof (declConf_flag p a (embedPkg p) a' e Hce) as He;
+          subst e.
+        assert (HceG : Debian.ConflictRel.In (embedPkg p, (a', true)) (reduceConf R G mu)).
         { rewrite mem_reduceConf; left; exists (p, a); split;
             [exact HG | exact Hce]. }
-        apply (Hca (pname p, QAArch (parch p)) (pver p) HpT c2 true HceG).
+        apply (Hca (pname p, QAArch (parch p)) (pver p) HpT a' true HceG).
         exists (pname q, QAArch (parch q)), (pver q); split;
           [ rewrite mem_multiarchResolution in HqS; exact HqS
           | split;
@@ -900,7 +903,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
              | split;
                [ exact Hpq
                | split;
-                 [ intro Hx; discriminate Hx
+                 [ intro He; discriminate He
                  | apply (proj2 (impl_conf_transfer R Pi mu p q HqR));
                    rewrite Hc; split;
                      [symmetry; exact Hname | exact I] ] ] ]). }
@@ -913,7 +916,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
              | split;
                [ intro E; apply Hpq; symmetry; exact E
                | split;
-                 [ intro Hx; discriminate Hx
+                 [ intro He; discriminate He
                  | apply (proj2 (impl_conf_transfer R Pi mu q p HpR));
                    rewrite Hc; split; [exact Hname | exact I] ] ] ]). }
         destruct (V.eq_dec (pver p) (pver q)) as [Hv | Hv].
@@ -925,15 +928,15 @@ Module MultiarchDebian (N V : UsualOrderedType)
             | split;
               [ exact Hpq
               | split;
-                [ intro Hx; discriminate Hx
+                [ intro He; discriminate He
                 | apply (proj2 (impl_conf_transfer R Pi mu p q HqR));
                   rewrite HclsP; split;
                   [ symmetry; exact Hname
                   | intro E; apply Hv; symmetry; exact E ] ] ] ].
       - intros n v v' Hv Hv'.
         rewrite mem_multiarchResolution in Hv, Hv'.
-        destruct n as [m ar].
-        exact (Hvu (m, QAArch ar) v v' Hv Hv').
+        destruct n as [n alpha].
+        exact (Hvu (n, QAArch alpha) v v' Hv Hv').
     Qed.
 
     Definition coreResolution (S : PackageSet.t) :
@@ -965,15 +968,15 @@ Module MultiarchDebian (N V : UsualOrderedType)
           pose proof (f_equal snd Heq) as HA2;
           cbn [fst snd] in Hp2, HA2.
         apply embedPkg_injective in Hp2; subst p0 A'.
-        destruct p as [[pn pa] pv]; set (p := ((pn, pa), pv)) in *.
-        destruct (HScc pn pa pv HpS A HD) as [a [Hat [q [HqS HqM]]]].
+        destruct p as [[n alpha] v]; set (p := ((n, alpha), v)) in *.
+        destruct (HScc n alpha v HpS A HD) as [a [Hat [q [HqS HqM]]]].
         exists (reduceAtom (parch p) a); split.
         { apply List.in_map; exact Hat. }
         exists (embedPkg q); split.
         { unfold reduceReal; apply (SOmr.mem_map_inj _ _ _ embedPkg_injective).
           exact HqS. }
         exact (proj1 (match_transfer R Pi mu (parch p) a q (HSsub q HqS)) HqM).
-      - intros n' v' Hp'T a' e' HaG [m' [u' [Hq'T [Hne [Hex HM]]]]].
+      - intros n' v' Hp'T a' e' HaG [m' [u' [Hq'T [Hne [He' HM]]]]].
         unfold reduceReal in *; rewrite SOmr.mem_map in Hp'T; destruct Hp'T as [p1 [Hp1S Hp1e]].
         unfold reduceReal in *; rewrite SOmr.mem_map in Hq'T.
         destruct Hq'T as [q [HqS Hqe]].
@@ -983,7 +986,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         change (Debian.Match (reduceProv R Pi mu) (embedPkg q) a') in HM.
         change (e' = true ->
           NameGroup.groupEq (fst (embedPkg q)) (fst p') = false)
-          in Hex.
+          in He'.
         clearbody p'.
         rewrite mem_reduceConf in HaG.
         destruct HaG as [[e [HG Hce]] | [p0 [Hp0R Heq]]].
@@ -991,20 +994,20 @@ Module MultiarchDebian (N V : UsualOrderedType)
           pose proof (declConf_pkg p0 a p' a' e' Hce) as Hf.
           rewrite Hp1e in Hf; apply embedPkg_injective in Hf; subst p1.
           subst p'.
-          pose proof (declConf_flag p0 a (embedPkg p0) a' e' Hce) as He';
+          pose proof (declConf_flag p0 a (embedPkg p0) a' e' Hce) as He'';
             subst e'.
           assert (Hnp : pname q <> pname p0).
           { intro En.
-            specialize (Hex eq_refl).
-            unfold embedPkg in Hex; cbn [fst] in Hex.
+            specialize (He' eq_refl).
+            unfold embedPkg in He'; cbn [fst] in He'.
             rewrite (proj2 (groupEq_iff (pname q) (pname p0)
                               (QAArch (parch q)) (QAArch (parch p0))) En)
-              in Hex.
+              in He'.
             discriminate. }
-          destruct p0 as [[pn pa] pv]; set (p0 := ((pn, pa), pv)) in *.
-          apply (HSca pn pa pv Hp1S a HG).
-          destruct q as [[qn qa] qv]; set (q := ((qn, qa), qv)) in *.
-          exists qn, qa, qv; split;
+          destruct p0 as [[n alpha] v]; set (p0 := ((n, alpha), v)) in *.
+          apply (HSca n alpha v Hp1S a HG).
+          destruct q as [[m alpha'] u]; set (q := ((m, alpha'), u)) in *.
+          exists m, alpha', u; split;
             [ exact HqS
             | split;
               [ exact Hnp
@@ -1023,16 +1026,16 @@ Module MultiarchDebian (N V : UsualOrderedType)
             as [Hnm Hcm].
           assert (Hqp : q <> p0).
           { intro E; apply Hne; rewrite E; reflexivity. }
-          destruct p0 as [[pn pa] pv]; destruct q as [[qn qa] qv].
+          destruct p0 as [[n alpha] v]; destruct q as [[m alpha'] u].
           unfold pname, parch, pver in Hnm, Hcm; cbn [fst snd] in Hnm, Hcm.
-          destruct (Architecture.eq_dec qa pa) as [Ea | Ea].
-          * subst qa.
-            assert (Hin2 : PackageSet.In ((qn, pa), pv) S)
+          destruct (Architecture.eq_dec alpha' alpha) as [Ea | Ea].
+          * subst alpha'.
+            assert (Hin2 : PackageSet.In ((m, alpha), v) S)
               by (rewrite Hnm; exact Hp1S).
-            pose proof (HSvu (qn, pa) qv pv HqS Hin2) as Hvv.
+            pose proof (HSvu (m, alpha) u v HqS Hin2) as Hvv.
             apply Hqp; congruence.
-          * subst qn.
-            destruct (HSci pn pa pv qa qv Hp1S HqS (fun E => Ea (eq_sym E)))
+          * subst m.
+            destruct (HSci n alpha v alpha' u Hp1S HqS (fun E => Ea (eq_sym E)))
               as [Hc0 [Hcq Hveq]].
             rewrite Hc0 in Hcm.
             exact (Hcm (eq_sym Hveq)).
@@ -1121,11 +1124,11 @@ Module MultiarchDebian (N V : UsualOrderedType)
           ClassRel.t :=
         ClassRelKeyPreimage.ofKeys fst ps mu.
 
-      Lemma mem_realAt : forall R (n : N.t) (alpha : Architecture.t) m alpha' v,
-          PackageSet.In ((m, alpha'), v) (realAt R n alpha) <->
-          PackageSet.In ((m, alpha'), v) R /\ (m, alpha') = (n, alpha).
+      Lemma mem_realAt : forall R (n : N.t) (alpha : Architecture.t) m alpha' u,
+          PackageSet.In ((m, alpha'), u) (realAt R n alpha) <->
+          PackageSet.In ((m, alpha'), u) R /\ (m, alpha') = (n, alpha).
       Proof.
-        intros R n alpha m alpha' v; unfold realAt.
+        intros R n alpha m alpha' u; unfold realAt.
         rewrite PackageSetFibred.mem_tailFibre; cbn [fst]; reflexivity.
       Qed.
 
@@ -1289,8 +1292,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
 
       Lemma reduceReal_arch :
           forall R (n : N.t) (y : ReducedQualifier) (v : V.t),
-          Debian.PackageSet.In ((n, y), v) (reduceReal R) -> exists b,
-            y = QAArch b.
+          Debian.PackageSet.In ((n, y), v) (reduceReal R) -> exists alpha,
+            y = QAArch alpha.
       Proof.
         intros R n y v H; rewrite mem_reduceReal in H.
         destruct H as [q [_ Hq]]; exists (parch q).
@@ -1390,7 +1393,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         unfold Debian.Reduction.provb.
         apply Debian.ProvidesRel.exists_restrict.
         - exact (reduceProv_mono _ _ _ _ (inst_cls I) Hr Hp).
-        - intros [q [mx v]] Hin Hb;
+        - intros [q [m' v]] Hin Hb;
             cbn [Debian.aname Debian.aform fst snd] in Hb.
           apply andb_prop in Hb; destruct Hb as [Hn _].
           apply Debian.NEqb.eqb_true_iff in Hn as ->.
@@ -1428,7 +1431,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         apply or_iff_compat_l.
         apply Debian.Reduction.SOew.filterMap_restrict.
         - exact (reduceProv_mono _ _ _ _ (inst_cls I) Hr Hp).
-        - intros [q [mx v]] Hin Hf;
+        - intros [q [m' v]] Hin Hf;
             cbn [fst snd Debian.aname Debian.aform] in Hf.
           rewrite if_some_iff, Bool.andb_true_iff,
             Debian.NEqb.eqb_true_iff in Hf.
@@ -1503,9 +1506,9 @@ Module MultiarchDebian (N V : UsualOrderedType)
           Debian.Match (reduceProv R Pi mu) (embedPkg p) ((m, y), phi) ->
           m = pname p \/ exists v, ProvidesRel.In (p, (m, v)) Pi.
       Proof.
-        intros R Pi mu [[n0 b0] u] m y phi HpR HM.
+        intros R Pi mu [[n0 alpha'] u] m y phi HpR HM.
         apply (debMatch_char R Pi mu _ m y phi HpR) in HM.
-        destruct y as [b | b | |];
+        destruct y as [alpha | alpha | |];
           try (destruct HM as [[[Hn _] | [v [Hin _]]] _];
                [left; symmetry; exact Hn | right; exists v; exact Hin]).
         destruct HM as [Hn _]; left; symmetry; exact Hn.
@@ -1664,7 +1667,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         destruct q as [n' u]; unfold Debian.matchb; f_equal.
         apply Debian.ProvidesRel.exists_restrict.
         - exact (reduceProv_mono _ _ _ _ (inst_cls I) Hr Hp).
-        - intros [q' [mx v]] Hin Hb;
+        - intros [q' [m' v]] Hin Hb;
             cbn [fst snd Debian.aname Debian.aform] in Hb.
           apply andb_prop in Hb; destruct Hb as [Hq Hb].
           apply andb_prop in Hb; destruct Hb as [Hn _].
@@ -1690,7 +1693,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
             ((m, y), phi).
       Proof.
         intros I ns Rr I' m y phi Hrr Hcr Hsl Hm Hpn.
-        apply Debian.Reduction.NSet.ext; intro qn;
+        apply Debian.Reduction.NSet.ext; intro m';
           rewrite !Debian.Reduction.mem_confNames.
         split; intros [u [HR Hmb]]; exists u.
         - rewrite mem_reduceReal in HR |- *.
@@ -1722,9 +1725,9 @@ Module MultiarchDebian (N V : UsualOrderedType)
               (reduceProv R Pi mu) ((m, y), phi)) ->
           NSet.In n ns.
       Proof.
-        intros R Pi mu ns m y phi n y' Hm Hpn Hqn.
-        apply Debian.Reduction.mem_confNames in Hqn;
-          destruct Hqn as [u [HR Hmb]].
+        intros R Pi mu ns m y phi n y' Hm Hpn Hn.
+        apply Debian.Reduction.mem_confNames in Hn;
+          destruct Hn as [u [HR Hmb]].
         rewrite mem_reduceReal in HR; destruct HR as [q [Hq Hqe]].
         assert (E : n = pname q).
         { pose proof Hqe as E1; unfold embedPkg in E1;
@@ -1749,7 +1752,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
             (reduceProv (inst_real I) (inst_prov I) (inst_cls I))
             ((m, y), phi) (n, y').
       Proof.
-        intros I ns Rr I' m y phi n y' Hrr Hcr Hsl Hm Hqn.
+        intros I ns Rr I' m y phi n y' Hrr Hcr Hsl Hm Hn.
         apply Debian.Reduction.Reduced.VSet.ext; intro w;
           rewrite !Debian.Reduction.mem_complementVS.
         apply or_iff_compat_l.
@@ -1764,7 +1767,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
           assert (E : n = pname q).
           { pose proof Hqe as E1; unfold embedPkg in E1;
             injection E1 as E1 _ _; exact E1. }
-          rewrite <- E; exact Hqn.
+          rewrite <- E; exact Hn.
       Qed.
 
       Lemma reduceDeps_fibre : forall D (p : Package.t) A',
@@ -1816,17 +1819,17 @@ Module MultiarchDebian (N V : UsualOrderedType)
         rewrite (versions_restrict (inst_real I) (realAt (inst_real I) n alpha)
                    (n, QAArch alpha));
           [reflexivity | |].
-        - intros [[qn qb] qv] Hq;
-            exact (proj1 (proj1 (mem_realAt (inst_real I) n alpha qn qb qv)
+        - intros [[m alpha'] u] Hq;
+            exact (proj1 (proj1 (mem_realAt (inst_real I) n alpha m alpha' u)
                             Hq)).
-        - intros [[qn qb] qv] HqR Hq; apply mem_realAt; split; [exact HqR |].
+        - intros [[m alpha'] u] HqR Hq; apply mem_realAt; split; [exact HqR |].
           unfold pname, parch in Hq; cbn [fst snd] in Hq.
           injection Hq as -> ->; reflexivity.
       Qed.
 
       Theorem versions_lookupOrig_pseudo :
         forall I (n : N.t) (y : ReducedQualifier),
-          (forall b, y <> QAArch b) ->
+          (forall alpha, y <> QAArch alpha) ->
           Debian.Reduction.versions (reduceInst I)
             (Debian.Reduction.Name.Orig (n, y)) =
           Debian.Reduction.Reduced.VSet.empty.
@@ -1841,8 +1844,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
                     (Debian.Source.versions (reduceReal (inst_real I)) (n, y)))
           as [v |] eqn:Hc.
         - apply Debian.VSet.choose_spec1, Debian.Source.mem_versions in Hc.
-          destruct (reduceReal_arch (inst_real I) n y v Hc) as [b Hb].
-          exact (Hy b Hb).
+          destruct (reduceReal_arch (inst_real I) n y v Hc) as [alpha Halpha].
+          exact (Hy alpha Halpha).
         - apply Debian.VSet.choose_spec2, Debian.VSet.is_empty_spec in Hc.
           congruence.
       Qed.
@@ -1853,14 +1856,14 @@ Module MultiarchDebian (N V : UsualOrderedType)
             (Debian.Reduction.embedPkg (embedPkg p)) =
           let ms := readNames (inst_prov I) (inst_deps I) (inst_conf I) p in
           let Rp := PackageSet.add p (realPreimage (inst_real I) ms) in
-          let Pis := ProvidesRel.union (provPreimage (inst_prov I) ms)
+          let Pi' := ProvidesRel.union (provPreimage (inst_prov I) ms)
                        (provFibre (inst_prov I) p) in
-          let Mp := provClsPreimage (inst_cls I) Rp Pis in
+          let Mp := provClsPreimage (inst_cls I) Rp Pi' in
           Debian.Reduction.dependees
             (Debian.MkInst (reduceReal (realPreimage (inst_real I) ms))
                (reduceDeps (depsFibre (inst_deps I) p))
                (reduceRec (depsFibre (inst_rec I) p))
-               (reduceProv Rp Pis Mp)
+               (reduceProv Rp Pi' Mp)
                (reduceConf (PackageSet.singleton p)
                  (confFibre (inst_conf I) p) Mp)
                (embedPkg (inst_root I)))
@@ -1871,33 +1874,33 @@ Module MultiarchDebian (N V : UsualOrderedType)
           by (intros q Hq; apply PackageSet.singleton_spec in Hq;
               apply PackageSet.add_spec; left; exact Hq).
         set (ms := readNames (inst_prov I) (inst_deps I) (inst_conf I) p).
-        set (Rr := realPreimage (inst_real I) ms).
-        set (Rp := PackageSet.add p Rr).
-        set (Pis := ProvidesRel.union (provPreimage (inst_prov I) ms)
+        set (R' := realPreimage (inst_real I) ms).
+        set (Rp := PackageSet.add p R').
+        set (Pi' := ProvidesRel.union (provPreimage (inst_prov I) ms)
                       (provFibre (inst_prov I) p)).
         set (Rc := PackageSet.singleton p).
         set (Gs := confFibre (inst_conf I) p).
-        assert (HRr : PackageSet.Subset Rr (inst_real I)) by apply
+        assert (HR' : PackageSet.Subset R' (inst_real I)) by apply
           realPreimage_sub.
-        assert (HcovR : forall q, PackageSet.In q (inst_real I) ->
+        assert (HcovR' : forall q, PackageSet.In q (inst_real I) ->
                           NSet.In (pname q) ms ->
-                          PackageSet.In q Rr) by apply realPreimage_cov.
+                          PackageSet.In q R') by apply realPreimage_cov.
         assert (HRp : PackageSet.Subset Rp (inst_real I)).
         { intros q Hq; apply PackageSet.add_spec in Hq;
-            destruct Hq as [-> | Hq]; [exact HpR | exact (HRr _ Hq)]. }
-        assert (HPis : ProvidesRel.Subset Pis (inst_prov I)).
+            destruct Hq as [-> | Hq]; [exact HpR | exact (HR' _ Hq)]. }
+        assert (HPi' : ProvidesRel.Subset Pi' (inst_prov I)).
         { intros [q [m v]] He; apply ProvidesRel.union_spec in He;
             destruct He as [He | He];
             [ exact (proj1 (proj1 (mem_provPreimage (inst_prov I) ms q m v) He))
             | exact
               (proj1 (proj1 (mem_provFibre (inst_prov I) p q m v) He)) ]. }
-        set (Ip := MkInst Rp (inst_deps I) (inst_rec I) Pis (inst_conf I)
+        set (Ip := MkInst Rp (inst_deps I) (inst_rec I) Pi' (inst_conf I)
                      (inst_cls I) (inst_root I)).
         assert (Hsl : ProvSubInst I ms Ip).
         { unfold ProvSubInst, Ip; cbn [inst_real inst_prov]; repeat split;
-            [ exact HRp | exact HPis
+            [ exact HRp | exact HPi'
             | intros q Hq Hn; apply PackageSet.add_spec; right;
-              exact (HcovR q Hq Hn)
+              exact (HcovR' q Hq Hn)
             | intros q m v He Hn; apply ProvidesRel.union_spec; left;
               apply mem_provPreimage; split; [exact He | exact Hn] ]. }
         assert (Hinp : PackageSet.In p Rc)
@@ -1912,9 +1915,9 @@ Module MultiarchDebian (N V : UsualOrderedType)
                        ConflictRel.In (p, a) Gs).
         { intros a0 He; apply mem_confFibre; split;
             [exact He | reflexivity]. }
-        assert (Hatom : forall an,
-                   NSet.In an (atomNames (inst_deps I) p) -> NSet.In an ms)
-          by (intros an Ha; apply NSet.union_spec; left; exact Ha).
+        assert (Hatom : forall o,
+                   NSet.In o (atomNames (inst_deps I) p) -> NSet.In o ms)
+          by (intros o Ha; apply NSet.union_spec; left; exact Ha).
         assert (Hcn : forall (a' : Debian.Atom.t) e,
                    Debian.ConflictRel.In (embedPkg p, (a', e))
                      (reduceConf (inst_real I) (inst_conf I) (inst_cls I)) ->
@@ -1943,47 +1946,47 @@ Module MultiarchDebian (N V : UsualOrderedType)
         cbn [reduceInst Debian.inst_real Debian.inst_deps Debian.inst_rec
           Debian.inst_prov
              Debian.inst_conf].
-        change (reduceProv Rp Pis (inst_cls I))
+        change (reduceProv Rp Pi' (inst_cls I))
           with (reduceProv (inst_real Ip) (inst_prov Ip) (inst_cls I)).
         split.
         - intros [[A [HA Hcase]] |
                   [[A [HA Hy]] |
-                   [a0 [e [qn [Hg [Hqn [Hne [Hx Hy]]]]]]]]].
+                   [a0 [e [m' [Hg [Hm' [Hne [He Hy]]]]]]]]].
           + left; exists A; split;
               [exact (proj1 (reduceDeps_fibre (inst_deps I) p A) HA) |].
             destruct Hcase as [[Hcard [a1 [Hmin Hy]]] | [Hcard Hy]].
             * left; split; [exact Hcard |].
               exists a1; split; [exact Hmin |].
               rewrite Hy; symmetry; destruct a1 as [[m y'] phi].
-              apply (dependee_restrict I ms Rr _ m y' phi HRr HcovR Hsl).
+              apply (dependee_restrict I ms R' _ m y' phi HR' HcovR' Hsl).
               exact (Hatom _ (reduceDeps_atomNames (inst_deps I) p A m y' phi
                                 HA (Debian.AtomSet.min_elt_spec1 Hmin))).
             * right; split; [exact Hcard | exact Hy].
           + right; left; exists A; split;
               [exact (proj1 (reduceDeps_fibre (inst_rec I) p A) HA) | exact Hy].
-          + right; right; exists a0, e, qn.
+          + right; right; exists a0, e, m'.
             split;
               [exact
                 (proj1 (reduceConf_pkg _ _ _ p Rc Gs a0 e HRc HGs Hinp Hown)
                         Hg) |].
-            destruct a0 as [[m y'] phi]; destruct qn as [n y''].
+            destruct a0 as [[m y'] phi]; destruct m' as [n y''].
             split;
               [exact (eq_ind_r (fun s => Debian.Reduction.NSet.In (n, y'') s)
-                        Hqn
-                        (confNames_restrict I ms Rr _ m y' phi HRr HcovR Hsl
+                        Hm'
+                        (confNames_restrict I ms R' _ m y' phi HR' HcovR' Hsl
                            (Hcn _ e Hg) (Hcp _ e Hg))) |].
             split; [exact Hne |].
-            split; [exact Hx |].
+            split; [exact He |].
             exact (eq_ind_r
                      (fun s => y = (Debian.Reduction.Name.Orig (n, y''), s)) Hy
-                     (complementVS_restrict I ms Rr _ m y' phi n y'' HRr HcovR
+                     (complementVS_restrict I ms R' _ m y' phi n y'' HR' HcovR'
                         Hsl (Hcn _ e Hg)
                         (confNames_inNs _ _ _ ms m y' phi n y'' (Hcn _ e Hg)
                            (Hcp _ e Hg)
-                           Hqn))).
+                           Hm'))).
         - intros [[A [HA Hcase]] |
                   [[A [HA Hy]] |
-                   [a0 [e [qn [Hg [Hqn [Hne [Hx Hy]]]]]]]]].
+                   [a0 [e [m' [Hg [Hm' [Hne [He Hy]]]]]]]]].
           + assert (HA' : Debian.DependencyRel.In (embedPkg p, A)
                             (reduceDeps (inst_deps I)))
               by exact (proj2 (reduceDeps_fibre (inst_deps I) p A) HA).
@@ -1992,7 +1995,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
             * left; split; [exact Hcard |].
               exists a1; split; [exact Hmin |].
               rewrite Hy; destruct a1 as [[m y'] phi].
-              apply (dependee_restrict I ms Rr _ m y' phi HRr HcovR Hsl).
+              apply (dependee_restrict I ms R' _ m y' phi HR' HcovR' Hsl).
               exact (Hatom _ (reduceDeps_atomNames (inst_deps I) p A m y' phi
                                 HA' (Debian.AtomSet.min_elt_spec1 Hmin))).
             * right; split; [exact Hcard | exact Hy].
@@ -2004,23 +2007,23 @@ Module MultiarchDebian (N V : UsualOrderedType)
               by exact (proj2 (reduceConf_pkg _ _ _ p Rc Gs a0 e HRc HGs Hinp
                                  Hown)
                           Hg).
-            destruct a0 as [[m y'] phi]; destruct qn as [n y''].
+            destruct a0 as [[m y'] phi]; destruct m' as [n y''].
             apply (fun H =>
                      eq_ind _ (fun s => Debian.Reduction.NSet.In (n, y'') s)
-                      H _ (confNames_restrict I ms Rr _ m y' phi HRr HcovR Hsl
-                             (Hcn _ e Hg') (Hcp _ e Hg'))) in Hqn.
+                      H _ (confNames_restrict I ms R' _ m y' phi HR' HcovR' Hsl
+                             (Hcn _ e Hg') (Hcp _ e Hg'))) in Hm'.
             apply (fun H => eq_ind _
                       (fun s => y = (Debian.Reduction.Name.Orig (n, y''), s))
                       H _
-                      (complementVS_restrict I ms Rr _ m y' phi n y'' HRr HcovR
+                      (complementVS_restrict I ms R' _ m y' phi n y'' HR' HcovR'
                          Hsl (Hcn _ e Hg')
                          (confNames_inNs _ _ _ ms m y' phi n y'' (Hcn _ e Hg')
-                            (Hcp _ e Hg') Hqn))) in Hy.
+                            (Hcp _ e Hg') Hm'))) in Hy.
             right; right; exists ((m, y'), phi), e, (n, y'').
             split; [exact Hg' |].
-            split; [exact Hqn |].
+            split; [exact Hm' |].
             split; [exact Hne |].
-            split; [exact Hx | exact Hy].
+            split; [exact He | exact Hy].
       Qed.
 
       Theorem dependees_lookupDisjunct :
@@ -2029,12 +2032,12 @@ Module MultiarchDebian (N V : UsualOrderedType)
           Debian.Reduction.dependees (reduceInst I)
             (Debian.Reduction.Name.Disjunct (reduceClause alpha A),
              Debian.Reduction.Version.Atom ((m, y), phi)) =
-          let Rs := realPreimage (inst_real I) (NSet.singleton m) in
+          let R_m := realPreimage (inst_real I) (NSet.singleton m) in
           let Pis := provPreimage (inst_prov I) (NSet.singleton m) in
           Debian.Reduction.dependees
-            (Debian.MkInst (reduceReal Rs) Debian.DependencyRel.empty
+            (Debian.MkInst (reduceReal R_m) Debian.DependencyRel.empty
               Debian.DependencyRel.empty
-               (reduceProv Rs Pis (provClsPreimage (inst_cls I) Rs Pis))
+               (reduceProv R_m Pis (provClsPreimage (inst_cls I) R_m Pis))
                Debian.ConflictRel.empty (embedPkg (inst_root I)))
             (Debian.Reduction.Name.Disjunct (reduceClause alpha A),
              Debian.Reduction.Version.Atom ((m, y), phi)).
@@ -2064,12 +2067,12 @@ Module MultiarchDebian (N V : UsualOrderedType)
           Debian.Reduction.dependees (reduceInst I)
             (Debian.Reduction.Name.Soft (reduceClause alpha A),
              Debian.Reduction.Version.Atom ((m, y), phi)) =
-          let Rs := realPreimage (inst_real I) (NSet.singleton m) in
+          let R_m := realPreimage (inst_real I) (NSet.singleton m) in
           let Pis := provPreimage (inst_prov I) (NSet.singleton m) in
           Debian.Reduction.dependees
-            (Debian.MkInst (reduceReal Rs) Debian.DependencyRel.empty
+            (Debian.MkInst (reduceReal R_m) Debian.DependencyRel.empty
               Debian.DependencyRel.empty
-               (reduceProv Rs Pis (provClsPreimage (inst_cls I) Rs Pis))
+               (reduceProv R_m Pis (provClsPreimage (inst_cls I) R_m Pis))
                Debian.ConflictRel.empty (embedPkg (inst_root I)))
             (Debian.Reduction.Name.Soft (reduceClause alpha A),
              Debian.Reduction.Version.Atom ((m, y), phi)).
@@ -2091,12 +2094,12 @@ Module MultiarchDebian (N V : UsualOrderedType)
           (phi : Debian.VersionFormula.Formula),
           Debian.Reduction.versions (reduceInst I)
             (Debian.Reduction.Name.Selector (reduceAtom alpha (m, (x, phi)))) =
-          let Rs := realPreimage (inst_real I) (NSet.singleton m) in
+          let R_m := realPreimage (inst_real I) (NSet.singleton m) in
           let Pis := provPreimage (inst_prov I) (NSet.singleton m) in
           Debian.Reduction.versions
-            (Debian.MkInst (reduceReal Rs) Debian.DependencyRel.empty
+            (Debian.MkInst (reduceReal R_m) Debian.DependencyRel.empty
               Debian.DependencyRel.empty
-               (reduceProv Rs Pis (provClsPreimage (inst_cls I) Rs Pis))
+               (reduceProv R_m Pis (provClsPreimage (inst_cls I) R_m Pis))
                Debian.ConflictRel.empty (embedPkg (inst_root I)))
             (Debian.Reduction.Name.Selector (reduceAtom alpha (m, (x, phi)))).
       Proof.
@@ -2126,12 +2129,12 @@ Module MultiarchDebian (N V : UsualOrderedType)
           Debian.Reduction.dependees (reduceInst I)
             (Debian.Reduction.Name.Selector
               (reduceAtom alpha (m, (x, phi))), w) =
-          let Rs := realPreimage (inst_real I) (NSet.singleton m) in
+          let R_m := realPreimage (inst_real I) (NSet.singleton m) in
           let Pis := provPreimage (inst_prov I) (NSet.singleton m) in
           Debian.Reduction.dependees
-            (Debian.MkInst (reduceReal Rs) Debian.DependencyRel.empty
+            (Debian.MkInst (reduceReal R_m) Debian.DependencyRel.empty
               Debian.DependencyRel.empty
-               (reduceProv Rs Pis (provClsPreimage (inst_cls I) Rs Pis))
+               (reduceProv R_m Pis (provClsPreimage (inst_cls I) R_m Pis))
                Debian.ConflictRel.empty (embedPkg (inst_root I)))
             (Debian.Reduction.Name.Selector
               (reduceAtom alpha (m, (x, phi))), w).
