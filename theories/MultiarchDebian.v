@@ -958,8 +958,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
         rewrite mem_reduceDeps in HA'.
         destruct HA' as [p0 [A [HD Heq]]].
         pose proof (f_equal fst Heq) as Hp2;
-          pose proof (f_equal snd Heq) as HA'2;
-          cbn [fst snd] in Hp2, HA'2.
+          pose proof (f_equal snd Heq) as HA2;
+          cbn [fst snd] in Hp2, HA2.
         apply embedPkg_injective in Hp2; subst p0 A'.
         destruct p as [[pn pa] pv]; set (p := ((pn, pa), pv)) in *.
         destruct (HScc pn pa pv HpS A HD) as [a [Hat [q [HqS HqM]]]].
