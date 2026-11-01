@@ -50,8 +50,8 @@ module Make () = struct
     in
     (* parents is the one decoder that reads the instance, and a
        lazy run has no global relation to hand it; the fibres of the
-       crates it decodes are all it looks at, since it reads Slots and
-       FDefs only at the owner a slot node names and keeps the node
+       crates it decodes are all it looks at, since it reads Sigma and
+       Df only at the owner a slot node names and keeps the node
        only when that owner is decoded *)
     let fibres =
       List.map (Lookups.slots_and_fdefs st) (Lookups.root st :: crates)

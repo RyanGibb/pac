@@ -68,7 +68,7 @@ module Make () = struct
 
   module Reduced = Cargo.Reduction.Reduced
 
-  (* rootFeats.  Under All, every key of the root's feature table, as
+  (* fs_r.  Under All, every key of the root's feature table, as
      Cargo.lock is resolved with every feature (resolve_with_registry,
      CliFeatures::new_all), with_implicit_features having given each optional
      dependency its implicit feature.  Only the root gets every feature

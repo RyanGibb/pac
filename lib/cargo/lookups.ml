@@ -177,7 +177,7 @@ module Make (Encoding : Encoding.S) = struct
         Cargo.SupportRel.ofList (Tbl.find_list by_feature f))
 
   (* every lookup theorem carries the request (granularity, default, rc,
-     rootFeats) whole, so its instance differs from this one only in the
+     fs_r) whole, so its instance differs from this one only in the
      relations it names *)
   let empty_inst st : Cargo.coq_Inst =
     {
