@@ -170,7 +170,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       match q with
       | (Feature.Reduction.Name.Orig n, v) =>
           (Name.GranularOrig n (g v), v)
-      | (Feature.Reduction.Name.FeatPkg n f, v) =>
+      | (Feature.Reduction.Name.FeaturePackage n f, v) =>
           (Name.GranularFeatPkg n f (g v), v)
       end.
 
@@ -440,7 +440,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         RealMember R support Df Da g (Name.GranularOrig n (g v), v)
     | RealFeatPkg : forall n f v,
         Feature.Reduction.Reduced.PackageSet.In
-          (Feature.Reduction.Name.FeatPkg n f, v)
+          (Feature.Reduction.Name.FeaturePackage n f, v)
           (Feature.Reduction.reduceReal R support) ->
         RealMember R support Df Da g (Name.GranularFeatPkg n f (g v), v)
     | RealFInter : forall n v m vs fs u,

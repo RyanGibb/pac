@@ -501,7 +501,7 @@ module Features = struct
 
   let pp_name f = function
     | R.Name.Orig n -> str f n
-    | R.Name.FeatPkg (n, x) -> Format.fprintf f "<%s,%s>" n x
+    | R.Name.FeaturePackage (n, x) -> Format.fprintf f "<%s,%s>" n x
 
   let pp_version = str
   let dep n v fs = (n, (M.VSet.ofList v, M.FSet.ofList fs))
@@ -537,7 +537,7 @@ module Features = struct
           R.Reduced.versions
             (R.reduceReal (L.PackageSetFibred.tailFibre r m) M.SupportRel.empty)
             n
-      | R.Name.FeatPkg (m, x) ->
+      | R.Name.FeaturePackage (m, x) ->
           R.Reduced.versions
             (R.reduceReal
                (L.PackageSetFibred.tailFibre r m)
@@ -553,7 +553,7 @@ module Features = struct
                (L.ParameterisedDependencyRelFibred.tailFibre df (m, v))
                M.AdditionalDependencyRel.empty)
             p
-      | R.Name.FeatPkg (m, x) ->
+      | R.Name.FeaturePackage (m, x) ->
           R.Reduced.dependees
             (R.reduceDeps
                (M.PackageSet.singleton (m, v))
@@ -1016,11 +1016,11 @@ module Placement = struct
 
   let pp_name f = function
     | R.Name.Root -> str f "<ε>"
-    | R.Name.Loc (l, a) -> Format.fprintf f "<%s,%s>" (path l) a
+    | R.Name.Location (l, a) -> Format.fprintf f "<%s,%s>" (path l) a
     | R.Name.Walk (l, a) -> Format.fprintf f "<%s⇑%s>" (path l) a
 
   let pp_version f = function
-    | R.Version.Occ v -> str f v
+    | R.Version.Occupant v -> str f v
     | R.Version.Found (l, v) -> Format.fprintf f "(%s,%s)" (path l) v
     | R.Version.Bot -> str f "⊥"
 
@@ -1053,17 +1053,17 @@ module Placement = struct
     R.Reduced.VSet.elements
       (match n with
       | R.Name.Root ->
-          R.Reduced.VSet.singleton (R.Version.Occ (snd i.M.inst_root))
-      | R.Name.Loc (_, a) | R.Name.Walk (_, a) ->
+          R.Reduced.VSet.singleton (R.Version.Occupant (snd i.M.inst_root))
+      | R.Name.Location (_, a) | R.Name.Walk (_, a) ->
           R.versions (L.nameSubInst i a) d n)
 
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
-      | R.Name.Root, _ -> R.dependees (L.occSubInst i i.M.inst_root) p
-      | R.Name.Loc (_, a), R.Version.Occ v ->
-          R.dependees (L.occSubInst i (a, v)) p
-      | R.Name.Loc _, _ -> R.Reduced.DependeeSet.empty
+      | R.Name.Root, _ -> R.dependees (L.occupantSubInst i i.M.inst_root) p
+      | R.Name.Location (_, a), R.Version.Occupant v ->
+          R.dependees (L.occupantSubInst i (a, v)) p
+      | R.Name.Location _, _ -> R.Reduced.DependeeSet.empty
       | R.Name.Walk (l, a), w -> R.walkDeps l a w)
 
   let real = R.Reduced.PackageSet.elements (R.reduceReal i d)
@@ -1101,7 +1101,7 @@ module Npm_placement = struct
 
   let pp_name f = function
     | R.Name.Root -> str f "<ε>"
-    | R.Name.Loc (l, a) -> Format.fprintf f "<%s,%s>" (path l) a
+    | R.Name.Location (l, a) -> Format.fprintf f "<%s,%s>" (path l) a
     | R.Name.Walk (l, a) -> Format.fprintf f "<%s⇑%s>" (path l) a
 
   let occ = function
@@ -1109,7 +1109,7 @@ module Npm_placement = struct
     | M.Occupant.Reg (m, v) -> m ^ "@" ^ v
 
   let pp_version f = function
-    | R.Version.Occ x -> str f (occ x)
+    | R.Version.Occupant x -> str f (occ x)
     | R.Version.Found (l, x) -> Format.fprintf f "(%s,%s)" (path l) (occ x)
     | R.Version.Bot -> str f "⊥"
 
@@ -1190,16 +1190,16 @@ module Npm_placement = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Root -> R.Reduced.VSet.singleton (R.Version.Occ M.Occupant.Proj)
-      | R.Name.Loc (_, a) | R.Name.Walk (_, a) ->
+      | R.Name.Root -> R.Reduced.VSet.singleton (R.Version.Occupant M.Occupant.Proj)
+      | R.Name.Location (_, a) | R.Name.Walk (_, a) ->
           R.versions (L.nameInst (key_inst a)) d n)
 
   let dependees p =
     edges R.Reduced.VSet.elements Fun.id
       (match p with
-      | R.Name.Root, R.Version.Occ x -> atoms [] x
-      | R.Name.Loc (l, a), R.Version.Occ x -> atoms (a :: l) x
-      | R.Name.Loc _, _ -> []
+      | R.Name.Root, R.Version.Occupant x -> atoms [] x
+      | R.Name.Location (l, a), R.Version.Occupant x -> atoms (a :: l) x
+      | R.Name.Location _, _ -> []
       | R.Name.Walk (l, a), w ->
           R.Reduced.DependeeSet.elements (R.walkDeps l a w)
       | R.Name.Root, _ -> unasked ())

@@ -72,15 +72,15 @@ Module Feature (N V F : UsualOrderedType).
     Module Name.
       Inductive name : Type :=
       | Orig (n : N.t)
-      | FeatPkg (n : N.t) (f : F.t).
+      | FeaturePackage (n : N.t) (f : F.t).
       Definition t := name.
 
       Definition compare (x y : t) : comparison :=
         match x, y with
         | Orig n1, Orig n2 => N.compare n1 n2
-        | Orig _, FeatPkg _ _ => Lt
-        | FeatPkg _ _, Orig _ => Gt
-        | FeatPkg n1 f1, FeatPkg n2 f2 =>
+        | Orig _, FeaturePackage _ _ => Lt
+        | FeaturePackage _ _, Orig _ => Gt
+        | FeaturePackage n1 f1, FeaturePackage n2 f2 =>
             FeaturePackageName.compare (n1, f1) (n2, f2)
         end.
 
@@ -117,7 +117,7 @@ Module Feature (N V F : UsualOrderedType).
         (support : SupportRel.t) : Reduced.PackageSet.t :=
       SOst.filterMap (fun '((n, v), f) =>
           if PackageSet.mem (n, v) R
-          then Some (Name.FeatPkg n f, v)
+          then Some (Name.FeaturePackage n f, v)
           else None)
         support.
 
@@ -131,7 +131,7 @@ Module Feature (N V F : UsualOrderedType).
         (support : SupportRel.t) : Reduced.DependencyRel.t :=
       SOsd.filterMap (fun '((n, v), f) =>
           if PackageSet.mem (n, v) R
-          then Some ((Name.FeatPkg n f, v),
+          then Some ((Name.FeaturePackage n f, v),
                      (Name.Orig n, Reduced.VSet.singleton v))
           else None)
         support.
@@ -153,7 +153,7 @@ Module Feature (N V F : UsualOrderedType).
       SOfd.unionMap (fun '(p, (n, (vs, fs))) =>
           if FSet.is_empty fs then Reduced.DependencyRel.empty
           else SOfsd.map (fun f =>
-                   (embedPkg p, (Name.FeatPkg n f, embedVS vs)))
+                   (embedPkg p, (Name.FeaturePackage n f, embedVS vs)))
                  fs)
         Df.
 
@@ -164,7 +164,7 @@ Module Feature (N V F : UsualOrderedType).
         Reduced.DependencyRel.t :=
       SOad.filterMap (fun '(((n, v), f), (m, (vs, fs))) =>
           if FSet.is_empty fs
-          then Some ((Name.FeatPkg n f, v), (Name.Orig m, embedVS vs))
+          then Some ((Name.FeaturePackage n f, v), (Name.Orig m, embedVS vs))
           else None)
         Da.
 
@@ -173,8 +173,8 @@ Module Feature (N V F : UsualOrderedType).
       SOad.unionMap (fun '(((n, v), f), (m, (vs, fs))) =>
           if FSet.is_empty fs then Reduced.DependencyRel.empty
           else SOfsd.map (fun f' =>
-                   ((Name.FeatPkg n f, v),
-                    (Name.FeatPkg m f', embedVS vs)))
+                   ((Name.FeaturePackage n f, v),
+                    (Name.FeaturePackage m f', embedVS vs)))
                  fs)
         Da.
 
@@ -198,7 +198,7 @@ Module Feature (N V F : UsualOrderedType).
         Reduced.PackageSet.In q (featPkgReal R support) <->
         exists n v f, SupportRel.In ((n, v), f) support /\
           PackageSet.In (n, v) R /\
-          q = (Name.FeatPkg n f, v).
+          q = (Name.FeaturePackage n f, v).
     Proof.
       intros R support q; unfold featPkgReal; rewrite SOst.mem_filterMap.
       split.
@@ -216,7 +216,7 @@ Module Feature (N V F : UsualOrderedType).
         (exists p, PackageSet.In p R /\ q = embedPkg p) \/
         (exists n v f, SupportRel.In ((n, v), f) support /\
            PackageSet.In (n, v) R /\
-           q = (Name.FeatPkg n f, v)).
+           q = (Name.FeaturePackage n f, v)).
     Proof.
       intros R support q; unfold reduceReal, embedSet.
       rewrite Reduced.PackageSet.union_spec, SOpt.mem_map, mem_featPkgReal;
@@ -234,7 +234,7 @@ Module Feature (N V F : UsualOrderedType).
     Qed.
 
     Lemma mem_reduceReal_featPkg : forall R support n f v,
-        Reduced.PackageSet.In (Name.FeatPkg n f, v) (reduceReal R support) <->
+        Reduced.PackageSet.In (Name.FeaturePackage n f, v) (reduceReal R support) <->
         SupportRel.In ((n, v), f) support /\ PackageSet.In (n, v) R.
     Proof.
       intros R support n f v; rewrite mem_reduceReal; split.
@@ -249,7 +249,7 @@ Module Feature (N V F : UsualOrderedType).
     | EdgeSupport : forall n v f,
         SupportRel.In ((n, v), f) support -> PackageSet.In (n, v) R ->
         EncodedEdge R support Df Da
-          ((Name.FeatPkg n f, v), (Name.Orig n, Reduced.VSet.singleton v))
+          ((Name.FeaturePackage n f, v), (Name.Orig n, Reduced.VSet.singleton v))
     | EdgeDepOrig : forall n v m vs,
         ParameterisedDependencyRel.In ((n, v), (m, (vs, FSet.empty))) Df ->
         EncodedEdge R support Df Da
@@ -258,16 +258,16 @@ Module Feature (N V F : UsualOrderedType).
         ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
         FSet.is_empty fs = false -> FSet.In f' fs ->
         EncodedEdge R support Df Da
-          ((Name.Orig n, v), (Name.FeatPkg m f', embedVS vs))
+          ((Name.Orig n, v), (Name.FeaturePackage m f', embedVS vs))
     | EdgeAddlOrig : forall n v f m vs,
         AdditionalDependencyRel.In (((n, v), f), (m, (vs, FSet.empty))) Da ->
         EncodedEdge R support Df Da
-          ((Name.FeatPkg n f, v), (Name.Orig m, embedVS vs))
+          ((Name.FeaturePackage n f, v), (Name.Orig m, embedVS vs))
     | EdgeAddlFeatPkg : forall n v f m vs fs f',
         AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
         FSet.is_empty fs = false -> FSet.In f' fs ->
         EncodedEdge R support Df Da
-          ((Name.FeatPkg n f, v), (Name.FeatPkg m f', embedVS vs)).
+          ((Name.FeaturePackage n f, v), (Name.FeaturePackage m f', embedVS vs)).
 
     Lemma mem_reduceDeps : forall R support Df Da (y : Reduced.DependencyElt.t),
         Reduced.DependencyRel.In y (reduceDeps R support Df Da) <->
@@ -324,9 +324,9 @@ Module Feature (N V F : UsualOrderedType).
         (S : Reduced.PackageSet.t) : FSet.t :=
       SOtf.filterMap (fun q =>
           match q with
-          | (Name.FeatPkg n' f, v') =>
-              if Reduced.Package.eq_dec (Name.FeatPkg n' f, v')
-                (Name.FeatPkg n f, v)
+          | (Name.FeaturePackage n' f, v') =>
+              if Reduced.Package.eq_dec (Name.FeaturePackage n' f, v')
+                (Name.FeaturePackage n f, v)
               then Some f
               else None
           | _ => None
@@ -335,17 +335,17 @@ Module Feature (N V F : UsualOrderedType).
 
     Lemma featsOf_spec : forall n v S f,
         FSet.In f (featsOf n v S) <->
-          Reduced.PackageSet.In (Name.FeatPkg n f, v) S.
+          Reduced.PackageSet.In (Name.FeaturePackage n f, v) S.
     Proof.
       intros n v S f; unfold featsOf; rewrite SOtf.mem_filterMap.
       split.
       - intros [[[n' | n' f'] v'] [HS He]]; cbn beta iota in He;
           [discriminate |].
-        destruct (Reduced.Package.eq_dec (Name.FeatPkg n' f', v')
-          (Name.FeatPkg n f', v))
+        destruct (Reduced.Package.eq_dec (Name.FeaturePackage n' f', v')
+          (Name.FeaturePackage n f', v))
           as [E | NE]; [| discriminate].
         injection He as <-; rewrite <- E; exact HS.
-      - intro HS; exists (Name.FeatPkg n f, v);
+      - intro HS; exists (Name.FeaturePackage n f, v);
           split; [exact HS | cbn beta iota; apply dec_refl].
     Qed.
 
@@ -374,13 +374,13 @@ Module Feature (N V F : UsualOrderedType).
 
     Lemma dep_closure_step : forall RR D r S q n vs fs,
         Reduced.IsResolution RR D r S ->
-        (forall m f v, Reduced.PackageSet.In (Name.FeatPkg m f, v) S ->
+        (forall m f v, Reduced.PackageSet.In (Name.FeaturePackage m f, v) S ->
            Reduced.PackageSet.In (Name.Orig m, v) S) ->
         Reduced.PackageSet.In q S ->
         (fs = FSet.empty ->
           Reduced.DependencyRel.In (q, (Name.Orig n, embedVS vs)) D) ->
         (forall f, FSet.is_empty fs = false -> FSet.In f fs ->
-           Reduced.DependencyRel.In (q, (Name.FeatPkg n f, embedVS vs)) D) ->
+           Reduced.DependencyRel.In (q, (Name.FeaturePackage n f, embedVS vs)) D) ->
         exists v, VSet.In v vs /\
           exists fs', FSet.Subset fs fs' /\
             FeaturedSet.In ((n, v), fs') (featureResolution S).
@@ -424,16 +424,16 @@ Module Feature (N V F : UsualOrderedType).
         by (intros n v HS; exact (proj1 (mem_reduceReal_orig _ _ _ _)
                                     (Hsub _ HS))).
       assert (HfeatR : forall n f v,
-                 Reduced.PackageSet.In (Name.FeatPkg n f, v) S ->
+                 Reduced.PackageSet.In (Name.FeaturePackage n f, v) S ->
                  SupportRel.In ((n, v), f) support /\ PackageSet.In (n, v) R)
         by (intros n f v HS; exact (proj1 (mem_reduceReal_featPkg _ _ _ _ _)
                                       (Hsub _ HS))).
       assert (HfeatOrig : forall n f v,
-                 Reduced.PackageSet.In (Name.FeatPkg n f, v) S ->
+                 Reduced.PackageSet.In (Name.FeaturePackage n f, v) S ->
                  Reduced.PackageSet.In (Name.Orig n, v) S).
       { intros n f v HS; destruct (HfeatR _ _ _ HS) as [Hs HR].
         assert (Hd : Reduced.DependencyRel.In
-                       ((Name.FeatPkg n f, v),
+                       ((Name.FeaturePackage n f, v),
                         (Name.Orig n, Reduced.VSet.singleton v))
                        (reduceDeps R support Df Da))
           by (apply mem_reduceDeps, EdgeSupport; assumption).
@@ -483,7 +483,7 @@ Module Feature (N V F : UsualOrderedType).
       Reduced.PackageSet.union
         (SOsw.map (fun '((n, v), _) => (Name.Orig n, v)) S_f)
         (SOsw.unionMap (fun '((n, v), fs) =>
-             SOft.map (fun f => (Name.FeatPkg n f, v)) fs)
+             SOft.map (fun f => (Name.FeaturePackage n f, v)) fs)
            S_f).
 
     Lemma mem_coreResolution : forall S_f (q : Reduced.Package.t),
@@ -491,7 +491,7 @@ Module Feature (N V F : UsualOrderedType).
         (exists n v fs,
            FeaturedSet.In ((n, v), fs) S_f /\ q = (Name.Orig n, v)) \/
         (exists n v fs f, FeaturedSet.In ((n, v), fs) S_f /\ FSet.In f fs /\
-           q = (Name.FeatPkg n f, v)).
+           q = (Name.FeaturePackage n f, v)).
     Proof.
       intros S_f q; unfold coreResolution.
       rewrite Reduced.PackageSet.union_spec, SOsw.mem_map, SOsw.mem_unionMap.
@@ -693,11 +693,11 @@ Module Feature (N V F : UsualOrderedType).
       Qed.
 
       Theorem versions_lookupFeatPkg : forall R support n f,
-          Reduced.versions (reduceReal R support) (Name.FeatPkg n f) =
+          Reduced.versions (reduceReal R support) (Name.FeaturePackage n f) =
           Reduced.versions
             (reduceReal (PackageSetFibred.tailFibre R n)
               (supportFibre support n f))
-            (Name.FeatPkg n f).
+            (Name.FeaturePackage n f).
       Proof.
         intros R support n f; apply Reduced.versions_ext; intro v.
         rewrite !mem_reduceReal_featPkg, mem_supportFibre,
@@ -705,13 +705,13 @@ Module Feature (N V F : UsualOrderedType).
       Qed.
 
       Lemma dependees_lookupFeatPkg_any : forall R support Df Da n v f,
-          Reduced.dependees (reduceDeps R support Df Da) (Name.FeatPkg n f, v) =
+          Reduced.dependees (reduceDeps R support Df Da) (Name.FeaturePackage n f, v) =
           Reduced.dependees
             (reduceDeps (PackageSetFibred.idFibre R (n, v))
                (SupportRelFibred.idFibre support ((n, v), f))
                  ParameterisedDependencyRel.empty
                (AdditionalDependencyRelFibred.tailFibre Da ((n, v), f)))
-            (Name.FeatPkg n f, v).
+            (Name.FeaturePackage n f, v).
       Proof.
         intros R support Df Da n v f; apply Reduced.dependees_ext;
           intros [m ws].
@@ -736,14 +736,14 @@ Module Feature (N V F : UsualOrderedType).
 
       (* The membership premise is what collapses the fibres to singletons. *)
       Theorem dependees_lookupFeatPkg : forall R support Df Da n v f,
-          Reduced.PackageSet.In (Name.FeatPkg n f, v) (reduceReal R support) ->
-          Reduced.dependees (reduceDeps R support Df Da) (Name.FeatPkg n f, v) =
+          Reduced.PackageSet.In (Name.FeaturePackage n f, v) (reduceReal R support) ->
+          Reduced.dependees (reduceDeps R support Df Da) (Name.FeaturePackage n f, v) =
           Reduced.dependees
             (reduceDeps (PackageSet.singleton (n, v))
                (SupportRel.singleton ((n, v), f))
                  ParameterisedDependencyRel.empty
                (AdditionalDependencyRelFibred.tailFibre Da ((n, v), f)))
-            (Name.FeatPkg n f, v).
+            (Name.FeaturePackage n f, v).
       Proof.
         intros R support Df Da n v f Hin.
         apply mem_reduceReal_featPkg in Hin; destruct Hin as [Hs HR].

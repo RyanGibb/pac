@@ -17,8 +17,8 @@ struct
     match l with
     | [] -> None
     | a :: t -> (
-        match decided assigned (Reduction.Name.Loc (t, a)) with
-        | Some (Reduction.Version.Occ x) -> Some x
+        match decided assigned (Reduction.Name.Location (t, a)) with
+        | Some (Reduction.Version.Occupant x) -> Some x
         | _ -> None)
 
   (* where the walk from l for a lands in the partial layout, reading an
@@ -26,8 +26,8 @@ struct
   let visible ~assigned l a =
     List.find_map
       (fun l' ->
-        match decided assigned (Reduction.Name.Loc (l', a)) with
-        | Some (Reduction.Version.Occ x) -> Some (l', x)
+        match decided assigned (Reduction.Name.Location (l', a)) with
+        | Some (Reduction.Version.Occupant x) -> Some (l', x)
         | _ -> None)
       (ups l)
 
@@ -175,7 +175,7 @@ struct
             let rec climb best = function
               | [] -> best
               | lv :: rest -> (
-                  match decided assigned (Reduction.Name.Loc (lv, a)) with
+                  match decided assigned (Reduction.Name.Location (lv, a)) with
                   | Some _ -> best
                   | None -> (
                       let peers, dep =
@@ -216,7 +216,7 @@ struct
   let name_rank tbl (n : PName.t) =
     Pac_common.Tbl.memo tbl n (fun () ->
         match n with
-        | Reduction.Name.Walk (l, a) | Reduction.Name.Loc (l, a) ->
+        | Reduction.Name.Walk (l, a) | Reduction.Name.Location (l, a) ->
             (List.length l, lock_path l, a)
         | Reduction.Name.Root -> (-1, "", ""))
 

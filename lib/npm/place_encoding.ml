@@ -136,12 +136,12 @@ module Make () = struct
 
     let rank = function
       | Reduction.Name.Root -> 0
-      | Reduction.Name.Loc _ -> 1
+      | Reduction.Name.Location _ -> 1
       | Reduction.Name.Walk _ -> 2
 
     let fast (a : t) (b : t) =
       match (a, b) with
-      | Reduction.Name.Loc (l1, a1), Reduction.Name.Loc (l2, a2)
+      | Reduction.Name.Location (l1, a1), Reduction.Name.Location (l2, a2)
       | Reduction.Name.Walk (l1, a1), Reduction.Name.Walk (l2, a2) -> (
           match path_compare l1 l2 with 0 -> String.compare a1 a2 | c -> c)
       | _ -> Int.compare (rank a) (rank b)
@@ -152,7 +152,7 @@ module Make () = struct
       let p l = match l with [] -> "ε" | _ -> path_string l in
       match n with
       | Reduction.Name.Root -> Format.fprintf fmt "<ε>"
-      | Reduction.Name.Loc (l, a) -> Format.fprintf fmt "<%s,%s>" (p l) a
+      | Reduction.Name.Location (l, a) -> Format.fprintf fmt "<%s,%s>" (p l) a
       | Reduction.Name.Walk (l, a) -> Format.fprintf fmt "<%s⇑%s>" (p l) a
   end
 
@@ -160,14 +160,14 @@ module Make () = struct
     type t = Reduction.Version.t
 
     let rank = function
-      | Reduction.Version.Occ _ -> 0
+      | Reduction.Version.Occupant _ -> 0
       | Reduction.Version.Found _ -> 1
       | Reduction.Version.Bot -> 2
 
     (* a shallower location is greater *)
     let fast (a : t) (b : t) =
       match (a, b) with
-      | Reduction.Version.Occ x, Reduction.Version.Occ y -> occ_compare x y
+      | Reduction.Version.Occupant x, Reduction.Version.Occupant y -> occ_compare x y
       | Reduction.Version.Found (l1, x), Reduction.Version.Found (l2, y) -> (
           match Int.compare (List.length l2) (List.length l1) with
           | 0 -> (
@@ -185,7 +185,7 @@ module Make () = struct
 
     let pp fmt (v : t) =
       match v with
-      | Reduction.Version.Occ x -> pp_occ fmt x
+      | Reduction.Version.Occupant x -> pp_occ fmt x
       | Reduction.Version.Found ([], x) -> Format.fprintf fmt "(ε,%a)" pp_occ x
       | Reduction.Version.Found (l, x) ->
           Format.fprintf fmt "(%s,%a)" (path_string l) pp_occ x

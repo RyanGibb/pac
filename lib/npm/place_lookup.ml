@@ -196,15 +196,15 @@ module Make (Place_encoding : Place_encoding.S) = struct
   let versions st (n : PName.t) : PVersion.t list =
     match n with
     | Reduction.Name.Root ->
-        [ Reduction.Version.Occ NpmPlacement.Occupant.Proj ]
-    | Reduction.Name.Loc (l, a) | Reduction.Name.Walk (l, a) -> (
+        [ Reduction.Version.Occupant NpmPlacement.Occupant.Proj ]
+    | Reduction.Name.Location (l, a) | Reduction.Name.Walk (l, a) -> (
         let g = List.length (key_names st a) in
         (* a location's versions read only the key and whether it is above
            the bound, so locations share them *)
         let k =
           match n with
-          | Reduction.Name.Loc _ ->
-              Reduction.Name.Loc
+          | Reduction.Name.Location _ ->
+              Reduction.Name.Location
                 ((if List.length l < st.depth then [] else l), a)
           | _ -> n
         in
@@ -241,8 +241,8 @@ module Make (Place_encoding : Place_encoding.S) = struct
   let parts st (n : PName.t) (u : PVersion.t) :
       (part * (unit -> Reduced.Dependee.t list)) list option =
     match (n, u) with
-    | Reduction.Name.Root, Reduction.Version.Occ x -> Some (atom_parts st [] x)
-    | Reduction.Name.Loc (l, a), Reduction.Version.Occ x ->
+    | Reduction.Name.Root, Reduction.Version.Occupant x -> Some (atom_parts st [] x)
+    | Reduction.Name.Location (l, a), Reduction.Version.Occupant x ->
         Some (atom_parts st (a :: l) x)
     | _ -> None
 

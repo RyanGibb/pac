@@ -17,8 +17,8 @@ module Make () = struct
      spanning adjacent versions of one stretch stays exact. *)
   let same_stretch (a : PVersion.t) (b : PVersion.t) =
     match (a, b) with
-    | ( Reduction.Version.Occ (NpmPlacement.Occupant.Reg (m, _)),
-        Reduction.Version.Occ (NpmPlacement.Occupant.Reg (m', _)) ) ->
+    | ( Reduction.Version.Occupant (NpmPlacement.Occupant.Reg (m, _)),
+        Reduction.Version.Occupant (NpmPlacement.Occupant.Reg (m', _)) ) ->
         String.equal m m'
     | ( Reduction.Version.Found (l, NpmPlacement.Occupant.Reg (m, _)),
         Reduction.Version.Found (l', NpmPlacement.Occupant.Reg (m', _)) ) ->
@@ -89,9 +89,9 @@ module Make () = struct
               (lazy
                 (let k =
                    match m with
-                   | Reduction.Name.Loc (l, a)
+                   | Reduction.Name.Location (l, a)
                      when List.length l < Place_lookup.depth st ->
-                       Reduction.Name.Loc ([], a)
+                       Reduction.Name.Location ([], a)
                    | _ -> m
                  in
                  index_of indices k (Place_lookup.versions st m)))
@@ -162,7 +162,7 @@ module Make () = struct
     in
     let q =
       Reduced.rootQuery
-        (Reduction.Name.Root, Reduction.Version.Occ NpmPlacement.Occupant.Proj)
+        (Reduction.Name.Root, Reduction.Version.Occupant NpmPlacement.Occupant.Proj)
     in
     match
       Reduced.check versions dependees q (Reduced.PackageSet.ofList sol)
@@ -190,7 +190,7 @@ module Make () = struct
         [
           ( Reduction.Name.Root,
             Resolver.Ranges.of_list
-              [ Reduction.Version.Occ NpmPlacement.Occupant.Proj ] );
+              [ Reduction.Version.Occupant NpmPlacement.Occupant.Proj ] );
         ]
     in
     h.Pac_common.Order.finish ();
