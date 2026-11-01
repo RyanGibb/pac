@@ -16,10 +16,10 @@ Module VariableFormula (N V : UsualOrderedType)
   | FConj (psiL psiR : Formula)
   | FDisj (psiL psiR : Formula)
   | FNeg (psi : Formula)
-  | FVarCmp (x : X.t) (op : CmpOp) (y : Y.t).
+  | FVarCmp (x : X.t) (omega : CmpOp) (y : Y.t).
 
-  Definition opEvalY (op : CmpOp) (v y : Y.t) : bool :=
-    cmpOpEvalBy Y.compare op v y.
+  Definition opEvalY (omega : CmpOp) (y' y : Y.t) : bool :=
+    cmpOpEvalBy Y.compare omega y' y.
 
   Fixpoint Satisfies (S : PackageSet.t) (sigma : X.t -> Y.t) (psi : Formula) :
       Prop :=
@@ -28,7 +28,7 @@ Module VariableFormula (N V : UsualOrderedType)
     | FConj psiL psiR => Satisfies S sigma psiL /\ Satisfies S sigma psiR
     | FDisj psiL psiR => Satisfies S sigma psiL \/ Satisfies S sigma psiR
     | FNeg psi' => ~ Satisfies S sigma psi'
-    | FVarCmp x op y => opEvalY op (sigma x) y = true
+    | FVarCmp x omega y => opEvalY omega (sigma x) y = true
     end.
 
   Fixpoint satisfiesb (S : PackageSet.t) (sigma : X.t -> Y.t) (psi : Formula) :
@@ -39,7 +39,7 @@ Module VariableFormula (N V : UsualOrderedType)
         andb (satisfiesb S sigma psiL) (satisfiesb S sigma psiR)
     | FDisj psiL psiR => orb (satisfiesb S sigma psiL) (satisfiesb S sigma psiR)
     | FNeg psi' => negb (satisfiesb S sigma psi')
-    | FVarCmp x op y => opEvalY op (sigma x) y
+    | FVarCmp x omega y => opEvalY omega (sigma x) y
     end.
 
   Lemma satisfiesb_iff : forall S sigma psi,
@@ -47,7 +47,8 @@ Module VariableFormula (N V : UsualOrderedType)
   Proof.
     intros S sigma psi;
       induction psi
-        as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa | x op y];
+        as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa
+           | x omega y];
       simpl.
     - rewrite VSet.exists_spec'.
       split; intros [v [Hv Hm]]; exists v; split; try assumption;
@@ -209,10 +210,10 @@ Module VariableFormula (N V : UsualOrderedType)
       FormulaCalculus.Reduction.embedVS (liftVS vs).
 
     Module SOyl := SetOps Y VY YSet FormulaCalculus.VSet.
-    Definition cmpVersionSet (Y_x : X.t -> YSet.t) (x : X.t) (op : CmpOp)
+    Definition cmpVersionSet (Y_x : X.t -> YSet.t) (x : X.t) (omega : CmpOp)
         (y : Y.t) : FormulaCalculus.VSet.t :=
-      SOyl.filterMap (fun v =>
-          if opEvalY op v y then Some (inr v) else None)
+      SOyl.filterMap (fun y' =>
+          if opEvalY omega y' y then Some (inr y') else None)
         (Y_x x).
 
     Fixpoint liftFormula (Y_x : X.t -> YSet.t) (psi : Formula) :
@@ -224,8 +225,8 @@ Module VariableFormula (N V : UsualOrderedType)
       | FDisj psiL psiR =>
           FormulaCalculus.FDisj (liftFormula Y_x psiL) (liftFormula Y_x psiR)
       | FNeg psi' => FormulaCalculus.FNeg (liftFormula Y_x psi')
-      | FVarCmp x op y =>
-          FormulaCalculus.FAtom (inr x) (cmpVersionSet Y_x x op y)
+      | FVarCmp x omega y =>
+          FormulaCalculus.FAtom (inr x) (cmpVersionSet Y_x x omega y)
       end.
 
     Module SOyp :=
@@ -277,16 +278,17 @@ Module VariableFormula (N V : UsualOrderedType)
           VSet.In v vs /\ u = inl v.
     Proof. intros vs u; unfold liftVS; apply SOvl.mem_map. Qed.
 
-    Lemma mem_cmpVersionSet : forall Y_x x op y u,
-        FormulaCalculus.VSet.In u (cmpVersionSet Y_x x op y) <->
-        exists v, YSet.In v (Y_x x) /\ opEvalY op v y = true /\ u = inr v.
+    Lemma mem_cmpVersionSet : forall Y_x x omega y u,
+        FormulaCalculus.VSet.In u (cmpVersionSet Y_x x omega y) <->
+        exists y', YSet.In y' (Y_x x) /\ opEvalY omega y' y = true /\
+          u = inr y'.
     Proof.
-      intros Y_x x op y u; unfold cmpVersionSet; rewrite SOyl.mem_filterMap.
+      intros Y_x x omega y u; unfold cmpVersionSet; rewrite SOyl.mem_filterMap.
       split.
-      - intros [v [Hy He]]; destruct (opEvalY op v y) eqn:Ho;
+      - intros [y' [Hy' He]]; destruct (opEvalY omega y' y) eqn:Ho;
           [| discriminate He].
-        injection He as <-; exists v; auto.
-      - intros [v [Hy [Ho ->]]]; exists v; split; [exact Hy |].
+        injection He as <-; exists y'; auto.
+      - intros [y' [Hy' [Ho ->]]]; exists y'; split; [exact Hy' |].
         rewrite Ho; reflexivity.
     Qed.
 
@@ -383,7 +385,7 @@ Module VariableFormula (N V : UsualOrderedType)
     Lemma tryInvPkg_some : forall (p' : Reduced.Package.t) (p : Package.t),
         tryInvPkg p' = Some p -> embedPkg p = p'.
     Proof.
-      intros [[[n' | x'] | chis] [[v' | v] | i |]] p H; cbn [tryInvPkg] in H;
+      intros [[[n' | x'] | chis] [[v' | y'] | i |]] p H; cbn [tryInvPkg] in H;
         try discriminate.
       injection H as <-; reflexivity.
     Qed.
@@ -430,7 +432,7 @@ Module VariableFormula (N V : UsualOrderedType)
     Proof.
       intros S x y; unfold assignCand; rewrite SOty.mem_filterMap.
       split.
-      - intros [[[[n' | x'] | chis] [[v' | v] | i |]] [Hp' Hin]];
+      - intros [[[[n' | x'] | chis] [[v' | y'] | i |]] [Hp' Hin]];
           cbn beta iota in Hin; try discriminate.
         destruct (X.eq_dec x' x) as [-> | NE]; [| discriminate].
         injection Hin as <-; exact Hp'.
@@ -446,9 +448,9 @@ Module VariableFormula (N V : UsualOrderedType)
         assignment y0 Y_x S x = y.
     Proof.
       intros y0 Y_x S x y Huniq Hin; unfold assignment.
-      destruct (YSet.min_elt (assignCand S x)) as [v |] eqn:E.
+      destruct (YSet.min_elt (assignCand S x)) as [y' |] eqn:E.
       - apply YSet.min_elt_spec1, mem_assignCand in E.
-        assert (Ev := Huniq _ _ _ E Hin); injection Ev as ->; reflexivity.
+        assert (Ey' := Huniq _ _ _ E Hin); injection Ey' as ->; reflexivity.
       - exfalso; apply YSet.min_elt_spec3 in E.
         exact (E y (proj2 (mem_assignCand S x y) Hin)).
     Qed.
@@ -520,7 +522,8 @@ Module VariableFormula (N V : UsualOrderedType)
     Proof.
       intros Y_x S sigma psi Hs;
         induction psi
-          as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa | x op y];
+          as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa
+             | x omega y];
         cbn [Satisfies FormulaCalculus.Satisfies liftFormula].
       - split.
         + intros [v [Hv Hm]]; exists (inl v); split;
@@ -571,9 +574,9 @@ Module VariableFormula (N V : UsualOrderedType)
           destruct (YSet.min_elt (Y_x x)) as [y |] eqn:E2.
           + exact (YSet.min_elt_spec1 E2).
           + exfalso; apply YSet.min_elt_spec3 in E2; exact (E2 y' Hy'). }
-      set (ps := liftModel (variableFormulaResolution S) sigma).
-      assert (HM : FormulaCalculus.Reduction.AgreesOn S ps).
-      { intros [m | x] w Hn; unfold ps.
+      set (S_Psi := liftModel (variableFormulaResolution S) sigma).
+      assert (HM : FormulaCalculus.Reduction.AgreesOn S S_Psi).
+      { intros [m | x] w Hn; unfold S_Psi.
         - rewrite mem_liftModel_inl; destruct w as [v | y]; split.
           + intros [v' [E Hv]]; injection E as <-.
             apply mem_variableFormulaResolution in Hv; exact Hv.
@@ -605,7 +608,7 @@ Module VariableFormula (N V : UsualOrderedType)
       - intros p Hp psi Hdf.
         apply (satisfies_liftFormula Y_x _ sigma psi Hsig).
         apply (FormulaCalculus.Reduction.package_formula_soundness_agree
-                 (liftReal Y_x R) (liftDeps Y_x D) (liftPkg r) S ps Hres HM
+                 (liftReal Y_x R) (liftDeps Y_x D) (liftPkg r) S S_Psi Hres HM
                  (liftPkg p) (liftFormula Y_x psi)).
         + apply FormulaCalculus.Reduction.mem_packageFormulaResolution.
           apply mem_variableFormulaResolution in Hp; exact Hp.
@@ -641,15 +644,16 @@ Module VariableFormula (N V : UsualOrderedType)
           * apply mem_liftModel_inr in Hq; subst w.
             right; exists x, (sigma x); auto.
         + apply mem_liftModel_inl; exists (snd r); split; [reflexivity |].
-          destruct r as [rn rv]; exact Hroot.
-        + intros [[m | x] w] Hq g Hg.
+          destruct r as [n_r v_r]; exact Hroot.
+        + intros [[m | x] w] Hq psi' Hpsi'.
           * apply mem_liftModel_inl in Hq; destruct Hq as [v [-> Hv]].
-            apply mem_liftDeps in Hg; destruct Hg as [[m' v'] [psi [Hd E]]].
+            apply mem_liftDeps in Hpsi';
+              destruct Hpsi' as [[m' v'] [psi [Hd E]]].
             unfold liftPkg in E; cbn [fst snd] in E.
             injection E as <- <- ->.
             apply (satisfies_liftFormula Y_x S sigma psi Hs).
             exact (Hclo _ Hv psi Hd).
-          * apply mem_liftDeps in Hg; destruct Hg as [p [psi [_ E]]].
+          * apply mem_liftDeps in Hpsi'; destruct Hpsi' as [p [psi [_ E]]].
             unfold liftPkg in E; discriminate E.
         + intros [m | x] w w' Hw Hw'.
           * apply mem_liftModel_inl in Hw, Hw'.
@@ -735,7 +739,7 @@ Module VariableFormula (N V : UsualOrderedType)
         intros Y_x psi m;
           induction psi
             as [o vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa
-               | x op y];
+               | x omega y];
           cbn [liftFormula FormulaCalculus.Reduction.Lookup.ownNegNames
                FormulaCalculus.Reduction.Lookup.ownNegNamesNeg ownNegNames
                  ownNegNamesNeg];
@@ -766,9 +770,9 @@ Module VariableFormula (N V : UsualOrderedType)
       Proof.
         intros Y_x D m Hn.
         apply FormulaCalculus.Reduction.Lookup.mem_ownNegDepNames in Hn.
-        destruct Hn as [p [g [Hg Hm]]]; apply mem_liftDeps in Hg.
-        destruct Hg as [p' [psi [Hf E]]]; injection E as _ ->.
-        apply SOen.mem_unionMap; exists (p', psi); split; [exact Hf |].
+        destruct Hn as [p' [psi' [Hpsi' Hm]]]; apply mem_liftDeps in Hpsi'.
+        destruct Hpsi' as [p [psi [Hf E]]]; injection E as _ ->.
+        apply SOen.mem_unionMap; exists (p, psi); split; [exact Hf |].
         exact (proj1 (ownNegNames_liftFormula Y_x psi m) Hm).
       Qed.
 
@@ -778,7 +782,8 @@ Module VariableFormula (N V : UsualOrderedType)
             (inl m, inl v) =
           liftDeps Y_x (DependencyRelFibred.tailFibre D (m, v)).
       Proof.
-        intros Y_x D m v; apply FormulaCalculus.DependencyRel.ext; intros [p g].
+        intros Y_x D m v; apply FormulaCalculus.DependencyRel.ext;
+          intros [p' psi'].
         rewrite FormulaCalculus.Reduction.Lookup.DependencyRelFibred.mem_tailFibre, !mem_liftDeps.
         split.
         - intros [[[m' v'] [psi [Hd E]]] ->].
@@ -786,7 +791,7 @@ Module VariableFormula (N V : UsualOrderedType)
           exists (m, v), psi; split; [| reflexivity].
           apply DependencyRelFibred.mem_tailFibre; split;
             [exact Hd | reflexivity].
-        - intros [p' [psi [Hd E]]].
+        - intros [p [psi [Hd E]]].
           apply DependencyRelFibred.mem_tailFibre in Hd; destruct Hd as [Hd ->].
           injection E as -> ->.
           split; [exists (m, v), psi; split; [exact Hd | reflexivity] |].
@@ -796,8 +801,8 @@ Module VariableFormula (N V : UsualOrderedType)
       Theorem versions_lookupOrig :
         forall Y_x R D (m : N.t) (u : V.t) (n : N.t),
           PackageSet.In (m, u) R ->
-          (exists p h,
-              Reduced.DependencyRel.In (p, (Name.Orig (inl n), h))
+          (exists p vs,
+              Reduced.DependencyRel.In (p, (Name.Orig (inl n), vs))
                 (reduceDeps Y_x R D)) \/
           n = m ->
           Reduced.versions (reduceReal Y_x R D) (Name.Orig (inl n)) =
@@ -917,11 +922,12 @@ Module VariableFormula (N V : UsualOrderedType)
       Proof.
         intros Y_x R D x y; apply Reduced.dependees_empty_iff; intros h H.
         apply FormulaCalculus.Reduction.mem_reduceDeps in H.
-        destruct H as [p [g [Hg He]]].
+        destruct H as [p' [psi' [Hpsi' He]]].
         assert (E := proj1
-                       (FormulaCalculus.Reduction.Lookup.encode_depender_orig_aux _ g)
+                       (FormulaCalculus.Reduction.Lookup.encode_depender_orig_aux
+                          _ psi')
                        _ _ _ _ He).
-        apply mem_liftDeps in Hg; destruct Hg as [[m v] [psi [_ Ep]]].
+        apply mem_liftDeps in Hpsi'; destruct Hpsi' as [[m v] [psi [_ Ep]]].
         injection Ep as -> _.
         unfold FormulaCalculus.Reduction.embedPkg, liftPkg in E;
           cbn [fst snd] in E.
@@ -929,7 +935,7 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
 
       Theorem versions_lookupDisjunct : forall Y_x R D chis,
-          (exists p h, Reduced.DependencyRel.In (p, (Name.Disjunct chis, h))
+          (exists p vs, Reduced.DependencyRel.In (p, (Name.Disjunct chis, vs))
                          (reduceDeps Y_x R D)) ->
           Reduced.versions (reduceReal Y_x R D) (Name.Disjunct chis) =
           FormulaCalculus.Reduction.idxSet (List.length chis).
@@ -983,9 +989,9 @@ Module VariableFormula (N V : UsualOrderedType)
           destruct He as [p [psi [Hd ->]]]; exists p, psi.
           split; [exact (Hsub _ Hd) | reflexivity].
         - exact Hin.
-        - intros p psi' n Hg Hn; apply mem_liftDeps in Hg.
-          destruct Hg as [p' [psi [Hf E]]]; injection E as _ ->.
-          rewrite versions_liftReal; exact (HVq p' psi n Hf Hn).
+        - intros p' psi' n Hpsi' Hn; apply mem_liftDeps in Hpsi'.
+          destruct Hpsi' as [p [psi [Hf E]]]; injection E as _ ->.
+          rewrite versions_liftReal; exact (HVq p psi n Hf Hn).
       Qed.
     End Lookup.
   End Reduction.
