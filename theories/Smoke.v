@@ -841,7 +841,7 @@ Proof. reflexivity. Qed.
 Example npl_key :
   NpmPlacement.Placement.VSet.elements
     (NpmPlacement.Placement.Source.versions
-      (NpmPlacement.Reduction.placeRepo nplInst) npmX) =
+      (NpmPlacement.Reduction.placeReal nplInst) npmX) =
   NpmPlacement.Occupant.Reg npmB 1 :: nil.
 Proof. reflexivity. Qed.
 

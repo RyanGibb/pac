@@ -3378,7 +3378,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         : list (RealPackage.t * PeerDependency) :=
         List.filter (fun q => NEqb.eqb (p_name (snd q)) n) (inst_peers I).
 
-      Definition slotNames (I : Inst) (p : RealPackage.t) : NSet.t :=
+      Definition dependeeNames (I : Inst) (p : RealPackage.t) : NSet.t :=
         namesOfL d_name (dependenciesOf I p).
 
       Lemma mem_repoPreimage : forall I ns p,
@@ -3597,10 +3597,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           [reflexivity | exact (Hn m Ek)].
       Qed.
 
-      Lemma slotNames_spec : forall I p d,
-          In d (dependenciesOf I p) -> NSet.In (d_name d) (slotNames I p).
+      Lemma dependeeNames_spec : forall I p d,
+          In d (dependenciesOf I p) -> NSet.In (d_name d) (dependeeNames I p).
       Proof.
-        intros I p d Hd; unfold slotNames; apply mem_namesOfL.
+        intros I p d Hd; unfold dependeeNames; apply mem_namesOfL.
         exists d; split; [exact Hd | reflexivity].
       Qed.
 
@@ -3645,7 +3645,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
       Definition intSubInst (I : Inst) (p : RealPackage.t)
           '((a, m) : SourceName.t) : Inst :=
-        subInst I (NSet.add m (slotNames I p)) (ownDependencies I p)
+        subInst I (NSet.add m (dependeeNames I p)) (ownDependencies I p)
           (peerDependenciesNamed I a).
 
       Theorem versions_lookupIntermediate : forall I a m v a' m',
@@ -3660,7 +3660,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         rewrite childCands_agree; [reflexivity | ..].
         - apply ownDependencies_id.
         - intros d Hd; apply NSet.add_spec; right;
-            apply slotNames_spec; exact Hd.
+            apply dependeeNames_spec; exact Hd.
         - apply NSet.add_spec; left; reflexivity.
         - apply mem_rootPeerDirs_named.
         - apply chains_named.
@@ -3727,7 +3727,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
       Definition sightSubInst (I : Inst) (p_c : RealPackage.t)
           (a : N.t) : Inst :=
-        subInst I (NSet.add a (slotNames I p_c)) (ownDependencies I p_c)
+        subInst I (NSet.add a (dependeeNames I p_c)) (ownDependencies I p_c)
           (ownPeerDependencies I p_c).
 
       Lemma sightCandsL_agree : forall I ns deps prs n l,
@@ -3748,7 +3748,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         unfold sightSubInst, sightCands.
         rewrite sightCandsL_agree; [| apply NSet.add_spec; left; reflexivity].
         rewrite (slotCands_agree I _ _ _ (m, v) (ownDependencies_id I (m, v)));
-          [| intros d Hd; apply NSet.add_spec; right; apply slotNames_spec; exact Hd].
+          [| intros d Hd; apply NSet.add_spec; right; apply dependeeNames_spec; exact Hd].
         unfold peerDependenciesAt; cbn [inst_peers subInst].
         rewrite ownPeerDependencies_id; reflexivity.
       Qed.
@@ -3787,7 +3787,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
       Definition linkSubInst (I : Inst) (p p_c : RealPackage.t)
           (a : N.t) : Inst :=
-        subInst I (NSet.add a (NSet.union (slotNames I p) (slotNames I p_c)))
+        subInst I (NSet.add a (NSet.union (dependeeNames I p) (dependeeNames I p_c)))
           (twoDeps I p p_c) (twoPeers I p p_c).
 
       Theorem versions_lookupLink : forall I a m v a' m' u n,
@@ -3812,31 +3812,31 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         - intro m0; apply slotKey_in;
             [rewrite Hn; apply NSet.add_spec; left; reflexivity |].
           intros d Hd; apply NSet.add_spec; right; apply NSet.union_spec; left.
-          apply slotNames_spec; exact Hd.
+          apply dependeeNames_spec; exact Hd.
         - intros d Hd; apply NSet.add_spec; right; apply NSet.union_spec; right.
-          apply slotNames_spec; exact Hd.
+          apply dependeeNames_spec; exact Hd.
       Qed.
 
       Definition pkgSubInst (I : Inst) (p : RealPackage.t) : Inst :=
-        subInst I (NSet.union (slotNames I p) (peerNames I p))
+        subInst I (NSet.union (dependeeNames I p) (peerNames I p))
           (ownDependencies I p) (ownPeerDependencies I p).
 
       Lemma slotKey_peerNames : forall I p p' theta m,
           In theta (peerDependenciesAt I p') ->
           slotKey I p (p_name theta) = (p_name theta, m) ->
-          NSet.In m (NSet.union (slotNames I p) (peerNames I p')).
+          NSet.In m (NSet.union (dependeeNames I p) (peerNames I p')).
       Proof.
         intros I p p' theta m Hr; unfold slotKey.
         destruct (slotOf I p (p_name theta)) as [d |] eqn:Hd; intro E; inversion E;
           subst; apply NSet.union_spec.
-        - left; apply slotNames_spec; exact (proj1 (findDepL_some _ _ _ Hd)).
+        - left; apply dependeeNames_spec; exact (proj1 (findDepL_some _ _ _ Hd)).
         - right; unfold peerNames; apply mem_namesOfL.
           exists theta; split; [exact Hr | reflexivity].
       Qed.
 
       Lemma peerDeps_agree : forall I k v p p',
           let I' := subInst I
-                      (NSet.union (slotNames I p) (peerNames I p'))
+                      (NSet.union (dependeeNames I p) (peerNames I p'))
                       (ownDependencies I p) (ownPeerDependencies I p') in
           depsOfL (fun theta =>
               (Name.Intermediate k v (peerKeyAt I' p theta),
@@ -3873,10 +3873,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         pose proof (ownPeerDependencies_id I (m, v)) as Hp.
         assert (Hname : forall d, In d (dependenciesOf I (m, v)) ->
                    NSet.In (d_name d)
-                     (NSet.union (slotNames I (m, v))
+                     (NSet.union (dependeeNames I (m, v))
                         (peerNames I (m, v)))).
         { intros d Hdr; apply NSet.union_spec; left;
-            apply slotNames_spec; exact Hdr. }
+            apply dependeeNames_spec; exact Hdr. }
         unfold pkgSubInst; f_equal.
         - unfold entryEdges, slotSet.
           unfold depsOfL; f_equal.
@@ -3898,8 +3898,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Definition peerSubInst (I : Inst) (p : RealPackage.t) '((_, m) : SourceName.t) (u : V.t)
         : Inst :=
         subInst I
-          (NSet.union (slotNames I p)
-             (NSet.union (peerNames I (m, u)) (slotNames I (m, u))))
+          (NSet.union (dependeeNames I p)
+             (NSet.union (peerNames I (m, u)) (dependeeNames I (m, u))))
           (twoDeps I p (m, u)) (twoPeers I p (m, u)).
 
       Lemma linkEdges_agree : forall I a m v a' m' u,
@@ -3924,9 +3924,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           + apply NSet.union_spec; right; apply NSet.union_spec; left.
             unfold peerNames; apply mem_namesOfL.
             exists theta; split; [exact Hr | reflexivity].
-          + intros d Hd; apply NSet.union_spec; left; apply slotNames_spec; exact Hd.
+          + intros d Hd; apply NSet.union_spec; left; apply dependeeNames_spec; exact Hd.
         - intros d Hd; apply NSet.union_spec; right; apply NSet.union_spec; right.
-          apply slotNames_spec; exact Hd.
+          apply dependeeNames_spec; exact Hd.
       Qed.
 
       Theorem dependees_lookupIntermediate : forall I a m v a' m' u,
@@ -3951,7 +3951,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Qed.
 
       Definition holderSubInst (I : Inst) (p p_c : RealPackage.t) : Inst :=
-        subInst I (slotNames I p_c) (twoDeps I p p_c) (twoPeers I p p_c).
+        subInst I (dependeeNames I p_c) (twoDeps I p p_c) (twoPeers I p p_c).
 
       Theorem dependees_lookupLink : forall I a m v a' m' u n w,
           dependees I (Name.Link (a, m) v (a', m') u n, w) =
@@ -3972,7 +3972,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         rewrite (slotKey_agree I _ _ _ (m, v) n Hd),
           (slotKey_agree I _ _ _ (m', u) n Hdc),
           (slotCands_agree I _ _ _ (m', u) Hdc
-             (fun d Hdr => slotNames_spec I (m', u) d Hdr) n).
+             (fun d Hdr => dependeeNames_spec I (m', u) d Hdr) n).
         reflexivity.
       Qed.
 

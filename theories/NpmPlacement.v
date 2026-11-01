@@ -174,19 +174,19 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Module SOkp :=
       SetOps SourceName Placement.Package SourceNameSet Placement.PackageSet.
     Module SOvp := SetOps V Placement.Package VSet Placement.PackageSet.
-    Definition placeRepo (I : Inst) : Placement.PackageSet.t :=
+    Definition placeReal (I : Inst) : Placement.PackageSet.t :=
       SOkp.unionMap (fun '(a, m) =>
           SOvp.map (fun v => (a, Occupant.Reg m v))
             (realVersions (inst_real I) m))
         (keysOf I).
 
-    Lemma mem_placeRepo : forall I a o,
-        Placement.PackageSet.In (a, o) (placeRepo I) <->
+    Lemma mem_placeReal : forall I a o,
+        Placement.PackageSet.In (a, o) (placeReal I) <->
         exists m v, o = Occupant.Reg m v /\
           SourceNameSet.In (a, m) (keysOf I) /\
           RealPackageSet.In (m, v) (inst_real I).
     Proof.
-      intros I a o; unfold placeRepo; rewrite SOkp.mem_unionMap; split.
+      intros I a o; unfold placeReal; rewrite SOkp.mem_unionMap; split.
       - intros [[a' m] [Hk Hv]]; cbn beta iota in Hv; apply SOvp.mem_map in Hv.
         destruct Hv as [v [Hv E]]; injection E as -> ->.
         exists m, v; split; [reflexivity |].
@@ -200,7 +200,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         (inst_root I, Occupant.Proj).
 
     Definition occs (I : Inst) : Placement.PackageSet.t :=
-      Placement.PackageSet.add (rootOcc I) (placeRepo I).
+      Placement.PackageSet.add (rootOcc I) (placeReal I).
 
     Module SOvo := SetOps V OccupantOT VSet Placement.VSet.
     Definition acceptsIn (m : N.t) (rg : Range) (vs : VSet.t) :
@@ -255,7 +255,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Definition tr (I : Inst) : Placement.Inst :=
-      {| Placement.inst_real := placeRepo I
+      {| Placement.inst_real := placeReal I
        ; Placement.inst_deps := edgeRel I false false
        ; Placement.inst_peers := edgeRel I true false
        ; Placement.inst_optDeps := edgeRel I false true
@@ -294,7 +294,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           rewrite rel_tr, mem_edgeRel; split; [exact Hp |].
           exists e; auto. }
         constructor.
-        + intros l a o H; apply mem_placeRepo, (Hsub l (a, o) H).
+        + intros l a o H; apply mem_placeReal, (Hsub l (a, o) H).
         + exact Hocc.
         + exact Htree.
         + exact (Hholds (rootOcc I) nil Hroot
@@ -311,7 +311,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           destruct HE as [_ [e [Hin [<- [<- [-> ->]]]]]].
           apply edgeOk_meets, He; exact Hin. }
         constructor.
-        + intros l [a o] H; apply mem_placeRepo, (Havail l a o H).
+        + intros l [a o] H; apply mem_placeReal, (Havail l a o H).
         + exact Hocc.
         + exact Htree.
         + apply Hholds; exact Hroot.
@@ -437,11 +437,11 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             RealPackageSet.In (m, v) (inst_real I)).
 
       Lemma keyVersions_agree : forall I' I a, AgreesAtKey I' I a ->
-          Placement.Source.versions (placeRepo I') a =
-            Placement.Source.versions (placeRepo I) a.
+          Placement.Source.versions (placeReal I') a =
+            Placement.Source.versions (placeReal I) a.
       Proof.
         intros I' I a H; apply Placement.Source.versions_ext; intro o.
-        rewrite !mem_placeRepo; split; intros [m [v [-> Hk]]];
+        rewrite !mem_placeReal; split; intros [m [v [-> Hk]]];
           exists m, v; split; try reflexivity; apply H; exact Hk.
       Qed.
 
@@ -453,7 +453,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             RealPackageSet.In (m, v) (inst_real I).
 
       Definition nameInst (I : Inst) : Placement.Inst :=
-        {| Placement.inst_real := placeRepo I
+        {| Placement.inst_real := placeReal I
          ; Placement.inst_deps := Placement.Source.DependencyRel.empty
          ; Placement.inst_peers := Placement.Source.DependencyRel.empty
          ; Placement.inst_optDeps := Placement.Source.DependencyRel.empty
@@ -499,11 +499,11 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Qed.
 
       Lemma keyRepo_sub : forall I' I a o, SubAtKey I' I a ->
-          Placement.PackageSet.In (a, o) (placeRepo I') ->
-            Placement.PackageSet.In (a, o) (placeRepo I).
+          Placement.PackageSet.In (a, o) (placeReal I') ->
+            Placement.PackageSet.In (a, o) (placeReal I).
       Proof.
-        intros I' I a o H Hx; apply mem_placeRepo in Hx.
-        destruct Hx as [m [v [-> Hk]]]; apply mem_placeRepo.
+        intros I' I a o H Hx; apply mem_placeReal in Hx.
+        destruct Hx as [m [v [-> Hk]]]; apply mem_placeReal.
         exists m, v; split; [reflexivity | exact (H m v Hk)].
       Qed.
 
@@ -853,7 +853,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           apply Placement.Reduction.mem_versions_loc in H.
           destruct H as [E | [o [_ [Ho E]]]]; [discriminate E |].
           injection E as <-; cbn [tr Placement.inst_real] in Ho.
-          apply mem_placeRepo in Ho; destruct Ho as [m' [v' [E Hk]]].
+          apply mem_placeReal in Ho; destruct Ho as [m' [v' [E Hk]]].
           injection E as <- <-; exact Hk. }
         destruct Hk as [Hk Hr].
         match goal with
@@ -861,7 +861,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         end.
         assert (Hocc : Placement.PackageSet.In (a, Occupant.Reg m v) (occs I')).
         { unfold occs; apply Placement.PackageSet.add_spec; right;
-            apply mem_placeRepo.
+            apply mem_placeReal.
           exists m, v; split; [reflexivity |]; split.
           - apply (keysOf_sub I' I); [reflexivity | | | exact Hk].
             + intros d Hd E; injection E as Ea Em.
