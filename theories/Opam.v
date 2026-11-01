@@ -20,7 +20,7 @@ Module Opam (N V X Y E : UsualOrderedType).
   Inductive Filter : Type :=
   | FlTrue
   | FlFalse
-  | FlCmp (op : CmpOp) (x : X.t) (y : Y.t)
+  | FlCmp (omega : CmpOp) (x : X.t) (y : Y.t)
   | FlDef (x : X.t)
   | FlAnd (c1 c2 : Filter)
   | FlOr (c1 c2 : Filter)
@@ -52,9 +52,9 @@ Module Opam (N V X Y E : UsualOrderedType).
     match c with
     | FlTrue => Some true
     | FlFalse => Some false
-    | FlCmp op x y =>
+    | FlCmp omega x y =>
         match sigma x with
-        | Some w => Some (cmpOpEvalBy Y.compare op w y)
+        | Some y' => Some (cmpOpEvalBy Y.compare omega y' y)
         | None => None
         end
     | FlDef x =>
@@ -69,56 +69,56 @@ Module Opam (N V X Y E : UsualOrderedType).
 
   Inductive VFormula : Type :=
   | VFTop
-  | VFCmp (op : CmpOp) (c : V.t)
-  | VFAnd (a b : VFormula)
-  | VFOr (a b : VFormula)
-  | VFNot (a : VFormula).
+  | VFCmp (omega : CmpOp) (c : V.t)
+  | VFAnd (phi1 phi2 : VFormula)
+  | VFOr (phi1 phi2 : VFormula)
+  | VFNot (phi : VFormula).
 
   Fixpoint vfHolds (phi : VFormula) (v : V.t) : bool :=
     match phi with
     | VFTop => true
-    | VFCmp op c => VersionFormula.cmpOpEval op v c
-    | VFAnd a b => andb (vfHolds a v) (vfHolds b v)
-    | VFOr a b => orb (vfHolds a v) (vfHolds b v)
-    | VFNot a => negb (vfHolds a v)
+    | VFCmp omega c => VersionFormula.cmpOpEval omega v c
+    | VFAnd phi1 phi2 => andb (vfHolds phi1 v) (vfHolds phi2 v)
+    | VFOr phi1 phi2 => orb (vfHolds phi1 v) (vfHolds phi2 v)
+    | VFNot phi' => negb (vfHolds phi' v)
     end.
 
   Inductive OFormula : Type :=
   | OFAtom (n : N.t) (c : Filter) (phi : VFormula)
-  | OFAnd (a b : OFormula)
-  | OFOr (a b : OFormula).
+  | OFAnd (d1 d2 : OFormula)
+  | OFOr (d1 d2 : OFormula).
 
   Inductive RFormula : Type :=
   | RAtom (n : N.t) (phi : VFormula)
-  | RAnd (a b : RFormula)
-  | ROr (a b : RFormula).
+  | RAnd (d1 d2 : RFormula)
+  | ROr (d1 d2 : RFormula).
 
   Definition rMerge (mk : RFormula -> RFormula -> RFormula)
-      (a b : option RFormula) : option RFormula :=
-    match a, b with
-    | None, b => b
-    | a, None => a
-    | Some a, Some b => Some (mk a b)
+      (d1 d2 : option RFormula) : option RFormula :=
+    match d1, d2 with
+    | None, d2 => d2
+    | d1, None => d1
+    | Some d1, Some d2 => Some (mk d1 d2)
     end.
 
   Fixpoint redOF (sigma : Valuation) (d : OFormula) : option RFormula :=
     match d with
     | OFAtom n c phi =>
         if defTrue sigma c then Some (RAtom n phi) else None
-    | OFAnd a b => rMerge RAnd (redOF sigma a) (redOF sigma b)
-    | OFOr a b => rMerge ROr (redOF sigma a) (redOF sigma b)
+    | OFAnd d1 d2 => rMerge RAnd (redOF sigma d1) (redOF sigma d2)
+    | OFOr d1 d2 => rMerge ROr (redOF sigma d1) (redOF sigma d2)
     end.
 
-  Fixpoint rSat (S : PackageSet.t) (f : RFormula) : Prop :=
-    match f with
+  Fixpoint rSat (S : PackageSet.t) (d : RFormula) : Prop :=
+    match d with
     | RAtom n phi => exists v, PackageSet.In (n, v) S /\ vfHolds phi v = true
-    | RAnd a b => rSat S a /\ rSat S b
-    | ROr a b => rSat S a \/ rSat S b
+    | RAnd d1 d2 => rSat S d1 /\ rSat S d2
+    | ROr d1 d2 => rSat S d1 \/ rSat S d2
     end.
 
   Definition oSat (sigma : Valuation) (S : PackageSet.t)
       (d : OFormula) : Prop :=
-    forall g, redOF sigma d = Some g -> rSat S g.
+    forall d', redOF sigma d = Some d' -> rSat S d'.
 
   Module ConflictClassElt := ConflictClass.ConflictClassElt.
   Module ConflictClassRel := ConflictClass.ConflictClassRel.
@@ -159,7 +159,7 @@ Module Opam (N V X Y E : UsualOrderedType).
     ; res_class_exclusion : ConflictClass.ClassExclusion (inst_cls I) S
     ; res_pin_depends :
         forall p, PackageSet.In p S -> PackageSet.In p (inst_pins I) ->
-        forall m u y, In (p, ((m, u), y)) (inst_pind I) ->
+        forall m u url, In (p, ((m, u), url)) (inst_pind I) ->
         forall u', PackageSet.In (m, u') S -> u' = u
     ; res_version_unique : Source.VersionUnique S
     ; res_request : oSat sigma S (inst_query I) /\ oSat sigma S (inst_inv I) }.
@@ -294,19 +294,19 @@ Module Opam (N V X Y E : UsualOrderedType).
 
     Module SOvv := SetOps V VersionOT VSet PackageFormula.VSet.
 
-    Definition pinOKb (Pins : PackageSet.t) '((n, v) : Package.t) : bool :=
+    Definition pinOKb (P : PackageSet.t) '((n, v) : Package.t) : bool :=
       PackageSet.for_all
         (fun '(m, w) =>
            if N.eq_dec m n
            then if V.eq_dec w v then true else false
            else true)
-        Pins.
+        P.
 
-    Definition availb (sigma : Valuation) (avl : list (Package.t * Filter))
+    Definition availb (sigma : Valuation) (av : list (Package.t * Filter))
         (p : Package.t) : bool :=
       forallb
         (fun '(q, c) => if Package.eq_dec q p then defTrue sigma c else true)
-        avl.
+        av.
 
     Definition effRepo (sigma : Valuation) (I : Inst) : PackageSet.t :=
       PackageSet.filter
@@ -325,18 +325,18 @@ Module Opam (N V X Y E : UsualOrderedType).
       : PackageFormula.VSet.t :=
       SOvv.map Version.RV (VSet.filter (fun v => vfHolds phi v) (Vq n)).
 
-    Fixpoint encR (Vq : N.t -> VSet.t) (g : RFormula) :
+    Fixpoint encR (Vq : N.t -> VSet.t) (d : RFormula) :
         PackageFormula.Formula :=
-      match g with
+      match d with
       | RAtom n phi => PackageFormula.FAtom (Name.Real n) (versSetBy Vq n phi)
-      | RAnd a b => PackageFormula.FConj (encR Vq a) (encR Vq b)
-      | ROr a b => PackageFormula.FDisj (encR Vq b) (encR Vq a)
+      | RAnd d1 d2 => PackageFormula.FConj (encR Vq d1) (encR Vq d2)
+      | ROr d1 d2 => PackageFormula.FDisj (encR Vq d2) (encR Vq d1)
       end.
 
     Definition encodeOF (sigma : Valuation) (Vq : N.t -> VSet.t)
         (d : OFormula) : PackageFormula.Formula :=
       match redOF sigma d with
-      | Some g => encR Vq g
+      | Some d' => encR Vq d'
       | None => PTrue
       end.
 
@@ -568,8 +568,8 @@ Module Opam (N V X Y E : UsualOrderedType).
         cbn beta iota; rewrite dec_refl; reflexivity.
     Qed.
 
-    Definition PinOK (Pins : PackageSet.t) '((n, v) : Package.t) : Prop :=
-      forall m w, PackageSet.In (m, w) Pins -> m = n -> w = v.
+    Definition PinOK (P : PackageSet.t) '((n, v) : Package.t) : Prop :=
+      forall m w, PackageSet.In (m, w) P -> m = n -> w = v.
 
     Lemma mem_effRepo : forall sigma I p,
         PackageSet.In p (effRepo sigma I) <->
@@ -697,11 +697,11 @@ Module Opam (N V X Y E : UsualOrderedType).
     Lemma encR_correct : forall Vq S',
         (forall n v,
             PackageSet.In (n, v) (opamResolution S') -> VSet.In v (Vq n)) ->
-        forall g, PackageFormula.Satisfies S' (encR Vq g) <->
-          rSat (opamResolution S') g.
+        forall d, PackageFormula.Satisfies S' (encR Vq d) <->
+          rSat (opamResolution S') d.
     Proof.
       intros Vq S' HV.
-      induction g as [n phi | a IHa b IHb | a IHa b IHb]; simpl.
+      induction d as [n phi | d1 IHd1 d2 IHd2 | d1 IHd1 d2 IHd2]; simpl.
       - split.
         + intros [u [Hu Hm]].
           apply mem_versSetBy in Hu; destruct Hu as [v [-> [_ Hh]]].
@@ -712,8 +712,8 @@ Module Opam (N V X Y E : UsualOrderedType).
           exists (Version.RV v); split; [| exact Hv].
           apply mem_versSetBy; exists v; split;
             [reflexivity | split; [exact Hvq | exact Hh]].
-      - rewrite IHa, IHb; reflexivity.
-      - rewrite IHa, IHb; tauto.
+      - rewrite IHd1, IHd2; reflexivity.
+      - rewrite IHd1, IHd2; tauto.
     Qed.
 
     Lemma encodeOF_correct : forall sigma Vq S',
@@ -725,11 +725,11 @@ Module Opam (N V X Y E : UsualOrderedType).
           oSat sigma (opamResolution S') d.
     Proof.
       intros sigma Vq S' HV Hr d; unfold encodeOF, oSat.
-      destruct (redOF sigma d) as [g |] eqn:Hred.
-      - rewrite (encR_correct Vq S' HV g); split.
-        + intros H g' Hg'; injection Hg' as <-; exact H.
+      destruct (redOF sigma d) as [d' |] eqn:Hred.
+      - rewrite (encR_correct Vq S' HV d'); split.
+        + intros H d'' Hd''; injection Hd'' as <-; exact H.
         + intro H; apply H; reflexivity.
-      - split; [intros _ g' Hg'; discriminate |].
+      - split; [intros _ d'' Hd''; discriminate |].
         intros _; exact (PTrue_sat S' Hr).
     Qed.
 
@@ -896,57 +896,59 @@ Module Opam (N V X Y E : UsualOrderedType).
         { apply (Hdeps _ _ _ Hp); unfold dependees.
           apply mem_dependees_real; left; exists d; auto. }
         apply (encodeOF_correct sigma _ _ HV Hroot) in Hs; exact Hs.
-      - intros pn pv Hp n c phi Hcfl Hg [v [Hv [Hne Hh]]].
+      - intros n v Hp m c phi Hcfl Hg [u [Hu [Hne Hh]]].
         assert (Hs : PackageFormula.Satisfies S
-                       (cflForm sigma (srcVersions sigma I) (pn, pv)
-                          (n, (c, phi)))).
+                       (cflForm sigma (srcVersions sigma I) (n, v)
+                          (m, (c, phi)))).
         { apply (Hdeps _ _ _ Hp); unfold dependees.
           apply mem_dependees_real; right; left.
-          exists (n, (c, phi)); auto. }
+          exists (m, (c, phi)); auto. }
         unfold cflForm in Hs; cbn [fst snd] in Hs; rewrite Hg in Hs.
         cbn [PackageFormula.Satisfies] in Hs; apply Hs; clear Hs.
-        exists (Version.RV v); split; [| apply mem_opamResolution; exact Hv].
+        exists (Version.RV u); split; [| apply mem_opamResolution; exact Hu].
         unfold confVS.
-        destruct (N.eq_dec (fst (pn, pv)) n) as [E | _];
+        destruct (N.eq_dec (fst (n, v)) m) as [E | _];
           [contradiction Hne; symmetry; exact E |].
-        apply mem_versSetBy; exists v; split;
+        apply mem_versSetBy; exists u; split;
           [reflexivity
-          | split; [exact (HV _ _ Hv) | exact Hh]].
-      - intros k [pn pv] [qn qv] Hp Hq Hpk Hqk.
-        assert (Hcl : forall m w,
-                   PackageSet.In (m, w) (opamResolution S) ->
-                   ConflictClassRel.In ((m, w), k) (inst_cls I) ->
-                   PackageFormula.PackageSet.In (Name.Class k, Version.NV m) S).
-        { intros m w Hm Hmk.
+          | split; [exact (HV _ _ Hu) | exact Hh]].
+      - intros k [n v] [m u] Hp Hq Hpk Hqk.
+        assert (Hcl : forall m' w,
+                   PackageSet.In (m', w) (opamResolution S) ->
+                   ConflictClassRel.In ((m', w), k) (inst_cls I) ->
+                   PackageFormula.PackageSet.In (Name.Class k, Version.NV m')
+                     S).
+        { intros m' w Hm' Hm'k.
           assert (Hs : PackageFormula.Satisfies S
                          (PackageFormula.FAtom (Name.Class k)
-                            (PackageFormula.VSet.singleton (Version.NV m)))).
-          { apply (Hdeps _ _ _ Hm); unfold dependees.
+                            (PackageFormula.VSet.singleton (Version.NV m')))).
+          { apply (Hdeps _ _ _ Hm'); unfold dependees.
             apply mem_dependees_real; right; right; left.
-            exists k; split; [exact Hmk | reflexivity]. }
-          destruct Hs as [v [Hv Hin]].
-          apply PackageFormula.VSet.singleton_spec in Hv; subst v; exact Hin. }
+            exists k; split; [exact Hm'k | reflexivity]. }
+          destruct Hs as [v' [Hv' Hin]].
+          apply PackageFormula.VSet.singleton_spec in Hv'; subst v'.
+          exact Hin. }
         assert (E := PackageFormula.res_version_unique _ _ _ _ HR (Name.Class k)
                        _ _ (Hcl _ _ Hp Hpk) (Hcl _ _ Hq Hqk)).
         injection E as ->.
         apply mem_opamResolution in Hp, Hq.
         assert (E := PackageFormula.res_version_unique _ _ _ _ HR
-                       (Name.Real qn) _ _ Hp Hq).
+                       (Name.Real m) _ _ Hp Hq).
         injection E as ->; reflexivity.
-      - intros [pn pv] Hp Hpin n v u Hpind v' Hv'.
+      - intros [n v] Hp Hpin m u url Hpind u' Hu'.
         assert (Hs : PackageFormula.Satisfies S
-                       (pindForm (srcVersions sigma I) ((n, v), u))).
+                       (pindForm (srcVersions sigma I) ((m, u), url))).
         { apply (Hdeps _ _ _ Hp); unfold dependees.
           apply mem_dependees_real; right; right; right.
-          split; [exact Hpin | exists ((n, v), u); auto]. }
+          split; [exact Hpin | exists ((m, u), url); auto]. }
         unfold pindForm in Hs; simpl in Hs.
-        destruct (V.eq_dec v' v) as [E | NE]; [exact E |].
+        destruct (V.eq_dec u' u) as [E | NE]; [exact E |].
         exfalso; apply Hs.
-        exists (Version.RV v'); split;
-          [| apply mem_opamResolution; exact Hv'].
-        apply SOvv.mem_map; exists v'; split; [| reflexivity].
+        exists (Version.RV u'); split;
+          [| apply mem_opamResolution; exact Hu'].
+        apply SOvv.mem_map; exists u'; split; [| reflexivity].
         apply VSet.remove_spec; split;
-          [exact (HV _ _ Hv') | exact NE].
+          [exact (HV _ _ Hu') | exact NE].
       - intros n v v' Hv Hv'.
         apply mem_opamResolution in Hv, Hv'.
         assert (E := PackageFormula.res_version_unique _ _ _ _ HR
@@ -980,53 +982,53 @@ Module Opam (N V X Y E : UsualOrderedType).
         + left; exists p; split; [exact (Hse _ Hp) | reflexivity].
         + right; right; exists n, v, k; split; [exact Hpk | reflexivity].
       - apply mem_coreResolution; right; left; reflexivity.
-      - intros p' Hp' psi' Hf'.
-        apply mem_reduceDeps in Hf'; destruct Hf' as [_ Hf'].
+      - intros p' Hp' psi Hpsi.
+        apply mem_reduceDeps in Hpsi; destruct Hpsi as [_ Hpsi].
         apply mem_coreResolution in Hp'.
-        destruct Hp' as [[[pn pv] [Hp0 ->]] | [-> | [n [v [k [_ [_ ->]]]]]]].
-        + unfold dependees in Hf'.
-          apply mem_dependees_real in Hf'.
-          destruct Hf'
+        destruct Hp' as [[[n v] [Hp0 ->]] | [-> | [n [v [k [_ [_ ->]]]]]]].
+        + unfold dependees in Hpsi.
+          apply mem_dependees_real in Hpsi.
+          destruct Hpsi
             as [[d [Hin ->]] | [[nc [Hin ->]]
                | [[k [Hpk ->]] | [Hpin [nvu [Hin ->]]]]]].
           * apply (encodeOF_correct sigma _ _ HV Hr).
             rewrite opam_retraction.
             exact (res_dep_closure _ _ _ HR _ Hp0 _ Hin).
-          * destruct nc as [n [c phi]]; unfold cflForm; cbn [fst snd].
+          * destruct nc as [m [c phi]]; unfold cflForm; cbn [fst snd].
             destruct (defTrue sigma c) eqn:Hg;
               [| exact (PTrue_sat (coreResolution (inst_cls I) S) Hr)].
-            cbn [PackageFormula.Satisfies]; intros [u [Hu Hm]].
-            unfold confVS in Hu.
-            destruct (N.eq_dec (fst (pn, pv)) n) as [| Hne].
-            { destruct (PackageFormula.VSet.empty_spec Hu). }
-            apply mem_versSetBy in Hu;
-              destruct Hu as [v [-> [Hra Hh]]].
+            cbn [PackageFormula.Satisfies]; intros [u' [Hu' Hm]].
+            unfold confVS in Hu'.
+            destruct (N.eq_dec (fst (n, v)) m) as [| Hne].
+            { destruct (PackageFormula.VSet.empty_spec Hu'). }
+            apply mem_versSetBy in Hu';
+              destruct Hu' as [u [-> [Hra Hh]]].
             apply mem_coreResolution_real in Hm.
             exact (res_conflict_avoidance _ _ _ HR _ _ Hp0 _ _ _ Hin Hg
-                     (ex_intro _ v
+                     (ex_intro _ u
                         (conj Hm (conj (fun E => Hne (eq_sym E)) Hh)))).
           * cbn [PackageFormula.Satisfies].
-            exists (Version.NV pn); split;
+            exists (Version.NV n); split;
               [apply PackageFormula.VSet.singleton_spec; reflexivity |].
             apply mem_coreResolution; right; right.
-            exists pn, pv, k; split;
+            exists n, v, k; split;
               [exact Hp0 | split; [exact Hpk | reflexivity]].
-          * destruct nvu as [[n v] u]; unfold pindForm; simpl.
+          * destruct nvu as [[m u] url]; unfold pindForm; simpl.
             intros [w [Hw Hm]].
-            apply SOvv.mem_map in Hw; destruct Hw as [v' [Hv' ->]].
-            apply VSet.remove_spec in Hv'; destruct Hv' as [_ NE].
+            apply SOvv.mem_map in Hw; destruct Hw as [u' [Hu' ->]].
+            apply VSet.remove_spec in Hu'; destruct Hu' as [_ NE].
             apply mem_coreResolution_real in Hm.
             exact (NE (res_pin_depends _ _ _ HR _ Hp0 Hpin _ _ _ Hin
                          _ Hm)).
-        + unfold dependees, dependeesBy, rootPkg in Hf'.
-          apply PackageFormulaSet.singleton_spec in Hf'; subst psi'.
+        + unfold dependees, dependeesBy, rootPkg in Hpsi.
+          apply PackageFormulaSet.singleton_spec in Hpsi; subst psi.
           unfold rootForm; cbn [PackageFormula.Satisfies].
           split; apply (encodeOF_correct sigma _ _ HV Hr);
             rewrite opam_retraction;
             [exact (proj1 (res_request _ _ _ HR))
             | exact (proj2 (res_request _ _ _ HR))].
-        + unfold dependees, dependeesBy in Hf'; cbn beta iota in Hf'.
-          destruct (PackageFormulaSet.empty_spec Hf').
+        + unfold dependees, dependeesBy in Hpsi; cbn beta iota in Hpsi.
+          destruct (PackageFormulaSet.empty_spec Hpsi).
       - intros m u u' Hv Hv'; destruct m as [| n | k].
         + rewrite (coreResolution_at_root _ _ _ Hv),
             (coreResolution_at_root _ _ _ Hv'); reflexivity.
@@ -1034,9 +1036,9 @@ Module Opam (N V X Y E : UsualOrderedType).
           destruct (coreResolution_at_real _ _ _ _ Hv') as [w [-> Hq]].
           f_equal; exact (res_version_unique _ _ _ HR _ _ _ Hp Hq).
         + destruct (coreResolution_at_cls _ _ _ _ Hv)
-            as [pn [pv [-> [Hp Hpk]]]].
+            as [n [v [-> [Hp Hpk]]]].
           destruct (coreResolution_at_cls _ _ _ _ Hv')
-            as [qn [qv [-> [Hq Hqk]]]].
+            as [m [u [-> [Hq Hqk]]]].
           injection (res_class_exclusion _ _ _ HR _ _ _ Hp Hq Hpk Hqk)
             as -> _; reflexivity.
     Qed.
@@ -1089,8 +1091,8 @@ Module Opam (N V X Y E : UsualOrderedType).
       Fixpoint ofNames (d : OFormula) : NSet.t :=
         match d with
         | OFAtom n _ _ => NSet.singleton n
-        | OFAnd a b => NSet.union (ofNames a) (ofNames b)
-        | OFOr a b => NSet.union (ofNames a) (ofNames b)
+        | OFAnd d1 d2 => NSet.union (ofNames d1) (ofNames d2)
+        | OFOr d1 d2 => NSet.union (ofNames d1) (ofNames d2)
         end.
 
       Definition listNames {A : Type} (names : A -> NSet.t) (l : list A)
@@ -1168,15 +1170,15 @@ Module Opam (N V X Y E : UsualOrderedType).
         unfold PinOK, availOK; simpl; intuition.
       Qed.
 
-      Lemma srcVersions_subInst_agree : forall sigma I sl ns n,
-          inst_real sl = Source.namePreimage (inst_real I) ns ->
-          inst_av sl = inst_av I -> inst_pins sl = inst_pins I ->
+      Lemma srcVersions_subInst_agree : forall sigma I I' ns n,
+          inst_real I' = Source.namePreimage (inst_real I) ns ->
+          inst_av I' = inst_av I -> inst_pins I' = inst_pins I ->
           NSet.In n ns ->
-          srcVersions sigma sl n = srcVersions sigma I n.
+          srcVersions sigma I' n = srcVersions sigma I n.
       Proof.
-        intros sigma I sl ns n Hr Ha Hp Hn.
+        intros sigma I I' ns n Hr Ha Hp Hn.
         unfold srcVersions at 1.
-        assert (E : effRepo sigma sl =
+        assert (E : effRepo sigma I' =
                     effRepo sigma
                       (MkInst (Source.namePreimage (inst_real I) ns)
                         (inst_dep I)
@@ -1195,19 +1197,19 @@ Module Opam (N V X Y E : UsualOrderedType).
 
       Lemma encR_agree : forall sigma Vq Vq' d,
           (forall n, NSet.In n (ofNames d) -> Vq n = Vq' n) ->
-          forall g, redOF sigma d = Some g -> encR Vq g = encR Vq' g.
+          forall d', redOF sigma d = Some d' -> encR Vq d' = encR Vq' d'.
       Proof.
         intros sigma Vq Vq'.
-        induction d as [n c phi | a IHa b IHb | a IHa b IHb];
-          intros H g Hred; simpl in Hred.
-        2,3: assert (Ha : forall m, NSet.In m (ofNames a) -> Vq m = Vq' m)
+        induction d as [n c phi | d1 IHd1 d2 IHd2 | d1 IHd1 d2 IHd2];
+          intros H d' Hred; simpl in Hred.
+        2,3: assert (Hd1 : forall m, NSet.In m (ofNames d1) -> Vq m = Vq' m)
                by (intros m Hm; apply H; simpl; apply NSet.union_spec; auto);
-          assert (Hb : forall m, NSet.In m (ofNames b) -> Vq m = Vq' m)
+          assert (Hd2 : forall m, NSet.In m (ofNames d2) -> Vq m = Vq' m)
             by (intros m Hm; apply H; simpl; apply NSet.union_spec; auto);
-          destruct (redOF sigma a) eqn:Ea; destruct (redOF sigma b) eqn:Eb;
+          destruct (redOF sigma d1) eqn:Ed1; destruct (redOF sigma d2) eqn:Ed2;
             simpl in Hred; try discriminate; injection Hred as <-; simpl;
-            [rewrite (IHa Ha _ eq_refl), (IHb Hb _ eq_refl); reflexivity
-            | exact (IHa Ha _ eq_refl) | exact (IHb Hb _ eq_refl)].
+            [rewrite (IHd1 Hd1 _ eq_refl), (IHd2 Hd2 _ eq_refl); reflexivity
+            | exact (IHd1 Hd1 _ eq_refl) | exact (IHd2 Hd2 _ eq_refl)].
         destruct (defTrue sigma c); [| discriminate].
         injection Hred as <-; simpl.
         rewrite (versSetBy_agree Vq Vq' n phi); [reflexivity |].
@@ -1219,8 +1221,8 @@ Module Opam (N V X Y E : UsualOrderedType).
           encodeOF sigma Vq d = encodeOF sigma Vq' d.
       Proof.
         intros sigma Vq Vq' d H; unfold encodeOF.
-        destruct (redOF sigma d) as [g |] eqn:Hred;
-          [exact (encR_agree sigma Vq Vq' d H g Hred) | reflexivity].
+        destruct (redOF sigma d) as [d' |] eqn:Hred;
+          [exact (encR_agree sigma Vq Vq' d H d' Hred) | reflexivity].
       Qed.
 
       Lemma cflForm_agree : forall sigma Vq Vq' p n c phi,
@@ -1234,11 +1236,11 @@ Module Opam (N V X Y E : UsualOrderedType).
         rewrite (versSetBy_agree Vq Vq' n phi H); reflexivity.
       Qed.
 
-      Lemma pindForm_agree : forall Vq Vq' m u y,
+      Lemma pindForm_agree : forall Vq Vq' m u url,
           Vq m = Vq' m ->
-          pindForm Vq ((m, u), y) = pindForm Vq' ((m, u), y).
+          pindForm Vq ((m, u), url) = pindForm Vq' ((m, u), url).
       Proof.
-        intros Vq Vq' m u y H; unfold pindForm; simpl in *.
+        intros Vq Vq' m u url H; unfold pindForm; simpl in *.
         rewrite H; reflexivity.
       Qed.
 
@@ -1363,7 +1365,7 @@ Module Opam (N V X Y E : UsualOrderedType).
         cbn [declSubInst inst_dep inst_cfl inst_cls inst_pins inst_pind].
         rewrite !ownedBy_filter.
         f_equal; [| f_equal; [| f_equal]].
-        - f_equal; apply List.map_ext_in; intros psi0 Hin.
+        - f_equal; apply List.map_ext_in; intros d Hin.
           apply encodeOF_agree; intros m Hm; apply HVq.
           apply NSet.union_spec; left; exact (listNames_in _ _ _ _ _ Hin Hm).
         - f_equal; apply List.map_ext_in; intros [m [c phi]] Hin.
@@ -1377,7 +1379,7 @@ Module Opam (N V X Y E : UsualOrderedType).
             cbn beta iota in Hf; cbn [fst].
             destruct (Package.eq_dec q (n, v)); [reflexivity | discriminate Hf].
         - destruct (PackageSet.mem (n, v) (inst_pins I)); [| reflexivity].
-          f_equal; apply List.map_ext_in; intros [[m u] y] Hin.
+          f_equal; apply List.map_ext_in; intros [[m u] url] Hin.
           apply pindForm_agree, HVq; rewrite !NSet.union_spec; right; right.
           apply (listNames_in _ _ _ _ _ Hin), NSet.singleton_spec; reflexivity.
       Qed.
@@ -1440,12 +1442,12 @@ Module Opam (N V X Y E : UsualOrderedType).
           split; [split; [exact Hq | exact Hf0] | reflexivity].
       Qed.
 
-      Lemma negNames_encR : forall Vq g m,
+      Lemma negNames_encR : forall Vq d m,
           ~ PackageFormula.Reduction.NSet.In m
-            (PackageFormula.Reduction.Lookup.negNames (encR Vq g)).
+            (PackageFormula.Reduction.Lookup.negNames (encR Vq d)).
       Proof.
-        intros Vq g m;
-          induction g as [n phi | a IHa b IHb | a IHa b IHb];
+        intros Vq d m;
+          induction d as [n phi | d1 IHd1 d2 IHd2 | d1 IHd1 d2 IHd2];
           cbn [encR PackageFormula.Reduction.Lookup.negNames].
         - apply PackageFormula.Reduction.NSet.empty_spec.
         - rewrite PackageFormula.Reduction.NSet.union_spec; tauto.
@@ -1458,7 +1460,7 @@ Module Opam (N V X Y E : UsualOrderedType).
             (PackageFormula.Reduction.Lookup.negNames psi) ->
           exists n, m = Name.Real n.
       Proof.
-        intros sigma Vq I [o u] psi m Hf Hx.
+        intros sigma Vq I [o u] psi m Hf Hm.
         assert (HT : ~ PackageFormula.Reduction.NSet.In m
                          (PackageFormula.Reduction.Lookup.negNames PTrue))
           by apply PackageFormula.Reduction.NSet.empty_spec.
@@ -1473,27 +1475,27 @@ Module Opam (N V X Y E : UsualOrderedType).
             destruct (PackageFormulaSet.empty_spec Hf)).
         - cbn [dependeesBy] in Hf;
             apply PackageFormulaSet.singleton_spec in Hf; subst psi.
-          unfold rootForm in Hx;
-            cbn [PackageFormula.Reduction.Lookup.negNames] in Hx.
-          apply PackageFormula.Reduction.NSet.union_spec in Hx.
-          destruct Hx as [Hx | Hx]; destruct (Henc _ Hx).
+          unfold rootForm in Hm;
+            cbn [PackageFormula.Reduction.Lookup.negNames] in Hm.
+          apply PackageFormula.Reduction.NSet.union_spec in Hm.
+          destruct Hm as [Hm | Hm]; destruct (Henc _ Hm).
         - apply mem_dependees_real in Hf.
-          destruct Hf as [[d [_ ->]] | [[[nc [c phi]] [_ ->]]
-                           | [[k [_ ->]] | [_ [[[n u] y] [_ ->]]]]]].
-          + destruct (Henc d Hx).
-          + unfold cflForm in Hx; cbn [fst snd] in Hx.
-            destruct (defTrue sigma c); [| destruct (HT Hx)].
+          destruct Hf as [[d [_ ->]] | [[[m' [c phi]] [_ ->]]
+                           | [[k [_ ->]] | [_ [[[n u] url] [_ ->]]]]]].
+          + destruct (Henc d Hm).
+          + unfold cflForm in Hm; cbn [fst snd] in Hm.
+            destruct (defTrue sigma c); [| destruct (HT Hm)].
             cbn [PackageFormula.Reduction.Lookup.negNames
-              PackageFormula.Reduction.fnames] in Hx.
-            apply PackageFormula.Reduction.NSet.singleton_spec in Hx;
-              exists nc; exact Hx.
-          + destruct (PackageFormula.Reduction.NSet.empty_spec Hx).
-          + unfold pindForm in Hx;
+              PackageFormula.Reduction.fnames] in Hm.
+            apply PackageFormula.Reduction.NSet.singleton_spec in Hm;
+              exists m'; exact Hm.
+          + destruct (PackageFormula.Reduction.NSet.empty_spec Hm).
+          + unfold pindForm in Hm;
               cbn [fst snd PackageFormula.Reduction.Lookup.negNames
                 PackageFormula.Reduction.fnames]
-              in Hx.
-            apply PackageFormula.Reduction.NSet.singleton_spec in Hx;
-              exists n; exact Hx.
+              in Hm.
+            apply PackageFormula.Reduction.NSet.singleton_spec in Hm;
+              exists n; exact Hm.
       Qed.
 
       Lemma dependees_core : forall sigma I Vq o u,
@@ -1517,10 +1519,10 @@ Module Opam (N V X Y E : UsualOrderedType).
           by (intros n _; symmetry; apply versions_reduceReal).
         rewrite (reduceDeps_tailFibre sigma I (o, u) Hq).
         f_equal; apply PackageFormula.Reduction.Lookup.reduceDepsBy_agreeNeg.
-        intros p psi x Hpf Hx.
+        intros p psi n Hpf Hn.
         unfold PackageFormula.depEdges in Hpf; apply PackageFormula.SOfd.mem_map in Hpf as [psi0 [Hf0 E]].
         mem_destruct.
-        destruct (dependees_negNames _ _ _ _ _ _ Hf0 Hx) as [m ->].
+        destruct (dependees_negNames _ _ _ _ _ _ Hf0 Hn) as [m ->].
         symmetry; apply HVq.
       Qed.
 
@@ -1572,7 +1574,7 @@ Module Opam (N V X Y E : UsualOrderedType).
           apply PackageFormula.Reduction.Reduced.dependees_empty_iff;
           intros h H.
         apply PackageFormula.Reduction.mem_reduceDeps in H.
-        destruct H as [[pn pv] [psi [Hd He]]].
+        destruct H as [[n' v] [psi [Hd He]]].
         assert (E := proj1
                        (PackageFormula.Reduction.Lookup.encode_depender_orig_aux _ psi)
                        _ _ _ _ He).
@@ -1608,19 +1610,19 @@ Module Opam (N V X Y E : UsualOrderedType).
           apply PackageFormula.Reduction.Lookup.DependencyRelFibred.tailFibre_subset. }
         apply (PackageFormula.Reduction.Lookup.dependees_lookupDisjunctBy
                  _ _ _ _ _ _ _ Hsub Hin).
-        intros p psi x Hpf Hx.
+        intros p psi n Hpf Hn.
         unfold PackageFormula.depEdges in Hpf; apply PackageFormula.SOfd.mem_map in Hpf as [psi0 [Hf0 E]].
         mem_destruct.
-        destruct (dependees_negNames _ _ _ _ _ _ Hf0 Hx) as [m ->].
+        destruct (dependees_negNames _ _ _ _ _ _ Hf0 Hn) as [m ->].
         rewrite HVq, versions_reduceReal; reflexivity.
       Qed.
 
       Lemma versions_core : forall sigma I n,
           (exists v, PackageFormula.PackageSet.In (n, v)
             (reduceReal sigma I)) \/
-          (exists p h,
+          (exists p vs,
               PackageFormula.Reduction.Reduced.DependencyRel.In
-                (p, (PackageFormula.Reduction.Name.Orig n, h))
+                (p, (PackageFormula.Reduction.Name.Orig n, vs))
                 (PackageFormula.Reduction.reduceDeps (reduceReal sigma I)
                    (reduceDeps sigma I))) ->
           PackageFormula.Reduction.Reduced.versions
@@ -1649,9 +1651,9 @@ Module Opam (N V X Y E : UsualOrderedType).
 
       Theorem versions_lookupOrigCore : forall sigma I n,
           (exists v, PackageSet.In (n, v) (effRepo sigma I)) \/
-          (exists p h,
+          (exists p vs,
               PackageFormula.Reduction.Reduced.DependencyRel.In
-                (p, (PackageFormula.Reduction.Name.Orig (Name.Real n), h))
+                (p, (PackageFormula.Reduction.Name.Orig (Name.Real n), vs))
                 (PackageFormula.Reduction.reduceDeps (reduceReal sigma I)
                    (reduceDeps sigma I))) ->
           PackageFormula.Reduction.Reduced.versions
@@ -1683,9 +1685,9 @@ Module Opam (N V X Y E : UsualOrderedType).
       Qed.
 
       Theorem versions_lookupClassCore : forall sigma I k,
-          (exists p h,
+          (exists p vs,
               PackageFormula.Reduction.Reduced.DependencyRel.In
-                (p, (PackageFormula.Reduction.Name.Orig (Name.Class k), h))
+                (p, (PackageFormula.Reduction.Name.Orig (Name.Class k), vs))
                 (PackageFormula.Reduction.reduceDeps (reduceReal sigma I)
                    (reduceDeps sigma I))) ->
           PackageFormula.Reduction.Reduced.versions
