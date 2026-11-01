@@ -1411,12 +1411,14 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           * exfalso.
             assert (He : (n, v1) = q2).
             { apply (Hcu n (n, v1) q2 Hv1 Hq2);
-                [left; reflexivity | destruct q2; right; exists u2; exact Hr2]. }
+                [left; reflexivity
+                | destruct q2; right; exists u2; exact Hr2]. }
             subst q2; exact (Wf2 _ _ _ Hr2).
           * exfalso.
             assert (He : q1 = (n, v2)).
             { apply (Hcu n q1 (n, v2) Hq1 Hv2);
-                [destruct q1; right; exists u1; exact Hr1 | left; reflexivity]. }
+                [destruct q1; right; exists u1; exact Hr1
+                | left; reflexivity]. }
             subst q1; exact (Wf2 _ _ _ Hr1).
           * assert (He : q1 = q2).
             { apply (Hcu n q1 q2 Hq1 Hq2);

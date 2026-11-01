@@ -237,7 +237,8 @@ Module Feature (N V F : UsualOrderedType).
     Qed.
 
     Lemma mem_reduceReal_featPkg : forall R support n f v,
-        Reduced.PackageSet.In (Name.FeaturePackage n f, v) (reduceReal R support) <->
+        Reduced.PackageSet.In (Name.FeaturePackage n f, v)
+          (reduceReal R support) <->
         SupportRel.In ((n, v), f) support /\ PackageSet.In (n, v) R.
     Proof.
       intros R support n f v; rewrite mem_reduceReal; split.
@@ -252,7 +253,8 @@ Module Feature (N V F : UsualOrderedType).
     | EdgeSupport : forall n v f,
         SupportRel.In ((n, v), f) support -> PackageSet.In (n, v) R ->
         EncodedEdge R support Df Da
-          ((Name.FeaturePackage n f, v), (Name.Orig n, Reduced.VSet.singleton v))
+          ((Name.FeaturePackage n f, v),
+           (Name.Orig n, Reduced.VSet.singleton v))
     | EdgeDepOrig : forall n v m vs,
         ParameterisedDependencyRel.In ((n, v), (m, (vs, FSet.empty))) Df ->
         EncodedEdge R support Df Da
@@ -270,7 +272,8 @@ Module Feature (N V F : UsualOrderedType).
         AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
         FSet.is_empty fs = false -> FSet.In f' fs ->
         EncodedEdge R support Df Da
-          ((Name.FeaturePackage n f, v), (Name.FeaturePackage m f', embedVS vs)).
+          ((Name.FeaturePackage n f, v),
+           (Name.FeaturePackage m f', embedVS vs)).
 
     Lemma mem_reduceDeps : forall R support Df Da (y : Reduced.DependencyElt.t),
         Reduced.DependencyRel.In y (reduceDeps R support Df Da) <->
@@ -388,7 +391,8 @@ Module Feature (N V F : UsualOrderedType).
         (fs = FSet.empty ->
           Reduced.DependencyRel.In (q, (Name.Orig n, embedVS vs)) D) ->
         (forall f, FSet.is_empty fs = false -> FSet.In f fs ->
-           Reduced.DependencyRel.In (q, (Name.FeaturePackage n f, embedVS vs)) D) ->
+           Reduced.DependencyRel.In
+             (q, (Name.FeaturePackage n f, embedVS vs)) D) ->
         exists v, VSet.In v vs /\
           exists fs', FSet.Subset fs fs' /\
             FeaturedSet.In ((n, v), fs') (featureResolution S).
@@ -710,7 +714,8 @@ Module Feature (N V F : UsualOrderedType).
       Qed.
 
       Lemma dependees_lookupFeatPkg_any : forall R support Df Da n v f,
-          Reduced.dependees (reduceDeps R support Df Da) (Name.FeaturePackage n f, v) =
+          Reduced.dependees (reduceDeps R support Df Da)
+            (Name.FeaturePackage n f, v) =
           Reduced.dependees
             (reduceDeps (PackageSetFibred.idFibre R (n, v))
                (SupportRelFibred.idFibre support ((n, v), f))
@@ -741,8 +746,10 @@ Module Feature (N V F : UsualOrderedType).
 
       (* The membership premise is what collapses the fibres to singletons. *)
       Theorem dependees_lookupFeatPkg : forall R support Df Da n v f,
-          Reduced.PackageSet.In (Name.FeaturePackage n f, v) (reduceReal R support) ->
-          Reduced.dependees (reduceDeps R support Df Da) (Name.FeaturePackage n f, v) =
+          Reduced.PackageSet.In (Name.FeaturePackage n f, v)
+            (reduceReal R support) ->
+          Reduced.dependees (reduceDeps R support Df Da)
+            (Name.FeaturePackage n f, v) =
           Reduced.dependees
             (reduceDeps (PackageSet.singleton (n, v))
                (SupportRel.singleton ((n, v), f))

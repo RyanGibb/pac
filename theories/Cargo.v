@@ -1007,7 +1007,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         destruct Hn as [[m' w] [Hq E]]; injection E as ->.
         apply ConflictClass.Reduction.Lookup.mem_inClass in Hq;
           destruct Hq as [Hq Hc].
-        apply mem_linkRel in Hc; destruct Hc as [n [v [l' [Hl [[= -> ->] Ek]]]]].
+        apply mem_linkRel in Hc;
+          destruct Hc as [n [v [l' [Hl [[= -> ->] Ek]]]]].
         injection Ek as <-.
         apply mem_granReal in Hq; destruct Hq as [n' [v' [HR E]]].
         injection E as E1 _ E3; subst n' v'.
@@ -2782,7 +2783,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       apply FSet.ext; intro f; rewrite mem_featsAt; split.
       - intros [w Hin]; apply core_shape in Hin; cbn beta iota in Hin.
         destruct Hin as [v' [fs [Ev [Hfs [Hf _]]]]]; injection Ev as <-.
-        rewrite (fsAt_in FS (n, v) fs (res_feature_unification Hres) Hfs); exact Hf.
+        rewrite (fsAt_in FS (n, v) fs (res_feature_unification Hres) Hfs);
+          exact Hf.
       - intro Hf; exists (inst_gran I v); apply core_shape;
           exists v, (fsAt FS (n, v)).
         repeat split; [exact (fsAt_mem Hres _ Hp) | exact Hf].
@@ -2848,7 +2850,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           congruence.
       - intros [Hpi [fs [d [Hfs [Hd [<- [Hact Hreq]]]]]]].
         assert (HS := res_fs_dom Hres Hfs).
-        rewrite <- (fsAt_in FS (n, v) fs (res_feature_unification Hres) Hfs) in Hreq.
+        rewrite <- (fsAt_in FS (n, v) fs (res_feature_unification Hres) Hfs)
+          in Hreq.
         assert (Eb : parentsb (inst_fdefs I) (inst_slots I) (inst_root I) S FS
                        (n, v) (sSite d) = true).
         { apply parentsb_iff; split; [exact HS |].

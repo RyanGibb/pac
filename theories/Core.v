@@ -576,7 +576,8 @@ Module Core (N V : UsualOrderedType).
       - intros ->; split; [reflexivity | split; [reflexivity | intros _ _ []]].
       - destruct (andb _ _) eqn:E.
         { pose proof (step_true es (PackageTree.add q seen)) as Ht.
-          destruct (step es (PackageTree.add q seen) true) as [s b]; cbn in Ht |- *.
+          destruct (step es (PackageTree.add q seen) true) as [s b].
+          cbn in Ht |- *.
           intro H; congruence. }
         pose proof (IH seen c) as IHc; destruct (step es seen c) as [s b].
         cbn in IHc |- *; intro H; destruct (IHc H) as [Hc [Hf Hcl]].

@@ -2194,9 +2194,12 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         - split4; intros; exfalso; eapply SOpt.empty_in; eassumption.
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
             destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-          + intros p n v H; simpl in H; apply Reduced.PackageSet.union_spec in H;
-              destruct H as [H | H]; [exact (IHa1 _ _ _ H) | exact (IHb1 _ _ _ H)].
-          + intros p n v H; simpl in H; apply Reduced.PackageSet.union_spec in H;
+          + intros p n v H; simpl in H;
+              apply Reduced.PackageSet.union_spec in H;
+              destruct H as [H | H];
+              [exact (IHa1 _ _ _ H) | exact (IHb1 _ _ _ H)].
+          + intros p n v H; simpl in H;
+              apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H].
             * apply mem_idxPkgs in H; destruct H as [i [Hi [= -> ->]]];
                 cbn [fst syntheticPkgs]; apply mem_idxPkgs; exists i;
@@ -2205,29 +2208,34 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                 [exact (IHa2 _ _ _ H) | exact (IHb4 _ _ _ _ H)].
           + intros n i n' v H; simpl in H;
               apply Reduced.PackageSet.union_spec in H;
-              destruct H as [H | H]; [exact (IHa1 _ _ _ H) | exact (IHb1 _ _ _ H)].
+              destruct H as [H | H];
+              [exact (IHa1 _ _ _ H) | exact (IHb1 _ _ _ H)].
           + intros n i n' v H; simpl in H;
               apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H];
               [exact (IHa2 _ _ _ H) | exact (IHb4 _ _ _ _ H)].
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
             destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-          + intros p n v H; simpl in H; apply Reduced.PackageSet.union_spec in H;
+          + intros p n v H; simpl in H;
+              apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H].
             * apply mem_idxPkgs in H; destruct H as [i [Hi [= -> ->]]];
                 cbn [fst syntheticPkgs]; apply mem_idxPkgs; exists i;
                 split; [exact Hi | reflexivity].
             * apply Reduced.PackageSet.union_spec in H; destruct H as [H | H];
                 [exact (IHa1 _ _ _ H) | exact (IHb3 _ _ _ _ H)].
-          + intros p n v H; simpl in H; apply Reduced.PackageSet.union_spec in H;
-              destruct H as [H | H]; [exact (IHa2 _ _ _ H) | exact (IHb2 _ _ _ H)].
+          + intros p n v H; simpl in H;
+              apply Reduced.PackageSet.union_spec in H;
+              destruct H as [H | H];
+              [exact (IHa2 _ _ _ H) | exact (IHb2 _ _ _ H)].
           + intros n i n' v H; simpl in H;
               apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H];
               [exact (IHa1 _ _ _ H) | exact (IHb3 _ _ _ _ H)].
           + intros n i n' v H; simpl in H;
               apply Reduced.PackageSet.union_spec in H;
-              destruct H as [H | H]; [exact (IHa2 _ _ _ H) | exact (IHb2 _ _ _ H)].
+              destruct H as [H | H];
+              [exact (IHa2 _ _ _ H) | exact (IHb2 _ _ _ H)].
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4); split4.
           + intros p n v H; simpl in H; exact (IHa2 _ _ _ H).
           + intros p n v H; simpl in H; exact (IHa1 _ _ _ H).
@@ -2249,7 +2257,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               Reduced.PackageSet.Subset (syntheticPkgs m)
                 (arisingDisj n i psi)) /\
           (forall (n : Name.t) (i : nat) (q : Reduced.Package.t) m vs,
-              Reduced.DependencyRel.In (q, (m, vs)) (encodeConjNeg Vq n i psi) ->
+              Reduced.DependencyRel.In (q, (m, vs))
+                (encodeConjNeg Vq n i psi) ->
               Reduced.PackageSet.Subset (syntheticPkgs m)
                 (arisingConjNeg n i psi)).
       Proof.
@@ -2265,7 +2274,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               apply Reduced.DependencyRel.union_spec in H;
               intros z Hz; apply Reduced.PackageSet.union_spec;
                 destruct H as [H | H];
-              [left; exact (IHa1 _ _ _ _ H z Hz) | right; exact (IHb1 _ _ _ _ H z Hz)].
+              [left; exact (IHa1 _ _ _ _ H z Hz)
+              | right; exact (IHb1 _ _ _ _ H z Hz)].
           + intros p q m vs H; simpl in H; rewrite SOed.add_in in H;
               destruct H as [[= -> -> ->] | H].
             * intros z Hz; cbn [fst snd syntheticPkgs] in Hz;
@@ -2279,7 +2289,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               apply Reduced.DependencyRel.union_spec in H;
               intros z Hz; apply Reduced.PackageSet.union_spec;
                 destruct H as [H | H];
-              [left; exact (IHa1 _ _ _ _ H z Hz) | right; exact (IHb1 _ _ _ _ H z Hz)].
+              [left; exact (IHa1 _ _ _ _ H z Hz)
+              | right; exact (IHb1 _ _ _ _ H z Hz)].
           + intros n i q m vs H; simpl in H;
               apply Reduced.DependencyRel.union_spec in H;
               intros z Hz; apply Reduced.PackageSet.union_spec;
@@ -2301,7 +2312,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               apply Reduced.DependencyRel.union_spec in H;
               intros z Hz; apply Reduced.PackageSet.union_spec;
                 destruct H as [H | H];
-              [left; exact (IHa2 _ _ _ _ H z Hz) | right; exact (IHb2 _ _ _ _ H z Hz)].
+              [left; exact (IHa2 _ _ _ _ H z Hz)
+              | right; exact (IHb2 _ _ _ _ H z Hz)].
           + intros n i q m vs H; simpl in H;
               apply Reduced.DependencyRel.union_spec in H;
               intros z Hz; apply Reduced.PackageSet.union_spec;
@@ -2312,7 +2324,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               apply Reduced.DependencyRel.union_spec in H;
               intros z Hz; apply Reduced.PackageSet.union_spec;
                 destruct H as [H | H];
-              [left; exact (IHa2 _ _ _ _ H z Hz) | right; exact (IHb2 _ _ _ _ H z Hz)].
+              [left; exact (IHa2 _ _ _ _ H z Hz)
+              | right; exact (IHb2 _ _ _ _ H z Hz)].
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4); split4.
           + intros p q m vs H; simpl in H; exact (IHa2 _ _ _ _ H).
           + intros p q m vs H; simpl in H; exact (IHa1 _ _ _ _ H).

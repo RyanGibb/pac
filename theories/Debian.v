@@ -1739,7 +1739,8 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
       Proof.
         intros Pi n m; unfold providerNames; rewrite SOpin.mem_filterMap_dec.
         split;
-          [intros [[[m1 u] [m0 v]] [He [Hm ->]]]; cbn in Hm |- *; subst m0; eauto |].
+          [intros [[[m1 u] [m0 v]] [He [Hm ->]]]; cbn in Hm |- *; subst m0;
+           eauto |].
         intros [u [v He]]; exists ((m, u), (n, v)); auto.
       Qed.
 

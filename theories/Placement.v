@@ -845,7 +845,8 @@ Module Placement (N V : UsualOrderedType).
       Definition compare (x y : t) : comparison :=
         match Nat.compare (rank x) (rank y) with
         | Eq => match x, y with
-                | Location l1 a1, Location l2 a2 => LocationName.compare (l1, a1) (l2, a2)
+                | Location l1 a1, Location l2 a2 =>
+                    LocationName.compare (l1, a1) (l2, a2)
                 | Walk l1 a1, Walk l2 a2 =>
                     LocationName.compare (l1, a1) (l2, a2)
                 | _, _ => Eq
@@ -939,7 +940,8 @@ Module Placement (N V : UsualOrderedType).
     Definition InRange (I : Inst) (depth : nat) (n : Name.t) : Prop :=
       match n with
       | Name.Root => True
-      | Name.Location l a | Name.Walk l a => length l <= depth /\ LocPath I (a :: l)
+      | Name.Location l a | Name.Walk l a =>
+          length l <= depth /\ LocPath I (a :: l)
       end.
 
     (* The core's repository is a finite set, so the names under the depth
@@ -1039,7 +1041,8 @@ Module Placement (N V : UsualOrderedType).
     Definition versions (I : Inst) (depth : nat) (n : Name.t) :
         Reduced.VSet.t :=
       match n with
-      | Name.Root => Reduced.VSet.singleton (Version.Occupant (snd (inst_root I)))
+      | Name.Root =>
+          Reduced.VSet.singleton (Version.Occupant (snd (inst_root I)))
       | Name.Location l a =>
           Reduced.VSet.add Version.Bot
             (if Nat.ltb (length l) depth
@@ -1179,7 +1182,8 @@ Module Placement (N V : UsualOrderedType).
       | Version.Found l' u =>
           if Location.eq_dec l' l
           then Reduced.DependeeSet.singleton
-                 (Name.Location l a, Reduced.VSet.singleton (Version.Occupant u))
+                 (Name.Location l a,
+                  Reduced.VSet.singleton (Version.Occupant u))
           else Reduced.DependeeSet.add
             (Name.Location l a, Reduced.VSet.singleton Version.Bot)
                  (Reduced.DependeeSet.singleton
@@ -1262,7 +1266,8 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Lemma choose_decode : forall S l a v,
-        Reduced.VersionUnique S -> Reduced.PackageSet.In (Name.Location l a, v) S ->
+        Reduced.VersionUnique S ->
+        Reduced.PackageSet.In (Name.Location l a, v) S ->
         VSet.choose (occupants (placementResolution S) l a) =
         match v with Version.Occupant u => Some u | _ => None end.
     Proof.
@@ -1306,7 +1311,8 @@ Module Placement (N V : UsualOrderedType).
         apply (Hone _ _ _ _ Hw); cbn [walkDeps].
         apply Reduced.DependeeSet.add_spec; left; reflexivity.
       - inversion Hs; subst.
-        rewrite (choose_decode S nil a (Version.Occupant u) Huniq); [reflexivity |].
+        rewrite (choose_decode S nil a (Version.Occupant u) Huniq);
+          [reflexivity |].
         apply (Hone _ _ _ _ Hw); cbn [walkDeps]; rewrite dec_refl.
         apply Reduced.DependeeSet.singleton_spec; reflexivity.
       - rewrite (choose_decode S (b :: l) a Version.Bot Huniq).
@@ -1801,15 +1807,18 @@ Module Placement (N V : UsualOrderedType).
       Theorem dependees_lookupLoc : forall I depth l a v,
           Reduced.PackageSet.In (Name.Location l a, Version.Occupant v)
             (reduceReal I depth) ->
-          Reduced.dependees (reduceDeps I depth) (Name.Location l a, Version.Occupant v) =
-          dependees (occupantSubInst I (a, v)) (Name.Location l a, Version.Occupant v).
+          Reduced.dependees (reduceDeps I depth)
+            (Name.Location l a, Version.Occupant v) =
+          dependees (occupantSubInst I (a, v))
+            (Name.Location l a, Version.Occupant v).
       Proof.
         intros I depth l a v H; rewrite (dependees_reduceDeps I depth _ H).
         exact (eq_sym (edgeAtoms_sub I (a :: l) (a, v))).
       Qed.
 
       Theorem dependees_lookupAbsent : forall I depth l a,
-          Reduced.dependees (reduceDeps I depth) (Name.Location l a, Version.Bot) =
+          Reduced.dependees (reduceDeps I depth)
+            (Name.Location l a, Version.Bot) =
           Reduced.DependeeSet.empty.
       Proof.
         intros I depth l a; apply Reduced.dependees_empty_iff; intros h H.
