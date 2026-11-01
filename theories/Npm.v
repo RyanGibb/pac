@@ -51,9 +51,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
   Module Name.
     Inductive name : Type :=
     | Granular (k : SourceName.t) (w : V.t)
-    | Intermediate (k : SourceName.t) (v : V.t) (m : SourceName.t)
+    | Intermediate (k : SourceName.t) (v : V.t) (k' : SourceName.t)
     | Sight (k : SourceName.t) (v : V.t) (n : N.t)
-    | Link (k : SourceName.t) (v : V.t) (m : SourceName.t) (u : V.t) (n : N.t)
+    | Link (k : SourceName.t) (v : V.t) (k' : SourceName.t) (u : V.t) (n : N.t)
     | Desc (a : N.t) (m : N.t) (s : N.t).
     Definition t := name.
 
@@ -266,20 +266,20 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
   Lemma findDepL_some : forall l a d,
       findDepL l a = Some d -> In d l /\ d_dir d = a.
   Proof.
-    intros l a d; induction l as [| e l IH]; simpl; [discriminate |].
-    destruct (NEqb.eqb (d_dir e) a) eqn:He.
+    intros l a d; induction l as [| d' l IH]; simpl; [discriminate |].
+    destruct (NEqb.eqb (d_dir d') a) eqn:Hd'.
     - intro H; injection H as <-.
-      split; [left; reflexivity | apply NEqb.eqb_true_iff; exact He].
+      split; [left; reflexivity | apply NEqb.eqb_true_iff; exact Hd'].
     - intro H; destruct (IH H) as [H1 H2]; split; [right; exact H1 | exact H2].
   Qed.
 
   Lemma findDepL_none : forall l a,
       findDepL l a = None -> forall d, In d l -> d_dir d <> a.
   Proof.
-    intros l a; induction l as [| e l IH]; simpl; [intros _ d [] |].
-    destruct (NEqb.eqb (d_dir e) a) eqn:He; [discriminate |].
+    intros l a; induction l as [| d' l IH]; simpl; [intros _ d [] |].
+    destruct (NEqb.eqb (d_dir d') a) eqn:Hd'; [discriminate |].
     intros H d [-> | Hd].
-    - intro Hc; rewrite Hc, NEqb.eqb_refl in He; discriminate.
+    - intro Hc; rewrite Hc, NEqb.eqb_refl in Hd'; discriminate.
     - exact (IH H d Hd).
   Qed.
 
@@ -340,9 +340,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
   Definition peerActive (I : Inst) (p : RealPackage.t) (theta : PeerDependency) : bool :=
     orb (negb (p_optional theta)) (NSet.mem (p_name theta) (dirs I p)).
 
-  Definition activePeers (I : Inst) (p : RealPackage.t) (q : RealPackage.t)
+  Definition activePeers (I : Inst) (p : RealPackage.t) (p' : RealPackage.t)
     : list PeerDependency :=
-    List.filter (peerActive I p) (peerDependenciesAt I q).
+    List.filter (peerActive I p) (peerDependenciesAt I p').
 
   Definition base '(((_, m), v) : Package.t) : RealPackage.t := (m, v).
 
@@ -361,11 +361,11 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
   Definition peerDirs (I : Inst) : NSet.t :=
     namesOfL (fun q => p_name (snd q)) (inst_peers I).
 
-  Lemma peerDirs_peer : forall I q theta,
-      In (q, theta) (inst_peers I) -> NSet.In (p_name theta) (peerDirs I).
+  Lemma peerDirs_peer : forall I p theta,
+      In (p, theta) (inst_peers I) -> NSet.In (p_name theta) (peerDirs I).
   Proof.
-    intros I q theta Hr; unfold peerDirs; apply mem_namesOfL.
-    exists (q, theta); split; [exact Hr | reflexivity].
+    intros I p theta Hr; unfold peerDirs; apply mem_namesOfL.
+    exists (p, theta); split; [exact Hr | reflexivity].
   Qed.
 
   Definition rootPeerDirs (I : Inst) : NSet.t :=
@@ -374,21 +374,21 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
   Lemma mem_rootPeerDirs : forall I a,
       NSet.In a (rootPeerDirs I) <->
-      exists q theta, In (q, theta) (inst_peers I) /\ p_root theta = true /\
+      exists p theta, In (p, theta) (inst_peers I) /\ p_root theta = true /\
         p_name theta = a.
   Proof.
     intros I a; unfold rootPeerDirs; rewrite mem_namesOfL; split.
-    - intros [[q theta] [Hin E]]; apply List.filter_In in Hin.
-      exists q, theta; split; [exact (proj1 Hin) | split; [exact (proj2 Hin) | exact E]].
-    - intros [q [theta [Hin [Hr E]]]]; exists (q, theta); split; [| exact E].
+    - intros [[p theta] [Hin E]]; apply List.filter_In in Hin.
+      exists p, theta; split; [exact (proj1 Hin) | split; [exact (proj2 Hin) | exact E]].
+    - intros [p [theta [Hin [Hr E]]]]; exists (p, theta); split; [| exact E].
       apply List.filter_In; split; assumption.
   Qed.
 
   Lemma rootPeerDirs_peerDirs : forall I a,
       NSet.In a (rootPeerDirs I) -> NSet.In a (peerDirs I).
   Proof.
-    intros I a H; apply mem_rootPeerDirs in H; destruct H as [q [theta [Hin [_ <-]]]].
-    exact (peerDirs_peer I q theta Hin).
+    intros I a H; apply mem_rootPeerDirs in H; destruct H as [p [theta [Hin [_ <-]]]].
+    exact (peerDirs_peer I p theta Hin).
   Qed.
 
   Definition childDirs (I : Inst) (q : Package.t) : NSet.t :=
@@ -612,10 +612,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Definition embedSet (S : PackageSet.t) : Reduced.PackageSet.t :=
         SOptp.map embedPkg S.
 
-    Lemma mem_embedVS : forall vs v,
-        Reduced.VSet.In v (embedVS vs) <-> exists w, VSet.In w vs /\ v =
-          Version.Orig w.
-    Proof. intros vs v; unfold embedVS; apply SOvcv.mem_map. Qed.
+    Lemma mem_embedVS : forall vs v',
+        Reduced.VSet.In v' (embedVS vs) <-> exists v, VSet.In v vs /\ v' =
+          Version.Orig v.
+    Proof. intros vs v'; unfold embedVS; apply SOvcv.mem_map. Qed.
 
     Lemma orig_embedVS : forall vs w,
         Reduced.VSet.In (Version.Orig w) (embedVS vs) <-> VSet.In w vs.
@@ -662,46 +662,44 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Definition linkCands (I : Inst) (q c : Package.t) (theta : PeerDependency)
       : Reduced.VSet.t :=
-      let pc := peerCands I q c theta in
-      let optional := peerOpt I c theta in
       if chains I q (p_name theta)
-      then if optional
-           then Reduced.VSet.add Version.Bot (embedVS pc)
-           else embedVS pc
+      then if peerOpt I c theta
+           then Reduced.VSet.add Version.Bot (embedVS (peerCands I q c theta))
+           else embedVS (peerCands I q c theta)
       else if holds I q (p_name theta)
-      then if andb (canBeAbsent I q (p_name theta)) optional
-           then Reduced.VSet.add Version.Bot (embedVS pc)
-           else embedVS pc
+      then if andb (canBeAbsent I q (p_name theta)) (peerOpt I c theta)
+           then Reduced.VSet.add Version.Bot (embedVS (peerCands I q c theta))
+           else embedVS (peerCands I q c theta)
       else if selfb q (p_name theta)
-      then if VSet.mem (snd q) pc
+      then if VSet.mem (snd q) (peerCands I q c theta)
            then Reduced.VSet.singleton (Version.Orig (snd q))
            else Reduced.VSet.empty
-      else if optional then Reduced.VSet.singleton Version.Bot else
+      else if peerOpt I c theta then Reduced.VSet.singleton Version.Bot else
         Reduced.VSet.empty.
 
-    Lemma mem_linkCands : forall I k v' c theta v,
-        Reduced.VSet.In v (linkCands I (k, v') c theta) <->
-        (chains I (k, v') (p_name theta) = true /\
-           ((v = Version.Bot /\ peerOpt I c theta = true) \/
-            exists w, VSet.In w (peerCands I (k, v') c theta) /\ v =
+    Lemma mem_linkCands : forall I k v c theta w',
+        Reduced.VSet.In w' (linkCands I (k, v) c theta) <->
+        (chains I (k, v) (p_name theta) = true /\
+           ((w' = Version.Bot /\ peerOpt I c theta = true) \/
+            exists w, VSet.In w (peerCands I (k, v) c theta) /\ w' =
               Version.Orig w)) \/
-        (chains I (k, v') (p_name theta) = false /\
-           holds I (k, v') (p_name theta) = true /\
-           ((v = Version.Bot /\ peerOpt I c theta = true /\
-             canBeAbsent I (k, v') (p_name theta) = true) \/
-            exists w, VSet.In w (peerCands I (k, v') c theta) /\ v =
+        (chains I (k, v) (p_name theta) = false /\
+           holds I (k, v) (p_name theta) = true /\
+           ((w' = Version.Bot /\ peerOpt I c theta = true /\
+             canBeAbsent I (k, v) (p_name theta) = true) \/
+            exists w, VSet.In w (peerCands I (k, v) c theta) /\ w' =
               Version.Orig w)) \/
-        (chains I (k, v') (p_name theta) = false /\
-           holds I (k, v') (p_name theta) = false /\
-           selfb (k, v') (p_name theta) = true /\
-           VSet.In v' (peerCands I (k, v') c theta) /\ v =
-             Version.Orig v') \/
-        (chains I (k, v') (p_name theta) = false /\
-           holds I (k, v') (p_name theta) = false /\
-           selfb (k, v') (p_name theta) = false /\
-           peerOpt I c theta = true /\ v = Version.Bot).
+        (chains I (k, v) (p_name theta) = false /\
+           holds I (k, v) (p_name theta) = false /\
+           selfb (k, v) (p_name theta) = true /\
+           VSet.In v (peerCands I (k, v) c theta) /\ w' =
+             Version.Orig v) \/
+        (chains I (k, v) (p_name theta) = false /\
+           holds I (k, v) (p_name theta) = false /\
+           selfb (k, v) (p_name theta) = false /\
+           peerOpt I c theta = true /\ w' = Version.Bot).
     Proof.
-      intros I k v' c theta v.
+      intros I k v c theta w'.
       unfold linkCands; cbv zeta.
       assert (He : forall u, Reduced.VSet.In u Reduced.VSet.empty <-> False)
         by (intro u; split; [apply SOvcv.empty_in | intros []]).
@@ -841,19 +839,19 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           if canBeAbsent I (k, v) a
           then Reduced.VSet.add Version.Bot (embedVS (childCands I (k, v) k'))
           else embedVS (childCands I (k, v) k')
-      | Name.Sight (_, m) v a =>
+      | Name.Sight (_, m) v n =>
           Reduced.VSet.add Version.Bot
-            (Reduced.VSet.add Version.Free (embedVS (sightCands I (m, v) a)))
-      | Name.Link k v m u a => linkVers I (k, v) (m, u) a
-      | Name.Desc _ t _ => embedVS (realVersions (inst_real I) t)
+            (Reduced.VSet.add Version.Free (embedVS (sightCands I (m, v) n)))
+      | Name.Link k v k' u n => linkVers I (k, v) (k', u) n
+      | Name.Desc _ m _ => embedVS (realVersions (inst_real I) m)
       end.
 
-    Lemma versions_int : forall I k v a m w,
-        Reduced.VSet.In w (versions I (Name.Intermediate k v (a, m))) <->
-        (w = Version.Bot /\ canBeAbsent I (k, v) a = true) \/
-        exists u, VSet.In u (childCands I (k, v) (a, m)) /\ w = Version.Orig u.
+    Lemma versions_int : forall I k v a m u',
+        Reduced.VSet.In u' (versions I (Name.Intermediate k v (a, m))) <->
+        (u' = Version.Bot /\ canBeAbsent I (k, v) a = true) \/
+        exists u, VSet.In u (childCands I (k, v) (a, m)) /\ u' = Version.Orig u.
     Proof.
-      intros I k v a m w; cbn [versions].
+      intros I k v a m u'; cbn [versions].
       destruct (canBeAbsent I (k, v) a);
         rewrite ?Reduced.VSet.add_spec, mem_embedVS.
       - split; [intros [E | H]; [left; split; [exact E | reflexivity] | right; exact H] |].
@@ -934,9 +932,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Definition plainKey (I : Inst) (p : RealPackage.t) (a : N.t) : bool :=
       SourceNameEqb.eqb (slotKey I p a) (a, a).
 
-    Definition sightSet (I : Inst) (q c : Package.t) (n : N.t) (v : Version.t)
+    Definition sightSet (I : Inst) (q c : Package.t) (n : N.t) (w' : Version.t)
       : Reduced.VSet.t :=
-      match v with
+      match w' with
       | Version.Orig w =>
           if plainKey I (base q) n
           then Reduced.VSet.add (Version.Orig w)
@@ -952,10 +950,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       | Version.Free => Reduced.VSet.singleton Version.Free
       end.
 
-    Definition dpEdges (I : Inst) (c : Package.t) (n : N.t) (v : Version.t)
+    Definition dpEdges (I : Inst) (c : Package.t) (n : N.t) (w : Version.t)
       : Reduced.DependeeSet.t :=
       if dp I c n
-      then match v with
+      then match w with
            | Version.Orig _ =>
                Reduced.DependeeSet.singleton
                  (Name.Intermediate (fst c) (snd c) (slotKey I (base c) n),
@@ -996,18 +994,18 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       | None => Reduced.DependeeSet.empty
       end.
 
-    Definition holderEdges (I : Inst) (q : Package.t) (n : N.t) (v : Version.t)
+    Definition holderEdges (I : Inst) (q : Package.t) (n : N.t) (w : Version.t)
       : Reduced.DependeeSet.t :=
       if chains I q n
       then Reduced.DependeeSet.singleton
-             (Name.Sight (fst q) (snd q) n, Reduced.VSet.singleton v)
+             (Name.Sight (fst q) (snd q) n, Reduced.VSet.singleton w)
       else if holds I q n
-      then match v with
+      then match w with
            | Version.Free => Reduced.DependeeSet.empty
            | _ =>
                Reduced.DependeeSet.singleton
                  (Name.Intermediate (fst q) (snd q) (slotKey I (base q) n),
-                  Reduced.VSet.singleton v)
+                  Reduced.VSet.singleton w)
            end
       else Reduced.DependeeSet.empty.
 
@@ -1024,17 +1022,17 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       | (Name.Granular k _, Version.Orig v) =>
           Reduced.DependeeSet.union (entryEdges I (k, v))
             (rootPeerEdges I (k, v))
-      | (Name.Intermediate k v m, Version.Orig u) =>
+      | (Name.Intermediate k v k', Version.Orig u) =>
           Reduced.DependeeSet.add
-            (Name.Granular m u, Reduced.VSet.singleton (Version.Orig u))
-            (Reduced.DependeeSet.union (linkEdges I (k, v) m u)
-               (Reduced.DependeeSet.union (ownSight I (k, v) m u)
-                  (descEdges I (k, v) m u)))
-      | (Name.Link k v m u n, w) =>
+            (Name.Granular k' u, Reduced.VSet.singleton (Version.Orig u))
+            (Reduced.DependeeSet.union (linkEdges I (k, v) k' u)
+               (Reduced.DependeeSet.union (ownSight I (k, v) k' u)
+                  (descEdges I (k, v) k' u)))
+      | (Name.Link k v k' u n, w) =>
           Reduced.DependeeSet.add
-            (Name.Sight m u n, sightSet I (k, v) (m, u) n w)
+            (Name.Sight k' u n, sightSet I (k, v) (k', u) n w)
             (Reduced.DependeeSet.union (holderEdges I (k, v) n w)
-               (dpEdges I (m, u) n w))
+               (dpEdges I (k', u) n w))
       | _ => Reduced.DependeeSet.empty
       end.
 
@@ -1085,8 +1083,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         (split; [apply in_ownedBy; exact Hr | symmetry; exact He]).
     Qed.
 
-    Lemma sightSet_free : forall I q c n v,
-        Reduced.VSet.In Version.Free (sightSet I q c n v).
+    Lemma sightSet_free : forall I q c n w',
+        Reduced.VSet.In Version.Free (sightSet I q c n w').
     Proof.
       intros I q c n [w | |]; unfold sightSet;
         [destruct (plainKey I (base q) n) | destruct (dp I c n) |];
@@ -1094,12 +1092,12 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         solve [left; reflexivity | right; reflexivity | reflexivity].
     Qed.
 
-    Lemma sightSet_orig : forall I q c n w v,
-        Reduced.VSet.In v (sightSet I q c n (Version.Orig w)) <->
-        v = Version.Free \/
-          (v = Version.Orig w /\ slotKey I (base q) n = (n, n)).
+    Lemma sightSet_orig : forall I q c n w w',
+        Reduced.VSet.In w' (sightSet I q c n (Version.Orig w)) <->
+        w' = Version.Free \/
+          (w' = Version.Orig w /\ slotKey I (base q) n = (n, n)).
     Proof.
-      intros I q c n w v; unfold sightSet, plainKey.
+      intros I q c n w w'; unfold sightSet, plainKey.
       destruct (SourceNameEqb.eqb (slotKey I (base q) n) (n, n)) eqn:Hp.
       - apply SourceNameEqb.eqb_true_iff in Hp.
         rewrite Reduced.VSet.add_spec, Reduced.VSet.singleton_spec; split.
@@ -1110,13 +1108,13 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         rewrite Hk, SourceNameEqb.eqb_refl in Hp; discriminate Hp.
     Qed.
 
-    Lemma sightSet_bot : forall I q c n v,
-        Reduced.VSet.In v (sightSet I q c n Version.Bot) <->
-        v = Version.Free \/ (dp I c n = false /\ v = Version.Bot) \/
-        (dp I c n = true /\ exists u, v = Version.Orig u /\
+    Lemma sightSet_bot : forall I q c n w,
+        Reduced.VSet.In w (sightSet I q c n Version.Bot) <->
+        w = Version.Free \/ (dp I c n = false /\ w = Version.Bot) \/
+        (dp I c n = true /\ exists u, w = Version.Orig u /\
            VSet.In u (slotCands I (base c) n) /\ slotKey I (base c) n = (n, n)).
     Proof.
-      intros I q c n v; unfold sightSet, plainKey.
+      intros I q c n w; unfold sightSet, plainKey.
       destruct (dp I c n) eqn:Hd.
       - destruct (SourceNameEqb.eqb (slotKey I (base c) n) (n, n)) eqn:Hp.
         + apply SourceNameEqb.eqb_true_iff in Hp.
@@ -1137,19 +1135,19 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         + intros [E | [[_ E] | [E _]]]; [right; exact E | left; exact E | discriminate E].
     Qed.
 
-    Lemma mem_dpEdges : forall I k u n v h,
-        Reduced.DependeeSet.In h (dpEdges I (k, u) n v) <->
+    Lemma mem_dpEdges : forall I k u n w' h,
+        Reduced.DependeeSet.In h (dpEdges I (k, u) n w') <->
         dp I (k, u) n = true /\
-        ((exists w, v = Version.Orig w /\
+        ((exists w, w' = Version.Orig w /\
             h = (Name.Intermediate k u (slotKey I (base (k, u)) n),
                  Reduced.VSet.singleton Version.Bot)) \/
-         (v = Version.Bot /\
+         (w' = Version.Bot /\
             h = (Name.Intermediate k u (slotKey I (base (k, u)) n),
                  embedVS (slotCands I (base (k, u)) n)))).
     Proof.
-      intros I k u n v h; set (c := (k, u)); unfold dpEdges.
+      intros I k u n w' h; set (c := (k, u)); unfold dpEdges.
       destruct (dp I c n) eqn:Hd.
-      - destruct v as [w | |]; rewrite ?SOhh.singleton_in; split.
+      - destruct w' as [w | |]; rewrite ?SOhh.singleton_in; split.
         + intro E; split; [reflexivity | left; exists w; split; [reflexivity | exact E]].
         + intros [_ [[w' [_ E]] | [E _]]]; [exact E | discriminate E].
         + intro E; split; [reflexivity | right; split; [reflexivity | exact E]].
@@ -1208,22 +1206,22 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                 intros [d' [s' [E _]]]; discriminate E].
     Qed.
 
-    Lemma mem_holderEdges : forall I k v' n v h,
-        Reduced.DependeeSet.In h (holderEdges I (k, v') n v) <->
-        (chains I (k, v') n = true /\
-           h = (Name.Sight k v' n, Reduced.VSet.singleton v)) \/
-        (chains I (k, v') n = false /\ holds I (k, v') n = true /\
-           v <> Version.Free /\
-           h = (Name.Intermediate k v' (slotKey I (base (k, v')) n),
-                Reduced.VSet.singleton v)).
+    Lemma mem_holderEdges : forall I k v n w h,
+        Reduced.DependeeSet.In h (holderEdges I (k, v) n w) <->
+        (chains I (k, v) n = true /\
+           h = (Name.Sight k v n, Reduced.VSet.singleton w)) \/
+        (chains I (k, v) n = false /\ holds I (k, v) n = true /\
+           w <> Version.Free /\
+           h = (Name.Intermediate k v (slotKey I (base (k, v)) n),
+                Reduced.VSet.singleton w)).
     Proof.
-      intros I k v' n v h; set (q := (k, v')); unfold holderEdges.
+      intros I k v n w h; set (q := (k, v)); unfold holderEdges.
       destruct (chains I q n) eqn:Hc.
       - rewrite SOhh.singleton_in; split.
         + intro E; left; split; [reflexivity | exact E].
         + intros [[_ E] | [E _]]; [exact E | discriminate E].
       - destruct (holds I q n) eqn:Hh.
-        + destruct v as [w | |]; rewrite ?SOhh.singleton_in; split.
+        + destruct w as [w | |]; rewrite ?SOhh.singleton_in; split.
           * intro E; right; repeat split; [discriminate | exact E].
           * intros [[E _] | [_ [_ [_ E]]]]; [discriminate E | exact E].
           * intro E; right; repeat split; [discriminate | exact E].
@@ -1234,25 +1232,25 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           intros [[E _] | [_ [E _]]]; discriminate E.
     Qed.
 
-    Lemma dependees_link : forall I k v m u n w h,
-        Reduced.DependeeSet.In h (dependees I (Name.Link k v m u n, w)) <->
-        h = (Name.Sight m u n, sightSet I (k, v) (m, u) n w) \/
+    Lemma dependees_link : forall I k v k' u n w h,
+        Reduced.DependeeSet.In h (dependees I (Name.Link k v k' u n, w)) <->
+        h = (Name.Sight k' u n, sightSet I (k, v) (k', u) n w) \/
         Reduced.DependeeSet.In h (holderEdges I (k, v) n w) \/
-        Reduced.DependeeSet.In h (dpEdges I (m, u) n w).
+        Reduced.DependeeSet.In h (dpEdges I (k', u) n w).
     Proof.
-      intros I k v m u n w h; cbn [dependees].
+      intros I k v k' u n w h; cbn [dependees].
       rewrite SOhh.add_in, Reduced.DependeeSet.union_spec; reflexivity.
     Qed.
 
-    Lemma dependees_int : forall I k v m u h,
+    Lemma dependees_int : forall I k v k' u h,
         Reduced.DependeeSet.In h
-          (dependees I (Name.Intermediate k v m, Version.Orig u)) <->
-        h = (Name.Granular m u, Reduced.VSet.singleton (Version.Orig u)) \/
-        Reduced.DependeeSet.In h (linkEdges I (k, v) m u) \/
-        Reduced.DependeeSet.In h (ownSight I (k, v) m u) \/
-        Reduced.DependeeSet.In h (descEdges I (k, v) m u).
+          (dependees I (Name.Intermediate k v k', Version.Orig u)) <->
+        h = (Name.Granular k' u, Reduced.VSet.singleton (Version.Orig u)) \/
+        Reduced.DependeeSet.In h (linkEdges I (k, v) k' u) \/
+        Reduced.DependeeSet.In h (ownSight I (k, v) k' u) \/
+        Reduced.DependeeSet.In h (descEdges I (k, v) k' u).
     Proof.
-      intros I k v m u h; cbn [dependees].
+      intros I k v k' u h; cbn [dependees].
       rewrite SOhh.add_in, !Reduced.DependeeSet.union_spec; reflexivity.
     Qed.
 
@@ -1299,18 +1297,18 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         (SOpn.map (fun q => Name.Granular (fst q) (snd q)) (realPkgs I))
         (NameSet.union
            (SOpn.unionMap (fun q =>
-                SOnm.map (fun m => Name.Intermediate (fst q) (snd q) m)
+                SOnm.map (fun k => Name.Intermediate (fst q) (snd q) k)
                   (childKeys I q))
               (realPkgs I))
            (NameSet.union
               (SOpn.unionMap (fun q =>
-                   SOam.map (fun a => Name.Sight (fst q) (snd q) a)
+                   SOam.map (fun n => Name.Sight (fst q) (snd q) n)
                      (peerNames I (base q)))
                  (realPkgs I))
               (SOpn.unionMap (fun q =>
                    SOnm.unionMap (fun '((_, m) as k) =>
                        SOvm.unionMap (fun u =>
-                           SOam.map (fun a => Name.Link (fst q) (snd q) k u a)
+                           SOam.map (fun n => Name.Link (fst q) (snd q) k u n)
                              (peerNames I (m, u)))
                          (realVersions (inst_real I) m))
                      (childKeys I q))
@@ -1322,24 +1320,24 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Definition ReducedName (I : Inst) (n : Name.t) : Prop :=
       match n with
       | Name.Granular k w => PackageSet.In (k, w) (realPkgs I)
-      | Name.Intermediate k v m =>
+      | Name.Intermediate k v k' =>
           PackageSet.In (k, v) (realPkgs I) /\
-            SourceNameSet.In m (childKeys I (k, v))
-      | Name.Sight ((_, m) as k) v a =>
-          PackageSet.In (k, v) (realPkgs I) /\ NSet.In a (peerNames I (m, v))
-      | Name.Link k v ((_, m) as k') u a =>
+            SourceNameSet.In k' (childKeys I (k, v))
+      | Name.Sight ((_, m) as k) v n' =>
+          PackageSet.In (k, v) (realPkgs I) /\ NSet.In n' (peerNames I (m, v))
+      | Name.Link k v ((_, m) as k') u n' =>
           PackageSet.In (k, v) (realPkgs I) /\
             SourceNameSet.In k' (childKeys I (k, v)) /\
           VSet.In u (realVersions (inst_real I) m) /\
-          NSet.In a (peerNames I (m, u))
-      | Name.Desc a t s =>
+          NSet.In n' (peerNames I (m, u))
+      | Name.Desc a m s =>
           exists p d, In (p, d) (inst_deps I) /\
-            In (Name.Desc a t s) (descOf (ovrDep I d))
+            In (Name.Desc a m s) (descOf (ovrDep I d))
       end.
 
     Lemma mem_pkgNames : forall I n,
         NameSet.In n (pkgNames I) <->
-        ReducedName I n /\ (forall a t s, n <> Name.Desc a t s).
+        ReducedName I n /\ (forall a m s, n <> Name.Desc a m s).
     Proof.
       intros I n; unfold pkgNames.
       rewrite !NameSet.union_spec, SOpn.mem_map, !SOpn.mem_unionMap.
@@ -1347,61 +1345,62 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                  NameSet.In n
                    (SOnm.unionMap (fun '((_, m) as k) =>
                         SOvm.unionMap (fun u =>
-                            SOam.map (fun a => Name.Link (fst q) (snd q) k u a)
+                            SOam.map
+                              (fun n' => Name.Link (fst q) (snd q) k u n')
                               (peerNames I (m, u)))
                           (realVersions (inst_real I) m))
                       (childKeys I q)) <->
-                 exists a0 m0 u a, SourceNameSet.In (a0, m0) (childKeys I q) /\
+                 exists a0 m0 u n', SourceNameSet.In (a0, m0) (childKeys I q) /\
                    VSet.In u (realVersions (inst_real I) m0) /\
-                   NSet.In a (peerNames I (m0, u)) /\
-                   n = Name.Link (fst q) (snd q) (a0, m0) u a).
+                   NSet.In n' (peerNames I (m0, u)) /\
+                   n = Name.Link (fst q) (snd q) (a0, m0) u n').
       { intro q; rewrite SOnm.mem_unionMap; split.
         - intros [[a0 m0] [Hk H]]; cbn beta iota in H.
           apply SOvm.mem_unionMap in H; destruct H as [u [Hu H]].
-          apply SOam.mem_map in H; destruct H as [a [Ha E]].
-          exists a0, m0, u, a; repeat split; assumption.
-        - intros [a0 [m0 [u [a [Hk [Hu [Ha E]]]]]]].
+          apply SOam.mem_map in H; destruct H as [n' [Hn' E]].
+          exists a0, m0, u, n'; repeat split; assumption.
+        - intros [a0 [m0 [u [n' [Hk [Hu [Hn' E]]]]]]].
           exists (a0, m0); split; [exact Hk |]; cbn beta iota.
           apply SOvm.mem_unionMap; exists u; split; [exact Hu |].
-          apply SOam.mem_map; exists a; split; [exact Ha | exact E]. }
+          apply SOam.mem_map; exists n'; split; [exact Hn' | exact E]. }
       setoid_rewrite Hl; clear Hl.
       setoid_rewrite SOnm.mem_map; setoid_rewrite SOam.mem_map.
-      destruct n as [k w | k v m | [a0 m0] v a | k v [a0 m0] u a | a t s];
+      destruct n as [k w | k v k' | [a0 m0] v n | k v [a0 m0] u n | a m s];
         cbn [ReducedName]; split.
-      - intros [[[k' w'] [Hq E]] | [[q [_ [m [_ E]]]] |
-                 [[q [_ [a [_ E]]]] | [q [_ [a0 [m0 [u [a [_ [_ [_ E]]]]]]]]]]]];
+      - intros [[[k' w'] [Hq E]] | [[q [_ [k' [_ E]]]] |
+                 [[q [_ [n [_ E]]]] | [q [_ [a0 [m0 [u [n [_ [_ [_ E]]]]]]]]]]]];
           try discriminate E.
         cbn [fst snd] in E; injection E as -> ->.
-        split; [exact Hq | intros a t s E; discriminate E].
+        split; [exact Hq | intros a m s E; discriminate E].
       - intros [H _]; left; exists (k, w); split; [exact H | reflexivity].
-      - intros [[q [_ E]] | [[[k' v'] [Hq [m' [Hm E]]]] |
-                 [[q [_ [a [_ E]]]] | [q [_ [a0 [m0 [u [a [_ [_ [_ E]]]]]]]]]]]];
+      - intros [[q [_ E]] | [[[k'' v'] [Hq [k''' [Hk''' E]]]] |
+                 [[q [_ [n [_ E]]]] | [q [_ [a0 [m0 [u [n [_ [_ [_ E]]]]]]]]]]]];
           try discriminate E.
         cbn [fst snd] in E; injection E as -> -> ->.
-        split; [split; assumption | intros a t s E; discriminate E].
-      - intros [[Hq Hm] _]; right; left; exists (k, v); split; [exact Hq |].
-        exists m; split; [exact Hm | reflexivity].
-      - intros [[q [_ E]] | [[q [_ [m' [_ E]]]] |
-                 [[[k' v'] [Hq [a' [Ha E]]]] |
-                  [q [_ [a1 [m1 [u [a' [_ [_ [_ E]]]]]]]]]]]];
+        split; [split; assumption | intros a m s E; discriminate E].
+      - intros [[Hq Hk'] _]; right; left; exists (k, v); split; [exact Hq |].
+        exists k'; split; [exact Hk' | reflexivity].
+      - intros [[q [_ E]] | [[q [_ [k [_ E]]]] |
+                 [[[k' v'] [Hq [n' [Hn' E]]]] |
+                  [q [_ [a1 [m1 [u [n' [_ [_ [_ E]]]]]]]]]]]];
           try discriminate E.
         cbn [fst snd] in E; injection E; clear E; intros; subst.
-        split; [split; assumption | intros a t s E; discriminate E].
-      - intros [[Hq Ha] _]; right; right; left; exists ((a0, m0), v); split; [exact Hq |].
-        exists a; split; [exact Ha | reflexivity].
-      - intros [[q [_ E]] | [[q [_ [m' [_ E]]]] |
-                 [[q [_ [a' [_ E]]]] |
-                  [[k' v'] [Hq [a1 [m1 [u' [a' [Hm [Hu [Ha E]]]]]]]]]]]];
+        split; [split; assumption | intros a m s E; discriminate E].
+      - intros [[Hq Hn] _]; right; right; left; exists ((a0, m0), v); split; [exact Hq |].
+        exists n; split; [exact Hn | reflexivity].
+      - intros [[q [_ E]] | [[q [_ [k' [_ E]]]] |
+                 [[q [_ [n' [_ E]]]] |
+                  [[k' v'] [Hq [a1 [m1 [u' [n' [Hm [Hu [Hn' E]]]]]]]]]]]];
           try discriminate E.
         cbn [fst snd] in E; injection E; clear E; intros; subst.
-        split; [repeat split; assumption | intros a t s E; discriminate E].
-      - intros [[Hq [Hm [Hu Ha]]] _]; right; right; right; exists (k, v).
-        split; [exact Hq |]; exists a0, m0, u, a.
+        split; [repeat split; assumption | intros a m s E; discriminate E].
+      - intros [[Hq [Hm [Hu Hn]]] _]; right; right; right; exists (k, v).
+        split; [exact Hq |]; exists a0, m0, u, n.
         repeat split; assumption.
-      - intros [[q [_ E]] | [[q [_ [m' [_ E]]]] |
-                 [[q [_ [a' [_ E]]]] |
-                  [q [_ [a1 [m1 [u' [a' [_ [_ [_ E]]]]]]]]]]]]; discriminate E.
-      - intros [_ H]; destruct (H a t s eq_refl).
+      - intros [[q [_ E]] | [[q [_ [k [_ E]]]] |
+                 [[q [_ [n [_ E]]]] |
+                  [q [_ [a1 [m1 [u' [n [_ [_ [_ E]]]]]]]]]]]]; discriminate E.
+      - intros [_ H]; destruct (H a m s eq_refl).
     Qed.
 
     Lemma mem_reducedNames : forall I n,
@@ -1409,173 +1408,173 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Proof.
       intros I n; unfold reducedNames.
       rewrite NameSet.union_spec, mem_descNames, mem_pkgNames.
-      destruct n as [k w | k v m | [a0 m0] v a | k v [a0 m0] u a | a t s];
+      destruct n as [k w | k v k' | [a0 m0] v n | k v [a0 m0] u n | a m s];
         cbn [ReducedName];
         split;
         try (intros [[p [d [_ E]]] | [H _]];
              [destruct (descOf_desc _ _ E) as [? [? [? E']]]; discriminate E'
              | exact H]);
-        try (intro H; right; split; [exact H | intros a' t' s' E; discriminate E]).
-      - intros [H | [_ H]]; [exact H | destruct (H a t s eq_refl)].
+        try (intro H; right; split; [exact H | intros a' m' s' E; discriminate E]).
+      - intros [H | [_ H]]; [exact H | destruct (H a m s eq_refl)].
       - intro H; left; exact H.
     Qed.
 
     Definition reduceReal (I : Inst) : Reduced.PackageSet.t :=
       Reduced.PackageSet.union (embedSet (realPkgs I))
         (Reduced.PackageSet.union
-           (SOpt.unionMap (fun p =>
+           (SOpt.unionMap (fun q =>
                 SOkt.unionMap (fun '((a, _) as k) =>
-                    SOwt.map (fun v => (Name.Intermediate (fst p) (snd p) k, v))
-                      (if canBeAbsent I p a
+                    SOwt.map (fun u => (Name.Intermediate (fst q) (snd q) k, u))
+                      (if canBeAbsent I q a
                        then Reduced.VSet.add Version.Bot
-                         (embedVS (childCands I p k))
-                       else embedVS (childCands I p k)))
-                  (childKeys I p))
+                         (embedVS (childCands I q k))
+                       else embedVS (childCands I q k)))
+                  (childKeys I q))
               (realPkgs I))
            (Reduced.PackageSet.union
               (SOpt.unionMap (fun c =>
                    SOat.unionMap (fun n =>
-                       SOwt.map (fun v => (Name.Sight (fst c) (snd c) n, v))
+                       SOwt.map (fun w => (Name.Sight (fst c) (snd c) n, w))
                          (Reduced.VSet.add Version.Bot
                             (Reduced.VSet.add Version.Free
                                (embedVS (sightCands I (base c) n)))))
                      (peerNames I (base c)))
                  (realPkgs I))
               (Reduced.PackageSet.union
-                 (SOpt.unionMap (fun p =>
+                 (SOpt.unionMap (fun q =>
                       SOkt.unionMap (fun '((_, m) as k) =>
                           SOvt.unionMap (fun u =>
                               SOat.unionMap (fun n =>
                                   SOwt.map
-                                    (fun w => (Name.Link (fst p) (snd p) k u n, w))
-                                    (linkVers I p (k, u) n))
+                                    (fun w => (Name.Link (fst q) (snd q) k u n, w))
+                                    (linkVers I q (k, u) n))
                                 (peerNames I (m, u)))
                             (realVersions (inst_real I) m))
-                        (childKeys I p))
+                        (childKeys I q))
                     (realPkgs I))
                  (SOmt.unionMap (fun n =>
                       match n with
-                      | Name.Desc _ t _ =>
+                      | Name.Desc _ m _ =>
                           SOwt.map (fun v => (n, v))
-                            (embedVS (realVersions (inst_real I) t))
+                            (embedVS (realVersions (inst_real I) m))
                       | _ => Reduced.PackageSet.empty
                       end)
                     (descNames I))))).
 
-    Lemma mem_reduceReal : forall I q,
-        Reduced.PackageSet.In q (reduceReal I) <->
+    Lemma mem_reduceReal : forall I q',
+        Reduced.PackageSet.In q' (reduceReal I) <->
         (exists (k : SourceName.t) (v : V.t),
           PackageSet.In (k, v) (realPkgs I) /\
-           q = (Name.Granular k v, Version.Orig v)) \/
-        (exists k v' a m v, PackageSet.In (k, v') (realPkgs I) /\
-           SourceNameSet.In (a, m) (childKeys I (k, v')) /\
-           ((v = Version.Bot /\ canBeAbsent I (k, v') a = true) \/
-            exists u, VSet.In u (childCands I (k, v') (a, m)) /\ v =
+           q' = (Name.Granular k v, Version.Orig v)) \/
+        (exists k v a m u', PackageSet.In (k, v) (realPkgs I) /\
+           SourceNameSet.In (a, m) (childKeys I (k, v)) /\
+           ((u' = Version.Bot /\ canBeAbsent I (k, v) a = true) \/
+            exists u, VSet.In u (childCands I (k, v) (a, m)) /\ u' =
               Version.Orig u) /\
-           q = (Name.Intermediate k v' (a, m), v)) \/
-        (exists k u n v, PackageSet.In (k, u) (realPkgs I) /\
+           q' = (Name.Intermediate k v (a, m), u')) \/
+        (exists k u n w', PackageSet.In (k, u) (realPkgs I) /\
            NSet.In n (peerNames I (base (k, u))) /\
-           (v = Version.Bot \/ v = Version.Free \/
-            exists w, VSet.In w (sightCands I (base (k, u)) n) /\ v =
+           (w' = Version.Bot \/ w' = Version.Free \/
+            exists w, VSet.In w (sightCands I (base (k, u)) n) /\ w' =
               Version.Orig w) /\
-           q = (Name.Sight k u n, v)) \/
+           q' = (Name.Sight k u n, w')) \/
         (exists k v a m u n w, PackageSet.In (k, v) (realPkgs I) /\
            SourceNameSet.In (a, m) (childKeys I (k, v)) /\
            VSet.In u (realVersions (inst_real I) m) /\
            NSet.In n (peerNames I (m, u)) /\
            Reduced.VSet.In w (linkVers I (k, v) ((a, m), u) n) /\
-           q = (Name.Link k v (a, m) u n, w)) \/
-        (exists a t e u, NameSet.In (Name.Desc a t e) (descNames I) /\
-           VSet.In u (realVersions (inst_real I) t) /\
-           q = (Name.Desc a t e, Version.Orig u)).
+           q' = (Name.Link k v (a, m) u n, w)) \/
+        (exists a m s u, NameSet.In (Name.Desc a m s) (descNames I) /\
+           VSet.In u (realVersions (inst_real I) m) /\
+           q' = (Name.Desc a m s, Version.Orig u)).
     Proof.
-      intros I q; unfold reduceReal.
+      intros I q'; unfold reduceReal.
       rewrite !Reduced.PackageSet.union_spec, embedSet_gran.
-      assert (Hint : forall p a m x,
-                 Reduced.VSet.In x (if canBeAbsent I p a
-                              then Reduced.VSet.add Version.Bot (embedVS (childCands I p (a, m)))
-                              else embedVS (childCands I p (a, m))) <->
-                 (x = Version.Bot /\ canBeAbsent I p a = true) \/
-                 exists u, VSet.In u (childCands I p (a, m)) /\ x =
+      assert (Hint : forall q a m u',
+                 Reduced.VSet.In u' (if canBeAbsent I q a
+                              then Reduced.VSet.add Version.Bot (embedVS (childCands I q (a, m)))
+                              else embedVS (childCands I q (a, m))) <->
+                 (u' = Version.Bot /\ canBeAbsent I q a = true) \/
+                 exists u, VSet.In u (childCands I q (a, m)) /\ u' =
                    Version.Orig u)
-        by (intros [k v] a m x; exact (versions_int I k v a m x)).
-      assert (Hsight : forall c n x,
-                 Reduced.VSet.In x
+        by (intros [k v] a m u'; exact (versions_int I k v a m u')).
+      assert (Hsight : forall c n w',
+                 Reduced.VSet.In w'
                    (Reduced.VSet.add Version.Bot (Reduced.VSet.add Version.Free
                                 (embedVS (sightCands I (base c) n)))) <->
-                 x = Version.Bot \/ x = Version.Free \/
-                 exists w, VSet.In w (sightCands I (base c) n) /\ x =
+                 w' = Version.Bot \/ w' = Version.Free \/
+                 exists w, VSet.In w (sightCands I (base c) n) /\ w' =
                    Version.Orig w)
-        by (intros c n x; rewrite !Reduced.VSet.add_spec, mem_embedVS;
+        by (intros c n w'; rewrite !Reduced.VSet.add_spec, mem_embedVS;
           reflexivity).
       split.
       - intros [H | [H | [H | [H | H]]]].
         + left; exact H.
-        + apply SOpt.mem_unionMap in H; destruct H as [[k v'] [Hp H]].
+        + apply SOpt.mem_unionMap in H; destruct H as [[k v] [Hp H]].
           apply SOkt.mem_unionMap in H; destruct H as [[a m] [Hm H]].
           cbn beta iota in H.
-          apply SOwt.mem_map in H; destruct H as [x [Hx ->]].
-          apply Hint in Hx.
-          right; left; exists k, v', a, m, x.
-          exact (conj Hp (conj Hm (conj Hx eq_refl))).
+          apply SOwt.mem_map in H; destruct H as [u' [Hu' ->]].
+          apply Hint in Hu'.
+          right; left; exists k, v, a, m, u'.
+          exact (conj Hp (conj Hm (conj Hu' eq_refl))).
         + apply SOpt.mem_unionMap in H; destruct H as [[k u] [Hc H]].
           apply SOat.mem_unionMap in H; destruct H as [n [Hn H]].
-          apply SOwt.mem_map in H; destruct H as [x [Hx ->]].
-          apply Hsight in Hx.
-          right; right; left; exists k, u, n, x.
-          exact (conj Hc (conj Hn (conj Hx eq_refl))).
+          apply SOwt.mem_map in H; destruct H as [w' [Hw' ->]].
+          apply Hsight in Hw'.
+          right; right; left; exists k, u, n, w'.
+          exact (conj Hc (conj Hn (conj Hw' eq_refl))).
         + apply SOpt.mem_unionMap in H; destruct H as [[k v] [Hp H]].
           apply SOkt.mem_unionMap in H; destruct H as [[a m] [Hm H]].
           cbn beta iota in H.
           apply SOvt.mem_unionMap in H; destruct H as [u [Hu H]].
           apply SOat.mem_unionMap in H; destruct H as [n [Hn H]].
-          apply SOwt.mem_map in H; destruct H as [x [Hx ->]].
-          right; right; right; left; exists k, v, a, m, u, n, x.
-          exact (conj Hp (conj Hm (conj Hu (conj Hn (conj Hx eq_refl))))).
+          apply SOwt.mem_map in H; destruct H as [w [Hw ->]].
+          right; right; right; left; exists k, v, a, m, u, n, w.
+          exact (conj Hp (conj Hm (conj Hu (conj Hn (conj Hw eq_refl))))).
         + apply SOmt.mem_unionMap in H; destruct H as [n [Hn H]].
-          destruct n as [k w | k v m | k v a | k v m u a | a t e];
+          destruct n as [k w | k v k' | k v n | k v k' u n | a m s];
             cbn beta iota in H; try destruct (SOwt.empty_in _ H).
-          apply SOwt.mem_map in H; destruct H as [x [Hx ->]].
-          apply mem_embedVS in Hx; destruct Hx as [u [Hu ->]].
-          right; right; right; right; exists a, t, e, u.
+          apply SOwt.mem_map in H; destruct H as [u' [Hu' ->]].
+          apply mem_embedVS in Hu'; destruct Hu' as [u [Hu ->]].
+          right; right; right; right; exists a, m, s, u.
           exact (conj Hn (conj Hu eq_refl)).
-      - intros [H | [[k [v' [a [m [x [Hp [Hm [Hx ->]]]]]]]] |
-                 [[k [u [n [x [Hc [Hn [Hx ->]]]]]]] |
-                  [[k [v [a [m [u [n [x [Hp [Hm [Hu [Hn [Hx ->]]]]]]]]]]]] |
-                   [a [t [e [u [Hd [Hu ->]]]]]]]]]].
+      - intros [H | [[k [v [a [m [u' [Hp [Hm [Hu' ->]]]]]]]] |
+                 [[k [u [n [w' [Hc [Hn [Hw' ->]]]]]]] |
+                  [[k [v [a [m [u [n [w [Hp [Hm [Hu [Hn [Hw ->]]]]]]]]]]]] |
+                   [a [m [s [u [Hd [Hu ->]]]]]]]]]].
         + left; exact H.
-        + right; left; apply SOpt.mem_unionMap; exists (k, v').
+        + right; left; apply SOpt.mem_unionMap; exists (k, v).
           split; [exact Hp |].
           apply SOkt.mem_unionMap; exists (a, m); split; [exact Hm |].
-          cbn beta iota; apply SOwt.mem_map; exists x; split;
-            [apply Hint; exact Hx | reflexivity].
+          cbn beta iota; apply SOwt.mem_map; exists u'; split;
+            [apply Hint; exact Hu' | reflexivity].
         + right; right; left; apply SOpt.mem_unionMap; exists (k, u);
             split; [exact Hc |].
           apply SOat.mem_unionMap; exists n; split; [exact Hn |].
-          apply SOwt.mem_map; exists x; split;
-            [apply Hsight; exact Hx | reflexivity].
+          apply SOwt.mem_map; exists w'; split;
+            [apply Hsight; exact Hw' | reflexivity].
         + right; right; right; left; apply SOpt.mem_unionMap;
             exists (k, v); split; [exact Hp |].
           apply SOkt.mem_unionMap; exists (a, m); split; [exact Hm |].
           cbn beta iota; apply SOvt.mem_unionMap; exists u; split; [exact Hu |].
           apply SOat.mem_unionMap; exists n; split; [exact Hn |].
-          apply SOwt.mem_map; exists x; split; [exact Hx | reflexivity].
+          apply SOwt.mem_map; exists w; split; [exact Hw | reflexivity].
         + right; right; right; right; apply SOmt.mem_unionMap.
-          exists (Name.Desc a t e); split; [exact Hd | cbn beta iota].
+          exists (Name.Desc a m s); split; [exact Hd | cbn beta iota].
           apply SOwt.mem_map; exists (Version.Orig u); split;
             [apply orig_embedVS; exact Hu | reflexivity].
     Qed.
 
-    Lemma reduced_reduceReal : forall I n v,
-        Reduced.PackageSet.In (n, v) (reduceReal I) -> ReducedName I n.
+    Lemma reduced_reduceReal : forall I n' v',
+        Reduced.PackageSet.In (n', v') (reduceReal I) -> ReducedName I n'.
     Proof.
-      intros I n w H; apply mem_reduceReal in H.
+      intros I n' v' H; apply mem_reduceReal in H.
       destruct H as
           [[k [v [Hp E]]] |
-           [[k [v [a [m [y [Hp [Hm [_ E]]]]]]]] |
-            [[[a m] [v [n' [y [Hc [Ha [_ E]]]]]]] |
-             [[k [v [a [m [u [n' [y [Hp [Hm [Hu [Ha [_ E]]]]]]]]]]]] |
-              [a [t [e [u [Hd [_ E]]]]]]]]]];
+           [[k [v [a [m [u' [Hp [Hm [_ E]]]]]]]] |
+            [[[a m] [v [n [w' [Hc [Hn [_ E]]]]]]] |
+             [[k [v [a [m [u [n [w [Hp [Hm [Hu [Hn [_ E]]]]]]]]]]]] |
+              [a [m [s [u [Hd [_ E]]]]]]]]]];
         injection E as -> _; cbn [ReducedName fst snd].
       - exact Hp.
       - split; assumption.
@@ -1589,7 +1588,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Proof.
       intros I n Hn; apply Reduced.VSet.ext; intro x.
       rewrite Reduced.mem_versions, mem_reduceReal.
-      destruct n as [k w | k v [a m] | [a m] v n | k v [a m] u n | a t e];
+      destruct n as [k w | k v [a m] | [a m] v n | k v [a m] u n | a m s];
         cbn [ReducedName] in Hn;
         (split;
          [intros [[k' [v' [Hp E]]] |
@@ -1597,7 +1596,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                    [[k' [v' [n' [y [Hc [Ha [Hy E]]]]]]] |
                     [[k' [v' [a' [m' [u' [n' [y
                        [Hp [Hm [Hu [Ha [Hy E]]]]]]]]]]]] |
-                     [a' [t' [e' [u' [Hd [Hu E]]]]]]]]]];
+                     [a' [m' [s' [u' [Hd [Hu E]]]]]]]]]];
           try discriminate E; cbn [fst snd] in E; injection E; intros; subst
          | ]).
       - apply versions_gran_real.
@@ -1621,7 +1620,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       - cbn [versions]; apply orig_embedVS; exact Hu.
       - intro Hx; cbn [versions] in Hx; apply mem_embedVS in Hx.
         destruct Hx as [u [Hu ->]].
-        right; right; right; right; exists a, t, e, u.
+        right; right; right; right; exists a, m, s, u.
         split; [apply mem_descNames; exact Hn | split; [exact Hu | reflexivity]].
     Qed.
 
@@ -1664,7 +1663,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       intros S q; unfold npmResolution; apply SOtpp.mem_filterMap_inv.
       - intros [k v]; unfold tryInvPkg, embedPkg; cbn [fst snd].
         rewrite VEqb.eqb_refl; reflexivity.
-      - intros [[k w | k v m | k v a | k v m u a | a t s] [x | |]] [k' v'] H;
+      - intros [[k w | k v m | k v n | k v m u n | a m s] [x | |]] [k' v'] H;
           cbn [tryInvPkg] in H; try discriminate H.
         destruct (VEqb.eqb w x) eqn:E; [| discriminate H].
         apply VEqb.eqb_true_iff in E; subst w.
@@ -1674,9 +1673,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Definition parents (S : Reduced.PackageSet.t) : Concurrent.ParentRel.t :=
       SOtp.filterMap
         (fun p => match p with
-                  | (Name.Intermediate k v m, Version.Orig u) =>
+                  | (Name.Intermediate k v k', Version.Orig u) =>
                       if Reduced.PackageSet.mem (embedPkg (k, v)) S
-                      then Some ((m, u), (k, v))
+                      then Some ((k', u), (k, v))
                       else None
                   | _ => None
                   end)
@@ -1687,41 +1686,41 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         Reduced.PackageSet.In (Name.Intermediate k v k', Version.Orig u) S /\
         Reduced.PackageSet.In (embedPkg (k, v)) S.
     Proof.
-      intros S m u k v.
+      intros S k' u k v.
       unfold parents; rewrite SOtp.mem_filterMap; split.
-      - intros [[n w] [Hs He]]; destruct n as [k' w' | k' v' m' | | | ];
+      - intros [[n w] [Hs He]]; destruct n as [k'' w' | k'' v' k''' | | | ];
           destruct w as [u' | |]; try discriminate He.
         cbn beta iota in He; apply if_some_iff in He as [Hm He].
         injection He as <- <- <- <-.
         split; [exact Hs | apply Reduced.PackageSet.mem_spec; exact Hm].
       - intros [H1 H2].
-        exists (Name.Intermediate k v m, Version.Orig u); split; [exact H1 |].
+        exists (Name.Intermediate k v k', Version.Orig u); split; [exact H1 |].
         apply if_some_iff; split;
           [apply Reduced.PackageSet.mem_spec; exact H2 |].
         reflexivity.
     Qed.
 
-    Definition isSightOf '((k', u) : Package.t) (a : N.t)
+    Definition isSightOf '((k', u) : Package.t) (n : N.t)
         (p : Reduced.Package.t) : bool :=
       match p with
-      | (Name.Sight k v b, Version.Orig _) =>
+      | (Name.Sight k v n', Version.Orig _) =>
           andb (SourceNameEqb.eqb k k')
-            (andb (VEqb.eqb v u) (NEqb.eqb b a))
+            (andb (VEqb.eqb v u) (NEqb.eqb n' n))
       | _ => false
       end.
 
-    Definition sight (S : Reduced.PackageSet.t) (c : Package.t) (a : N.t) :
+    Definition sight (S : Reduced.PackageSet.t) (c : Package.t) (n : N.t) :
         option V.t :=
-      match List.find (isSightOf c a) (Reduced.PackageSet.elements S) with
+      match List.find (isSightOf c n) (Reduced.PackageSet.elements S) with
       | Some (_, Version.Orig w) => Some w
       | _ => None
       end.
 
-    Lemma isSightOf_true : forall k u a p,
-        isSightOf (k, u) a p = true ->
-        exists w, p = (Name.Sight k u a, Version.Orig w).
+    Lemma isSightOf_true : forall k u n p,
+        isSightOf (k, u) n p = true ->
+        exists w, p = (Name.Sight k u n, Version.Orig w).
     Proof.
-      intros k u a [[k' w | k' v m | k' v b | k' v m u' b | b t s] [x | |]];
+      intros k u n [[k' w | k' v m | k' v n' | k' v m u' n' | b m s] [x | |]];
         cbn [isSightOf]; try discriminate.
       rewrite !Bool.andb_true_iff, SourceNameEqb.eqb_true_iff,
         VEqb.eqb_true_iff,
@@ -1729,12 +1728,12 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       intros [-> [-> ->]]; exists x; reflexivity.
     Qed.
 
-    Lemma sight_some : forall S k u a w,
-        sight S (k, u) a = Some w ->
-        Reduced.PackageSet.In (Name.Sight k u a, Version.Orig w) S.
+    Lemma sight_some : forall S k u n w,
+        sight S (k, u) n = Some w ->
+        Reduced.PackageSet.In (Name.Sight k u n, Version.Orig w) S.
     Proof.
-      intros S k u a w; unfold sight.
-      destruct (List.find (isSightOf (k, u) a)
+      intros S k u n w; unfold sight.
+      destruct (List.find (isSightOf (k, u) n)
                   (Reduced.PackageSet.elements S)) as [p |] eqn:Hf;
         [| discriminate].
       apply List.find_some in Hf; destruct Hf as [Hin Hp].
@@ -1742,13 +1741,13 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       intro H; injection H as ->; apply SOtp.elements_in; exact Hin.
     Qed.
 
-    Lemma sight_in : forall S k u a w,
+    Lemma sight_in : forall S k u n w,
         Reduced.VersionUnique S ->
-        Reduced.PackageSet.In (Name.Sight k u a, Version.Orig w) S ->
-        sight S (k, u) a = Some w.
+        Reduced.PackageSet.In (Name.Sight k u n, Version.Orig w) S ->
+        sight S (k, u) n = Some w.
     Proof.
-      intros S k u a w Hu Hin; unfold sight.
-      destruct (List.find (isSightOf (k, u) a)
+      intros S k u n w Hu Hin; unfold sight.
+      destruct (List.find (isSightOf (k, u) n)
                   (Reduced.PackageSet.elements S)) as [p |] eqn:Hf.
       - apply List.find_some in Hf; destruct Hf as [Hs Hp].
         destruct (isSightOf_true _ _ _ _ Hp) as [w' ->].
@@ -1789,25 +1788,25 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       split; [exact (Hsub _ Hs) | exact Hh].
     Qed.
 
-    Lemma exit_selected : forall I S k v m u,
+    Lemma exit_selected : forall I S k v k' u,
         Reduced.IsResolution (reduceReal I) (reduceDeps I) (embedRoot I) S ->
-        Reduced.PackageSet.In (Name.Intermediate k v m, Version.Orig u) S ->
-        Reduced.PackageSet.In (embedPkg (m, u)) S.
+        Reduced.PackageSet.In (Name.Intermediate k v k', Version.Orig u) S ->
+        Reduced.PackageSet.In (embedPkg (k', u)) S.
     Proof.
-      intros I S k v m u Hres Hin.
+      intros I S k v k' u Hres Hin.
       destruct (dep_met I S _
-        (Name.Granular m u) (Reduced.VSet.singleton (Version.Orig u))
-                  Hres Hin) as [w [Hx HxS]].
+        (Name.Granular k' u) (Reduced.VSet.singleton (Version.Orig u))
+                  Hres Hin) as [w [Hw HwS]].
       { cbn [dependees]; apply SOhh.add_in; left; reflexivity. }
-      apply Reduced.VSet.singleton_spec in Hx; subst w; exact HxS.
+      apply Reduced.VSet.singleton_spec in Hw; subst w; exact HwS.
     Qed.
 
-    Lemma mem_slotSet : forall I q a u,
-        Reduced.VSet.In u (slotSet I q a) <->
-        (u = Version.Bot /\ dp I q a = true) \/
-        exists v, VSet.In v (slotCands I (base q) a) /\ u = Version.Orig v.
+    Lemma mem_slotSet : forall I q a u',
+        Reduced.VSet.In u' (slotSet I q a) <->
+        (u' = Version.Bot /\ dp I q a = true) \/
+        exists u, VSet.In u (slotCands I (base q) a) /\ u' = Version.Orig u.
     Proof.
-      intros I q a u; unfold slotSet.
+      intros I q a u'; unfold slotSet.
       destruct (dp I q a); rewrite ?Reduced.VSet.add_spec, mem_embedVS; split.
       - intros [E | H]; [left; split; [exact E | reflexivity] | right; exact H].
       - intros [[E _] | H]; [left; exact E | right; exact H].
@@ -1815,34 +1814,34 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       - intros [[_ E] | H]; [discriminate E | exact H].
     Qed.
 
-    Lemma entry_selected : forall I S k v' a,
+    Lemma entry_selected : forall I S k v a,
         Reduced.IsResolution (reduceReal I) (reduceDeps I) (embedRoot I) S ->
-        Reduced.PackageSet.In (embedPkg (k, v')) S ->
-        NSet.In a (dirs I (base (k, v'))) ->
-        exists v, Reduced.VSet.In v (slotSet I (k, v') a) /\
+        Reduced.PackageSet.In (embedPkg (k, v)) S ->
+        NSet.In a (dirs I (base (k, v))) ->
+        exists u, Reduced.VSet.In u (slotSet I (k, v) a) /\
           Reduced.PackageSet.In
-            (Name.Intermediate k v' (slotKey I (base (k, v')) a), v) S.
+            (Name.Intermediate k v (slotKey I (base (k, v)) a), u) S.
     Proof.
-      intros I S k v' a Hres Hq Ha; set (q := (k, v')) in *.
+      intros I S k v a Hres Hq Ha; set (q := (k, v)) in *.
       destruct (dep_met I S _
                   (Name.Intermediate (fst q) (snd q) (slotKey I (base q) a))
                    (slotSet I q a) Hres Hq)
-        as [v [Hv HvS]].
+        as [u [Hu HuS]].
       { rewrite dependees_embedPkg.
         apply Reduced.DependeeSet.union_spec; left; apply mem_entryEdges.
         exists a; split; [exact Ha | reflexivity]. }
-      exists v; split; assumption.
+      exists u; split; assumption.
     Qed.
 
     Lemma root_peer_selected : forall I S theta,
         Reduced.IsResolution (reduceReal I) (reduceDeps I) (embedRoot I) S ->
         In (inst_root I, theta) (inst_peers I) ->
         peerActive I (inst_root I) theta = true ->
-        let '(k, v') := rootPkg I in
-        exists v, VSet.In v (peerCandsAt I (inst_root I) theta) /\
+        let '(k, v) := rootPkg I in
+        exists u, VSet.In u (peerCandsAt I (inst_root I) theta) /\
           Reduced.PackageSet.In
-            (Name.Intermediate k v' (peerKeyAt I (inst_root I) theta),
-             Version.Orig v) S.
+            (Name.Intermediate k v (peerKeyAt I (inst_root I) theta),
+             Version.Orig u) S.
     Proof.
       intros I S theta Hres Hr Hact.
       destruct (dep_met I S _
@@ -1850,7 +1849,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                      (peerKeyAt I (inst_root I) theta))
                    (embedVS (peerCandsAt I (inst_root I) theta))
                   Hres (Reduced.res_root_mem _ _ _ _ Hres))
-        as [u [Hu HxS]].
+        as [u' [Hu' Hu'S]].
       { unfold embedRoot; rewrite dependees_embedPkg.
         apply Reduced.DependeeSet.union_spec; right.
         apply (proj2 (mem_rootPeerEdges I (rootKey I) (snd (inst_root I)) _)).
@@ -1858,8 +1857,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         change (base (rootKey I, snd (inst_root I))) with (base (rootPkg I)).
         rewrite base_rootPkg.
         exists theta; split; [exact Hr | split; [exact Hact | reflexivity]]. }
-      apply mem_embedVS in Hu; destruct Hu as [v [Hv ->]].
-      cbv beta iota delta [rootPkg]; exists v; split; assumption.
+      apply mem_embedVS in Hu'; destruct Hu' as [u [Hu ->]].
+      cbv beta iota delta [rootPkg]; exists u; split; assumption.
     Qed.
 
     Lemma link_selected : forall I S k v a m u theta,
@@ -1891,58 +1890,61 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Proof.
       intros I S k v a m u n w Hres Hin Hl theta Hr Hn; subst n.
       destruct (link_selected I S k v a m u theta Hres Hin Hr)
-        as [w' [Hy HyS]].
-      rewrite (Reduced.res_version_unique _ _ _ _ Hres _ _ _ Hl HyS); exact Hy.
+        as [w' [Hw' Hw'S]].
+      rewrite (Reduced.res_version_unique _ _ _ _ Hres _ _ _ Hl Hw'S);
+        exact Hw'.
     Qed.
 
-    Lemma link_shows_iff : forall I S k v' a m u n v,
+    Lemma link_shows_iff : forall I S k v a m u n w',
         Reduced.IsResolution (reduceReal I) (reduceDeps I) (embedRoot I) S ->
-        Reduced.PackageSet.In (embedPkg (k, v')) S ->
+        Reduced.PackageSet.In (embedPkg (k, v)) S ->
         Reduced.PackageSet.In
-          (Name.Intermediate k v' (a, m), Version.Orig u) S ->
+          (Name.Intermediate k v (a, m), Version.Orig u) S ->
         NSet.In n (peerNames I (m, u)) ->
-        Reduced.PackageSet.In (Name.Link k v' (a, m) u n, v) S ->
+        Reduced.PackageSet.In (Name.Link k v (a, m) u n, w') S ->
         forall w,
-          Shows I (npmResolution S) (parents S) (sight S) (k, v') n w <->
-          v = Version.Orig w.
+          Shows I (npmResolution S) (parents S) (sight S) (k, v) n w <->
+          w' = Version.Orig w.
     Proof.
-      intros I S k v a m u n x Hres Hq Hi Ha Hl w.
+      intros I S k v a m u n w' Hres Hq Hi Ha Hl w.
       pose proof (Reduced.res_version_unique _ _ _ _ Hres) as Huniq.
       apply mem_peerNames in Ha; destruct Ha as [theta [Hr Hn]].
-      pose proof (link_in_cands I S k v a m u n x Hres Hi Hl theta Hr Hn) as Hx.
-      subst n; apply mem_linkCands in Hx; unfold Shows; cbv beta iota zeta.
-      destruct Hx as [[Hc _] | [[Hc [Hh Hx']] |
+      pose proof (link_in_cands I S k v a m u n w' Hres Hi Hl theta Hr Hn)
+        as Hw'.
+      subst n; apply mem_linkCands in Hw'; unfold Shows; cbv beta iota zeta.
+      destruct Hw' as [[Hc _] | [[Hc [Hh Hw']] |
                      [[Hc [Hh [Hs [_ E]]]] | [Hc [Hh [Hs [_ E]]]]]]];
         rewrite Hc; [| rewrite Hh | rewrite Hh, Hs | rewrite Hh, Hs].
       - destruct (dep_met I S _
                     (Name.Sight k v (p_name theta))
-                      (Reduced.VSet.singleton x) Hres Hl)
-          as [y [Hy HyS]].
+                      (Reduced.VSet.singleton w') Hres Hl)
+          as [w'' [Hw'' Hw''S]].
         { apply dependees_link; right; left; apply mem_holderEdges; left.
           split; [exact Hc | reflexivity]. }
-        apply Reduced.VSet.singleton_spec in Hy; subst y; split.
+        apply Reduced.VSet.singleton_spec in Hw''; subst w''; split.
         + intro Hsg; apply sight_some in Hsg; cbn [fst snd] in Hsg.
-          exact (Huniq _ _ _ HyS Hsg).
-        + intros ->; apply sight_in; [exact Huniq | exact HyS].
-      - assert (Hxf : x <> Version.Free)
-          by (destruct Hx' as [[E _] | [w0 [_ E]]]; subst x; discriminate).
+          exact (Huniq _ _ _ Hw''S Hsg).
+        + intros ->; apply sight_in; [exact Huniq | exact Hw''S].
+      - assert (Hw'f : w' <> Version.Free)
+          by (destruct Hw' as [[E _] | [w0 [_ E]]]; subst w'; discriminate).
         destruct (dep_met I S _
                     (Name.Intermediate k v
                        (slotKey I (base (k, v)) (p_name theta)))
-                     (Reduced.VSet.singleton x) Hres Hl)
-          as [y [Hy HyS]].
+                     (Reduced.VSet.singleton w') Hres Hl)
+          as [w'' [Hw'' Hw''S]].
         { apply dependees_link; right; left; apply mem_holderEdges; right.
-          split; [exact Hc | split; [exact Hh | split; [exact Hxf | reflexivity]]]. }
-        apply Reduced.VSet.singleton_spec in Hy; subst y; split.
+          split; [exact Hc | split; [exact Hh | split; [exact Hw'f | reflexivity]]]. }
+        apply Reduced.VSet.singleton_spec in Hw''; subst w''; split.
         + intros [_ Hp]; apply mem_parents in Hp; cbn [fst snd] in Hp.
           destruct Hp as [Hp _].
-          exact (Huniq _ _ _ HyS Hp).
+          exact (Huniq _ _ _ Hw''S Hp).
         + intros ->; split.
-          * apply mem_npmResolution; exact (exit_selected I S k v _ w Hres HyS).
+          * apply mem_npmResolution;
+              exact (exit_selected I S k v _ w Hres Hw''S).
           * apply mem_parents; cbn [fst snd]; split; assumption.
-      - subst x; cbn [snd]; split; [intros ->; reflexivity |].
+      - subst w'; cbn [snd]; split; [intros ->; reflexivity |].
         intro E; injection E as <-; reflexivity.
-      - subst x; split; [intros [] | discriminate].
+      - subst w'; split; [intros [] | discriminate].
     Qed.
 
     Lemma dp_root : forall I n, dp I (rootPkg I) n = false.
@@ -1972,21 +1974,21 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           (Name.Intermediate k u (a', m'), Version.Orig u') S ->
         NSet.In n (peerNames I (m', u')) ->
         chains I (k, u) n = true ->
-        exists v, v <> Version.Free /\
-          Reduced.PackageSet.In (Name.Sight k u n, v) S.
+        exists w, w <> Version.Free /\
+          Reduced.PackageSet.In (Name.Sight k u n, w) S.
     Proof.
       intros I S k v a' m' u' n Hres Hc Ha Hch.
       apply mem_peerNames in Ha; destruct Ha as [theta [Hr <-]].
       destruct (link_selected I S k v a' m' u' theta Hres Hc Hr)
-        as [y [Hy Hl]].
+        as [w [Hw Hl]].
       destruct (dep_met I S _
-        (Name.Sight k v (p_name theta)) (Reduced.VSet.singleton y)
-                  Hres Hl) as [z [Hz HzS]].
+        (Name.Sight k v (p_name theta)) (Reduced.VSet.singleton w)
+                  Hres Hl) as [w' [Hw' Hw'S]].
       { apply dependees_link; right; left; apply mem_holderEdges; left.
         split; [exact Hch | reflexivity]. }
-      apply Reduced.VSet.singleton_spec in Hz; subst z.
-      exists y; split; [| exact HzS].
-      intro E; subst y; exact (linkCands_free _ _ _ _ Hy).
+      apply Reduced.VSet.singleton_spec in Hw'; subst w'.
+      exists w; split; [| exact Hw'S].
+      intro E; subst w; exact (linkCands_free _ _ _ _ Hw).
     Qed.
 
     Theorem npm_soundness : forall I S,
@@ -1995,78 +1997,78 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Proof.
       intros I S Hres.
       assert (Hres' := Hres); destruct Hres' as [Hsub Hroot Hdep Huniq].
-      assert (Hpi : forall q m v,
+      assert (Hpi : forall q k' u,
                  Reduced.PackageSet.In (embedPkg q) S ->
                  Reduced.PackageSet.In
-                   (Name.Intermediate (fst q) (snd q) m, Version.Orig v) S ->
-                 Installs (npmResolution S) (parents S) q m v).
-      { intros [k w] m v Hq Hi; split.
-        - apply mem_npmResolution; exact (exit_selected I S k w m v Hres Hi).
+                   (Name.Intermediate (fst q) (snd q) k', Version.Orig u) S ->
+                 Installs (npmResolution S) (parents S) q k' u).
+      { intros [k v] k' u Hq Hi; split.
+        - apply mem_npmResolution; exact (exit_selected I S k v k' u Hres Hi).
         - apply mem_parents; cbn [fst snd]; split; assumption. }
-      assert (Hint : forall q m u,
-                 Installs (npmResolution S) (parents S) q m u ->
+      assert (Hint : forall q k' u,
+                 Installs (npmResolution S) (parents S) q k' u ->
                  Reduced.PackageSet.In
-                   (Name.Intermediate (fst q) (snd q) m, Version.Orig u) S).
-      { intros [k v] m u [_ Hu]; apply mem_parents in Hu; exact (proj1 Hu). }
+                   (Name.Intermediate (fst q) (snd q) k', Version.Orig u) S).
+      { intros [k v] k' u [_ Hu]; apply mem_parents in Hu; exact (proj1 Hu). }
       assert (Hlink : forall q a m u n,
                  Reduced.PackageSet.In
                    (Name.Intermediate (fst q) (snd q) (a, m),
                      Version.Orig u) S ->
                  NSet.In n (peerNames I (m, u)) ->
-                 exists x,
+                 exists w,
                    Reduced.PackageSet.In
-                     (Name.Link (fst q) (snd q) (a, m) u n, x) S).
+                     (Name.Link (fst q) (snd q) (a, m) u n, w) S).
       { intros [k v] a m u n Hi Hn; apply mem_peerNames in Hn.
         destruct Hn as [theta [Hr <-]].
-        destruct (link_selected I S k v a m u theta Hres Hi Hr) as [x [_ Hl]].
-        exists x; exact Hl. }
-      assert (Hxf : forall q a m u n x,
+        destruct (link_selected I S k v a m u theta Hres Hi Hr) as [w [_ Hl]].
+        exists w; exact Hl. }
+      assert (Hwf : forall q a m u n w,
                  Reduced.PackageSet.In
                    (Name.Intermediate (fst q) (snd q) (a, m),
                      Version.Orig u) S ->
                  NSet.In n (peerNames I (m, u)) ->
                  Reduced.PackageSet.In
-                   (Name.Link (fst q) (snd q) (a, m) u n, x) S ->
-                 x <> Version.Free).
-      { intros [k v] a m u n x Hi Hn Hl E; subst x.
+                   (Name.Link (fst q) (snd q) (a, m) u n, w) S ->
+                 w <> Version.Free).
+      { intros [k v] a m u n w Hi Hn Hl E; subst w.
         apply mem_peerNames in Hn; destruct Hn as [theta [Hr Hn]].
         exact (linkCands_free I (k, v) ((a, m), u) theta
                  (link_in_cands I S k v a m u n Version.Free Hres Hi Hl
                     theta Hr Hn)). }
       constructor.
-      - intros [k w] Hq; apply mem_npmResolution in Hq.
+      - intros [k v] Hq; apply mem_npmResolution in Hq.
         apply mem_realPkgs.
-        exact (reduced_reduceReal I (Name.Granular k w) (Version.Orig w)
+        exact (reduced_reduceReal I (Name.Granular k v) (Version.Orig v)
           (Hsub _ Hq)).
       - apply mem_npmResolution; exact Hroot.
-      - intros p a' m' v v' H1 H2; apply Hint in H1; apply Hint in H2.
+      - intros q a' m' u u' H1 H2; apply Hint in H1; apply Hint in H2.
         pose proof (Huniq _ _ _ H1 H2) as He; injection He as ->; reflexivity.
-      - intros [k w] Hp a Ha Hdp; apply mem_npmResolution in Hp.
-        destruct (entry_selected I S k w a Hres Hp Ha) as [x [Hx Hi]].
-        apply mem_slotSet in Hx.
-        destruct Hx as [[_ E] | [v [Hv ->]]]; [rewrite Hdp in E; discriminate E |].
-        exists v; split; [exact Hv | exact (Hpi (k, w) _ v Hp Hi)].
-      - intros [k w] Hp a Ha v Hi; apply mem_npmResolution in Hp.
-        destruct (entry_selected I S k w a Hres Hp Ha) as [x [Hx HiS]].
-        apply Hint in Hi; rewrite (Huniq _ _ _ HiS Hi) in Hx.
-        apply mem_slotSet in Hx.
-        destruct Hx as [[E _] | [v' [Hv' E]]]; [discriminate E |].
-        injection E as ->; exact Hv'.
-      - intros a0 m0 u [k w] Hcq; set (m := (a0, m0)) in *.
+      - intros [k v] Hq a Ha Hdp; apply mem_npmResolution in Hq.
+        destruct (entry_selected I S k v a Hres Hq Ha) as [u' [Hu' Hi]].
+        apply mem_slotSet in Hu'.
+        destruct Hu' as [[_ E] | [u [Hu ->]]]; [rewrite Hdp in E; discriminate E |].
+        exists u; split; [exact Hu | exact (Hpi (k, v) _ u Hq Hi)].
+      - intros [k v] Hq a Ha u Hi; apply mem_npmResolution in Hq.
+        destruct (entry_selected I S k v a Hres Hq Ha) as [u' [Hu' HiS]].
+        apply Hint in Hi; rewrite (Huniq _ _ _ HiS Hi) in Hu'.
+        apply mem_slotSet in Hu'.
+        destruct Hu' as [[E _] | [u'' [Hu'' E]]]; [discriminate E |].
+        injection E as ->; exact Hu''.
+      - intros a0 m0 u [k v] Hcq; set (k' := (a0, m0)) in *.
         apply mem_parents in Hcq.
         cbn [fst snd] in Hcq; destruct Hcq as [Hi Hq].
         split; [| split].
-        + apply mem_npmResolution; exact (exit_selected I S k w m u Hres Hi).
+        + apply mem_npmResolution; exact (exit_selected I S k v k' u Hres Hi).
         + apply mem_npmResolution; exact Hq.
         + exact (proj2 (reduced_reduceReal I _ _ (Hsub _ Hi))).
-      - intros a' m' v Hi Hnd.
+      - intros a' m' u Hi Hnd.
         apply Hint, Hsub in Hi.
         pose proof (reduced_reduceReal I _ _ Hi) as Hn.
         apply Reduced.mem_versions in Hi as Hw.
         rewrite (versions_reduceReal I _ Hn) in Hw.
         unfold rootPkg in Hw; cbn [fst snd] in Hw.
         apply orig_versions_int in Hw.
-        exact (childCands_root_dirs I a' m' v Hw Hnd).
+        exact (childCands_root_dirs I a' m' u Hw Hnd).
       - intros [k v] Hq a Hch Hdp w Hi.
         destruct (slotKey_dir I (base (k, v)) a) as [m Ek]; rewrite Ek in Hi.
         apply Hint, Hsub in Hi.
@@ -2079,164 +2081,166 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       - intros [k v] Hq a0 m0 u Hmu theta Hr Hopt Hdp.
         apply mem_npmResolution in Hq; apply Hint in Hmu.
         destruct (link_selected I S k v a0 m0 u theta Hres Hmu Hr)
-          as [x [Hx Hl]].
+          as [w' [Hw' Hl]].
         assert (Ha : NSet.In (p_name theta) (peerNames I (m0, u)))
           by (apply mem_peerNames; exists theta; split; [exact Hr | reflexivity]).
-        destruct x as [w | |].
+        destruct w' as [w | |].
         + exists w.
           apply (link_shows_iff I S k v a0 m0 u _ _ Hres Hq Hmu Ha Hl w).
           reflexivity.
-        + apply linkCands_bot in Hx; unfold peerOpt in Hx.
-          rewrite Hopt in Hx; cbn [orb] in Hx.
+        + apply linkCands_bot in Hw'; unfold peerOpt in Hw'.
+          rewrite Hopt in Hw'; cbn [orb] in Hw'.
           exact (False_ind _
-                   (Bool.diff_true_false (eq_trans (eq_sym Hx) Hdp))).
-        + exfalso; exact (linkCands_free I (k, v) ((a0, m0), u) theta Hx).
-      - intros [k v] Hq a0 m0 u Hmu a w Ha Hs; set (m := (a0, m0)) in *.
+                   (Bool.diff_true_false (eq_trans (eq_sym Hw') Hdp))).
+        + exfalso; exact (linkCands_free I (k, v) ((a0, m0), u) theta Hw').
+      - intros [k v] Hq a0 m0 u Hmu a w Ha Hs; set (k' := (a0, m0)) in *.
         set (q := (k, v)) in *.
         apply mem_npmResolution in Hq; apply Hint in Hmu.
-        destruct (Hlink q a0 m0 u a Hmu Ha) as [x Hl].
-        pose proof (proj1 (link_shows_iff I S k v a0 m0 u a x Hres Hq Hmu Ha Hl
+        destruct (Hlink q a0 m0 u a Hmu Ha) as [w' Hl].
+        pose proof (proj1 (link_shows_iff I S k v a0 m0 u a w' Hres Hq Hmu Ha Hl
                              w) Hs)
-          as E; subst x.
+          as E; subst w'.
         assert (Hall : forall theta, In ((m0, u), theta) (inst_peers I) ->
-                  p_name theta = a -> VSet.In w (peerCands I q (m, u) theta))
+                  p_name theta = a -> VSet.In w (peerCands I q (k', u) theta))
           by (intros theta Hr Hn;
-              exact (linkCands_orig I q (m, u) theta w
+              exact (linkCands_orig I q (k', u) theta w
                        (link_in_cands I S k v a0 m0 u a
                          (Version.Orig w) Hres Hmu Hl
                           theta Hr Hn))).
         split.
-        + intros theta Hr Hn; exact (proj1 (proj1 (peerCands_spec I q (m, u) theta w)
+        + intros theta Hr Hn; exact (proj1 (proj1 (peerCands_spec I q (k', u) theta w)
                                           (Hall theta Hr Hn))).
         + intro Hd; apply mem_peerNames in Ha; destruct Ha as [theta [Hr Hn]].
           subst a.
-          exact (proj2 (proj1 (peerCands_spec I q (m, u) theta w)
+          exact (proj2 (proj1 (peerCands_spec I q (k', u) theta w)
                               (Hall theta Hr eq_refl)) Hd).
       - intros [k v] Hq a0 m0 u Hmu a Ha Hch [a'' [m'' [u' [Hc' Ha']]]].
-        set (m := (a0, m0)) in *.
+        set (k' := (a0, m0)) in *.
         apply mem_npmResolution in Hq; apply Hint in Hmu; apply Hint in Hc'.
         cbn [fst snd] in Hmu, Hc'.
-        destruct (Hlink (k, v) a0 m0 u a Hmu Ha) as [x Hl]; cbn [fst snd] in Hl.
-        destruct (sight_below I S m u a'' m'' u' a Hres Hc' Ha' Hch)
-          as [y [Hyf Hy]].
-        cbn [fst snd] in Hy.
-        destruct (dep_met I S _ (Name.Sight m u a)
-                    (sightSet I (k, v) (m, u) a x)
-                    Hres Hl) as [z [Hz HzS]].
+        destruct (Hlink (k, v) a0 m0 u a Hmu Ha) as [w' Hl];
+          cbn [fst snd] in Hl.
+        destruct (sight_below I S k' u a'' m'' u' a Hres Hc' Ha' Hch)
+          as [w'' [Hw''f Hw'']].
+        cbn [fst snd] in Hw''.
+        destruct (dep_met I S _ (Name.Sight k' u a)
+                    (sightSet I (k, v) (k', u) a w')
+                    Hres Hl) as [w''' [Hw''' Hw'''S]].
         { apply dependees_link; left; reflexivity. }
-        rewrite (Huniq _ _ _ HzS Hy) in Hz.
-        pose proof (link_shows_iff I S k v a0 m0 u a x Hres Hq Hmu Ha Hl)
+        rewrite (Huniq _ _ _ Hw'''S Hw'') in Hw'''.
+        pose proof (link_shows_iff I S k v a0 m0 u a w' Hres Hq Hmu Ha Hl)
           as Hsh.
-        pose proof (Hxf (k, v) a0 m0 u a x Hmu Ha Hl) as Hf.
-        pose proof (exit_selected I S k v m u Hres Hmu) as Hm.
-        destruct x as [w | |]; [| | contradiction Hf; reflexivity].
-        + apply (sightSet_orig I (k, v) (m, u)) in Hz.
-          destruct Hz as [E | [E Hplain]]; [contradiction | subst y].
+        pose proof (Hwf (k, v) a0 m0 u a w' Hmu Ha Hl) as Hf.
+        pose proof (exit_selected I S k v k' u Hres Hmu) as Hk'.
+        destruct w' as [w | |]; [| | contradiction Hf; reflexivity].
+        + apply (sightSet_orig I (k, v) (k', u)) in Hw'''.
+          destruct Hw''' as [E | [E Hplain]]; [contradiction | subst w''].
           split.
           * intro w'; unfold Offers; split.
             -- intro Hsg; apply sight_some in Hsg; cbn [fst snd] in Hsg.
-               pose proof (Huniq _ _ _ Hy Hsg) as E; injection E as <-.
+               pose proof (Huniq _ _ _ Hw'' Hsg) as E; injection E as <-.
                left; apply Hsh; reflexivity.
             -- intros [Hs | [_ [Hno _]]].
                ++ apply Hsh in Hs; injection Hs as <-.
-                  apply sight_in; [exact Huniq | exact Hy].
+                  apply sight_in; [exact Huniq | exact Hw''].
                ++ exfalso; apply (Hno w); apply Hsh; reflexivity.
           * intros w' _; exact Hplain.
-        + apply (sightSet_bot I (k, v) (m, u)) in Hz.
-          destruct Hz as [E | [[Hd E] | [Hd [u2 [E [_ Hplain]]]]]];
+        + apply (sightSet_bot I (k, v) (k', u)) in Hw'''.
+          destruct Hw''' as [E | [[Hd E] | [Hd [u2 [E [_ Hplain]]]]]];
             [contradiction | |].
-          * subst y; split.
+          * subst w''; split.
             -- intro w'; unfold Offers; split.
                ++ intro Hsg; apply sight_some in Hsg; cbn [fst snd] in Hsg.
-                  pose proof (Huniq _ _ _ Hy Hsg) as E; discriminate E.
+                  pose proof (Huniq _ _ _ Hw'' Hsg) as E; discriminate E.
                ++ intros [Hs | [Hd' _]];
                     [apply Hsh in Hs; discriminate Hs | rewrite Hd in Hd'; discriminate Hd'].
             -- intros w' Hs; apply Hsh in Hs; discriminate Hs.
-          * subst y.
-            destruct (slotKey_dir I (base (m, u)) a) as [ma Ek].
+          * subst w''.
+            destruct (slotKey_dir I (base (k', u)) a) as [m' Ek].
             destruct (dep_met I S _
-                        (Name.Intermediate m u (slotKey I (base (m, u)) a))
-                         (embedVS (slotCands I (base (m, u)) a)) Hres Hl)
+                        (Name.Intermediate k' u (slotKey I (base (k', u)) a))
+                         (embedVS (slotCands I (base (k', u)) a)) Hres Hl)
               as [z1 [Hz1 HzS']].
             { apply dependees_link; right; right; apply mem_dpEdges.
               split; [exact Hd | right; split; reflexivity]. }
             rewrite Ek in HzS'.
             apply mem_embedVS in Hz1; destruct Hz1 as [u'' [_ ->]].
             destruct (dep_met I S _
-                        (Name.Sight m u a)
-                         (if plainKey I (base (m, u)) a
+                        (Name.Sight k' u a)
+                         (if plainKey I (base (k', u)) a
                          then Reduced.VSet.add (Version.Orig u'') (Reduced.VSet.singleton Version.Free)
                          else Reduced.VSet.singleton Version.Free) Hres HzS') as [z2 [Hz3 Hz2]].
             { apply dependees_int; right; right; left; apply mem_ownSight.
               split; [exact Hd | split; [symmetry; exact Ek | reflexivity]]. }
-            rewrite (Huniq _ _ _ Hz2 Hy) in Hz3.
+            rewrite (Huniq _ _ _ Hz2 Hw'') in Hz3.
             cbn [snd] in Hz3; unfold plainKey in Hz3; rewrite Hplain, SourceNameEqb.eqb_refl in Hz3.
             cbv iota in Hz3; rewrite Reduced.VSet.add_spec, Reduced.VSet.singleton_spec in Hz3.
             destruct Hz3 as [E | E]; [injection E as E; subst u'' | discriminate E].
             split.
             -- intro w'; unfold Offers; split.
                ++ intro Hsg; apply sight_some in Hsg; cbn [fst snd] in Hsg.
-                  pose proof (Huniq _ _ _ Hy Hsg) as E; injection E as <-.
+                  pose proof (Huniq _ _ _ Hw'' Hsg) as E; injection E as <-.
                   right; split; [exact Hd |].
                   split; [intros w0 Hs; apply Hsh in Hs; discriminate Hs |].
-                  rewrite Ek; exact (Hpi (m, u) _ u2 Hm HzS').
+                  rewrite Ek; exact (Hpi (k', u) _ u2 Hk' HzS').
                ++ intros [Hs | [_ [_ Hi2]]]; [apply Hsh in Hs; discriminate Hs |].
                   rewrite Ek in Hi2; apply Hint in Hi2.
                   pose proof (Huniq _ _ _ HzS' Hi2) as E; injection E as <-.
-                  apply sight_in; [exact Huniq | exact Hy].
+                  apply sight_in; [exact Huniq | exact Hw''].
             -- intros w' Hs; apply Hsh in Hs; discriminate Hs.
-      - intros [k v] Hq a0 m0 u HI a Hdp; set (m := (a0, m0)) in *.
+      - intros [k v] Hq a0 m0 u HI a Hdp; set (k' := (a0, m0)) in *.
         set (q := (k, v)) in *.
         apply mem_npmResolution in Hq; pose proof (Hint _ _ _ HI) as Hi.
         assert (Ha : NSet.In a (peerNames I (m0, u)))
-          by exact (chains_peerNames I (m, u) a (dp_chains I (m, u) a Hdp)).
-        destruct (Hlink q a0 m0 u a Hi Ha) as [x Hl].
-        pose proof (link_shows_iff I S k v a0 m0 u a x Hres Hq Hi Ha Hl) as Hsh.
-        pose proof (Hxf q a0 m0 u a x Hi Ha Hl) as Hf.
-        pose proof (exit_selected I S (fst q) (snd q) m u Hres Hi) as Hm.
-        destruct x as [w | |]; [| | contradiction Hf; reflexivity].
+          by exact (chains_peerNames I (k', u) a (dp_chains I (k', u) a Hdp)).
+        destruct (Hlink q a0 m0 u a Hi Ha) as [w' Hl].
+        pose proof (link_shows_iff I S k v a0 m0 u a w' Hres Hq Hi Ha Hl)
+          as Hsh.
+        pose proof (Hwf q a0 m0 u a w' Hi Ha Hl) as Hf.
+        pose proof (exit_selected I S (fst q) (snd q) k' u Hres Hi) as Hk'.
+        destruct w' as [w | |]; [| | contradiction Hf; reflexivity].
         + destruct (dep_met I S _
-                      (Name.Intermediate m u (slotKey I (base (m, u)) a))
+                      (Name.Intermediate k' u (slotKey I (base (k', u)) a))
                        (Reduced.VSet.singleton Version.Bot) Hres Hl) as
-                         [z [Hz HzS]].
+                         [w'' [Hw'' Hw''S]].
           { apply dependees_link; right; right; apply mem_dpEdges.
             split; [exact Hdp | left; exists w; split; reflexivity]. }
-          apply Reduced.VSet.singleton_spec in Hz; subst z; split.
+          apply Reduced.VSet.singleton_spec in Hw''; subst w''; split.
           * intros _ u' Hi'; apply Hint in Hi'.
-            pose proof (Huniq _ _ _ HzS Hi') as E; discriminate E.
+            pose proof (Huniq _ _ _ Hw''S Hi') as E; discriminate E.
           * intro Hno; exfalso; apply (Hno w); apply Hsh; reflexivity.
         + destruct (dep_met I S _
-                      (Name.Intermediate m u (slotKey I (base (m, u)) a))
-                       (embedVS (slotCands I (base (m, u)) a)) Hres Hl)
-            as [z [Hz HzS]].
+                      (Name.Intermediate k' u (slotKey I (base (k', u)) a))
+                       (embedVS (slotCands I (base (k', u)) a)) Hres Hl)
+            as [w'' [Hw'' Hw''S]].
           { apply dependees_link; right; right; apply mem_dpEdges.
             split; [exact Hdp | right; split; reflexivity]. }
-          apply mem_embedVS in Hz; destruct Hz as [u' [Hu' ->]]; split.
+          apply mem_embedVS in Hw''; destruct Hw'' as [u' [Hu' ->]]; split.
           * intros [w Hw]; apply Hsh in Hw; discriminate Hw.
-          * intros _; exists u'; split; [exact Hu' | exact (Hpi (m, u) _ u' Hm HzS)].
+          * intros _; exists u'; split; [exact Hu' | exact (Hpi (k', u) _ u' Hk' Hw''S)].
       - intros [k v] Hc a u Hdp [a'' [m'' [u' [Hc' Ha']]]] Hi.
         destruct (slotKey_dir I (base (k, v)) a) as [m Ek]; rewrite Ek in Hi.
         apply Hint in Hi; apply Hint in Hc'; cbn [fst snd] in Hi, Hc'.
         destruct (sight_below I S k v a'' m'' u' a Hres Hc' Ha'
-                    (dp_chains I (k, v) a Hdp)) as [y [Hyf Hy]].
-        cbn [fst snd] in Hy.
+                    (dp_chains I (k, v) a Hdp)) as [w [Hwf' Hw]].
+        cbn [fst snd] in Hw.
         destruct (dep_met I S _
                     (Name.Sight k v a)
                      (if plainKey I (base (k, v)) a
                      then Reduced.VSet.add (Version.Orig u)
                        (Reduced.VSet.singleton Version.Free)
                      else Reduced.VSet.singleton Version.Free) Hres Hi) as
-                       [z [Hz HzS]].
+                       [w' [Hw' Hw'S]].
         { apply dependees_int; right; right; left; apply mem_ownSight.
           split; [exact Hdp | split; [symmetry; exact Ek | reflexivity]]. }
-        rewrite (Huniq _ _ _ HzS Hy) in Hz.
-        cbn [snd] in Hz; unfold plainKey in Hz.
+        rewrite (Huniq _ _ _ Hw'S Hw) in Hw'.
+        cbn [snd] in Hw'; unfold plainKey in Hw'.
         destruct (SourceNameEqb.eqb (slotKey I (base (k, v)) a) (a, a)) eqn:Hp.
-        + apply SourceNameEqb.eqb_true_iff in Hp; cbv iota in Hz.
-          rewrite Reduced.VSet.add_spec, Reduced.VSet.singleton_spec in Hz.
-          destruct Hz as [E | E]; [subst y | contradiction].
-          split; [apply sight_in; [exact Huniq | exact Hy] | exact Hp].
-        + cbv iota in Hz; rewrite Reduced.VSet.singleton_spec in Hz;
+        + apply SourceNameEqb.eqb_true_iff in Hp; cbv iota in Hw'.
+          rewrite Reduced.VSet.add_spec, Reduced.VSet.singleton_spec in Hw'.
+          destruct Hw' as [E | E]; [subst w | contradiction].
+          split; [apply sight_in; [exact Huniq | exact Hw] | exact Hp].
+        + cbv iota in Hw'; rewrite Reduced.VSet.singleton_spec in Hw';
             contradiction.
       - intros [[a0 m0] v] a w Hsg; apply sight_some, Hsub in Hsg.
         pose proof (reduced_reduceReal I _ _ Hsg) as Hn.
@@ -2250,32 +2254,33 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         destruct (dep_met I S _
                     (Name.Desc a' m' s)
                       (Reduced.VSet.singleton (Version.Orig u))
-                    Hres Hi) as [z [Hz HzS]].
+                    Hres Hi) as [u'' [Hu'' Hu''S]].
         { apply dependees_int; right; right; right; apply mem_descEdges.
           exists d, s; repeat split; assumption. }
         destruct (dep_met I S _
                     (Name.Desc a' m' s)
                       (Reduced.VSet.singleton (Version.Orig u'))
-                    Hres Hi') as [z' [Hz' HzS']].
+                    Hres Hi') as [u''' [Hu''' Hu'''S]].
         { apply dependees_int; right; right; right; apply mem_descEdges.
           exists d', s; repeat split; assumption. }
-        apply Reduced.VSet.singleton_spec in Hz;
-          apply Reduced.VSet.singleton_spec in Hz'.
-        subst z z'.
-        pose proof (Huniq _ _ _ HzS HzS') as E; injection E as ->; reflexivity.
+        apply Reduced.VSet.singleton_spec in Hu'';
+          apply Reduced.VSet.singleton_spec in Hu'''.
+        subst u'' u'''.
+        pose proof (Huniq _ _ _ Hu''S Hu'''S) as E; injection E as ->;
+          reflexivity.
       - intros theta Hr Hopt.
         destruct (root_peer_selected I S theta Hres Hr
                     (proj2 (Bool.orb_true_iff _ _)
                        (or_introl (proj2 (Bool.negb_true_iff _) Hopt))))
-          as [v [Hv Hj]].
-        exists v; split; [exact Hv | exact (Hpi (rootPkg I) _ v Hroot Hj)].
-      - intros theta Hr Hopt Hname v Hv.
+          as [u [Hu Hj]].
+        exists u; split; [exact Hu | exact (Hpi (rootPkg I) _ u Hroot Hj)].
+      - intros theta Hr Hopt Hname u Hu.
         assert (Hact : peerActive I (inst_root I) theta = true)
           by (unfold peerActive; apply Bool.orb_true_iff; right;
               apply NSet.mem_spec; exact Hname).
         destruct (root_peer_selected I S theta Hres Hr Hact) as [v0 [Hv0 Hj]].
-        apply Hint in Hv.
-        pose proof (Huniq _ _ _ Hv Hj) as Heq; injection Heq as ->; exact Hv0.
+        apply Hint in Hu.
+        pose proof (Huniq _ _ _ Hu Hj) as Heq; injection Heq as ->; exact Hv0.
     Qed.
 
     Corollary peer_installed : forall I S,
@@ -2362,15 +2367,15 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Lemma peerDirs_keysOf : forall I a,
         NSet.In a (peerDirs I) ->
-        exists q theta, In (q, theta) (inst_peers I) /\ p_name theta = a.
+        exists p theta, In (p, theta) (inst_peers I) /\ p_name theta = a.
     Proof.
       intros I a Ha; unfold peerDirs in Ha; apply mem_namesOfL in Ha.
-      destruct Ha as [[q theta] [Hr Hn]]; exists q, theta; split; assumption.
+      destruct Ha as [[p theta] [Hr Hn]]; exists p, theta; split; assumption.
     Qed.
 
     Lemma slotKey_keysOf : forall I p a,
         NSet.In a (dirs I p) \/
-        (exists q theta, In (q, theta) (inst_peers I) /\ p_name theta = a) ->
+        (exists p' theta, In (p', theta) (inst_peers I) /\ p_name theta = a) ->
         SourceNameSet.In (slotKey I p a) (keysOf I).
     Proof.
       intros I p a Ha; unfold keysOf, slotKey.
@@ -2383,11 +2388,11 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         exists (p, d0); split; [apply in_ownedBy; exact (proj1 Hin) |].
         cbn [snd]; rewrite <- (ovrDep_dir I d0), Hdir; reflexivity.
       - right; apply mem_keysOfL.
-        destruct Ha as [Ha | [q [theta [Hr Hn]]]].
+        destruct Ha as [Ha | [p' [theta [Hr Hn]]]].
         + exfalso; unfold dirs in Ha; apply mem_namesOfL in Ha.
           destruct Ha as [d [Hin Hdir]].
           exact (findDepL_none _ _ Hd d Hin Hdir).
-        + exists (q, theta); split; [exact Hr |].
+        + exists (p', theta); split; [exact Hr |].
           cbn [snd]; rewrite Hn; reflexivity.
     Qed.
 
@@ -2407,7 +2412,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma childDirs_keysOf : forall I q a,
         NSet.In a (childDirs I q) ->
         NSet.In a (dirs I (base q)) \/
-        (exists q' theta, In (q', theta) (inst_peers I) /\ p_name theta = a).
+        (exists p theta, In (p, theta) (inst_peers I) /\ p_name theta = a).
     Proof.
       intros I q a Ha; unfold childDirs in Ha.
       destruct (PackageEqb.eqb q (rootPkg I)); [| left; exact Ha].
@@ -2415,10 +2420,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       right; exact (peerDirs_keysOf I a Ha).
     Qed.
 
-    Lemma childKeys_keysOf : forall I q m,
-        SourceNameSet.In m (childKeys I q) -> SourceNameSet.In m (keysOf I).
+    Lemma childKeys_keysOf : forall I q k,
+        SourceNameSet.In k (childKeys I q) -> SourceNameSet.In k (keysOf I).
     Proof.
-      intros I q m H; unfold childKeys in H; apply SOnk.mem_map in H.
+      intros I q k H; unfold childKeys in H; apply SOnk.mem_map in H.
       destruct H as [a [Ha ->]]; apply slotKey_keysOf.
       exact (childDirs_keysOf I q a Ha).
     Qed.
@@ -2655,20 +2660,20 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           (linkCands I q ((a, m), u) theta).
     Proof.
       intros I S pi sg [k v] a0 m0 u theta Hres Hq Hi Hr.
-      set (m := (a0, m0) : SourceName.t) in *; set (q := (k, v)) in *.
+      set (k' := (a0, m0) : SourceName.t) in *; set (q := (k, v)) in *.
       assert (Ha : NSet.In (p_name theta) (peerNames I (m0, u)))
         by (apply mem_peerNames; exists theta; split; [exact Hr | reflexivity]).
       assert (Hrange : forall w, showsAt I S pi sg q (p_name theta) = Some w ->
-                 VSet.In w (peerCands I q (m, u) theta)).
+                 VSet.In w (peerCands I q (k', u) theta)).
       { intros w Hs; apply (showsAt_spec I S pi sg q _ w Hres) in Hs.
         destruct (res_peer_reach _ _ _ _ Hres q Hq a0 m0 u Hi _ w Ha Hs)
           as [Hpr Hd].
         apply peerCands_spec; split; [exact (Hpr theta Hr eq_refl) | exact Hd]. }
       assert (Hneed : showsAt I S pi sg q (p_name theta) = None ->
-                 peerOpt I (m, u) theta = true).
+                 peerOpt I (k', u) theta = true).
       { intro Hs; unfold peerOpt.
         destruct (p_optional theta) eqn:Ho; [reflexivity |].
-        destruct (dp I (m, u) (p_name theta)) eqn:Hd; [reflexivity |].
+        destruct (dp I (k', u) (p_name theta)) eqn:Hd; [reflexivity |].
         destruct (res_peer_need _ _ _ _ Hres q Hq a0 m0 u Hi theta Hr Ho Hd)
           as [w Hw].
         apply (showsAt_spec I S pi sg q _ w Hres) in Hw.
@@ -2703,11 +2708,11 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Definition absentNode (I : Inst) (S : PackageSet.t)
         (pi : Concurrent.ParentRel.t)
-        (p : Package.t) '((a, _) as k : SourceName.t) :
+        (q : Package.t) '((a, _) as k : SourceName.t) :
           option Reduced.Package.t :=
-      if andb (canBeAbsent I p a)
-           (match ownAt I S pi p k with Some _ => false | None => true end)
-      then Some (Name.Intermediate (fst p) (snd p) k, Version.Bot)
+      if andb (canBeAbsent I q a)
+           (match ownAt I S pi q k with Some _ => false | None => true end)
+      then Some (Name.Intermediate (fst q) (snd q) k, Version.Bot)
       else None.
 
     Definition descNode (I : Inst) (S : PackageSet.t)
@@ -2728,13 +2733,13 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
            end
       else None.
 
-    Lemma descNode_some : forall I S pi q a m u p,
-        descNode I S pi q (a, m) u = Some p <->
+    Lemma descNode_some : forall I S pi q a m u q',
+        descNode I S pi q (a, m) u = Some q' <->
         Installs S pi q (a, m) u /\ exists d s, slotOf I (base q) a = Some d /\
           d_name d = m /\ d_desc d = Some s /\
-          p = (Name.Desc a m s, Version.Orig u).
+          q' = (Name.Desc a m s, Version.Orig u).
     Proof.
-      intros I S pi q a m u p; unfold descNode.
+      intros I S pi q a m u q'; unfold descNode.
       destruct (installsb S pi q (a, m) u) eqn:Hb.
       - apply installsb_iff in Hb.
         destruct (slotOf I (base q) a) as [d |] eqn:Hd.
@@ -2761,11 +2766,11 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       : Reduced.PackageSet.t :=
       Reduced.PackageSet.union (embedSet S)
         (Reduced.PackageSet.union
-           (SOpt.unionMap (fun p =>
+           (SOpt.unionMap (fun q =>
                 SOkt.unionMap (fun '((_, m) as k) =>
-                    SOvt.filterMap (instNode S pi p k)
+                    SOvt.filterMap (instNode S pi q k)
                       (realVersions (inst_real I) m))
-                  (childKeys I p))
+                  (childKeys I q))
               S)
            (Reduced.PackageSet.union
               (SOpt.unionMap (fun c =>
@@ -2774,58 +2779,58 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                      (peerNames I (base c)))
                  S)
               (Reduced.PackageSet.union
-              (SOpt.unionMap (fun p =>
+              (SOpt.unionMap (fun q =>
                    SOkt.unionMap (fun '((_, m) as k) =>
                        SOvt.unionMap (fun u =>
-                           if installsb S pi p k u
+                           if installsb S pi q k u
                            then SOat.map (fun n =>
-                                    (Name.Link (fst p) (snd p) k u n,
-                                     linkVal I S pi sg p n))
+                                    (Name.Link (fst q) (snd q) k u n,
+                                     linkVal I S pi sg q n))
                                   (peerNames I (m, u))
                            else Reduced.PackageSet.empty)
                          (realVersions (inst_real I) m))
-                     (childKeys I p))
+                     (childKeys I q))
                  S)
               (Reduced.PackageSet.union
-                 (SOpt.unionMap (fun p =>
-                      SOkt.filterMap (absentNode I S pi p) (childKeys I p))
+                 (SOpt.unionMap (fun q =>
+                      SOkt.filterMap (absentNode I S pi q) (childKeys I q))
                     S)
-                 (SOpt.unionMap (fun p =>
+                 (SOpt.unionMap (fun q =>
                       SOkt.unionMap (fun '((_, m) as k) =>
-                          SOvt.filterMap (descNode I S pi p k)
+                          SOvt.filterMap (descNode I S pi q k)
                             (realVersions (inst_real I) m))
-                        (childKeys I p))
+                        (childKeys I q))
                     S))))).
 
-    Lemma mem_coreResolution : forall I S pi sg q,
-        Reduced.PackageSet.In q (coreResolution I S pi sg) <->
+    Lemma mem_coreResolution : forall I S pi sg q',
+        Reduced.PackageSet.In q' (coreResolution I S pi sg) <->
         (exists (k : SourceName.t) (v : V.t), PackageSet.In (k, v) S /\
-           q = (Name.Granular k v, Version.Orig v)) \/
+           q' = (Name.Granular k v, Version.Orig v)) \/
         (exists k v a m u, PackageSet.In (k, v) S /\
           SourceNameSet.In (a, m) (childKeys I (k, v)) /\
            VSet.In u (realVersions (inst_real I) m) /\
            Installs S pi (k, v) (a, m) u /\
-           q = (Name.Intermediate k v (a, m), Version.Orig u)) \/
+           q' = (Name.Intermediate k v (a, m), Version.Orig u)) \/
         (exists k u n, PackageSet.In (k, u) S /\
            NSet.In n (peerNames I (base (k, u))) /\
-           q = (Name.Sight k u n, sightVal I S pi sg (k, u) n)) \/
+           q' = (Name.Sight k u n, sightVal I S pi sg (k, u) n)) \/
         (exists k v a m u n, PackageSet.In (k, v) S /\
            SourceNameSet.In (a, m) (childKeys I (k, v)) /\
            VSet.In u (realVersions (inst_real I) m) /\
            Installs S pi (k, v) (a, m) u /\ NSet.In n (peerNames I (m, u)) /\
-           q = (Name.Link k v (a, m) u n, linkVal I S pi sg (k, v) n)) \/
+           q' = (Name.Link k v (a, m) u n, linkVal I S pi sg (k, v) n)) \/
         (exists k v a m, PackageSet.In (k, v) S /\
           SourceNameSet.In (a, m) (childKeys I (k, v)) /\
            canBeAbsent I (k, v) a = true /\ ownAt I S pi (k, v) (a, m) = None /\
-           q = (Name.Intermediate k v (a, m), Version.Bot)) \/
-        (exists p a m u d, PackageSet.In p S /\
-          SourceNameSet.In (a, m) (childKeys I p) /\
+           q' = (Name.Intermediate k v (a, m), Version.Bot)) \/
+        (exists q a m u d, PackageSet.In q S /\
+          SourceNameSet.In (a, m) (childKeys I q) /\
            VSet.In u (realVersions (inst_real I) m) /\
-           Installs S pi p (a, m) u /\ slotOf I (base p) a = Some d /\
-           d_name d = m /\ exists e, d_desc d = Some e /\
-           q = (Name.Desc a m e, Version.Orig u)).
+           Installs S pi q (a, m) u /\ slotOf I (base q) a = Some d /\
+           d_name d = m /\ exists s, d_desc d = Some s /\
+           q' = (Name.Desc a m s, Version.Orig u)).
     Proof.
-      intros I S pi sg q; unfold coreResolution.
+      intros I S pi sg q'; unfold coreResolution.
       rewrite !Reduced.PackageSet.union_spec, embedSet_gran; split.
       - intros [H | [H | [H | [H | [H | H]]]]].
         + left; exact H.
@@ -2857,18 +2862,18 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           split; [exact Hp | split; [exact Hm | split; [exact Hl | split; [| reflexivity]]]].
           destruct (ownAt I S pi (k, v) (a, m));
             [discriminate Ho | reflexivity].
-        + apply SOpt.mem_unionMap in H; destruct H as [p [Hp H]].
+        + apply SOpt.mem_unionMap in H; destruct H as [q [Hq H]].
           apply SOkt.mem_unionMap in H; destruct H as [[a m] [Hm H]].
           cbn beta iota in H.
           apply SOvt.mem_filterMap in H; destruct H as [u [Hu H]].
-          apply descNode_some in H; destruct H as [Hi [d [e [Hd [Ht [He ->]]]]]].
-          right; right; right; right; right; exists p, a, m, u, d.
-          do 6 (split; [assumption |]); exists e; split; [exact He | reflexivity].
+          apply descNode_some in H; destruct H as [Hi [d [s [Hd [Ht [Hs ->]]]]]].
+          right; right; right; right; right; exists q, a, m, u, d.
+          do 6 (split; [assumption |]); exists s; split; [exact Hs | reflexivity].
       - intros [H | [[k [v [a [m [u [Hp [Hm [Hu [Hb ->]]]]]]]]] |
                  [[k [u [n [Hc [Ha ->]]]]] |
                   [[k [v [a [m [u [n [Hp [Hm [Hu [Hb [Ha ->]]]]]]]]]]] |
                    [[k [v [a [m [Hp [Hm [Hl [Ho ->]]]]]]]] |
-                    [p [a [m [u [d [Hp [Hm [Hu [Hi [Hd [Ht [e [He ->]]]]]]]]]]]]]]]]]].
+                    [q [a [m [u [d [Hq [Hm [Hu [Hi [Hd [Ht [s [Hs ->]]]]]]]]]]]]]]]]]].
         + left; exact H.
         + right; left; apply SOpt.mem_unionMap; exists (k, v).
           split; [exact Hp |].
@@ -2888,12 +2893,12 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             exists (k, v); split; [exact Hp |].
           apply SOkt.mem_filterMap; exists (a, m); split; [exact Hm |].
           unfold absentNode; rewrite Hl, Ho; reflexivity.
-        + right; right; right; right; right; apply SOpt.mem_unionMap; exists p;
-            split; [exact Hp |].
+        + right; right; right; right; right; apply SOpt.mem_unionMap; exists q;
+            split; [exact Hq |].
           apply SOkt.mem_unionMap; exists (a, m); split; [exact Hm |].
           cbn beta iota; apply SOvt.mem_filterMap; exists u; split; [exact Hu |].
           apply descNode_some; split; [exact Hi |].
-          exists d, e; repeat split; assumption.
+          exists d, s; repeat split; assumption.
     Qed.
 
     Lemma sightVal_versions : forall I S pi sg k u n,
@@ -2918,42 +2923,42 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           (sightSet I q ((a, m), u) n (linkVal I S pi sg q n)).
     Proof.
       intros I S pi sg q a0 m0 u n Hres Hq Hi Ha.
-      set (m := (a0, m0) : SourceName.t) in *.
-      change (Reduced.VSet.In (sightVal I S pi sg (m, u) n)
-                (sightSet I q (m, u) n (linkVal I S pi sg q n))).
+      set (k' := (a0, m0) : SourceName.t) in *.
+      change (Reduced.VSet.In (sightVal I S pi sg (k', u) n)
+                (sightSet I q (k', u) n (linkVal I S pi sg q n))).
       unfold sightVal.
-      destruct (chains I (m, u) n) eqn:Hch; [| apply sightSet_free].
-      destruct (readb I S pi (m, u) n) eqn:Hrd; [| apply sightSet_free].
+      destruct (chains I (k', u) n) eqn:Hch; [| apply sightSet_free].
+      destruct (readb I S pi (k', u) n) eqn:Hrd; [| apply sightSet_free].
       cbn [andb].
-      apply (readb_iff I S pi sg (m, u) n Hres) in Hrd.
+      apply (readb_iff I S pi sg (k', u) n Hres) in Hrd.
       destruct (res_peer_sight _ _ _ _ Hres q Hq a0 m0 u Hi n Ha Hch Hrd)
         as [Hsg Hplain].
-      change (a0, m0) with m in Hsg.
+      change (a0, m0) with k' in Hsg.
       pose proof (proj1 Hi) as Hc.
       unfold linkVal.
       destruct (showsAt I S pi sg q n) as [w |] eqn:E.
       - apply (showsAt_spec I S pi sg q n w Hres) in E.
-        assert (Hs : sg (m, u) n = Some w) by (apply Hsg; left; exact E).
+        assert (Hs : sg (k', u) n = Some w) by (apply Hsg; left; exact E).
         rewrite Hs; apply sightSet_orig; right.
         split; [reflexivity | exact (Hplain w E)].
       - assert (Hno : forall w, ~ Shows I S pi sg q n w).
         { intros w Hw; apply (showsAt_spec I S pi sg q n w Hres) in Hw.
           rewrite E in Hw; discriminate Hw. }
         apply sightSet_bot.
-        destruct (sg (m, u) n) as [w |] eqn:Hs.
+        destruct (sg (k', u) n) as [w |] eqn:Hs.
         + pose proof (proj1 (Hsg w) Hs) as Ho.
           destruct Ho as [Hw | [Hd [_ Hw]]]; [destruct (Hno w Hw) |].
           right; right; split; [exact Hd |]; exists w; split; [reflexivity |].
           split.
-          * exact (res_slot_range _ _ _ _ Hres (m, u) Hc n
-                     (dp_dirs I (m, u) n Hd) w Hw).
-          * exact (proj2 (res_default_sight _ _ _ _ Hres (m, u) Hc n w Hd Hrd Hw)).
+          * exact (res_slot_range _ _ _ _ Hres (k', u) Hc n
+                     (dp_dirs I (k', u) n Hd) w Hw).
+          * exact (proj2 (res_default_sight _ _ _ _ Hres (k', u) Hc n w Hd Hrd Hw)).
         + right; left; split; [| reflexivity].
-          destruct (dp I (m, u) n) eqn:Hd; [exfalso | reflexivity].
+          destruct (dp I (k', u) n) eqn:Hd; [exfalso | reflexivity].
           destruct (proj2 (res_peer_default _ _ _ _ Hres q Hq a0 m0 u Hi n Hd)
                           Hno)
             as [u' [_ Hu']].
-          assert (Ho : Offers I S pi sg q (m, u) n u')
+          assert (Ho : Offers I S pi sg q (k', u) n u')
             by (right; split; [exact Hd | split; [exact Hno | exact Hu']]).
           apply Hsg in Ho.
           pose proof (eq_trans (eq_sym Ho) Hs) as E'; discriminate E'.
@@ -2984,24 +2989,25 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       assert (Hreal : forall q, PackageSet.In q S ->
         PackageSet.In q (realPkgs I))
         by (intros q Hq; apply mem_realPkgs; exact (Hsub _ Hq)).
-      assert (Hrv : forall p a m u, Installs S pi p (a, m) u ->
+      assert (Hrv : forall q a m u, Installs S pi q (a, m) u ->
                  VSet.In u (realVersions (inst_real I) m)).
-      { intros p a m u [HS _]; apply mem_realVersions; exact (proj2 (Hsub _ HS)). }
-      assert (Hck : forall p a m u, Installs S pi p (a, m) u ->
-                 SourceNameSet.In (a, m) (childKeys I p)).
-      { intros p a m u [_ Hpi].
+      { intros q a m u [HS _]; apply mem_realVersions; exact (proj2 (Hsub _ HS)). }
+      assert (Hck : forall q a m u, Installs S pi q (a, m) u ->
+                 SourceNameSet.In (a, m) (childKeys I q)).
+      { intros q a m u [_ Hpi].
         exact (proj2 (proj2 (res_parent_closure _ _ _ _ Hres _ _ _ _ Hpi))). }
       assert (HcoreG : forall q, PackageSet.In q S ->
                  Reduced.PackageSet.In (embedPkg q) (coreResolution I S pi sg)).
       { intros [k v] Hq; apply mem_coreResolution; left.
         exists k, v; split; [exact Hq | reflexivity]. }
-      assert (HcoreI : forall p k u, PackageSet.In p S -> Installs S pi p k u ->
+      assert (HcoreI : forall q k' u, PackageSet.In q S ->
+                 Installs S pi q k' u ->
                  Reduced.PackageSet.In
-                   (Name.Intermediate (fst p) (snd p) k, Version.Orig u)
+                   (Name.Intermediate (fst q) (snd q) k', Version.Orig u)
                    (coreResolution I S pi sg)).
-      { intros [k v] [a m] u Hp Hi; apply mem_coreResolution; right; left.
+      { intros [k v] [a m] u Hq Hi; apply mem_coreResolution; right; left.
         exists k, v, a, m, u.
-        exact (conj Hp (conj (Hck _ _ _ _ Hi) (conj (Hrv _ _ _ _ Hi)
+        exact (conj Hq (conj (Hck _ _ _ _ Hi) (conj (Hrv _ _ _ _ Hi)
                                                 (conj Hi eq_refl)))). }
       assert (HcoreS : forall c n, PackageSet.In c S ->
                  NSet.In n (peerNames I (base c)) ->
@@ -3009,38 +3015,38 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                    (coreResolution I S pi sg)).
       { intros [k u] n Hc Hn; apply mem_coreResolution; right; right; left.
         exists k, u, n; exact (conj Hc (conj Hn eq_refl)). }
-      assert (HcoreL : forall p a m u n, PackageSet.In p S -> Installs S pi p (a, m) u ->
+      assert (HcoreL : forall q a m u n, PackageSet.In q S -> Installs S pi q (a, m) u ->
                  NSet.In n (peerNames I (m, u)) ->
-                 Reduced.PackageSet.In (Name.Link (fst p) (snd p) (a, m) u n,
-                              linkVal I S pi sg p n)
+                 Reduced.PackageSet.In (Name.Link (fst q) (snd q) (a, m) u n,
+                              linkVal I S pi sg q n)
                    (coreResolution I S pi sg)).
-      { intros [k v] a m u n Hp Hi Hn; apply mem_coreResolution.
+      { intros [k v] a m u n Hq Hi Hn; apply mem_coreResolution.
         right; right; right.
         left; exists k, v, a, m, u, n.
-        exact (conj Hp (conj (Hck _ _ _ _ Hi) (conj (Hrv _ _ _ _ Hi)
+        exact (conj Hq (conj (Hck _ _ _ _ Hi) (conj (Hrv _ _ _ _ Hi)
                                                 (conj Hi (conj Hn eq_refl))))). }
       constructor.
-      - intros s Hs; apply mem_coreResolution in Hs.
-        destruct Hs as
+      - intros p Hp; apply mem_coreResolution in Hp.
+        destruct Hp as
           [[k [v [Hp ->]]] |
-           [[pk [pv [a [m [u [Hp [Hm [Hu [Hi ->]]]]]]]]] |
-            [[[ca cm] [cv [n [Hc [Ha ->]]]]] |
-             [[pk [pv [a [m [u [n [Hp [Hm [Hu [Hi [Ha ->]]]]]]]]]]] |
-              [[pk [pv [a [m [Hp [Hm [Hl [Ho ->]]]]]]]] |
-               [[pk pv] [a [m [u [d [Hp [Hm [Hu [Hi [Hsl [Ht [e [He ->]]]]]]]]]]]]]]]]]];
+           [[k [v [a [m [u [Hp [Hm [Hu [Hi ->]]]]]]]]] |
+            [[[a' m'] [u [n [Hc [Ha ->]]]]] |
+             [[k [v [a [m [u [n [Hp [Hm [Hu [Hi [Ha ->]]]]]]]]]]] |
+              [[k [v [a [m [Hp [Hm [Hl [Ho ->]]]]]]]] |
+               [[k v] [a [m [u [d [Hp [Hm [Hu [Hi [Hsl [Ht [s [Hs ->]]]]]]]]]]]]]]]]]];
           cbn [fst snd] in *; apply Reduced.mem_versions;
             rewrite versions_reduceReal.
         + exact (versions_gran_real I k v).
         + exact (Hreal _ Hp).
         + apply orig_versions_int.
-          exact (installs_childCands I S pi sg (pk, pv) a m u Hres Hp Hm Hi).
+          exact (installs_childCands I S pi sg (k, v) a m u Hres Hp Hm Hi).
         + split; [exact (Hreal _ Hp) | exact Hm].
-        + exact (sightVal_versions I S pi sg (ca, cm) cv n Hres).
+        + exact (sightVal_versions I S pi sg (a', m') u n Hres).
         + split; [exact (Hreal _ Hc) | exact Ha].
         + cbn [versions]; apply mem_linkVers.
           apply mem_peerNames in Ha; destruct Ha as [theta [Hr <-]].
           exists theta; split; [exact Hr | split; [reflexivity |]].
-          exact (linkVal_cands I S pi sg (pk, pv) a m u theta Hres Hp Hi Hr).
+          exact (linkVal_cands I S pi sg (k, v) a m u theta Hres Hp Hi Hr).
         + split; [exact (Hreal _ Hp) |].
           split; [exact Hm | split; [exact Hu | exact Ha]].
         + apply versions_int; left; split; [reflexivity | exact Hl].
@@ -3048,22 +3054,22 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         + cbn [versions]; apply orig_embedVS; exact Hu.
         + cbn [ReducedName].
           destruct (slotOf_dep I _ _ _ Hsl) as [[d0 [Hin ->]] Hdir].
-          exists (base (pk, pv)), d0; split; [exact Hin |].
+          exists (base (k, v)), d0; split; [exact Hin |].
           apply in_descOf; repeat split; assumption.
       - apply mem_coreResolution; left.
         exists (rootKey I), (snd (inst_root I)); split;
           [exact (res_root_mem _ _ _ _ Hres) |].
         unfold embedRoot, rootPkg, embedPkg; reflexivity.
-      - intros s Hs n0 vs Hd.
+      - intros p Hp n0 vs Hd.
         apply mem_reduceDeps in Hd; destruct Hd as [_ Hd].
-        apply mem_coreResolution in Hs.
-        destruct Hs as
+        apply mem_coreResolution in Hp.
+        destruct Hp as
           [[k [v [Hp ->]]] |
-           [[pk [pv [a [m [u [Hp [Hm [Hu [Hi ->]]]]]]]]] |
-            [[ck [cv [n [Hc [Ha ->]]]]] |
-             [[pk [pv [a [m [u [n [Hp [Hm [Hu [Hi [Ha ->]]]]]]]]]]] |
-              [[pk [pv [a [m [Hp [Hm [Hl [Ho ->]]]]]]]] |
-               [[pk pv] [a [m [u [d [Hp [Hm [Hu [Hi [Hsl [Ht [e [He ->]]]]]]]]]]]]]]]]]];
+           [[k [v [a [m [u [Hp [Hm [Hu [Hi ->]]]]]]]]] |
+            [[k [u [n [Hc [Ha ->]]]]] |
+             [[k [v [a [m [u [n [Hp [Hm [Hu [Hi [Ha ->]]]]]]]]]]] |
+              [[k [v [a [m [Hp [Hm [Hl [Ho ->]]]]]]]] |
+               [[k v] [a [m [u [d [Hp [Hm [Hu [Hi [Hsl [Ht [s [Hs ->]]]]]]]]]]]]]]]]]];
           cbn [fst snd] in Hd.
         + rewrite dependees_gran in Hd.
           apply Reduced.DependeeSet.union_spec in Hd; destruct Hd as [Hd | Hd].
@@ -3102,8 +3108,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             change (peerActive I (base (k, v)) theta = true) in Hact.
             assert (Hbr : base (k, v) = inst_root I)
               by (rewrite Hq; apply base_rootPkg).
-            change (exists x, Reduced.VSet.In x (embedVS (peerCandsAt I (base (k, v)) theta)) /\
-                     Reduced.PackageSet.In (Name.Intermediate k v (peerKeyAt I (base (k, v)) theta), x)
+            change (exists u, Reduced.VSet.In u (embedVS (peerCandsAt I (base (k, v)) theta)) /\
+                     Reduced.PackageSet.In (Name.Intermediate k v (peerKeyAt I (base (k, v)) theta), u)
                        (coreResolution I S pi sg)).
             rewrite Hbr in Hr, Hact |- *.
             destruct (root_peer_installs I S pi sg theta Hres Hr Hact)
@@ -3120,20 +3126,20 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             injection He as -> ->.
             assert (Ha : NSet.In (p_name theta) (peerNames I (m, u)))
               by (apply mem_peerNames; exists theta; split; [exact Hr | reflexivity]).
-            exists (linkVal I S pi sg (pk, pv) (p_name theta)); split.
-            -- exact (linkVal_cands I S pi sg (pk, pv) a m u theta Hres Hp Hi Hr).
-            -- exact (HcoreL (pk, pv) a m u (p_name theta) Hp Hi Ha).
+            exists (linkVal I S pi sg (k, v) (p_name theta)); split.
+            -- exact (linkVal_cands I S pi sg (k, v) a m u theta Hres Hp Hi Hr).
+            -- exact (HcoreL (k, v) a m u (p_name theta) Hp Hi Ha).
           * apply mem_ownSight in Hd; destruct Hd as [Hdp [Hmk He]].
             injection He as -> ->.
-            exists (sightVal I S pi sg (pk, pv) a); split.
+            exists (sightVal I S pi sg (k, v) a); split.
             -- unfold sightVal.
-               destruct (andb (chains I (pk, pv) a) (readb I S pi (pk, pv) a))
+               destruct (andb (chains I (k, v) a) (readb I S pi (k, v) a))
                  eqn:Hcr.
                ++ apply Bool.andb_true_iff in Hcr; destruct Hcr as [_ Hrd].
                   apply (readb_iff I S pi sg _ _ Hres) in Hrd.
-                  pose proof (eq_rect _ (fun k => Installs S pi (pk, pv) k u) Hi _ Hmk)
+                  pose proof (eq_rect _ (fun k' => Installs S pi (k, v) k' u) Hi _ Hmk)
                     as Hi'.
-                  destruct (res_default_sight _ _ _ _ Hres (pk, pv) Hp a u Hdp Hrd Hi')
+                  destruct (res_default_sight _ _ _ _ Hres (k, v) Hp a u Hdp Hrd Hi')
                     as [Hs Hplain].
                   rewrite Hs; unfold plainKey.
                   match goal with |- context [SourceNameEqb.eqb ?x ?y] =>
@@ -3147,49 +3153,49 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                   end;
                     [apply Reduced.VSet.add_spec; right |];
                     apply Reduced.VSet.singleton_spec; reflexivity.
-            -- exact (HcoreS (pk, pv) a Hp
+            -- exact (HcoreS (k, v) a Hp
                         (chains_peerNames _ _ _ (dp_chains _ _ _ Hdp))).
-          * apply mem_descEdges in Hd; destruct Hd as [d [e [Hsl [Ht [Hde He]]]]].
+          * apply mem_descEdges in Hd; destruct Hd as [d [s [Hsl [Ht [Hde He]]]]].
             injection He as -> ->.
             exists (Version.Orig u); split; [apply Reduced.VSet.singleton_spec; reflexivity |].
             apply mem_coreResolution; right; right; right; right; right.
-            exists (pk, pv), a, m, u, d.
-            do 6 (split; [assumption |]); exists e; split; [exact Hde | reflexivity].
+            exists (k, v), a, m, u, d.
+            do 6 (split; [assumption |]); exists s; split; [exact Hde | reflexivity].
         + cbn [dependees] in Hd; destruct (SOhh.empty_in _ Hd).
         + apply dependees_link in Hd; destruct Hd as [He | [Hd | Hd]].
           * injection He as -> ->.
             exists (sightVal I S pi sg ((a, m), u) n); split.
-            -- exact (sightVal_link I S pi sg (pk, pv) a m u n Hres Hp Hi Ha).
+            -- exact (sightVal_link I S pi sg (k, v) a m u n Hres Hp Hi Ha).
             -- exact (HcoreS ((a, m), u) n (proj1 Hi) Ha).
           * apply mem_holderEdges in Hd.
             destruct Hd as [[Hch He] | [Hch [Hh [Hxf He]]]].
             -- injection He as -> ->.
-               exists (linkVal I S pi sg (pk, pv) n); split;
+               exists (linkVal I S pi sg (k, v) n); split;
                  [apply Reduced.VSet.singleton_spec; reflexivity |].
-               rewrite <- (sightVal_holder I S pi sg (pk, pv) a m u n Hres Hi Ha Hch).
-               apply (HcoreS (pk, pv) n); [exact Hp |].
+               rewrite <- (sightVal_holder I S pi sg (k, v) a m u n Hres Hi Ha Hch).
+               apply (HcoreS (k, v) n); [exact Hp |].
                unfold chains in Hch; apply Bool.andb_true_iff in Hch.
                apply NSet.mem_spec; exact (proj2 Hch).
             -- injection He as -> ->.
-               exists (linkVal I S pi sg (pk, pv) n); split;
+               exists (linkVal I S pi sg (k, v) n); split;
                  [apply Reduced.VSet.singleton_spec; reflexivity |].
                unfold linkVal.
-               rewrite (showsAt_holds I S pi sg (pk, pv) n Hch Hh).
-               destruct (ownAt I S pi (pk, pv) (slotKey I (base (pk, pv)) n))
+               rewrite (showsAt_holds I S pi sg (k, v) n Hch Hh).
+               destruct (ownAt I S pi (k, v) (slotKey I (base (k, v)) n))
                  as [w |] eqn:Hs.
-               ++ exact (HcoreI (pk, pv) _ w Hp (ownAt_some _ _ _ _ _ _ Hs)).
-               ++ destruct (slotKey_dir I (base (pk, pv)) n) as [m' Ek].
+               ++ exact (HcoreI (k, v) _ w Hp (ownAt_some _ _ _ _ _ _ Hs)).
+               ++ destruct (slotKey_dir I (base (k, v)) n) as [m' Ek].
                   apply mem_coreResolution; right; right; right; right; left.
-                  exists pk, pv, n, m'.
+                  exists k, v, n, m'.
                   split; [exact Hp |]; split.
                   ** rewrite <- Ek; apply slotKey_childKeys, holds_childDirs; [exact Hh |].
                      apply mem_peerNames in Ha; destruct Ha as [theta [Hr <-]].
                      exact (peerDirs_peer I _ theta Hr).
                   ** split; [| split].
-                     2: exact (eq_rect _ (fun k => ownAt I S pi (pk, pv) k = None) Hs _ Ek).
-                     2: exact (f_equal (fun k => (Name.Intermediate pk pv k, Version.Bot)) Ek).
-                     destruct (canBeAbsent I (pk, pv) n) eqn:Hl; [reflexivity |].
-                     destruct (holds_installed I S pi sg (pk, pv) n Hres Hp Hh Hl)
+                     2: exact (eq_rect _ (fun k' => ownAt I S pi (k, v) k' = None) Hs _ Ek).
+                     2: exact (f_equal (fun k' => (Name.Intermediate k v k', Version.Bot)) Ek).
+                     destruct (canBeAbsent I (k, v) n) eqn:Hl; [reflexivity |].
+                     destruct (holds_installed I S pi sg (k, v) n Hres Hp Hh Hl)
                        as [w Hw].
                      rewrite (ownAt_installs I S pi sg _ _ _ Hres Hw) in Hs.
                      discriminate Hs.
@@ -3207,19 +3213,19 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                split; [| exact (f_equal (fun k => (Name.Intermediate (a, m) u k, Version.Bot)) Ek)].
                match goal with |- ?x = None => destruct x as [w' |] eqn:Ho end;
                  [exfalso | reflexivity].
-               assert (Hw : Shows I S pi sg (pk, pv) n w).
+               assert (Hw : Shows I S pi sg (k, v) n w).
                { apply (showsAt_spec I S pi sg _ _ w Hres); unfold linkVal in Hx.
-                 destruct (showsAt I S pi sg (pk, pv) n) as [w0 |];
+                 destruct (showsAt I S pi sg (k, v) n) as [w0 |];
                    [injection Hx as ->; reflexivity | discriminate Hx]. }
-               exact (proj1 (res_peer_default _ _ _ _ Hres (pk, pv) Hp a m u
+               exact (proj1 (res_peer_default _ _ _ _ Hres (k, v) Hp a m u
                                Hi n Hdp)
                         (ex_intro _ w Hw) w'
                         (eq_rect _ (fun k => Installs S pi ((a, m), u) k w')
                            (ownAt_some _ _ _ _ _ _ Ho) _ (eq_sym Ek))).
-            -- assert (Hno : forall w, ~ Shows I S pi sg (pk, pv) n w).
+            -- assert (Hno : forall w, ~ Shows I S pi sg (k, v) n w).
                { intros w Hw; apply (showsAt_spec I S pi sg _ _ w Hres) in Hw.
                  unfold linkVal in Hx; rewrite Hw in Hx; discriminate Hx. }
-               destruct (proj2 (res_peer_default _ _ _ _ Hres (pk, pv) Hp a m
+               destruct (proj2 (res_peer_default _ _ _ _ Hres (k, v) Hp a m
                                   u Hi n Hdp) Hno)
                  as [u' [Hu' Hi']].
                exists (Version.Orig u'); split;
@@ -3227,39 +3233,39 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                exact (HcoreI ((a, m), u) _ u' (proj1 Hi) Hi').
         + cbn [dependees] in Hd; destruct (SOhh.empty_in _ Hd).
         + cbn [dependees] in Hd; destruct (SOhh.empty_in _ Hd).
-      - intros n x1 x2 H1 H2.
+      - intros n v v' H1 H2.
         apply mem_coreResolution in H1; apply mem_coreResolution in H2.
         destruct H1 as
           [[k1 [v1 [Hp1 He1]]] |
-           [[pk1 [pv1 [a1 [m1 [u1 [Hp1 [Hm1 [Hu1 [Hi1 He1]]]]]]]]] |
-            [[ck1 [cv1 [n1 [Hc1 [Ha1 He1]]]]] |
-             [[pk1 [pv1 [a1 [m1 [u1 [n1
+           [[k1 [v1 [a1 [m1 [u1 [Hp1 [Hm1 [Hu1 [Hi1 He1]]]]]]]]] |
+            [[k1 [u1 [n1 [Hc1 [Ha1 He1]]]]] |
+             [[k1 [v1 [a1 [m1 [u1 [n1
                 [Hp1 [Hm1 [Hu1 [Hi1 [Ha1 He1]]]]]]]]]]] |
-              [[pk1 [pv1 [a1 [m1 [Hp1 [Hm1 [Hl1 [Ho1 He1]]]]]]]] |
-               [[pk1 pv1] [a1 [m1 [u1 [d1 [Hp1 [Hm1 [Hu1 [Hi1 [Hs1 [Ht1 [e1 [Hd1 He1]]]]]]]]]]]]]]]]]];
+              [[k1 [v1 [a1 [m1 [Hp1 [Hm1 [Hl1 [Ho1 He1]]]]]]]] |
+               [[k1 v1] [a1 [m1 [u1 [d1 [Hp1 [Hm1 [Hu1 [Hi1 [Hs1 [Ht1 [s1 [Hd1 He1]]]]]]]]]]]]]]]]]];
         destruct H2 as
           [[k2 [v2 [Hp2 He2]]] |
-           [[pk2 [pv2 [a2 [m2 [u2 [Hp2 [Hm2 [Hu2 [Hi2 He2]]]]]]]]] |
-            [[ck2 [cv2 [n2 [Hc2 [Ha2 He2]]]]] |
-             [[pk2 [pv2 [a2 [m2 [u2 [n2
+           [[k2 [v2 [a2 [m2 [u2 [Hp2 [Hm2 [Hu2 [Hi2 He2]]]]]]]]] |
+            [[k2 [u2 [n2 [Hc2 [Ha2 He2]]]]] |
+             [[k2 [v2 [a2 [m2 [u2 [n2
                 [Hp2 [Hm2 [Hu2 [Hi2 [Ha2 He2]]]]]]]]]]] |
-              [[pk2 [pv2 [a2 [m2 [Hp2 [Hm2 [Hl2 [Ho2 He2]]]]]]]] |
-               [[pk2 pv2] [a2 [m2 [u2 [d2 [Hp2 [Hm2 [Hu2 [Hi2 [Hs2 [Ht2 [e2 [Hd2 He2]]]]]]]]]]]]]]]]]];
+              [[k2 [v2 [a2 [m2 [Hp2 [Hm2 [Hl2 [Ho2 He2]]]]]]]] |
+               [[k2 v2] [a2 [m2 [u2 [d2 [Hp2 [Hm2 [Hu2 [Hi2 [Hs2 [Ht2 [s2 [Hd2 He2]]]]]]]]]]]]]]]]]];
           cbn [fst snd] in He1, He2; try congruence.
-        + assert (pk1 = pk2) by congruence; assert (pv1 = pv2) by congruence;
+        + assert (k1 = k2) by congruence; assert (v1 = v2) by congruence;
             assert (a1 = a2) by congruence; assert (m1 = m2) by congruence; subst.
-          rewrite (res_dir_unique _ _ _ _ Hres (pk2, pv2) a2 m2 u1 u2 Hi1 Hi2)
+          rewrite (res_dir_unique _ _ _ _ Hres (k2, v2) a2 m2 u1 u2 Hi1 Hi2)
             in He1.
           congruence.
-        + assert (pk1 = pk2) by congruence; assert (pv1 = pv2) by congruence;
+        + assert (k1 = k2) by congruence; assert (v1 = v2) by congruence;
             assert (a1 = a2) by congruence; assert (m1 = m2) by congruence; subst.
           rewrite (ownAt_installs I S pi sg _ _ _ Hres Hi1) in Ho2; discriminate Ho2.
-        + assert (pk1 = pk2) by congruence; assert (pv1 = pv2) by congruence;
+        + assert (k1 = k2) by congruence; assert (v1 = v2) by congruence;
             assert (a1 = a2) by congruence; assert (m1 = m2) by congruence; subst.
           rewrite (ownAt_installs I S pi sg _ _ _ Hres Hi2) in Ho1; discriminate Ho1.
         + injection He1 as -> ->; injection He2 as <- <- <- ->.
-          rewrite (res_desc_unique _ _ _ _ Hres (pk1, pv1) (pk2, pv2) a1 m1
-                     u1 u2 d1 d2 e1 Hp1 Hp2 Hi1 Hi2 Hs1 Hs2 Ht1 Ht2 Hd1 Hd2).
+          rewrite (res_desc_unique _ _ _ _ Hres (k1, v1) (k2, v2) a1 m1
+                     u1 u2 d1 d2 s1 Hp1 Hp2 Hi1 Hi2 Hs1 Hs2 Ht1 Ht2 Hd1 Hd2).
           reflexivity.
     Qed.
 
@@ -3268,12 +3274,12 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         Reduced.DependeeSet.In (m, vs) (dependees I p) ->
         NameSet.In m (reducedNames I).
     Proof.
-      intros I [n x] n' vs Hs Hh; change n' with (fst (n', vs)).
-      revert Hh; generalize (n', vs); intros h Hh; pose proof (reduced_reduceReal I n x Hs) as Hn.
-      apply Reduced.mem_versions in Hs as Hx.
+      intros I [n x] n' vs Hp Hh; change n' with (fst (n', vs)).
+      revert Hh; generalize (n', vs); intros h Hh; pose proof (reduced_reduceReal I n x Hp) as Hn.
+      apply Reduced.mem_versions in Hp as Hx.
       rewrite (versions_reduceReal I n Hn) in Hx.
       apply mem_reducedNames.
-      destruct n as [k w | [ka km] v [a m] | k v a | [ka km] v [a m] u b | a t s];
+      destruct n as [k w | [a m] v [a' m'] | k v n | [a m] v [a' m'] u n | a m s];
         cbn [ReducedName] in Hn.
       - cbn [versions] in Hx.
         apply Reduced.VSet.singleton_spec in Hx; subst x.
@@ -3300,26 +3306,27 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           [cbn [dependees] in Hh; destruct (SOhh.empty_in _ Hh) |].
         apply dependees_int in Hh.
         destruct Hh as [-> | [Hh | [Hh | Hh]]].
-        + cbn [fst ReducedName]; exact (childCands_real I ((ka, km), v) a m u Hu).
+        + cbn [fst ReducedName]; exact (childCands_real I ((a, m), v) a' m' u Hu).
         + apply mem_linkEdges in Hh; destruct Hh as [theta [Hr ->]].
           cbn [fst snd ReducedName].
           split; [exact Hkv | split; [exact Hm | split]].
-          * pose proof (childCands_real I ((ka, km), v) a m u Hu) as H.
+          * pose proof (childCands_real I ((a, m), v) a' m' u Hu) as H.
             apply mem_realPkgs in H; destruct H as [_ H].
             apply mem_realVersions; exact H.
           * apply mem_peerNames; exists theta; split; [exact Hr | reflexivity].
         + apply mem_ownSight in Hh; destruct Hh as [Hdp [_ ->]].
           cbn [fst snd ReducedName]; split; [exact Hkv |].
-          exact (chains_peerNames I ((ka, km), v) a (dp_chains _ _ _ Hdp)).
-        + apply mem_descEdges in Hh; destruct Hh as [d [e [Hsl [Ht [Hde ->]]]]].
+          exact (chains_peerNames I ((a, m), v) a' (dp_chains _ _ _ Hdp)).
+        + apply mem_descEdges in Hh; destruct Hh as [d [s [Hsl [Ht [Hde ->]]]]].
           cbn [fst ReducedName].
           destruct (slotOf_dep I _ _ _ Hsl) as [[d0 [Hin ->]] Hdir].
-          exists (base ((ka, km), v)), d0; split; [exact Hin |].
+          exists (base ((a, m), v)), d0; split; [exact Hin |].
           apply in_descOf; repeat split; assumption.
       - cbn [dependees] in Hh; destruct (SOhh.empty_in _ Hh).
       - destruct Hn as [Hkv [Hm [Hu Ha]]].
-        assert (Hmu : PackageSet.In ((a, m), u) (realPkgs I)).
-        { apply mem_realPkgs; split; [exact (childKeys_keysOf I _ (a, m) Hm) |].
+        assert (Hmu : PackageSet.In ((a', m'), u) (realPkgs I)).
+        { apply mem_realPkgs; split;
+            [exact (childKeys_keysOf I _ (a', m') Hm) |].
           apply mem_realVersions in Hu; exact Hu. }
         apply dependees_link in Hh; destruct Hh as [-> | [Hh | Hh]].
         + cbn [fst ReducedName]; split; [exact Hmu | exact Ha].
@@ -3384,12 +3391,12 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         RealPackageSet.filter (fun p => NSet.mem (fst p) ns) (inst_real I).
 
       Definition subInst (I : Inst) (ns : NSet.t)
-          (deps : list (RealPackage.t * Dependency))
-          (prs : list (RealPackage.t * PeerDependency))
+          (D : list (RealPackage.t * Dependency))
+          (Th : list (RealPackage.t * PeerDependency))
         : Inst :=
         {| inst_real := repoPreimage I ns
-         ; inst_deps := deps
-         ; inst_peers := prs
+         ; inst_deps := D
+         ; inst_peers := Th
          ; inst_ovr := inst_ovr I
          ; inst_root := inst_root I |}.
 
@@ -3431,22 +3438,22 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         rewrite NSet.mem_spec; reflexivity.
       Qed.
 
-      Lemma repo_subInst : forall I ns deps prs n w,
+      Lemma repo_subInst : forall I ns D Th n w,
           NSet.In n ns ->
-          (RealPackageSet.In (n, w) (inst_real (subInst I ns deps prs)) <->
+          (RealPackageSet.In (n, w) (inst_real (subInst I ns D Th)) <->
            RealPackageSet.In (n, w) (inst_real I)).
       Proof.
-        intros I ns deps prs n w Hn; cbn [inst_real subInst].
+        intros I ns D Th n w Hn; cbn [inst_real subInst].
         rewrite mem_repoPreimage; cbn [fst]; split;
           [intros [H _]; exact H | intro H; split; [exact H | exact Hn]].
       Qed.
 
-      Lemma realVersions_subInst : forall I ns deps prs n,
+      Lemma realVersions_subInst : forall I ns D Th n,
           NSet.In n ns ->
-          realVersions (inst_real (subInst I ns deps prs)) n =
+          realVersions (inst_real (subInst I ns D Th)) n =
           realVersions (inst_real I) n.
       Proof.
-        intros I ns deps prs n Hn; apply VSet.ext; intro w.
+        intros I ns D Th n Hn; apply VSet.ext; intro w.
         rewrite !mem_realVersions; apply repo_subInst; exact Hn.
       Qed.
 
@@ -3495,12 +3502,12 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         reflexivity.
       Qed.
 
-      Lemma mem_peerNames_named : forall I ns deps n p,
+      Lemma mem_peerNames_named : forall I ns D n p,
           NSet.mem n
-            (peerNames (subInst I ns deps (peerDependenciesNamed I n)) p) =
+            (peerNames (subInst I ns D (peerDependenciesNamed I n)) p) =
           NSet.mem n (peerNames I p).
       Proof.
-        intros I ns deps n p; apply Bool.eq_iff_eq_true.
+        intros I ns D n p; apply Bool.eq_iff_eq_true.
         rewrite !NSet.mem_spec, !mem_peerNames; cbn [inst_peers subInst].
         unfold peerDependenciesNamed.
         split; intros [theta [Hr Hn]]; exists theta; split; try exact Hn.
@@ -3509,130 +3516,130 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             [exact Hr | cbn [snd]; apply NEqb.eqb_true_iff; exact Hn].
       Qed.
 
-      Lemma mem_rootPeerDirs_named : forall I ns deps n,
+      Lemma mem_rootPeerDirs_named : forall I ns D n,
           NSet.mem n
-            (rootPeerDirs (subInst I ns deps (peerDependenciesNamed I n))) =
+            (rootPeerDirs (subInst I ns D (peerDependenciesNamed I n))) =
           NSet.mem n (rootPeerDirs I).
       Proof.
-        intros I ns deps n; apply Bool.eq_iff_eq_true.
+        intros I ns D n; apply Bool.eq_iff_eq_true.
         rewrite !NSet.mem_spec, !mem_rootPeerDirs; cbn [inst_peers subInst].
         unfold peerDependenciesNamed.
-        split; intros [q [theta [Hq Hr]]]; exists q, theta; split; try exact Hr.
-        - apply List.filter_In in Hq; exact (proj1 Hq).
+        split; intros [p [theta [Hp Hr]]]; exists p, theta; split; try exact Hr.
+        - apply List.filter_In in Hp; exact (proj1 Hp).
         - apply List.filter_In; split;
-            [exact Hq | apply NEqb.eqb_true_iff; exact (proj2 Hr)].
+            [exact Hp | apply NEqb.eqb_true_iff; exact (proj2 Hr)].
       Qed.
 
-      Lemma chains_named : forall I ns deps n q,
-          chains (subInst I ns deps (peerDependenciesNamed I n)) q n =
+      Lemma chains_named : forall I ns D n q,
+          chains (subInst I ns D (peerDependenciesNamed I n)) q n =
           chains I q n.
       Proof.
-        intros I ns deps n q; unfold chains.
-        change (rootPkg (subInst I ns deps (peerDependenciesNamed I n)))
+        intros I ns D n q; unfold chains.
+        change (rootPkg (subInst I ns D (peerDependenciesNamed I n)))
           with (rootPkg I).
         rewrite mem_peerNames_named; reflexivity.
       Qed.
 
-      Lemma dependenciesOf_agree : forall I ns deps prs p,
-          ownedBy p deps = ownedBy p (inst_deps I) ->
-          dependenciesOf (subInst I ns deps prs) p = dependenciesOf I p.
+      Lemma dependenciesOf_agree : forall I ns D Th p,
+          ownedBy p D = ownedBy p (inst_deps I) ->
+          dependenciesOf (subInst I ns D Th) p = dependenciesOf I p.
       Proof.
-        intros I ns deps prs p Hdeps; unfold dependenciesOf, depActive.
-        cbn [inst_deps inst_root subInst]; rewrite Hdeps; reflexivity.
+        intros I ns D Th p HD; unfold dependenciesOf, depActive.
+        cbn [inst_deps inst_root subInst]; rewrite HD; reflexivity.
       Qed.
 
-      Lemma slotOf_agree : forall I ns deps prs p a,
-          ownedBy p deps = ownedBy p (inst_deps I) ->
-          slotOf (subInst I ns deps prs) p a = slotOf I p a.
+      Lemma slotOf_agree : forall I ns D Th p a,
+          ownedBy p D = ownedBy p (inst_deps I) ->
+          slotOf (subInst I ns D Th) p a = slotOf I p a.
       Proof.
-        intros I ns deps prs p a Hdeps; unfold slotOf.
-        rewrite (dependenciesOf_agree I ns deps prs p Hdeps); reflexivity.
+        intros I ns D Th p a HD; unfold slotOf.
+        rewrite (dependenciesOf_agree I ns D Th p HD); reflexivity.
       Qed.
 
-      Lemma dirs_agree : forall I ns deps prs p,
-          ownedBy p deps = ownedBy p (inst_deps I) ->
-          dirs (subInst I ns deps prs) p = dirs I p.
+      Lemma dirs_agree : forall I ns D Th p,
+          ownedBy p D = ownedBy p (inst_deps I) ->
+          dirs (subInst I ns D Th) p = dirs I p.
       Proof.
-        intros I ns deps prs p Hdeps; unfold dirs.
-        rewrite (dependenciesOf_agree I ns deps prs p Hdeps); reflexivity.
+        intros I ns D Th p HD; unfold dirs.
+        rewrite (dependenciesOf_agree I ns D Th p HD); reflexivity.
       Qed.
 
-      Lemma slotKey_agree : forall I ns deps prs p a,
-          ownedBy p deps = ownedBy p (inst_deps I) ->
-          slotKey (subInst I ns deps prs) p a = slotKey I p a.
+      Lemma slotKey_agree : forall I ns D Th p a,
+          ownedBy p D = ownedBy p (inst_deps I) ->
+          slotKey (subInst I ns D Th) p a = slotKey I p a.
       Proof.
-        intros I ns deps prs p a Hdeps; unfold slotKey.
-        rewrite (slotOf_agree I ns deps prs p a Hdeps); reflexivity.
+        intros I ns D Th p a HD; unfold slotKey.
+        rewrite (slotOf_agree I ns D Th p a HD); reflexivity.
       Qed.
 
-      Lemma peerNames_agree : forall I ns deps prs p,
-          ownedBy p prs = ownedBy p (inst_peers I) ->
-          peerNames (subInst I ns deps prs) p = peerNames I p.
+      Lemma peerNames_agree : forall I ns D Th p,
+          ownedBy p Th = ownedBy p (inst_peers I) ->
+          peerNames (subInst I ns D Th) p = peerNames I p.
       Proof.
-        intros I ns deps prs p Hp; unfold peerNames, peerDependenciesAt.
+        intros I ns D Th p Hp; unfold peerNames, peerDependenciesAt.
         cbn [inst_peers subInst]; rewrite Hp; reflexivity.
       Qed.
 
-      Lemma chains_agree : forall I ns deps prs q n,
-          ownedBy (base q) prs = ownedBy (base q) (inst_peers I) ->
-          chains (subInst I ns deps prs) q n = chains I q n.
+      Lemma chains_agree : forall I ns D Th q n,
+          ownedBy (base q) Th = ownedBy (base q) (inst_peers I) ->
+          chains (subInst I ns D Th) q n = chains I q n.
       Proof.
-        intros I ns deps prs q n Hp; unfold chains.
-        change (rootPkg (subInst I ns deps prs)) with (rootPkg I).
-        rewrite (peerNames_agree I ns deps prs (base q) Hp); reflexivity.
+        intros I ns D Th q n Hp; unfold chains.
+        change (rootPkg (subInst I ns D Th)) with (rootPkg I).
+        rewrite (peerNames_agree I ns D Th (base q) Hp); reflexivity.
       Qed.
 
-      Lemma holds_agree : forall I ns deps prs q n,
-          ownedBy (base q) deps = ownedBy (base q) (inst_deps I) ->
-          holds (subInst I ns deps prs) q n = holds I q n.
+      Lemma holds_agree : forall I ns D Th q n,
+          ownedBy (base q) D = ownedBy (base q) (inst_deps I) ->
+          holds (subInst I ns D Th) q n = holds I q n.
       Proof.
-        intros I ns deps prs q n Hd; unfold holds.
-        change (rootPkg (subInst I ns deps prs)) with (rootPkg I).
-        rewrite (dirs_agree I ns deps prs (base q) Hd); reflexivity.
+        intros I ns D Th q n Hd; unfold holds.
+        change (rootPkg (subInst I ns D Th)) with (rootPkg I).
+        rewrite (dirs_agree I ns D Th (base q) Hd); reflexivity.
       Qed.
 
-      Lemma dp_agree : forall I ns deps prs q n,
-          ownedBy (base q) deps = ownedBy (base q) (inst_deps I) ->
-          chains (subInst I ns deps prs) q n = chains I q n ->
-          dp (subInst I ns deps prs) q n = dp I q n.
+      Lemma dp_agree : forall I ns D Th q n,
+          ownedBy (base q) D = ownedBy (base q) (inst_deps I) ->
+          chains (subInst I ns D Th) q n = chains I q n ->
+          dp (subInst I ns D Th) q n = dp I q n.
       Proof.
-        intros I ns deps prs q n Hd Hch; unfold dp.
-        rewrite Hch, (dirs_agree I ns deps prs (base q) Hd); reflexivity.
+        intros I ns D Th q n Hd Hch; unfold dp.
+        rewrite Hch, (dirs_agree I ns D Th (base q) Hd); reflexivity.
       Qed.
 
-      Lemma canBeAbsent_agree : forall I ns deps prs q n,
-          ownedBy (base q) deps = ownedBy (base q) (inst_deps I) ->
-          chains (subInst I ns deps prs) q n = chains I q n ->
-          canBeAbsent (subInst I ns deps prs) q n = canBeAbsent I q n.
+      Lemma canBeAbsent_agree : forall I ns D Th q n,
+          ownedBy (base q) D = ownedBy (base q) (inst_deps I) ->
+          chains (subInst I ns D Th) q n = chains I q n ->
+          canBeAbsent (subInst I ns D Th) q n = canBeAbsent I q n.
       Proof.
-        intros I ns deps prs q n Hd Hch; unfold canBeAbsent.
-        change (rootPkg (subInst I ns deps prs)) with (rootPkg I).
-        rewrite (dirs_agree I ns deps prs (base q) Hd),
-          (dp_agree I ns deps prs q n Hd Hch); reflexivity.
+        intros I ns D Th q n Hd Hch; unfold canBeAbsent.
+        change (rootPkg (subInst I ns D Th)) with (rootPkg I).
+        rewrite (dirs_agree I ns D Th (base q) Hd),
+          (dp_agree I ns D Th q n Hd Hch); reflexivity.
       Qed.
 
-      Lemma slotCands_agree : forall I ns deps prs p,
-          ownedBy p deps = ownedBy p (inst_deps I) ->
+      Lemma slotCands_agree : forall I ns D Th p,
+          ownedBy p D = ownedBy p (inst_deps I) ->
           (forall d, In d (dependenciesOf I p) -> NSet.In (d_name d) ns) ->
           forall a,
-            slotCands (subInst I ns deps prs) p a =
+            slotCands (subInst I ns D Th) p a =
             slotCands I p a.
       Proof.
-        intros I ns deps prs p Hdeps Hname a; unfold slotCands.
-        rewrite (slotOf_agree I ns deps prs p a Hdeps).
+        intros I ns D Th p HD Hname a; unfold slotCands.
+        rewrite (slotOf_agree I ns D Th p a HD).
         destruct (slotOf I p a) as [d |] eqn:Hd; [| reflexivity].
         cbn [inst_ovr subInst].
         rewrite realVersions_subInst; [reflexivity |].
         apply Hname; exact (proj1 (findDepL_some _ _ _ Hd)).
       Qed.
 
-      Lemma peerCandsAt_agree : forall I ns deps prs p theta,
-          ownedBy p deps = ownedBy p (inst_deps I) ->
+      Lemma peerCandsAt_agree : forall I ns D Th p theta,
+          ownedBy p D = ownedBy p (inst_deps I) ->
           (forall m, slotKey I p (p_name theta) = (p_name theta, m) -> NSet.In m ns) ->
-          peerCandsAt (subInst I ns deps prs) p theta = peerCandsAt I p theta.
+          peerCandsAt (subInst I ns D Th) p theta = peerCandsAt I p theta.
       Proof.
-        intros I ns deps prs p theta Hd Hn; unfold peerCandsAt, peerKeyAt.
-        rewrite (slotKey_agree I ns deps prs p (p_name theta) Hd).
+        intros I ns D Th p theta Hd Hn; unfold peerCandsAt, peerKeyAt.
+        rewrite (slotKey_agree I ns D Th p (p_name theta) Hd).
         destruct (slotKey_dir I p (p_name theta)) as [m Ek]; rewrite Ek.
         cbn [inst_ovr subInst]; rewrite realVersions_subInst;
           [reflexivity | exact (Hn m Ek)].
@@ -3645,21 +3652,21 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         exists d; split; [exact Hd | reflexivity].
       Qed.
 
-      Lemma childCands_agree : forall I ns deps prs (q : Package.t) a m,
-          ownedBy (base q) deps = ownedBy (base q) (inst_deps I) ->
+      Lemma childCands_agree : forall I ns D Th (q : Package.t) a m,
+          ownedBy (base q) D = ownedBy (base q) (inst_deps I) ->
           (forall d, In d (dependenciesOf I (base q)) ->
              NSet.In (d_name d) ns) ->
           NSet.In m ns ->
-          NSet.mem a (rootPeerDirs (subInst I ns deps prs)) =
+          NSet.mem a (rootPeerDirs (subInst I ns D Th)) =
             NSet.mem a (rootPeerDirs I) ->
-          chains (subInst I ns deps prs) q a = chains I q a ->
-          childCands (subInst I ns deps prs) q (a, m) =
+          chains (subInst I ns D Th) q a = chains I q a ->
+          childCands (subInst I ns D Th) q (a, m) =
           childCands I q (a, m).
       Proof.
-        intros I ns deps prs q a m Hd Ht Hm Hpa Hch; unfold childCands.
-        change (rootPkg (subInst I ns deps prs)) with (rootPkg I).
-        rewrite (slotKey_agree I ns deps prs (base q) a Hd).
-        rewrite (dirs_agree I ns deps prs (base q) Hd).
+        intros I ns D Th q a m Hd Ht Hm Hpa Hch; unfold childCands.
+        change (rootPkg (subInst I ns D Th)) with (rootPkg I).
+        rewrite (slotKey_agree I ns D Th (base q) a Hd).
+        rewrite (dirs_agree I ns D Th (base q) Hd).
         rewrite Hpa, Hch.
         match goal with |- context [SourceNameEqb.eqb ?x ?y] => destruct (SourceNameEqb.eqb x y) end;
           destruct (chains I q a);
@@ -3707,78 +3714,78 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         - apply chains_named.
       Qed.
 
-      Lemma versions_intermediate_mono : forall I' I k v m,
+      Lemma versions_intermediate_mono : forall I' I k v k',
           inst_real I' = inst_real I -> inst_deps I' = inst_deps I ->
           inst_ovr I' = inst_ovr I -> inst_root I' = inst_root I ->
           incl (inst_peers I') (inst_peers I) ->
-          Reduced.VSet.Subset (versions I' (Name.Intermediate k v m))
-            (versions I (Name.Intermediate k v m)).
+          Reduced.VSet.Subset (versions I' (Name.Intermediate k v k'))
+            (versions I (Name.Intermediate k v k')).
       Proof.
-        intros [repo' deps' prs' ovr' r'] [repo deps prs ovr r] k v [a m]
-          HR HD HO Hr HP;
+        intros [R' D' Th' ovr' r'] [R D Th ovr r] k v [a m]
+          HR HD HO Hr HTh;
           cbn [inst_real inst_deps inst_ovr inst_root inst_peers] in *;
-          subst repo' deps' ovr' r'.
-        set (J' := MkInst repo deps prs' ovr r).
-        set (J := MkInst repo deps prs ovr r).
-        assert (Hch : forall q n, chains J' q n = true -> chains J q n = true).
+          subst R' D' ovr' r'.
+        set (I' := MkInst R D Th' ovr r).
+        set (I := MkInst R D Th ovr r).
+        assert (Hch : forall q n, chains I' q n = true -> chains I q n = true).
         { intros q n; unfold chains.
-          change (rootPkg J') with (rootPkg J).
+          change (rootPkg I') with (rootPkg I).
           rewrite !Bool.andb_true_iff, !NSet.mem_spec, !mem_peerNames.
-          intros [Hq [x [Hx Hn]]]; split; [exact Hq |].
-          exists x; split; [exact (HP _ Hx) | exact Hn]. }
-        assert (Hrp : forall n, NSet.mem n (rootPeerDirs J') = true ->
-                   NSet.mem n (rootPeerDirs J) = true).
+          intros [Hq [theta [Htheta Hn]]]; split; [exact Hq |].
+          exists theta; split; [exact (HTh _ Htheta) | exact Hn]. }
+        assert (Hrp : forall n, NSet.mem n (rootPeerDirs I') = true ->
+                   NSet.mem n (rootPeerDirs I) = true).
         { intro n; rewrite !NSet.mem_spec, !mem_rootPeerDirs.
-          intros [q [x [Hx Hx']]]; exists q, x.
-          split; [exact (HP _ Hx) | exact Hx']. }
-        assert (Hcb : forall q n, canBeAbsent J' q n = true ->
-                   canBeAbsent J q n = true).
+          intros [p [theta [Htheta Htheta']]]; exists p, theta.
+          split; [exact (HTh _ Htheta) | exact Htheta']. }
+        assert (Hcb : forall q n, canBeAbsent I' q n = true ->
+                   canBeAbsent I q n = true).
         { intros q n; unfold canBeAbsent, dp.
-          change (rootPkg J') with (rootPkg J); change (dirs J') with (dirs J).
+          change (rootPkg I') with (rootPkg I); change (dirs I') with (dirs I).
           rewrite !Bool.orb_true_iff, !Bool.andb_true_iff.
           intros [H | [H1 H2]]; [left; exact H |].
           right; split; [exact (Hch _ _ H1) | exact H2]. }
-        assert (Hcc : VSet.Subset (childCands J' (k, v) (a, m))
-                        (childCands J (k, v) (a, m))).
+        assert (Hcc : VSet.Subset (childCands I' (k, v) (a, m))
+                        (childCands I (k, v) (a, m))).
         { unfold childCands.
-          change (slotKey J') with (slotKey J); change (dirs J') with (dirs J).
-          change (slotCands J') with (slotCands J).
-          change (rootPkg J') with (rootPkg J).
-          change (inst_real J') with (inst_real J).
+          change (slotKey I') with (slotKey I); change (dirs I') with (dirs I).
+          change (slotCands I') with (slotCands I).
+          change (rootPkg I') with (rootPkg I).
+          change (inst_real I') with (inst_real I).
           match goal with |- context [SourceNameEqb.eqb ?x ?y] => destruct (SourceNameEqb.eqb x y) end;
-            [| intros x Hx; exact Hx].
-          destruct (NSet.mem a (dirs J (base (k, v))));
-            [intros x Hx; exact Hx |].
-          destruct (chains J' (k, v) a) eqn:E1;
-            [intros x Hx; destruct (VSet.empty_spec Hx) |].
-          destruct (chains J (k, v) a) eqn:E2.
+            [| intros u Hu; exact Hu].
+          destruct (NSet.mem a (dirs I (base (k, v))));
+            [intros u Hu; exact Hu |].
+          destruct (chains I' (k, v) a) eqn:E1;
+            [intros u Hu; destruct (VSet.empty_spec Hu) |].
+          destruct (chains I (k, v) a) eqn:E2.
           - unfold chains in E2; apply Bool.andb_true_iff in E2.
             destruct E2 as [E2 _]; apply Bool.negb_true_iff in E2.
-            rewrite E2; intros x Hx; destruct (VSet.empty_spec Hx).
-          - destruct (PackageEqb.eqb (k, v) (rootPkg J)); cbn [andb];
-              [| intros x Hx; exact Hx].
-            destruct (NSet.mem a (rootPeerDirs J')) eqn:E3;
-              [rewrite (Hrp _ E3); intros x Hx; exact Hx |].
-            intros x Hx; destruct (VSet.empty_spec Hx). }
-        intro w; rewrite !versions_int.
+            rewrite E2; intros u Hu; destruct (VSet.empty_spec Hu).
+          - destruct (PackageEqb.eqb (k, v) (rootPkg I)); cbn [andb];
+              [| intros u Hu; exact Hu].
+            destruct (NSet.mem a (rootPeerDirs I')) eqn:E3;
+              [rewrite (Hrp _ E3); intros u Hu; exact Hu |].
+            intros u Hu; destruct (VSet.empty_spec Hu). }
+        intro u'; rewrite !versions_int.
         intros [[-> Hb] | [u [Hu ->]]].
         - left; split; [reflexivity | exact (Hcb _ _ Hb)].
         - right; exists u; split; [exact (Hcc _ Hu) | reflexivity].
       Qed.
 
       Definition sightSubInst (I : Inst) (p_c : RealPackage.t)
-          (a : N.t) : Inst :=
-        subInst I (NSet.add a (dependeeNames I p_c)) (ownDependencies I p_c)
+          (n : N.t) : Inst :=
+        subInst I (NSet.add n (dependeeNames I p_c)) (ownDependencies I p_c)
           (ownPeerDependencies I p_c).
 
-      Lemma sightCandsL_agree : forall I ns deps prs n l,
+      Lemma sightCandsL_agree : forall I ns D Th n l,
           NSet.In n ns ->
-          sightCandsL (subInst I ns deps prs) n l = sightCandsL I n l.
+          sightCandsL (subInst I ns D Th) n l = sightCandsL I n l.
       Proof.
-        intros I ns deps prs n l Ha; induction l as [| theta l IH];
+        intros I ns D Th n l Hn; induction l as [| theta l IH];
           cbn [sightCandsL]; [reflexivity |].
         unfold plainCands; cbn [inst_ovr subInst].
-        rewrite realVersions_subInst, IH; [reflexivity | exact Ha].
+        rewrite realVersions_subInst, IH; [reflexivity | exact Hn].
       Qed.
 
       Theorem versions_lookupSight : forall I a m v n,
@@ -3805,31 +3812,31 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         rewrite realVersions_subInst; [reflexivity | apply NSet.singleton_spec; reflexivity].
       Qed.
 
-      Lemma linkCands_agree : forall I ns deps prs (q c : Package.t) theta,
-          ownedBy (base q) deps = ownedBy (base q) (inst_deps I) ->
-          ownedBy (base q) prs = ownedBy (base q) (inst_peers I) ->
-          ownedBy (base c) deps = ownedBy (base c) (inst_deps I) ->
-          ownedBy (base c) prs = ownedBy (base c) (inst_peers I) ->
+      Lemma linkCands_agree : forall I ns D Th (q c : Package.t) theta,
+          ownedBy (base q) D = ownedBy (base q) (inst_deps I) ->
+          ownedBy (base q) Th = ownedBy (base q) (inst_peers I) ->
+          ownedBy (base c) D = ownedBy (base c) (inst_deps I) ->
+          ownedBy (base c) Th = ownedBy (base c) (inst_peers I) ->
           (forall m, slotKey I (base q) (p_name theta) = (p_name theta, m) ->
              NSet.In m ns) ->
           (forall d, In d (dependenciesOf I (base c)) -> NSet.In (d_name d) ns) ->
-          linkCands (subInst I ns deps prs) q c theta = linkCands I q c theta.
+          linkCands (subInst I ns D Th) q c theta = linkCands I q c theta.
       Proof.
-        intros I ns deps prs q c theta Hd Hp Hdc Hpc Hn Htc.
+        intros I ns D Th q c theta Hd Hp Hdc Hpc Hn Htc.
         unfold linkCands, peerCands, peerOpt; cbv zeta.
-        rewrite (chains_agree I ns deps prs q _ Hp),
-          (holds_agree I ns deps prs q _ Hd),
-          (canBeAbsent_agree I ns deps prs q _ Hd (chains_agree I ns deps prs q _ Hp)),
-          (peerCandsAt_agree I ns deps prs (base q) theta Hd Hn),
-          (slotCands_agree I ns deps prs (base c) Hdc Htc (p_name theta)),
-          (dp_agree I ns deps prs c _ Hdc (chains_agree I ns deps prs c _ Hpc)).
+        rewrite (chains_agree I ns D Th q _ Hp),
+          (holds_agree I ns D Th q _ Hd),
+          (canBeAbsent_agree I ns D Th q _ Hd (chains_agree I ns D Th q _ Hp)),
+          (peerCandsAt_agree I ns D Th (base q) theta Hd Hn),
+          (slotCands_agree I ns D Th (base c) Hdc Htc (p_name theta)),
+          (dp_agree I ns D Th c _ Hdc (chains_agree I ns D Th c _ Hpc)).
         reflexivity.
       Qed.
 
       Definition linkSubInst (I : Inst) (p p_c : RealPackage.t)
-          (a : N.t) : Inst :=
+          (n : N.t) : Inst :=
         subInst I
-          (NSet.add a (NSet.union (dependeeNames I p) (dependeeNames I p_c)))
+          (NSet.add n (NSet.union (dependeeNames I p) (dependeeNames I p_c)))
           (twoDeps I p p_c) (twoPeers I p p_c).
 
       Theorem versions_lookupLink : forall I a m v a' m' u n,
@@ -3950,11 +3957,11 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           linkEdges I ((a, m), v) (a', m') u.
       Proof.
         intros I a m v a' m' u; unfold peerSubInst.
-        assert (Hpr : forall ns deps,
+        assert (Hpr : forall ns D,
                    peerDependenciesAt
-                     (subInst I ns deps (twoPeers I (m, v) (m', u))) (m', u) =
+                     (subInst I ns D (twoPeers I (m, v) (m', u))) (m', u) =
                    peerDependenciesAt I (m', u))
-          by (intros ns deps; unfold peerDependenciesAt; cbn [inst_peers subInst];
+          by (intros ns D; unfold peerDependenciesAt; cbn [inst_peers subInst];
               apply twoPeers_right).
         unfold linkEdges; rewrite Hpr.
         unfold depsOfL; f_equal; apply map_ext_in; intros theta Hr.
@@ -4040,7 +4047,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                  [[k' [v' [n [_ [_ He]]]]] |
                   [[k' [v' [a [m [u [n [_ [_ [_ [_ [_ He]]]]]]]]]]] |
                    [[k' [v' [a [m [_ [_ [_ [_ He]]]]]]]] |
-                    [p [a [m [u [d [_ [_ [_ [_ [_ [_ [e [_ He]]]]]]]]]]]]]]]]]];
+                    [q [a [m [u [d [_ [_ [_ [_ [_ [_ [s [_ He]]]]]]]]]]]]]]]]]];
           try discriminate He.
         injection He as E1 E2 E3; subst; exact Hp.
       - intro Hp; left; exists k, v; split; [exact Hp | reflexivity].
@@ -4051,18 +4058,18 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         parents (coreResolution I S pi sg) = pi.
     Proof.
       intros I S pi sg Hres.
-      apply Concurrent.ParentRel.ext; intros [[m u] [k v]].
+      apply Concurrent.ParentRel.ext; intros [[k' u] [k v]].
       rewrite mem_parents, !mem_coreResolution; cbn [fst snd]; split.
-      - intros [[[k' [v' [_ He]]] |
-                 [[pk [pv [a' [m' [u' [_ [_ [_ [Hi He]]]]]]]]] |
-                  [[pk [pv [n [_ [_ He]]]]] |
-                   [[pk [pv [a' [m' [u' [n [_ [_ [_ [_ [_ He]]]]]]]]]]] |
-                    [[pk [pv [a' [m' [_ [_ [_ [_ He]]]]]]]] |
-                     [p [a' [m' [u' [d [_ [_ [_ [_ [_ [_ [e [_ He]]]]]]]]]]]]]]]]]] _];
+      - intros [[[k'' [v' [_ He]]] |
+                 [[k'' [v' [a' [m' [u' [_ [_ [_ [Hi He]]]]]]]]] |
+                  [[k'' [v' [n [_ [_ He]]]]] |
+                   [[k'' [v' [a' [m' [u' [n [_ [_ [_ [_ [_ He]]]]]]]]]]] |
+                    [[k'' [v' [a' [m' [_ [_ [_ [_ He]]]]]]]] |
+                     [q [a' [m' [u' [d [_ [_ [_ [_ [_ [_ [s [_ He]]]]]]]]]]]]]]]]]] _];
           try discriminate He.
         cbn [fst snd] in He.
         injection He as E1 E2 E3 E4; subst; exact (proj2 Hi).
-      - intro Hcq; destruct m as [a0 m0].
+      - intro Hcq; destruct k' as [a0 m0].
         destruct (res_parent_closure _ _ _ _ Hres _ _ _ _ Hcq)
           as [Hc [Hq Hk]].
         split.
@@ -4085,10 +4092,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         destruct Hsg as
             [[k' [v' [_ He]]] |
              [[k' [v' [a [m [u [_ [_ [_ [_ He]]]]]]]]] |
-              [[k' [v' [a [_ [_ He]]]]] |
-               [[k' [v' [a' [m [u [a [_ [_ [_ [_ [_ He]]]]]]]]]]] |
+              [[k' [v' [n' [_ [_ He]]]]] |
+               [[k' [v' [a' [m [u [n' [_ [_ [_ [_ [_ He]]]]]]]]]]] |
                 [[k' [v' [a [m [_ [_ [_ [_ He]]]]]]]] |
-                 [p [a [m [u [d [_ [_ [_ [_ [_ [_ [e [_ He]]]]]]]]]]]]]]]]]];
+                 [q [a [m [u [d [_ [_ [_ [_ [_ [_ [s [_ He]]]]]]]]]]]]]]]]]];
           try discriminate He.
         cbn [fst snd] in He; injection He as <- <- <- Ev.
         unfold sightVal in Ev.
