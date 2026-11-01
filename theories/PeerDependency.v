@@ -206,7 +206,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
     Proof.
       intros D Th n v o u p; unfold peerReals; rewrite SOetp.mem_unionMap.
       split.
-      - intros [[q [m ws]] [HtTh Hh]]; cbn beta iota in Hh.
+      - intros [[q [m ws]] [HTh Hh]]; cbn beta iota in Hh.
         destruct (Package.eq_dec q (o, u)) as [-> | NE];
           [| destruct (SOvtp.empty_in _ Hh)].
         destruct (hasDepOnb D (n, v) m) eqn:Hb;
@@ -347,7 +347,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
     Proof.
       intros D Th n v o u y; unfold peerEdges; rewrite SOetd.mem_filterMap.
       split.
-      - intros [[q [m ws]] [HtTh Hh]]; cbn beta iota in Hh.
+      - intros [[q [m ws]] [HTh Hh]]; cbn beta iota in Hh.
         destruct (Package.eq_dec q (o, u)) as [-> | NE]; [| discriminate].
         destruct (hasDepOnb D (n, v) m) eqn:Hb; [| discriminate].
         injection Hh as <-.
@@ -487,24 +487,24 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
             apply Concurrent.Reduction.mem_concurrentResolution in Hp.
           exact (embedPkg_mem_reduceReal g p R D Th (Hsub _ Hp)).
         + apply Concurrent.Reduction.mem_concurrentResolution; exact Hroot.
-        + intros [pn pv] Hp m vs Hdep0.
+        + intros [n v] Hp m vs Hdep0.
           apply Concurrent.Reduction.mem_concurrentResolution in Hp;
             unfold Concurrent.Reduction.embedPkg in Hp; simpl in Hp.
           destruct (Hdep _ Hp _ _
-              (mem_reduceDeps_dep_to_int D Th g pn pv m vs Hdep0))
-            as [cv [Hcv HcvS]].
-          unfold Concurrent.Reduction.embedVS in Hcv;
-            apply SOvcv.mem_map in Hcv;
-            destruct Hcv as [u [Hu ->]].
-          destruct (Hdep _ HcvS _ _
-              (mem_reduceDeps_int_to_dep D Th g pn pv m vs u Hdep0 Hu))
-            as [cv2 [Hcv2 Hcv2S]].
-          apply SOvcv.singleton_in in Hcv2; subst cv2.
+              (mem_reduceDeps_dep_to_int D Th g n v m vs Hdep0))
+            as [v' [Hv' Hv'S]].
+          unfold Concurrent.Reduction.embedVS in Hv';
+            apply SOvcv.mem_map in Hv';
+            destruct Hv' as [u [Hu ->]].
+          destruct (Hdep _ Hv'S _ _
+              (mem_reduceDeps_int_to_dep D Th g n v m vs u Hdep0 Hu))
+            as [v'' [Hv'' Hv''S]].
+          apply SOvcv.singleton_in in Hv''; subst v''.
           exists u; split; [exact Hu | split].
-          * apply Concurrent.Reduction.mem_concurrentResolution; exact Hcv2S.
+          * apply Concurrent.Reduction.mem_concurrentResolution; exact Hv''S.
           * apply mem_parents.
             exists vs; repeat split; assumption.
-        + intros m u u' [pn pv] H1 H2.
+        + intros m u u' [n v] H1 H2.
           apply mem_parents in H1, H2.
           destruct H1 as (vs & _ & _ & _ & HiS).
           destruct H2 as (vs' & _ & _ & _ & HiS').
@@ -524,21 +524,21 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
             Concurrent.Reduction.mem_concurrentResolution; exact HvS].
           destruct (Hdep _ HiS _ _
               (mem_reduceDeps_int_to_dep D Th g n v m vs u HD Hu))
-            as [cv [Hcv HcvS]].
-          apply SOvcv.singleton_in in Hcv; subst cv.
-          apply Concurrent.Reduction.mem_concurrentResolution; exact HcvS.
-      - intros [pn pv] Hp n vs HTh [qn qv] Hpq us Hqus v Hv Hnvq.
+            as [v' [Hv' Hv'S]].
+          apply SOvcv.singleton_in in Hv'; subst v'.
+          apply Concurrent.Reduction.mem_concurrentResolution; exact Hv'S.
+      - intros [n' v'] Hp n vs HTh [m u] Hpq us Hqus v Hv Hnvq.
         apply mem_parents in Hpq.
         destruct Hpq as (vs1 & HD1 & Hou & HqS & HiS).
         apply mem_parents in Hnvq.
         destruct Hnvq as (us' & HD2 & Hv' & _ & HvS).
         destruct (Hdep _ HiS _ _
-            (mem_reduceDeps_peer D Th g qn qv pn vs1 n vs pv HD1 Hou HTh
+            (mem_reduceDeps_peer D Th g m u n' vs1 n vs v' HD1 Hou HTh
                (ex_intro _ us Hqus)))
-          as [cv [Hcv HcvS]].
-        unfold Concurrent.Reduction.embedVS in Hcv; apply SOvcv.mem_map in Hcv;
-          destruct Hcv as [w [Hw ->]].
-        pose proof (Huniq _ _ _ HvS HcvS) as He.
+          as [v'' [Hv'' Hv''S]].
+        unfold Concurrent.Reduction.embedVS in Hv'';
+          apply SOvcv.mem_map in Hv''; destruct Hv'' as [w [Hw ->]].
+        pose proof (Huniq _ _ _ HvS Hv''S) as He.
         injection He as <-; exact Hw.
     Qed.
 
@@ -621,9 +621,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       - intros q Hq; apply mem_reduceReal; apply mem_coreResolution in Hq.
         destruct Hq as [n v Hnv | n v m vs u HD Hnv Hmu Hu Hpi];
           [apply PkgEmbed, Hsub, Hnv | eapply PkgIntermediate; eassumption].
-      - destruct r as [rn rv].
-        exact (mem_coreResolution_granular S pi D g rn rv Hroot).
-      - intros q Hq md vsd Hd.
+      - destruct r as [n_r v_r].
+        exact (mem_coreResolution_granular S pi D g n_r v_r Hroot).
+      - intros q Hq m'' vs'' Hd.
         apply mem_coreResolution in Hq; apply mem_reduceDeps in Hd.
         destruct Hq as [n v Hnv | n v m vs u HD Hnv Hmu Hu Hpi].
         + inversion Hd as [n' v' m' vs' HD' | |]; subst.
@@ -634,7 +634,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           { exact (mem_coreResolution_intermediate S pi D g n v m' vs' u
                      HD' Hnv HmuS Huv Hpiu). }
         + inversion Hd as [| n' v' m' vs' u' HD' Hu'
-                          | qn qv m' vs2 o us0 u0 ws' HD2 HD1 Hu0 HTh]; subst.
+                          | m''' u' m' vs2 o us0 u0 ws' HD2 HD1 Hu0 HTh]; subst.
           * exists (Version.Orig u); split.
             { apply SOvcv.singleton_in; reflexivity. }
             { exact (mem_coreResolution_granular S pi D g m u Hmu). }
@@ -646,7 +646,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
               exact (Hpsat _ Hmu _ _ HTh _ Hpi _ HD2 _ Hw Hpiw). }
             { exact (mem_coreResolution_intermediate S pi D g n v m' vs2 w
                        HD2 Hnv HmwS Hw Hpiw). }
-      - intros n cv1 cv2 H1 H2.
+      - intros n v v' H1 H2.
         apply mem_coreResolution in H1, H2.
         inversion H1 as [n1 v1 Hm1 | n1 v1 m1 vs1 u1 Hd1 Hnv1 Hmu1 Hu1 Hpi1];
           subst;
@@ -789,7 +789,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       Proof.
         intros R D Th g n w; apply Reduced.versions_ext; intro v.
         rewrite !mem_reduceReal.
-        split; intro H; inversion H as [qn qv HR | |]; subst; apply PkgEmbed.
+        split; intro H; inversion H as [m u HR | |]; subst; apply PkgEmbed.
         - apply Concurrent.Reduction.Lookup.mem_granFibre; auto.
         - apply Concurrent.Reduction.Lookup.mem_granFibre in HR; tauto.
       Qed.
@@ -802,7 +802,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
               PeerDependencyRel.empty g)
             (Name.Granular n (g v), Version.Orig v).
       Proof.
-        intros D Th g n v; apply Reduced.dependees_ext; intros [m ws].
+        intros D Th g n v; apply Reduced.dependees_ext; intros [m vs'].
         split; [| intro H; exact (reduceDeps_mono _ _ _ _ _ _
                     (DependencyRelFibred.tailFibre_subset _ _)
                     (PeerDependencyRel.empty_subset _) H)].
@@ -851,13 +851,13 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
                         (PeerDependencyRelFibred.tailFibre Th (o, u)) g)
             (Name.Intermediate n v o, Version.Orig u).
       Proof.
-        intros D Th g n v o u; apply Reduced.dependees_ext; intros [m ws].
+        intros D Th g n v o u; apply Reduced.dependees_ext; intros [m vs].
         split; [| intro H; exact (reduceDeps_mono _ _ _ _ _ _
                     (DependencyRelFibred.tailFibre_subset _ _)
                     (PeerDependencyRelFibred.tailFibre_subset _ _) H)].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H as [| n' v' m' vs' u' HD Hu
-                        | qn qv m' vs2 o' us0 u0 ws' HD2 HD1 Hu0 HTh]; subst.
+                        | m'' u' m' vs2 o' us0 u0 ws' HD2 HD1 Hu0 HTh]; subst.
         - apply (EdgeIntToDep _ _ _ n v o vs' u); [| exact Hu].
           apply DependencyRelFibred.mem_tailFibre; split;
             [exact HD | reflexivity].
@@ -876,7 +876,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           Reduced.DependeeSet.empty.
       Proof.
         intros D Th g n v o w; apply Reduced.dependees_empty_iff;
-          intros [m ws] H.
+          intros [m vs] H.
         apply mem_reduceDeps in H; inversion H.
       Qed.
 
