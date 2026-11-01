@@ -312,8 +312,8 @@ Opam.Reduction.rootPkg
 Opam.Reduction.srcVersions
 Opam.Reduction.versSetBy
 Opam.Reduction.versions
-Opam.depextsOf
-Opam.mem_depextsOf
+Opam.depexts
+Opam.mem_depexts
 
 Cargo.Reduction.Lookup.claimants
 Cargo.Reduction.Lookup.dependees_lookupDecision

@@ -332,7 +332,7 @@ let name_inst ar (n : string) : Opam.coq_Inst =
 
 (* The system packages a solution needs.  Depexts never reach the
    solver, so this runs once the resolution is fixed, on an instance
-   carrying exactly the selected packages' depext entries; depextsOf, not
+   carrying exactly the selected packages' depext entries; Opam.depexts, not
    a traversal here, decides which filters fire. *)
 let depexts_of rho ar (reals : (string * string) list) : string list =
   let dxt_entries =
@@ -345,7 +345,7 @@ let depexts_of rho ar (reals : (string * string) list) : string list =
       reals
   in
   Opam.ESet.elements
-    (Opam.depextsOf rho
+    (Opam.depexts rho
        { empty_inst with Opam.inst_depexts = dxt_entries }
        (pkgset_of reals))
 

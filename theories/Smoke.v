@@ -380,13 +380,13 @@ Proof. reflexivity. Qed.
 
 Example opam_depexts_computes :
   Opam.ESet.elements
-    (Opam.depextsOf opRho opInst
+    (Opam.depexts opRho opInst
       (Opam.PackageSet.add (2, 20) Opam.PackageSet.empty))
   = 7 :: nil.
 Proof. reflexivity. Qed.
 
 Example opam_depexts_unselected :
-  Opam.depextsOf opRho opInst
+  Opam.depexts opRho opInst
     (Opam.PackageSet.add (1, 10) Opam.PackageSet.empty)
   = Opam.ESet.empty.
 Proof. reflexivity. Qed.

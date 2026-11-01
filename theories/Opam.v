@@ -164,7 +164,7 @@ Module Opam (N V X Y E : UsualOrderedType).
     ; res_version_unique : Source.VersionUnique S
     ; res_request : oSat sigma S (inst_query I) /\ oSat sigma S (inst_inv I) }.
 
-  Definition depextsOf (sigma : Valuation) (I : Inst) (S : PackageSet.t)
+  Definition depexts (sigma : Valuation) (I : Inst) (S : PackageSet.t)
     : ESet.t :=
     List.fold_right
       (fun r acc =>
@@ -173,12 +173,12 @@ Module Opam (N V X Y E : UsualOrderedType).
          else acc)
       ESet.empty (inst_depexts I).
 
-  Lemma mem_depextsOf : forall sigma I S e,
-      ESet.In e (depextsOf sigma I S) <->
+  Lemma mem_depexts : forall sigma I S e,
+      ESet.In e (depexts sigma I S) <->
       exists p c, PackageSet.In p S /\ In (p, (e, c)) (inst_depexts I) /\
                   defTrue sigma c = true.
   Proof.
-    intros sigma I S e; unfold depextsOf.
+    intros sigma I S e; unfold depexts.
     induction (inst_depexts I) as [| [p [e' c]] l IH];
       cbn [List.fold_right fst snd].
     - split.
