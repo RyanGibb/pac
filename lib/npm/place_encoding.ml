@@ -167,7 +167,8 @@ module Make () = struct
     (* a shallower location is greater *)
     let fast (a : t) (b : t) =
       match (a, b) with
-      | Reduction.Version.Occupant x, Reduction.Version.Occupant y -> occ_compare x y
+      | Reduction.Version.Occupant x, Reduction.Version.Occupant y ->
+          occ_compare x y
       | Reduction.Version.Found (l1, x), Reduction.Version.Found (l2, y) -> (
           match Int.compare (List.length l2) (List.length l1) with
           | 0 -> (

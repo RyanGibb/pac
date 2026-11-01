@@ -241,7 +241,8 @@ module Make (Place_encoding : Place_encoding.S) = struct
   let parts st (n : PName.t) (u : PVersion.t) :
       (part * (unit -> Reduced.Dependee.t list)) list option =
     match (n, u) with
-    | Reduction.Name.Root, Reduction.Version.Occupant x -> Some (atom_parts st [] x)
+    | Reduction.Name.Root, Reduction.Version.Occupant x ->
+        Some (atom_parts st [] x)
     | Reduction.Name.Location (l, a), Reduction.Version.Occupant x ->
         Some (atom_parts st (a :: l) x)
     | _ -> None

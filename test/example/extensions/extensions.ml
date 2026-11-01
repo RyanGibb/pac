@@ -1190,7 +1190,8 @@ module Npm_placement = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Root -> R.Reduced.VSet.singleton (R.Version.Occupant M.Occupant.Proj)
+      | R.Name.Root ->
+          R.Reduced.VSet.singleton (R.Version.Occupant M.Occupant.Proj)
       | R.Name.Location (_, a) | R.Name.Walk (_, a) ->
           R.versions (L.nameInst (key_inst a)) d n)
 

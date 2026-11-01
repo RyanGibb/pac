@@ -162,7 +162,8 @@ module Make () = struct
     in
     let q =
       Reduced.rootQuery
-        (Reduction.Name.Root, Reduction.Version.Occupant NpmPlacement.Occupant.Proj)
+        ( Reduction.Name.Root,
+          Reduction.Version.Occupant NpmPlacement.Occupant.Proj )
     in
     match
       Reduced.check versions dependees q (Reduced.PackageSet.ofList sol)
