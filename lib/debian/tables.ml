@@ -30,7 +30,7 @@ module type S = sig
 
   type nstanza = {
     npkg : MultiarchDebian.Package.t;
-    ncls : MultiarchDebian.coq_MAClass;
+    ncls : MultiarchDebian.coq_Class;
     raw_deps : string list;
     raw_recs : string list;
     mutable nclauses :
@@ -125,8 +125,8 @@ module Make (AP : ARCH) : S = struct
   let qual_of = function
     | Deb_packages.Unqual -> MultiarchDebian.QUnq
     | Deb_packages.AnyArch -> MultiarchDebian.QAny
-    | Deb_packages.NativeArch -> MultiarchDebian.QExact APx.native
-    | Deb_packages.ExplicitArch a -> MultiarchDebian.QExact a
+    | Deb_packages.NativeArch -> MultiarchDebian.QExplicit APx.native
+    | Deb_packages.ExplicitArch a -> MultiarchDebian.QExplicit a
 
   let matom_of (a : Deb_packages.atom) : MultiarchDebian.Atom.t =
     (a.name, (qual_of a.aqual, formula_of_constr a.constr))
@@ -137,7 +137,7 @@ module Make (AP : ARCH) : S = struct
 
   type nstanza = {
     npkg : MultiarchDebian.Package.t;
-    ncls : MultiarchDebian.coq_MAClass;
+    ncls : MultiarchDebian.coq_Class;
     raw_deps : string list;
     raw_recs : string list;
     mutable nclauses :
@@ -158,11 +158,11 @@ module Make (AP : ARCH) : S = struct
     let _, arch = Apt_args.stanza_key ~native:AP.native st in
     let ncls =
       match st.multi_arch with
-      | Some "foreign" -> MultiarchDebian.MAForeign
-      | Some "same" when st.architecture = "all" -> MultiarchDebian.MANo
-      | Some "same" -> MultiarchDebian.MASame
-      | Some "allowed" -> MultiarchDebian.MAAllowed
-      | _ -> MultiarchDebian.MANo
+      | Some "foreign" -> MultiarchDebian.Foreign
+      | Some "same" when st.architecture = "all" -> MultiarchDebian.No
+      | Some "same" -> MultiarchDebian.Same
+      | Some "allowed" -> MultiarchDebian.Allowed
+      | _ -> MultiarchDebian.No
     in
     {
       npkg = ((st.package, arch), st.version);
@@ -445,7 +445,7 @@ module Make (AP : ARCH) : S = struct
 
   let pp_qarch fmt = function
     | MultiarchDebian.QAArch a -> Format.fprintf fmt "%s" a
-    | MultiarchDebian.QAExact a -> Format.fprintf fmt "<%s>" a
+    | MultiarchDebian.QAExplicit a -> Format.fprintf fmt "<%s>" a
     | MultiarchDebian.QAAny -> Format.fprintf fmt "any"
     | MultiarchDebian.QAGroup -> Format.fprintf fmt "<group>"
 

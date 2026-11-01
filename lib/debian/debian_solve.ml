@@ -52,7 +52,7 @@ module Make (AP : Tables.ARCH) = struct
         MultiarchDebian.ConflictRel.ofList
           (List.map (fun ma -> (p, ma)) stz.nconfs))
 
-  (* classOf defaults to MANo, so a package with no stanza needs no entry. *)
+  (* classOf defaults to No, so a package with no stanza needs no entry. *)
   let classes_of tables pkgs =
     MultiarchDebian.ClassRel.ofList
       (List.filter_map
@@ -532,7 +532,7 @@ module Make (AP : Tables.ARCH) = struct
       List.map
         (fun ((n, b), v) -> (n, b, v))
         (MultiarchDebian.PackageSet.elements
-           (MultiarchDebian.Reduction.debianMAResolution
+           (MultiarchDebian.Reduction.multiarchResolution
               (MultiarchDebian.Debian.Reduction.debianResolution s')))
 
     (* apt enqueues the requested packages as it walks its package table

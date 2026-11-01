@@ -216,7 +216,7 @@ module Make (S : Apt_reject.SEARCH) = struct
               when String.equal m (fst (fst na))
                    &&
                    match snd (fst na) with
-                   | MultiarchDebian.QAExact _ -> true
+                   | MultiarchDebian.QAExplicit _ -> true
                    | _ -> false ->
                 sat (snd na) w
             | MultiarchDebian.Debian.Reduction.Version.Ref

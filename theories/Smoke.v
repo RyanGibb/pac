@@ -310,12 +310,12 @@ Definition maR : MultiarchDebian.PackageSet.t :=
     (MultiarchDebian.PackageSet.add ((1, true), 10)
       MultiarchDebian.PackageSet.empty).
 
-Example debianMA_reduceReal_computes :
+Example multiarch_reduceReal_computes :
   MultiarchDebian.Debian.VersionFormula.Source.PackageSet.cardinal
     (MultiarchDebian.Reduction.reduceReal maR) = 2.
 Proof. reflexivity. Qed.
 
-Example debianMA_reduceConf_computes :
+Example multiarch_reduceConf_computes :
   MultiarchDebian.Debian.ConflictRel.cardinal
     (MultiarchDebian.Reduction.reduceConf maR MultiarchDebian.ConflictRel.empty
       MultiarchDebian.ClassRel.empty) = 2.

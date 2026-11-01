@@ -117,7 +117,7 @@ module Make (S : SEARCH) = struct
   let self_dropped (((m, _), w) as q : MultiarchDebian.Package.t) n vt =
     String.equal m n
     && (match stanza q with
-      | Some stz -> stz.ncls <> MultiarchDebian.MAForeign
+      | Some stz -> stz.ncls <> MultiarchDebian.Foreign
       | None -> true)
     &&
     match vt with
@@ -129,7 +129,7 @@ module Make (S : SEARCH) = struct
   let sibling_provides (((m, b), _) : MultiarchDebian.Package.t) (stz : nstanza)
       (a : MultiarchDebian.Debian.Atom.t) =
     String.equal m (fst (fst a))
-    && stz.ncls = MultiarchDebian.MAForeign
+    && stz.ncls = MultiarchDebian.Foreign
     &&
     match snd (fst a) with
     | MultiarchDebian.QAArch c -> not (String.equal b c)
@@ -160,7 +160,7 @@ module Make (S : SEARCH) = struct
             in
             let implicit =
               match snd (fst a) with
-              | (MultiarchDebian.QAAny | MultiarchDebian.QAExact _)
+              | (MultiarchDebian.QAAny | MultiarchDebian.QAExplicit _)
                 when String.equal m n ->
                   1
               | _ when sibling_provides ((m, b), w) stz a -> 1
@@ -187,7 +187,7 @@ module Make (S : SEARCH) = struct
     | None ->
         let foreign q =
           match stanza q with
-          | Some stz -> stz.ncls = MultiarchDebian.MAForeign
+          | Some stz -> stz.ncls = MultiarchDebian.Foreign
           | None -> false
         in
         let p =
@@ -356,7 +356,7 @@ module Make (S : SEARCH) = struct
   let group_reaches (((_, b), v) as p : MultiarchDebian.Package.t) c w =
     (not (String.equal b c))
     && ((match stanza p with
-          | Some stz -> stz.ncls <> MultiarchDebian.MASame
+          | Some stz -> stz.ncls <> MultiarchDebian.Same
           | None -> true)
        || Version.Debian.compare v w <> 0)
 
@@ -382,7 +382,7 @@ module Make (S : SEARCH) = struct
     String.equal (MultiarchDebian.aname a) n
     && (match MultiarchDebian.aqual a with
       | MultiarchDebian.QUnq | MultiarchDebian.QAny -> true
-      | MultiarchDebian.QExact c -> String.equal c pb)
+      | MultiarchDebian.QExplicit c -> String.equal c pb)
     &&
     if String.equal n pkgname then sat (MultiarchDebian.aform a) v
     else

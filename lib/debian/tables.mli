@@ -37,7 +37,7 @@ module type S = sig
      are parsed once, on the first sub-instance that reads them. *)
   type nstanza = {
     npkg : MultiarchDebian.Package.t;
-    ncls : MultiarchDebian.coq_MAClass;
+    ncls : MultiarchDebian.coq_Class;
     raw_deps : string list;
     raw_recs : string list;
     mutable nclauses :
