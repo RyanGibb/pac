@@ -16,7 +16,7 @@ Module Semver (V : UsualOrderedType) (VSet : SetsOn V)
 
   Inductive Comparator : Type :=
   | CAny
-  | COp (op : CmpOp) (c : V.t).
+  | COp (omega : CmpOp) (c : V.t).
 
   Definition CompSet := list Comparator.
   Definition Range := list CompSet.
@@ -24,7 +24,7 @@ Module Semver (V : UsualOrderedType) (VSet : SetsOn V)
   Definition compMatch (ct : Comparator) (v : V.t) : bool :=
     match ct with
     | CAny => true
-    | COp op c => cmpOpEvalBy V.compare op v c
+    | COp omega c => cmpOpEvalBy V.compare omega v c
     end.
 
   Definition csAdmits (cs : CompSet) (v : V.t) : bool :=

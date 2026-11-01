@@ -30,8 +30,8 @@ End ComparisonOperatorComp.
 Module ComparisonOperatorOT := UOTFromCompare ComparisonOperatorComp.
 
 Definition cmpOpEvalBy {A} (cmp : A -> A -> comparison)
-    (op : CmpOp) (x c : A) : bool :=
-  match op with
+    (omega : CmpOp) (x c : A) : bool :=
+  match omega with
   | OpGe => match cmp x c with Lt => false | _ => true end
   | OpGt => match cmp x c with Gt => true | _ => false end
   | OpLe => match cmp x c with Gt => false | _ => true end
@@ -51,10 +51,10 @@ Module VersionFormula (N V : UsualOrderedType).
   | FBot
   | FConj (phi1 phi2 : Formula)
   | FDisj (phi1 phi2 : Formula)
-  | FCmp (op : CmpOp) (c : V.t).
+  | FCmp (omega : CmpOp) (c : V.t).
 
-  Definition cmpOpEval (op : CmpOp) (v c : V.t) : bool :=
-    cmpOpEvalBy V.compare op v c.
+  Definition cmpOpEval (omega : CmpOp) (v c : V.t) : bool :=
+    cmpOpEvalBy V.compare omega v c.
 
   Module VFacts := UOTCompareFacts V.
   Lemma cmpOpEval_ne_iff : forall v c, cmpOpEval OpNe v c = true <-> v <> c.
@@ -79,7 +79,7 @@ Module VersionFormula (N V : UsualOrderedType).
     | FBot => False
     | FConj phi1 phi2 => Satisfies v phi1 /\ Satisfies v phi2
     | FDisj phi1 phi2 => Satisfies v phi1 \/ Satisfies v phi2
-    | FCmp op c => cmpOpEval op v c = true
+    | FCmp omega c => cmpOpEval omega v c = true
     end.
 
   Fixpoint satisfiesb (v : V.t) (phi : Formula) : bool :=
@@ -88,14 +88,14 @@ Module VersionFormula (N V : UsualOrderedType).
     | FBot => false
     | FConj phi1 phi2 => andb (satisfiesb v phi1) (satisfiesb v phi2)
     | FDisj phi1 phi2 => orb (satisfiesb v phi1) (satisfiesb v phi2)
-    | FCmp op c => cmpOpEval op v c
+    | FCmp omega c => cmpOpEval omega v c
     end.
 
   Lemma satisfiesb_iff : forall v phi,
       satisfiesb v phi = true <-> Satisfies v phi.
   Proof.
     intros v phi;
-      induction phi as [ | | phi1 IH1 phi2 IH2 | phi1 IH1 phi2 IH2 | op c ];
+      induction phi as [ | | phi1 IH1 phi2 IH2 | phi1 IH1 phi2 IH2 | omega c ];
       simpl.
     - split; intros _; reflexivity + exact I.
     - split; intro H; [discriminate H | destruct H].
@@ -222,7 +222,7 @@ Module VersionFormula (N V : UsualOrderedType).
         destruct (Hdep p Hp m (eval phi (Source.versions R m))) as [v [Hv HvS]].
         + apply mem_reduce; exists phi; split; [exact HD | reflexivity].
         + apply mem_eval in Hv; exists v; split; [apply Hv | exact HvS].
-      - intros p Hp m ws Hmem.
+      - intros p Hp m vs Hmem.
         apply mem_reduce in Hmem; destruct Hmem as [phi [HD ->]].
         destruct (Hdep p Hp m phi HD) as [v [Hv HvS]].
         exists v; split; [| exact HvS].
@@ -304,12 +304,12 @@ Module VersionFormula (N V : UsualOrderedType).
         SOdp.map (fun '(q, _) => q) D.
 
       Lemma mem_tails : forall D (q : Package.t),
-          PackageSet.In q (tails D) <-> exists d, DependencyRel.In (q, d) D.
+          PackageSet.In q (tails D) <-> exists h, DependencyRel.In (q, h) D.
       Proof.
         intros D q; unfold tails; rewrite SOdp.mem_map.
         split.
-        - intros [[q0 d] [HeD He]]; cbn beta iota in He; subst q0; eauto.
-        - intros [d HD]; exists (q, d); split; [exact HD | reflexivity].
+        - intros [[q0 h] [HeD He]]; cbn beta iota in He; subst q0; eauto.
+        - intros [h HD]; exists (q, h); split; [exact HD | reflexivity].
       Qed.
 
       Module SOpcd :=
@@ -322,7 +322,7 @@ Module VersionFormula (N V : UsualOrderedType).
                              (DependencyRelFibred.tailFibre D p))
             (tails D).
       Proof.
-        intros R D; apply Source.DependencyRel.ext; intros [q [n ws]].
+        intros R D; apply Source.DependencyRel.ext; intros [q [n vs]].
         rewrite SOpcd.mem_unionMap, mem_reduce.
         split.
         - intros [phi [HD ->]].
