@@ -117,7 +117,7 @@ Module Virtual (N V : UsualOrderedType).
     Module Name.
       Inductive name : Type :=
       | Orig (n : N.t)
-      | Selector (p : Package.t) (m : N.t).
+      | Selector (p : Package.t) (n : N.t).
       Definition t := name.
 
       Definition compare (x y : t) : comparison :=
@@ -151,7 +151,7 @@ Module Virtual (N V : UsualOrderedType).
     Module Version.
       Inductive version : Type :=
       | Orig (v : V.t)
-      | Provider (n : N.t) (w : V.t).
+      | Provider (m : N.t) (w : V.t).
       Definition t := version.
 
       Definition compare (x y : t) : comparison :=
@@ -197,8 +197,8 @@ Module Virtual (N V : UsualOrderedType).
 
     Definition provb
         (Pi : ProvidesRel.t) (n : N.t) (vs : VSet.t) : bool :=
-      ProvidesRel.exists_ (fun '(_, (m, v)) =>
-          andb (NEqb.eqb m n) (memTopb v vs))
+      ProvidesRel.exists_ (fun '(_, (n', v)) =>
+          andb (NEqb.eqb n' n) (memTopb v vs))
         Pi.
 
     Lemma provb_iff : forall Pi n vs,
@@ -235,8 +235,8 @@ Module Virtual (N V : UsualOrderedType).
       intros Pi p n vs q; unfold realProviderBlock.
       rewrite SOpp.mem_filterMap.
       split.
-      - intros [[[m w] [m0 v]] [Ht Hy]]; cbn [fst snd] in Hy.
-        apply if_some_iff in Hy; destruct Hy as [Hc <-].
+      - intros [[[m w] [m0 v]] [Ht Hq]]; cbn [fst snd] in Hq.
+        apply if_some_iff in Hq; destruct Hq as [Hc <-].
         rewrite Bool.andb_true_iff, NEqb.eqb_true_iff, memTopb_iff in Hc.
         destruct Hc as [-> Hm]; exists m, w, v; auto.
       - intros (m & w & v & Hin & Hm & ->).
@@ -313,10 +313,10 @@ Module Virtual (N V : UsualOrderedType).
           destruct He as [Hb He]; apply provb_iff in Hb.
           apply mem_realDirectBlock in He; mem_destruct.
           eapply RealDirect; eassumption.
-      - destruct 1 as [n v HR | p n vs m u v HD HP Hm | p n vs u HD Hb Hu HR].
+      - destruct 1 as [n v HR | p n vs m w v HD HP Hm | p n vs u HD Hb Hu HR].
         + left; exists (n, v); auto.
         + right; left; exists (p, (n, vs)); split; [exact HD | cbn beta iota].
-          apply mem_realProviderBlock; exists m, u, v; auto.
+          apply mem_realProviderBlock; exists m, w, v; auto.
         + right; right; exists (p, (n, vs)); split; [exact HD | cbn beta iota].
           apply SOdp.in_if_empty; rewrite provb_iff.
           split; [exact Hb | apply mem_realDirectBlock; exists u; auto].
@@ -349,12 +349,12 @@ Module Virtual (N V : UsualOrderedType).
         SOvv.mem_filterMap_if.
       cbn beta; setoid_rewrite PackageSet.mem_spec; apply or_iff_compat_r.
       split.
-      - intros [[[m u] [n' v]] [Ht Hy]]; cbn [fst snd] in Hy.
-        apply if_some_iff in Hy; destruct Hy as [Hc <-].
+      - intros [[[m w] [n' v]] [Ht Hu']]; cbn [fst snd] in Hu'.
+        apply if_some_iff in Hu'; destruct Hu' as [Hc <-].
         rewrite Bool.andb_true_iff, NEqb.eqb_true_iff, memTopb_iff in Hc.
-        destruct Hc as [-> Hm]; exists m, u, v; auto.
-      - intros (m & u & v & Hin & Hm & ->).
-        exists ((m, u), (n, v)); split; [exact Hin | cbn [fst snd]].
+        destruct Hc as [-> Hm]; exists m, w, v; auto.
+      - intros (m & w & v & Hin & Hm & ->).
+        exists ((m, w), (n, v)); split; [exact Hin | cbn [fst snd]].
         apply if_some_iff; rewrite Bool.andb_true_iff, NEqb.eqb_true_iff,
           memTopb_iff; auto.
     Qed.
@@ -447,15 +447,15 @@ Module Virtual (N V : UsualOrderedType).
     Inductive DepsSpec (R : PackageSet.t) (D : Source.DependencyRel.t)
         (Pi : ProvidesRel.t)
         : Reduced.DependencyElt.t -> Prop :=
-    | DepsOrig : forall pn pv n vs,
-        Source.DependencyRel.In ((pn, pv), (n, vs)) D -> ~ Prov Pi n vs ->
+    | DepsOrig : forall n' v n vs,
+        Source.DependencyRel.In ((n', v), (n, vs)) D -> ~ Prov Pi n vs ->
         DepsSpec R D Pi
-          ((Name.Orig pn, Version.Orig pv), (Name.Orig n, embedVS vs))
-    | DepsSelector : forall pn pv n vs,
-        Source.DependencyRel.In ((pn, pv), (n, vs)) D -> Prov Pi n vs ->
+          ((Name.Orig n', Version.Orig v), (Name.Orig n, embedVS vs))
+    | DepsSelector : forall n' v n vs,
+        Source.DependencyRel.In ((n', v), (n, vs)) D -> Prov Pi n vs ->
         DepsSpec R D Pi
-          ((Name.Orig pn, Version.Orig pv),
-           (Name.Selector (pn, pv) n, selectorVersions R Pi n vs))
+          ((Name.Orig n', Version.Orig v),
+           (Name.Selector (n', v) n, selectorVersions R Pi n vs))
     | DepsProvider : forall p n vs m w v,
         Source.DependencyRel.In (p, (n, vs)) D ->
           ProvidesRel.In ((m, w), (n, v)) Pi ->
@@ -478,8 +478,8 @@ Module Virtual (N V : UsualOrderedType).
       rewrite !Reduced.DependencyRel.union_spec, !SOdd.mem_filterMap,
         !SOdd.mem_unionMap.
       split.
-      - intros [([[pn pv] [n vs]] & HD & He)
-               | [([[pn pv] [n vs]] & HD & He)
+      - intros [([[n' v] [n vs]] & HD & He)
+               | [([[n' v] [n vs]] & HD & He)
                  | [([p [n vs]] & HD & He) | ([p [n vs]] & HD & He)]]];
           cbn beta iota in He.
         + destruct (provb Pi n vs) eqn:Hb; [discriminate |].
@@ -493,17 +493,17 @@ Module Virtual (N V : UsualOrderedType).
         + apply SOdd.in_if_empty in He; destruct He as [Hb He].
           apply provb_iff in Hb; apply mem_depsDirectBlock in He.
           mem_destruct; eapply DepsDirect; eassumption.
-      - destruct 1 as [pn pv n vs HD Hb | pn pv n vs HD Hb
-                      | p n vs m u v HD HP Hm | p n vs u HD Hb Hu HR].
-        + left; exists ((pn, pv), (n, vs)); split; [exact HD | cbn beta iota].
+      - destruct 1 as [n' v n vs HD Hb | n' v n vs HD Hb
+                      | p n vs m w v HD HP Hm | p n vs u HD Hb Hu HR].
+        + left; exists ((n', v), (n, vs)); split; [exact HD | cbn beta iota].
           destruct (provb Pi n vs) eqn:Hb'; [| reflexivity].
           apply provb_iff in Hb'; contradiction.
-        + right; left; exists ((pn, pv), (n, vs)).
+        + right; left; exists ((n', v), (n, vs)).
           split; [exact HD | cbn beta iota].
           apply provb_iff in Hb; rewrite Hb; reflexivity.
         + right; right; left; exists (p, (n, vs)).
           split; [exact HD | cbn beta iota].
-          apply mem_depsProviderBlock; exists m, u, v; auto.
+          apply mem_depsProviderBlock; exists m, w, v; auto.
         + right; right; right; exists (p, (n, vs)).
           split; [exact HD | cbn beta iota].
           apply SOdd.in_if_empty; rewrite provb_iff.
@@ -571,14 +571,14 @@ Module Virtual (N V : UsualOrderedType).
     Lemma mem_rhoBlock :
       forall Pi (S : Reduced.PackageSet.t) (p : Package.t) (n : N.t)
         (vs : VSet.t)
-             (m : N.t) (w : V.t) (m' : N.t) (p' : Package.t),
-        ProviderRel.In ((m, w), (m', p')) (rhoBlock Pi S p n vs) <->
+             (m : N.t) (w : V.t) (n' : N.t) (p' : Package.t),
+        ProviderRel.In ((m, w), (n', p')) (rhoBlock Pi S p n vs) <->
         (exists v, ProvidesRel.In ((m, w), (n, v)) Pi /\ MemTop v vs /\
            Reduced.PackageSet.In (embedPkg p) S /\
            Reduced.PackageSet.In (Name.Selector p n, Version.Provider m w) S /\
-           m' = n /\ p' = p).
+           n' = n /\ p' = p).
     Proof.
-      intros Pi S p n vs m w m' p'; unfold rhoBlock.
+      intros Pi S p n vs m w n' p'; unfold rhoBlock.
       rewrite SOpr.mem_filterMap.
       split.
       - intros [[[m0 u0] [m1 v]] [Ht Hy]]; cbn [fst snd] in Hy.
@@ -651,38 +651,38 @@ Module Virtual (N V : UsualOrderedType).
       - intros p Hp; apply mem_virtualResolution in Hp.
         exact (embedPkg_mem_real _ _ _ _ (Hsub _ Hp)).
       - apply mem_virtualResolution; exact Hroot.
-      - intros [pn pv] Hp n vs HD.
+      - intros [n' v'] Hp n vs HD.
         apply mem_virtualResolution in Hp.
         destruct (provb Pi n vs) eqn:Hb.
         + apply provb_iff in Hb.
           assert (Hd2 : Reduced.DependencyRel.In
-              (embedPkg (pn, pv),
-               (Name.Selector (pn, pv) n, selectorVersions R Pi n vs))
+              (embedPkg (n', v'),
+               (Name.Selector (n', v') n, selectorVersions R Pi n vs))
               (reduceDeps R D Pi))
             by (apply mem_reduceDeps; apply DepsSelector; assumption).
-          destruct (Hdep _ Hp _ _ Hd2) as [sv [Hsv HsvS]].
-          apply mem_selectorVersions in Hsv.
-          destruct Hsv as [[m [u [v [HP [Hm Hsv]]]]] | [u [Hu [HuR Hsv]]]].
-          * subst sv; right.
-            assert (HqS := Hsel_emb m u (pn, pv) n v vs HD HP Hm HsvS).
-            exists m, u.
+          destruct (Hdep _ Hp _ _ Hd2) as [u' [Hu' Hu'S]].
+          apply mem_selectorVersions in Hu'.
+          destruct Hu' as [[m [w [v [HP [Hm Hu']]]]] | [u [Hu [HuR Hu']]]].
+          * subst u'; right.
+            assert (HqS := Hsel_emb m w (n', v') n v vs HD HP Hm Hu'S).
+            exists m, w.
             split; [apply mem_virtualResolution; exact HqS |].
             exists v; split; [exact Hm |]; split; [exact HP |].
             apply mem_providers.
             exists vs; split; [exact HD |].
             exists v; repeat split; assumption.
-          * subst sv.
+          * subst u'.
             assert (Hd4 : Reduced.DependencyRel.In
-                ((Name.Selector (pn, pv) n, Version.Orig u),
+                ((Name.Selector (n', v') n, Version.Orig u),
                  (Name.Orig n, Reduced.VSet.singleton (Version.Orig u)))
                 (reduceDeps R D Pi))
               by (apply mem_reduceDeps; eapply DepsDirect; eassumption).
-            destruct (Hdep _ HsvS _ _ Hd4) as [w [Hw HwS]].
+            destruct (Hdep _ Hu'S _ _ Hd4) as [w [Hw HwS]].
             apply Reduced.VSet.singleton_spec in Hw; rewrite Hw in HwS.
             left; exists u; split;
               [exact Hu | apply mem_virtualResolution; exact HwS].
         + assert (Hd1 : Reduced.DependencyRel.In
-              (embedPkg (pn, pv), (Name.Orig n, embedVS vs))
+              (embedPkg (n', v'), (Name.Orig n, embedVS vs))
               (reduceDeps R D Pi)).
           { apply mem_reduceDeps; apply DepsOrig; [exact HD |].
             rewrite <- provb_iff, Hb; discriminate. }
@@ -696,13 +696,13 @@ Module Virtual (N V : UsualOrderedType).
         assert (H := Huniq (Name.Orig n)
                        (Version.Orig v) (Version.Orig v') Hv Hv').
         injection H as H; exact H.
-      - intros m u n p Hrho.
+      - intros m w n p Hrho.
         apply mem_providers in Hrho.
         destruct Hrho as [vs [HD [v [Hm [HP [HpS HselS]]]]]].
         split; apply mem_virtualResolution.
-        + exact (Hsel_emb m u p n v vs HD HP Hm HselS).
+        + exact (Hsel_emb m w p n v vs HD HP Hm HselS).
         + exact HpS.
-      - intros m u m' u' n p H1 H2; apply mem_providers in H1, H2.
+      - intros m w m' w' n p H1 H2; apply mem_providers in H1, H2.
         destruct H1 as (vs1 & _ & v1 & _ & _ & _ & Hsel1).
         destruct H2 as (vs2 & _ & v2 & _ & _ & _ & Hsel2).
         assert (E := Huniq _ _ _ Hsel1 Hsel2); injection E as -> ->.
@@ -715,9 +715,9 @@ Module Virtual (N V : UsualOrderedType).
         (Pi : ProvidesRel.t) (p : Package.t) (n : N.t) (vs : VSet.t) :
           PackageSet.t :=
       SOkp.filterExists
-        (fun q '(q', (m, v)) =>
+        (fun q '(q', (n', v)) =>
             andb (PackageEqb.eqb q' q)
-              (andb (NEqb.eqb m n)
+              (andb (NEqb.eqb n' n)
                  (andb (memTopb v vs) (ProviderRel.mem (q, (n, p)) rho))))
         Pi S_Pi.
 
@@ -731,7 +731,7 @@ Module Virtual (N V : UsualOrderedType).
       intros S_Pi rho Pi p n vs q; unfold rhoProviders.
       rewrite SOkp.mem_filterExists; apply and_iff_compat_l.
       split.
-      - intros [[q' [m v]] [Ht Hb]]; cbn beta iota in Hb.
+      - intros [[q' [n' v]] [Ht Hb]]; cbn beta iota in Hb.
         rewrite !Bool.andb_true_iff, PackageEqb.eqb_true_iff, NEqb.eqb_true_iff,
           memTopb_iff, ProviderRel.mem_spec in Hb.
         destruct Hb as (-> & -> & Hm & Hr); exists v; auto.
@@ -895,8 +895,8 @@ Module Virtual (N V : UsualOrderedType).
               [exact HD | exact Hb | exact Hu | apply Hsub; exact HuS].
       - apply mem_coreResolution_embed; exact Hroot.
       - intros p' Hp'; apply mem_coreResolution in Hp'.
-        destruct Hp' as [pn pv HpS | p0 n0 vs0 HD0 HpS0 Hb0];
-          intros m' ws Hd; apply mem_reduceDeps in Hd.
+        destruct Hp' as [n' v' HpS | p0 n0 vs0 HD0 HpS0 Hb0];
+          intros m' vs' Hd; apply mem_reduceDeps in Hd.
         + inversion Hd as [pn1 pv1 n vs HD Hb | pn1 pv1 n vs HD Hb | |];
             subst.
           * destruct (Hclo _ HpS _ _ HD)
@@ -918,7 +918,7 @@ Module Virtual (N V : UsualOrderedType).
             (eexists; split; [apply SOvv.singleton_in; reflexivity |]).
           * exact (mem_coreResolution_embed _ _ _ _ _ HmwS).
           * exact (mem_coreResolution_embed _ _ _ _ _ HuS).
-      - intros n cv1 cv2 H1 H2.
+      - intros n v v' H1 H2.
         apply mem_coreResolution in H1; apply mem_coreResolution in H2.
         inversion H1 as [n1 v1 HS1 | p1 n1 vs1 HD1 _ _]; subst;
           inversion H2 as [n2 v2 HS2 | p2 n2 vs2 HD2 _ _]; subst.
@@ -1068,15 +1068,15 @@ Module Virtual (N V : UsualOrderedType).
       Proof.
         intros R Pi Dp n vs Hn; apply Reduced.VSet.ext; intro u'.
         rewrite !mem_selectorVersions; split.
-        - intros [[m [u [v [Hin [Hm ->]]]]] | [u [Hu [HR ->]]]].
+        - intros [[m [w [v [Hin [Hm ->]]]]] | [u [Hu [HR ->]]]].
           + apply mem_provPreimage in Hin; destruct Hin as [Hin _].
-            left; exists m, u, v;
+            left; exists m, w, v;
               split; [exact Hin | split; [exact Hm | reflexivity]].
           + apply mem_realPreimage in HR; destruct HR as [HR _].
             right; exists u;
               split; [exact Hu | split; [exact HR | reflexivity]].
-        - intros [[m [u [v [Hin [Hm ->]]]]] | [u [Hu [HR ->]]]].
-          + left; exists m, u, v.
+        - intros [[m [w [v [Hin [Hm ->]]]]] | [u [Hu [HR ->]]]].
+          + left; exists m, w, v.
             split; [apply mem_provPreimage; split; [exact Hin | exact Hn] |].
             split; [exact Hm | reflexivity].
           + right; exists u; split; [exact Hu |].
@@ -1108,15 +1108,15 @@ Module Virtual (N V : UsualOrderedType).
             (reduceDeps (realPreimage R Dp) Dp (provPreimage Pi Dp))
             (embedPkg p).
       Proof.
-        intros R D Pi [pn pv]; cbv zeta; cbn [embedPkg].
+        intros R D Pi [n' v]; cbv zeta; cbn [embedPkg].
         assert (Hn : forall n vs,
-          Source.DependencyRel.In ((pn, pv), (n, vs)) D ->
+          Source.DependencyRel.In ((n', v), (n, vs)) D ->
                   hasDepNameb (DependencyRelFibred.tailFibre D
-                    (pn, pv)) n = true).
-        { intros n vs HD; apply hasDepNameb_iff; exists (pn, pv), vs.
+                    (n', v)) n = true).
+        { intros n vs HD; apply hasDepNameb_iff; exists (n', v), vs.
           apply DependencyRelFibred.mem_tailFibre; split;
             [exact HD | reflexivity]. }
-        apply Reduced.dependees_ext; intros [m ws]; rewrite !mem_reduceDeps.
+        apply Reduced.dependees_ext; intros [m vs']; rewrite !mem_reduceDeps.
         split; intro H;
           inversion H as [pn1 pv1 n vs HD Hb | pn1 pv1 n vs HD Hb | |]; subst.
         - apply DepsOrig;
@@ -1148,10 +1148,10 @@ Module Virtual (N V : UsualOrderedType).
                  (ProvidesRelFibred.nodeFibre Pi n))
             (Name.Selector p n).
       Proof.
-        intros R D Pi p n; apply Reduced.versions_ext; intro w.
+        intros R D Pi p n; apply Reduced.versions_ext; intro u'.
         rewrite !mem_reduceReal.
         split; intro H;
-          inversion H as [| q n' vs m u v HD HP Hm | q n' vs u HD Hb Hu HuR];
+          inversion H as [| q n' vs m w v HD HP Hm | q n' vs u HD Hb Hu HuR];
           subst.
         - eapply RealProvider; [| | exact Hm].
           + apply DependencyRelFibred.mem_endsFibre;
@@ -1173,18 +1173,18 @@ Module Virtual (N V : UsualOrderedType).
             | exact Hu | exact (PackageSetFibred.tailFibre_subset _ _ _ HuR)].
       Qed.
 
-      Theorem dependees_lookupSelector : forall R D Pi (p : Package.t) n v,
-          Reduced.dependees (reduceDeps R D Pi) (Name.Selector p n, v) =
+      Theorem dependees_lookupSelector : forall R D Pi (p : Package.t) n u',
+          Reduced.dependees (reduceDeps R D Pi) (Name.Selector p n, u') =
           Reduced.dependees
             (reduceDeps (PackageSetFibred.tailFibre R n)
               (DependencyRelFibred.tailFibre D p)
                         (ProvidesRelFibred.nodeFibre Pi n))
-            (Name.Selector p n, v).
+            (Name.Selector p n, u').
       Proof.
-        intros R D Pi p n v; apply Reduced.dependees_ext; intros [m0 ws];
+        intros R D Pi p n u'; apply Reduced.dependees_ext; intros [m' vs'];
           rewrite !mem_reduceDeps.
         split; intro H;
-          inversion H as [| | q n' vs m' u v' HD HP Hm
+          inversion H as [| | q n' vs m w v HD HP Hm
                          | q n' vs u HD Hb Hu HuR]; subst.
         - eapply DepsProvider; [| | exact Hm].
           + apply DependencyRelFibred.mem_tailFibre; split;
