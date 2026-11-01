@@ -39,13 +39,13 @@ Module Core (N V : UsualOrderedType).
     rewrite (SOdh.in_fold _
       (fun e => if Package.eq_dec (fst e) p
                 then DependeeSet.singleton (snd e) else DependeeSet.empty)).
-    2:{ intros [q d] a y; simpl; pose proof (SOdh.empty_in y).
+    2:{ intros [q h'] acc h''; simpl; pose proof (SOdh.empty_in h'').
         destruct (Package.eq_dec q p); rewrite ?SOdh.add_in, ?SOdh.singleton_in;
           tauto. }
     pose proof (SOdh.empty_in h) as E0; split.
-    - intros [H | [[q d] [HeD He]]]; [tauto | simpl in He].
+    - intros [H | [[q h'] [HeD He]]]; [tauto | simpl in He].
       destruct (Package.eq_dec q p) as [-> | _]; [| tauto].
-      apply SOdh.singleton_in in He; subst d; exact HeD.
+      apply SOdh.singleton_in in He; subst h'; exact HeD.
     - intro H; right; exists (p, h); simpl.
       rewrite dec_refl, SOdh.singleton_in; auto.
   Qed.
@@ -196,55 +196,55 @@ Module Core (N V : UsualOrderedType).
     List.find (fun '(n, v) => negb (VSet.mem v (versions n)))
       (PackageSet.elements S).
 
-  Fixpoint adjacentFailure (l : list Package.t) : option Package.t :=
-    match l with
-    | (n, _) :: (((m, w) :: _) as l') =>
-        if N.eq_dec n m then Some (m, w) else adjacentFailure l'
+  Fixpoint adjacentFailure (ps : list Package.t) : option Package.t :=
+    match ps with
+    | (n, _) :: (((m, w) :: _) as ps') =>
+        if N.eq_dec n m then Some (m, w) else adjacentFailure ps'
     | _ => None
     end.
 
   Definition treeOf (S : PackageSet.t) : PackageTree.t :=
     PackageSet.fold PackageTree.add S PackageTree.empty.
 
-  Definition witness (t : PackageTree.t) '((n, vs) : Dependee.t) :
+  Definition witness (S : PackageTree.t) '((n, vs) : Dependee.t) :
       option Package.t :=
-    match List.find (fun v => PackageTree.mem (n, v) t) (VSet.elements vs) with
+    match List.find (fun v => PackageTree.mem (n, v) S) (VSet.elements vs) with
     | Some v => Some (n, v)
     | None => None
     end.
 
-  Definition rootFailure (t : PackageTree.t) (Q : DependeeSet.t)
+  Definition rootFailure (S : PackageTree.t) (Q : DependeeSet.t)
     : option Dependee.t :=
     List.find
-      (fun h => match witness t h with Some _ => false | None => true end)
+      (fun h => match witness S h with Some _ => false | None => true end)
       (DependeeSet.elements Q).
 
-  Fixpoint edgesOf (t : PackageTree.t) (hs : list Dependee.t)
+  Fixpoint edgesOf (S : PackageTree.t) (hs : list Dependee.t)
     : Dependee.t + list Package.t :=
     match hs with
     | nil => inr nil
     | h :: hs' =>
-        match witness t h with
+        match witness S h with
         | None => inl h
         | Some q =>
-            match edgesOf t hs' with
+            match edgesOf S hs' with
             | inl h' => inl h'
             | inr qs => inr (q :: qs)
             end
         end
     end.
 
-  Fixpoint closureFailure (t : PackageTree.t)
+  Fixpoint closureFailure (S : PackageTree.t)
       (dependees : Package.t -> DependeeSet.t)
       (ps : list Package.t) :
         (Package.t * Dependee.t) + list (Package.t * Package.t) :=
     match ps with
     | nil => inr nil
     | p :: ps' =>
-        match edgesOf t (DependeeSet.elements (dependees p)) with
+        match edgesOf S (DependeeSet.elements (dependees p)) with
         | inl h => inl (p, h)
         | inr qs =>
-            match closureFailure t dependees ps' with
+            match closureFailure S dependees ps' with
             | inl f => inl f
             | inr es => inr (List.map (fun q => (p, q)) qs ++ es)
             end
@@ -271,11 +271,11 @@ Module Core (N V : UsualOrderedType).
         if changed then closeUnder k es seen' else seen'
     end.
 
-  Definition queryWitnesses (t : PackageTree.t) (Q : DependeeSet.t) :
+  Definition queryWitnesses (S : PackageTree.t) (Q : DependeeSet.t) :
       PackageTree.t :=
     DependeeSet.fold
       (fun h acc =>
-         match witness t h with Some q => PackageTree.add q acc |
+         match witness S h with Some q => PackageTree.add q acc |
            None => acc end)
       Q PackageTree.empty.
 
@@ -288,16 +288,16 @@ Module Core (N V : UsualOrderedType).
         match adjacentFailure (PackageSet.elements S) with
         | Some p => Some (CheckVersionUnique p)
         | None =>
-            let t := treeOf S in
-            match rootFailure t Q with
+            let S' := treeOf S in
+            match rootFailure S' Q with
             | Some h => Some (CheckRootMem h)
             | None =>
-                match closureFailure t dependees (PackageSet.elements S) with
+                match closureFailure S' dependees (PackageSet.elements S) with
                 | inl (p, h) => Some (CheckDepClosure p h)
                 | inr es =>
                     let seen :=
                       closeUnder (PackageSet.cardinal S + 1) es
-                        (queryWitnesses t Q) in
+                        (queryWitnesses S' Q) in
                     match List.find (fun p => negb (PackageTree.mem p seen))
                             (PackageSet.elements S) with
                     | Some p => Some (CheckReached p)
@@ -333,86 +333,86 @@ Module Core (N V : UsualOrderedType).
         List.In h (DependeeSet.elements hs) <-> DependeeSet.In h hs.
     Proof.
       intros hs h; rewrite <- DependeeSet.elements_spec1, SetoidList.InA_alt.
-      split; [intro H; exists h; auto | intros [g [-> H]]; exact H].
+      split; [intro H; exists h; auto | intros [h' [-> H]]; exact H].
     Qed.
 
-    Lemma in_elements_tree : forall t p,
-        List.In p (PackageTree.elements t) <-> PackageTree.In p t.
+    Lemma in_elements_tree : forall S p,
+        List.In p (PackageTree.elements S) <-> PackageTree.In p S.
     Proof.
-      intros t p; rewrite <- PackageTree.elements_spec1, SetoidList.InA_alt.
+      intros S p; rewrite <- PackageTree.elements_spec1, SetoidList.InA_alt.
       split; [intro H; exists p; auto | intros [q [-> H]]; exact H].
     Qed.
 
-    Lemma mem_tree : forall t p, PackageTree.mem p t = true <->
-        PackageTree.In p t.
-    Proof. intros t p; apply PackageTree.mem_spec. Qed.
+    Lemma mem_tree : forall S p, PackageTree.mem p S = true <->
+        PackageTree.In p S.
+    Proof. intros S p; apply PackageTree.mem_spec. Qed.
 
-    Lemma mem_tree_false : forall t p,
-        PackageTree.mem p t = false <-> ~ PackageTree.In p t.
+    Lemma mem_tree_false : forall S p,
+        PackageTree.mem p S = false <-> ~ PackageTree.In p S.
     Proof.
-      intros t p; rewrite <- mem_tree; destruct (PackageTree.mem p t);
+      intros S p; rewrite <- mem_tree; destruct (PackageTree.mem p S);
         split; congruence.
     Qed.
 
-    Lemma in_add_tree : forall t p q,
-        PackageTree.In q (PackageTree.add p t) <-> q = p \/ PackageTree.In q t.
-    Proof. intros t p q; apply PackageTree.add_spec. Qed.
+    Lemma in_add_tree : forall S p q,
+        PackageTree.In q (PackageTree.add p S) <-> q = p \/ PackageTree.In q S.
+    Proof. intros S p q; apply PackageTree.add_spec. Qed.
 
     Lemma mem_treeOf : forall S p, PackageTree.In p (treeOf S) <->
         PackageSet.In p S.
     Proof.
       intros S p; unfold treeOf;
         rewrite PackageSet.fold_spec, <- in_elements_pkg.
-      assert (H : forall l t,
+      assert (H : forall ps S',
           PackageTree.In p
-            (List.fold_left (fun a e => PackageTree.add e a) l t) <->
-          PackageTree.In p t \/ List.In p l).
-      { induction l as [| a l IH]; intro t; cbn; [tauto |].
+            (List.fold_left (fun acc p' => PackageTree.add p' acc) ps S') <->
+          PackageTree.In p S' \/ List.In p ps).
+      { induction ps as [| p' ps IH]; intro S'; cbn; [tauto |].
         rewrite IH, in_add_tree; split;
           [intros [[-> | H] | H]; auto | intros [H | [-> | H]]; auto]. }
       rewrite H; pose proof (PackageTree.empty_spec (a := p)); tauto.
     Qed.
 
-    Lemma witness_some : forall t (n : N.t) (vs : VSet.t) q,
-        witness t (n, vs) = Some q ->
-        exists v, q = (n, v) /\ VSet.In v vs /\ PackageTree.In (n, v) t.
+    Lemma witness_some : forall S (n : N.t) (vs : VSet.t) q,
+        witness S (n, vs) = Some q ->
+        exists v, q = (n, v) /\ VSet.In v vs /\ PackageTree.In (n, v) S.
     Proof.
-      intros t n vs q; unfold witness; cbn beta iota.
+      intros S n vs q; unfold witness; cbn beta iota.
       destruct (List.find _ _) as [v |] eqn:E; [| discriminate].
       intro H; injection H as <-; apply List.find_some in E.
       destruct E as [Hv Hm]; exists v; split; [reflexivity |].
       split; [apply in_elements_vset; exact Hv | apply mem_tree; exact Hm].
     Qed.
 
-    Lemma witness_none : forall t (n : N.t) (vs : VSet.t),
-        witness t (n, vs) = None ->
-        forall v, VSet.In v vs -> ~ PackageTree.In (n, v) t.
+    Lemma witness_none : forall S (n : N.t) (vs : VSet.t),
+        witness S (n, vs) = None ->
+        forall v, VSet.In v vs -> ~ PackageTree.In (n, v) S.
     Proof.
-      intros t n vs; unfold witness; cbn beta iota.
+      intros S n vs; unfold witness; cbn beta iota.
       destruct (List.find _ _) as [v |] eqn:E; [discriminate |].
       intros _ v Hv Ht; rewrite find_none_iff in E.
       apply in_elements_vset in Hv; specialize (E v Hv); cbn beta in E.
       apply mem_tree_false in E; exact (E Ht).
     Qed.
 
-    Lemma witness_met : forall t (n : N.t) (vs : VSet.t) (v : V.t),
-        VSet.In v vs -> PackageTree.In (n, v) t ->
-        exists q, witness t (n, vs) = Some q.
+    Lemma witness_met : forall S (n : N.t) (vs : VSet.t) (v : V.t),
+        VSet.In v vs -> PackageTree.In (n, v) S ->
+        exists q, witness S (n, vs) = Some q.
     Proof.
-      intros t n vs v Hv Ht; destruct (witness t (n, vs)) as [q |] eqn:E;
+      intros S n vs v Hv Ht; destruct (witness S (n, vs)) as [q |] eqn:E;
         [exists q; reflexivity |].
-      destruct (witness_none t n vs E v Hv Ht).
+      destruct (witness_none S n vs E v Hv Ht).
     Qed.
 
-    Lemma adjacentFailure_none : forall l, Sorted Package.lt l ->
-        adjacentFailure l = None <->
+    Lemma adjacentFailure_none : forall ps, Sorted Package.lt ps ->
+        adjacentFailure ps = None <->
         (forall (n : N.t) (v v' : V.t),
-            List.In (n, v) l -> List.In (n, v') l -> v = v').
+            List.In (n, v) ps -> List.In (n, v') ps -> v = v').
     Proof.
-      intros l Hs; apply Sorted_StronglySorted in Hs;
+      intros ps Hs; apply Sorted_StronglySorted in Hs;
         [| intros x y z; apply StrictOrder_Transitive].
-      induction Hs as [| [n v] l Hs IH Hall]; [cbn; split; [tauto | reflexivity] |].
-      destruct l as [| [m w] l].
+      induction Hs as [| [n v] ps Hs IH Hall]; [cbn; split; [tauto | reflexivity] |].
+      destruct ps as [| [m w] ps].
       - cbn; split; [| reflexivity].
         intros _ n' u u' [Hu | []] [Hu' | []]; congruence.
       - pose proof (List.Forall_inv Hall) as Hlt.
@@ -423,7 +423,7 @@ Module Core (N V : UsualOrderedType).
             [contradiction |].
           rewrite IH; split.
           * intros Hu n' u u' Hu1 Hu2.
-            assert (Hh : forall u'', List.In (n', u'') ((m, w) :: l) ->
+            assert (Hh : forall u'', List.In (n', u'') ((m, w) :: ps) ->
                        n' <> n).
             { intros u'' Hin ->.
               apply Sorted.StronglySorted_inv in Hs; destruct Hs as [_ Hs'].
@@ -453,70 +453,71 @@ Module Core (N V : UsualOrderedType).
       unfold VersionUnique; setoid_rewrite in_elements_pkg; reflexivity.
     Qed.
 
-    Lemma edgesOf_inl : forall t hs h,
-        edgesOf t hs = inl h -> List.In h hs /\ witness t h = None.
+    Lemma edgesOf_inl : forall S hs h,
+        edgesOf S hs = inl h -> List.In h hs /\ witness S h = None.
     Proof.
-      intros t hs; induction hs as [| g hs IH]; intros h; cbn; [discriminate |].
-      destruct (witness t g) as [q |] eqn:Eg.
-      - destruct (edgesOf t hs) as [h' | qs] eqn:E; [| discriminate].
+      intros S hs; induction hs as [| h'' hs IH]; intros h; cbn;
+        [discriminate |].
+      destruct (witness S h'') as [q |] eqn:Eh''.
+      - destruct (edgesOf S hs) as [h' | qs] eqn:E; [| discriminate].
         intro H; injection H as ->; destruct (IH h eq_refl) as [Hin Hw].
         split; [right; exact Hin | exact Hw].
-      - intro H; injection H as ->; split; [left; reflexivity | exact Eg].
+      - intro H; injection H as ->; split; [left; reflexivity | exact Eh''].
     Qed.
 
-    Lemma edgesOf_inr : forall t hs qs,
-        edgesOf t hs = inr qs ->
-        (forall h, List.In h hs -> exists q, witness t h = Some q /\ List.In q qs)
+    Lemma edgesOf_inr : forall S hs qs,
+        edgesOf S hs = inr qs ->
+        (forall h, List.In h hs -> exists q, witness S h = Some q /\ List.In q qs)
         /\ (forall q, List.In q qs ->
-            exists h, List.In h hs /\ witness t h = Some q).
+            exists h, List.In h hs /\ witness S h = Some q).
     Proof.
-      intros t hs; induction hs as [| g hs IH]; intros qs; cbn.
+      intros S hs; induction hs as [| h' hs IH]; intros qs; cbn.
       - intro H; injection H as <-; split; [intros _ [] | intros _ []].
-      - destruct (witness t g) as [q |] eqn:Eg; [| discriminate].
-        destruct (edgesOf t hs) as [h' | qs'] eqn:E; [discriminate |].
+      - destruct (witness S h') as [q |] eqn:Eh'; [| discriminate].
+        destruct (edgesOf S hs) as [h'' | qs'] eqn:E; [discriminate |].
         intro H; injection H as <-; destruct (IH qs' eq_refl) as [H1 H2].
         split.
-        + intros h Hh; destruct Hh as [Hg | Hh];
-            [subst h; exists q; split; [exact Eg | left; reflexivity] |].
+        + intros h Hh; destruct Hh as [Hh' | Hh];
+            [subst h; exists q; split; [exact Eh' | left; reflexivity] |].
           destruct (H1 h Hh) as [q' [Hq' Hin]]; exists q'.
           split; [exact Hq' | right; exact Hin].
         + intros q' Hq'; destruct Hq' as [Hq | Hq'];
-            [subst q'; exists g; split; [left; reflexivity | exact Eg] |].
+            [subst q'; exists h'; split; [left; reflexivity | exact Eh'] |].
           destruct (H2 q' Hq') as [h [Hh Hw]]; exists h.
           split; [right; exact Hh | exact Hw].
     Qed.
 
-    Lemma closureFailure_inl : forall t dependees ps p h,
-        closureFailure t dependees ps = inl (p, h) ->
-        List.In p ps /\ DependeeSet.In h (dependees p) /\ witness t h = None.
+    Lemma closureFailure_inl : forall S dependees ps p h,
+        closureFailure S dependees ps = inl (p, h) ->
+        List.In p ps /\ DependeeSet.In h (dependees p) /\ witness S h = None.
     Proof.
-      intros t dependees ps; induction ps as [| p0 ps IH]; intros p h; cbn;
+      intros S dependees ps; induction ps as [| p0 ps IH]; intros p h; cbn;
         [discriminate |].
-      destruct (edgesOf t _) as [h0 | qs] eqn:E.
+      destruct (edgesOf S _) as [h0 | qs] eqn:E.
       - intro H; injection H as Hp Hh; subst p h; apply edgesOf_inl in E.
         destruct E as [Hin Hw]; apply in_elements_hset in Hin.
         split; [left; reflexivity | split; [exact Hin | exact Hw]].
-      - destruct (closureFailure t dependees ps) as [[p' h'] | es] eqn:E';
+      - destruct (closureFailure S dependees ps) as [[p' h'] | es] eqn:E';
           [| discriminate].
         intro H; injection H as Hp Hh; subst p' h'.
         destruct (IH p h eq_refl) as [Hp [Hd Hw]].
         split; [right; exact Hp | split; [exact Hd | exact Hw]].
     Qed.
 
-    Lemma closureFailure_inr : forall t dependees ps es,
-        closureFailure t dependees ps = inr es ->
+    Lemma closureFailure_inr : forall S dependees ps es,
+        closureFailure S dependees ps = inr es ->
         (forall p h, List.In p ps -> DependeeSet.In h (dependees p) ->
-         exists q, witness t h = Some q /\ List.In (p, q) es) /\
+         exists q, witness S h = Some q /\ List.In (p, q) es) /\
         (forall p q, List.In (p, q) es ->
-         exists h, DependeeSet.In h (dependees p) /\ witness t h = Some q).
+         exists h, DependeeSet.In h (dependees p) /\ witness S h = Some q).
     Proof.
-      intros t dependees ps; induction ps as [| p0 ps IH]; intros es; cbn.
+      intros S dependees ps; induction ps as [| p0 ps IH]; intros es; cbn.
       - intro H; injection H as <-; split; [intros _ _ [] | intros _ _ []].
-      - destruct (edgesOf t _) as [h0 | qs] eqn:E; [discriminate |].
-        destruct (closureFailure t dependees ps) as [f | es'] eqn:E';
+      - destruct (edgesOf S _) as [h0 | qs] eqn:E; [discriminate |].
+        destruct (closureFailure S dependees ps) as [f | es'] eqn:E';
           [discriminate |].
         intro H; injection H as <-; destruct (IH es' eq_refl) as [H1 H2].
-        destruct (edgesOf_inr t _ qs E) as [G1 G2]; split.
+        destruct (edgesOf_inr S _ qs E) as [G1 G2]; split.
         + intros p h Hp Hh; destruct Hp as [Hp | Hp].
           * subst p; apply in_elements_hset in Hh.
             destruct (G1 h Hh) as [q [Hw Hq]].
@@ -534,121 +535,124 @@ Module Core (N V : UsualOrderedType).
     Qed.
 
     Lemma step_true : forall es seen,
-        let '(_, b) := step es seen true in b = true.
+        let '(_, changed) := step es seen true in changed = true.
     Proof.
       intro es; induction es as [| [p q] es IH]; intro seen; cbn; [reflexivity |].
       destruct (andb _ _); apply IH.
     Qed.
 
-    Lemma step_mono : forall es seen c x,
-        PackageTree.In x seen ->
-        let '(seen', _) := step es seen c in PackageTree.In x seen'.
+    Lemma step_mono : forall es seen changed p,
+        PackageTree.In p seen ->
+        let '(seen', _) := step es seen changed in PackageTree.In p seen'.
     Proof.
-      intro es; induction es as [| [p q] es IH]; intros seen c x Hx; cbn;
-        [exact Hx |].
-      destruct (andb _ _); apply IH; [apply in_add_tree; right |]; exact Hx.
+      intro es; induction es as [| [p q] es IH]; intros seen changed p' Hp';
+        cbn; [exact Hp' |].
+      destruct (andb _ _); apply IH; [apply in_add_tree; right |]; exact Hp'.
     Qed.
 
-    Lemma step_sound : forall (P : Package.t -> Prop) es seen c,
+    Lemma step_sound : forall (P : Package.t -> Prop) es seen changed,
         (forall p q, List.In (p, q) es -> P p -> P q) ->
-        (forall x, PackageTree.In x seen -> P x) ->
-        let '(seen', _) := step es seen c in
-        forall x, PackageTree.In x seen' -> P x.
+        (forall p, PackageTree.In p seen -> P p) ->
+        let '(seen', _) := step es seen changed in
+        forall p, PackageTree.In p seen' -> P p.
     Proof.
-      intros P es; induction es as [| [p q] es IH]; intros seen c Hes Hs;
+      intros P es; induction es as [| [p q] es IH]; intros seen changed Hes Hs;
         cbn; [exact Hs |].
       destruct (andb _ _) eqn:E; apply IH;
         try (intros p' q' Hin; apply Hes; right; exact Hin); [| exact Hs].
       apply Bool.andb_true_iff in E; destruct E as [Hp _].
       apply mem_tree in Hp.
-      intros x Hx; apply in_add_tree in Hx; destruct Hx as [-> | Hx];
-        [exact (Hes p q (or_introl eq_refl) (Hs p Hp)) | exact (Hs x Hx)].
+      intros p' Hp'; apply in_add_tree in Hp'; destruct Hp' as [-> | Hp'];
+        [exact (Hes p q (or_introl eq_refl) (Hs p Hp)) | exact (Hs p' Hp')].
     Qed.
 
-    Lemma step_false : forall es seen c,
-        let '(seen', b) := step es seen c in
-        b = false ->
-        c = false /\ seen' = seen /\
+    Lemma step_false : forall es seen changed,
+        let '(seen', changed') := step es seen changed in
+        changed' = false ->
+        changed = false /\ seen' = seen /\
         (forall p q, List.In (p, q) es ->
          PackageTree.In p seen -> PackageTree.In q seen).
     Proof.
-      intro es; induction es as [| [p q] es IH]; intros seen c; cbn.
+      intro es; induction es as [| [p q] es IH]; intros seen changed; cbn.
       - intros ->; split; [reflexivity | split; [reflexivity | intros _ _ []]].
       - destruct (andb _ _) eqn:E.
         { pose proof (step_true es (PackageTree.add q seen)) as Ht.
-          destruct (step es (PackageTree.add q seen) true) as [s b].
+          destruct (step es (PackageTree.add q seen) true) as [seen' changed'].
           cbn in Ht |- *.
           intro H; congruence. }
-        pose proof (IH seen c) as IHc; destruct (step es seen c) as [s b].
-        cbn in IHc |- *; intro H; destruct (IHc H) as [Hc [Hf Hcl]].
-        split; [exact Hc | split; [exact Hf |]].
+        pose proof (IH seen changed) as IHchanged;
+          destruct (step es seen changed) as [seen' changed'].
+        cbn in IHchanged |- *; intro H;
+          destruct (IHchanged H) as [Hchanged [Hf Hcl]].
+        split; [exact Hchanged | split; [exact Hf |]].
         intros p' q' [Heq | Hin] Hp'; [| exact (Hcl p' q' Hin Hp')].
         injection Heq as <- <-.
         apply mem_tree in Hp'; rewrite Hp' in E; cbn in E.
         apply Bool.negb_false_iff, mem_tree in E; exact E.
     Qed.
 
-    Lemma step_card : forall es seen c,
-        let '(seen', b) := step es seen c in
+    Lemma step_card : forall es seen changed,
+        let '(seen', changed') := step es seen changed in
         PackageTree.cardinal seen <= PackageTree.cardinal seen' /\
-        (c = false -> b = true ->
+        (changed = false -> changed' = true ->
          PackageTree.cardinal seen < PackageTree.cardinal seen').
     Proof.
-      intro es; induction es as [| [p q] es IH]; intros seen c; cbn.
+      intro es; induction es as [| [p q] es IH]; intros seen changed; cbn.
       - split; [reflexivity | intros -> H; discriminate].
-      - destruct (andb _ _) eqn:E; [| exact (IH seen c)].
+      - destruct (andb _ _) eqn:E; [| exact (IH seen changed)].
         apply Bool.andb_true_iff in E; destruct E as [_ Hq].
         apply Bool.negb_true_iff, mem_tree_false in Hq.
         pose proof (IH (PackageTree.add q seen) true) as IHq.
-        destruct (step es (PackageTree.add q seen) true) as [s b].
+        destruct (step es (PackageTree.add q seen) true) as [seen' changed'].
         cbv beta iota in IHq |- *.
         destruct IHq as [Hle _].
         rewrite (PackageTreeProperties.add_cardinal_2 Hq) in Hle.
         split; [| intros _ _]; Lia.lia.
     Qed.
 
-    Lemma nodup_tree : forall t, List.NoDup (PackageTree.elements t).
+    Lemma nodup_tree : forall S, List.NoDup (PackageTree.elements S).
     Proof.
-      intro t; pose proof (PackageTree.elements_spec2w t) as H.
-      induction H as [| x l Hx _ IH]; constructor; [| exact IH].
-      intro Hin; apply Hx; apply SetoidList.In_InA; [exact eq_equivalence |].
+      intro S; pose proof (PackageTree.elements_spec2w S) as H.
+      induction H as [| p ps Hp _ IH]; constructor; [| exact IH].
+      intro Hin; apply Hp; apply SetoidList.In_InA; [exact eq_equivalence |].
       exact Hin.
     Qed.
 
-    Lemma cardinal_within : forall (t : PackageTree.t) S,
-        (forall x, PackageTree.In x t -> PackageSet.In x S) ->
-        PackageTree.cardinal t <= PackageSet.cardinal S.
+    Lemma cardinal_within : forall (S' : PackageTree.t) S,
+        (forall p, PackageTree.In p S' -> PackageSet.In p S) ->
+        PackageTree.cardinal S' <= PackageSet.cardinal S.
     Proof.
-      intros t S H; rewrite PackageTree.cardinal_spec, PackageSet.cardinal_spec.
+      intros S' S H;
+        rewrite PackageTree.cardinal_spec, PackageSet.cardinal_spec.
       apply List.NoDup_incl_length; [apply nodup_tree |].
-      intros x Hx; apply in_elements_pkg, H, in_elements_tree; exact Hx.
+      intros p Hp; apply in_elements_pkg, H, in_elements_tree; exact Hp.
     Qed.
 
-    Lemma closeUnder_mono : forall fuel es seen x,
-        PackageTree.In x seen -> PackageTree.In x (closeUnder fuel es seen).
+    Lemma closeUnder_mono : forall fuel es seen p,
+        PackageTree.In p seen -> PackageTree.In p (closeUnder fuel es seen).
     Proof.
-      intro fuel; induction fuel as [| k IH]; intros es seen x Hx; cbn;
-        [exact Hx |].
-      pose proof (step_mono es seen false x Hx) as Hm.
-      destruct (step es seen false) as [seen' c]; cbn in Hm.
-      destruct c; [apply IH |]; exact Hm.
+      intro fuel; induction fuel as [| k IH]; intros es seen p Hp; cbn;
+        [exact Hp |].
+      pose proof (step_mono es seen false p Hp) as Hm.
+      destruct (step es seen false) as [seen' changed]; cbn in Hm.
+      destruct changed; [apply IH |]; exact Hm.
     Qed.
 
     Lemma closeUnder_sound : forall (P : Package.t -> Prop) fuel es seen,
         (forall p q, List.In (p, q) es -> P p -> P q) ->
-        (forall x, PackageTree.In x seen -> P x) ->
-        forall x, PackageTree.In x (closeUnder fuel es seen) -> P x.
+        (forall p, PackageTree.In p seen -> P p) ->
+        forall p, PackageTree.In p (closeUnder fuel es seen) -> P p.
     Proof.
       intros P fuel; induction fuel as [| k IH]; intros es seen Hes Hs; cbn;
         [exact Hs |].
       pose proof (step_sound P es seen false Hes Hs) as Hst.
-      destruct (step es seen false) as [seen' c]; cbn in Hst.
-      destruct c; [apply IH; assumption | exact Hst].
+      destruct (step es seen false) as [seen' changed]; cbn in Hst.
+      destruct changed; [apply IH; assumption | exact Hst].
     Qed.
 
     Lemma closeUnder_closed : forall S fuel es seen,
         (forall p q, List.In (p, q) es -> PackageSet.In q S) ->
-        (forall x, PackageTree.In x seen -> PackageSet.In x S) ->
+        (forall p, PackageTree.In p seen -> PackageSet.In p S) ->
         PackageSet.cardinal S < PackageTree.cardinal seen + fuel ->
         forall p q, List.In (p, q) es ->
         PackageTree.In p (closeUnder fuel es seen) ->
@@ -657,36 +661,36 @@ Module Core (N V : UsualOrderedType).
       intros S fuel; induction fuel as [| k IH]; intros es seen Hes Hs Hc.
       - pose proof (cardinal_within seen S Hs); Lia.lia.
       - cbn.
-        pose proof (step_sound (fun x => PackageSet.In x S) es seen false
+        pose proof (step_sound (fun p => PackageSet.In p S) es seen false
                       (fun p q Hin _ => Hes p q Hin) Hs) as Hst.
         pose proof (step_card es seen false) as Hcard.
         pose proof (step_false es seen false) as Hf.
-        destruct (step es seen false) as [seen' c]; cbn in Hst, Hcard, Hf.
+        destruct (step es seen false) as [seen' changed]; cbn in Hst, Hcard, Hf.
         destruct Hcard as [_ Hlt].
-        destruct c.
+        destruct changed.
         + apply IH; [exact Hes | exact Hst |].
           specialize (Hlt eq_refl eq_refl); Lia.lia.
         + destruct (Hf eq_refl) as [_ [-> Hcl]]; exact Hcl.
     Qed.
 
-    Lemma mem_queryWitnesses : forall t Q q,
-        PackageTree.In q (queryWitnesses t Q) <->
-        exists h, DependeeSet.In h Q /\ witness t h = Some q.
+    Lemma mem_queryWitnesses : forall S Q q,
+        PackageTree.In q (queryWitnesses S Q) <->
+        exists h, DependeeSet.In h Q /\ witness S h = Some q.
     Proof.
-      intros t Q q; unfold queryWitnesses; rewrite DependeeSet.fold_spec.
+      intros S Q q; unfold queryWitnesses; rewrite DependeeSet.fold_spec.
       setoid_rewrite <- in_elements_hset.
-      assert (H : forall l acc,
+      assert (H : forall hs acc,
           PackageTree.In q
             (List.fold_left
-               (fun a h => match witness t h with
-                           | Some q' => PackageTree.add q' a
-                           | None => a
-                           end) l acc) <->
-          PackageTree.In q acc \/ exists h, List.In h l /\
-            witness t h = Some q).
-      { induction l as [| h l IH]; intro acc; cbn.
+               (fun acc' h => match witness S h with
+                              | Some q' => PackageTree.add q' acc'
+                              | None => acc'
+                              end) hs acc) <->
+          PackageTree.In q acc \/ exists h, List.In h hs /\
+            witness S h = Some q).
+      { induction hs as [| h hs IH]; intro acc; cbn.
         - split; [tauto | intros [H | [_ [[] _]]]; exact H].
-        - rewrite IH; destruct (witness t h) as [q' |] eqn:E.
+        - rewrite IH; destruct (witness S h) as [q' |] eqn:E.
           + rewrite in_add_tree; split.
             * intros [[Hq | H] | [h' [Hh' Hw]]].
               -- subst q'; right; exists h; split; [left; reflexivity | exact E].
@@ -734,7 +738,7 @@ Module Core (N V : UsualOrderedType).
       (forall p, PackageSet.In p S -> Reached dependees Q S p).
   Proof.
     intros versions dependees Q S; unfold check.
-    set (t := treeOf S).
+    set (S' := treeOf S).
     assert (Hsub : subsetFailure versions S = None <->
                    forall (n : N.t) (v : V.t), PackageSet.In (n, v) S ->
                    VSet.In v (versions n)).
@@ -743,24 +747,24 @@ Module Core (N V : UsualOrderedType).
         apply Bool.negb_false_iff, VSet.mem_spec in H; exact H.
       - intros H [n v] Hin; apply in_elements_pkg in Hin.
         apply Bool.negb_false_iff, VSet.mem_spec, H; exact Hin. }
-    assert (Hroot : rootFailure t Q = None <->
+    assert (Hroot : rootFailure S' Q = None <->
                     forall (n : N.t) (vs : VSet.t), DependeeSet.In (n, vs) Q ->
                     exists v, VSet.In v vs /\ PackageSet.In (n, v) S).
     { unfold rootFailure; rewrite find_none_iff; split.
       - intros H n vs Hin; apply in_elements_hset in Hin; specialize (H _ Hin).
-        destruct (witness t (n, vs)) as [q |] eqn:E; [| discriminate].
+        destruct (witness S' (n, vs)) as [q |] eqn:E; [| discriminate].
         apply witness_some in E; destruct E as [v [_ [Hv Ht]]].
         exists v; split; [exact Hv | apply mem_treeOf; exact Ht].
       - intros H [n vs] Hin; apply in_elements_hset in Hin.
         destruct (H n vs Hin) as [v [Hv HS]].
-        apply mem_treeOf in HS; fold t in HS.
-        destruct (witness_met t n vs v Hv HS) as [q ->]; reflexivity. }
+        apply mem_treeOf in HS; fold S' in HS.
+        destruct (witness_met S' n vs v Hv HS) as [q ->]; reflexivity. }
     split.
     - destruct (subsetFailure versions S) eqn:Es; [discriminate |].
       destruct (adjacentFailure (PackageSet.elements S)) eqn:Eu;
         [discriminate |].
-      fold t; destruct (rootFailure t Q) eqn:Er; [discriminate |].
-      destruct (closureFailure t dependees (PackageSet.elements S))
+      fold S'; destruct (rootFailure S' Q) eqn:Er; [discriminate |].
+      destruct (closureFailure S' dependees (PackageSet.elements S))
         as [[p h] | es] eqn:Ec; [discriminate |].
       destruct (List.find _ _) as [p |] eqn:Ef; [discriminate |].
       intros _.
@@ -780,30 +784,30 @@ Module Core (N V : UsualOrderedType).
           apply witness_some in Hw; destruct Hw as [v [-> [Hv Ht]]].
           apply mem_treeOf in Ht.
           exact (reached_dependee dependees Q S p' n vs v Hr Hd Hv Ht).
-        * intros x Hx; apply mem_queryWitnesses in Hx.
-          destruct Hx as [[n vs] [HQ Hw]].
+        * intros p' Hp''; apply mem_queryWitnesses in Hp''.
+          destruct Hp'' as [[n vs] [HQ Hw]].
           apply witness_some in Hw; destruct Hw as [v [-> [Hv Ht]]].
           apply mem_treeOf in Ht; exact (reached_query dependees Q S n vs v HQ Hv Ht).
     - intros [Hv [Hu [HQ [Hclo Hreach]]]].
       rewrite (proj2 Hsub Hv), (proj2 (adjacentFailure_unique S) Hu).
-      fold t; rewrite (proj2 Hroot HQ).
-      destruct (closureFailure t dependees (PackageSet.elements S))
+      fold S'; rewrite (proj2 Hroot HQ).
+      destruct (closureFailure S' dependees (PackageSet.elements S))
         as [[p h] | es] eqn:Ec.
       + apply closureFailure_inl in Ec; destruct Ec as [Hp [Hd Hw]].
         destruct h as [n vs]; apply in_elements_pkg in Hp.
         destruct (Hclo p Hp n vs Hd) as [v [Hvs HS]].
-        apply mem_treeOf in HS; destruct (witness_none t n vs Hw v Hvs HS).
+        apply mem_treeOf in HS; destruct (witness_none S' n vs Hw v Hvs HS).
       + destruct (closureFailure_inr _ _ _ _ Ec) as [Hc1 Hc2].
         assert (Hes : forall p q, List.In (p, q) es -> PackageSet.In q S).
         { intros p q Hin; destruct (Hc2 p q Hin) as [[n vs] [_ Hw]].
           apply witness_some in Hw; destruct Hw as [v [-> [_ Ht]]].
           apply mem_treeOf; exact Ht. }
-        assert (H0 : forall x, PackageTree.In x (queryWitnesses t Q) ->
-                     PackageSet.In x S).
-        { intros x Hx; apply mem_queryWitnesses in Hx.
-          destruct Hx as [[n vs] [_ Hw]]; apply witness_some in Hw.
+        assert (H0 : forall p, PackageTree.In p (queryWitnesses S' Q) ->
+                     PackageSet.In p S).
+        { intros p Hp; apply mem_queryWitnesses in Hp.
+          destruct Hp as [[n vs] [_ Hw]]; apply witness_some in Hw.
           destruct Hw as [v [-> [_ Ht]]]; apply mem_treeOf; exact Ht. }
-        set (seen := closeUnder _ es (queryWitnesses t Q)).
+        set (seen := closeUnder _ es (queryWitnesses S' Q)).
         assert (Hcl : forall p q, List.In (p, q) es -> PackageTree.In p seen ->
                       PackageTree.In q seen).
         { apply (closeUnder_closed S); [exact Hes | exact H0 | Lia.lia]. }
@@ -813,7 +817,7 @@ Module Core (N V : UsualOrderedType).
           - apply closeUnder_mono, mem_queryWitnesses.
             exists (n, vs); split; [exact HQn |].
             apply mem_treeOf in HS as Ht.
-            destruct (witness_met t n vs v Hvs Ht) as [q Hw].
+            destruct (witness_met S' n vs v Hvs Ht) as [q Hw].
             rewrite (witness_unique S n vs v q Hu HS Hw) in Hw; exact Hw.
           - destruct (Hc1 p (n, vs)) as [q [Hw Hin]];
               [apply in_elements_pkg; exact (reached_in _ _ _ _ Hr) | exact Hd |].
@@ -865,10 +869,10 @@ Module Core (N V : UsualOrderedType).
       IsResolution R D r S /\
       (forall p, PackageSet.In p S -> Reached dependees (rootQuery r) S p).
   Proof.
-    intros R D versions dependees [rn rv] S HD HR Hstep Hr.
+    intros R D versions dependees [n_r v_r] S HD HR Hstep Hr.
     assert (Hq : forall (n : N.t) (vs : VSet.t),
-               DependeeSet.In (n, vs) (rootQuery (rn, rv)) ->
-               n = rn /\ forall v, VSet.In v vs <-> v = rv).
+               DependeeSet.In (n, vs) (rootQuery (n_r, v_r)) ->
+               n = n_r /\ forall v, VSet.In v vs <-> v = v_r).
     { intros n vs H; cbn [rootQuery] in H; apply DependeeSet.singleton_spec in H.
       injection H as -> ->; split; [reflexivity |].
       intro v; apply VSet.singleton_spec. }
@@ -878,7 +882,7 @@ Module Core (N V : UsualOrderedType).
       apply (check_resolution R D) in Hc; [| exact HD | | exact Hstep].
       + destruct Hc as [_ [_ Hres]]; split; [| exact Hreach].
         apply Hres.
-        destruct (Hroot rn (VSet.singleton rv)) as [v [Hv HS]];
+        destruct (Hroot n_r (VSet.singleton v_r)) as [v [Hv HS]];
           [apply DependeeSet.singleton_spec; reflexivity |].
         apply VSet.singleton_spec in Hv; subst v; exact HS.
       + intros n vs v Hn Hvs _; destruct (Hq n vs Hn) as [-> Hvs'].
@@ -887,7 +891,7 @@ Module Core (N V : UsualOrderedType).
       split; [intros n v HS; exact (HR n v (Hsub _ HS)) |].
       split; [exact Hu |]; split.
       + intros n vs Hn; destruct (Hq n vs Hn) as [-> Hvs].
-        exists rv; split; [apply Hvs; reflexivity | exact Hroot].
+        exists v_r; split; [apply Hvs; reflexivity | exact Hroot].
       + split; [| exact Hreach].
         intros p Hp n vs Hd; apply (HD p _ (Hsub p Hp)) in Hd.
         exact (Hclo p Hp n vs Hd).
@@ -918,7 +922,7 @@ Module Core (N V : UsualOrderedType).
       IsResolution R D r S /\
       (forall p, PackageSet.In p S -> Reached (dependees D) (rootQuery r) S p).
   Proof.
-    intros R D [rn rv] S.
+    intros R D [n_r v_r] S.
     assert (HD : forall p h, PackageSet.In p R ->
                  DependencyRel.In (p, h) D <-> DependeeSet.In h (dependees D p))
       by (intros p h _; rewrite mem_dependees; reflexivity).
@@ -933,13 +937,13 @@ Module Core (N V : UsualOrderedType).
     split.
     - intro Hc; pose proof Hc as Hc'; apply check_spec in Hc'.
       destruct Hc' as [Hv [_ [Hroot _]]].
-      destruct (Hroot rn (VSet.singleton rv)) as [v [Hvs HS]];
+      destruct (Hroot n_r (VSet.singleton v_r)) as [v [Hvs HS]];
         [apply DependeeSet.singleton_spec; reflexivity |].
       apply VSet.singleton_spec in Hvs; subst v.
-      refine (proj1 (check_iff R D _ _ (rn, rv) S HD HR Hstep _) Hc).
+      refine (proj1 (check_iff R D _ _ (n_r, v_r) S HD HR Hstep _) Hc).
       apply mem_versions, Hv; exact HS.
     - intros [Hres Hreach].
-      refine (proj2 (check_iff R D _ _ (rn, rv) S HD HR Hstep
+      refine (proj2 (check_iff R D _ _ (n_r, v_r) S HD HR Hstep
                        (res_subset _ _ _ _ Hres _ (res_root_mem _ _ _ _ Hres)))
                 _).
       split; [exact Hres | exact Hreach].
@@ -977,7 +981,7 @@ Module Core (N V : UsualOrderedType).
                   then if N.eq_dec (fst (snd e)) n
                        then snd (snd e) else VSet.empty
                   else VSet.empty)).
-      2:{ intros [q [m vs]] a y; simpl; pose proof (SOdv.empty_in y).
+      2:{ intros [q [m vs]] acc v'; simpl; pose proof (SOdv.empty_in v').
           destruct (Package.eq_dec q p); [destruct (N.eq_dec m n) |];
             rewrite ?VSet.union_spec; tauto. }
       pose proof (SOdv.empty_in v) as E0; split.
@@ -1028,15 +1032,15 @@ Module Core (N V : UsualOrderedType).
       rewrite (SOdd.in_fold _
         (fun e => DependencyRel.singleton
                     (fst e, (fst (snd e), mergedVS D (fst e) (fst (snd e)))))).
-      2:{ intros [q [m ws]] a y; simpl.
+      2:{ intros [q [m vs']] acc y; simpl.
           rewrite SOdd.add_in, SOdd.singleton_in; tauto. }
       split.
       - intros [H | [e [HeD He]]].
         + exfalso; exact (SOdd.empty_in _ H).
-        + destruct e as [q [m ws]]; rewrite SOdd.singleton_in in He;
+        + destruct e as [q [m vs']]; rewrite SOdd.singleton_in in He;
             simpl in He.
           injection He as -> -> ->.
-          split; [exists ws; exact HeD | reflexivity].
+          split; [exists vs'; exact HeD | reflexivity].
       - intros [[vs0 H0] ->].
         right; exists (p, (n, vs0)); split; [exact H0 | simpl].
         rewrite SOdd.singleton_in; reflexivity.
@@ -1059,7 +1063,7 @@ Module Core (N V : UsualOrderedType).
         + apply mem_merge; split; [exists vs; exact HD | reflexivity].
         + apply mem_mergedVS in Hv; destruct Hv as [_ Hall].
           exists v; split; [apply Hall; exact HD | exact HvS].
-      - intros p Hp m ws Hmem.
+      - intros p Hp m vs Hmem.
         apply mem_merge in Hmem; destruct Hmem as [[vs0 H0] ->].
         destruct (Hdep p Hp m vs0 H0) as [v [Hv HvS]].
         exists v; split; [| exact HvS].
