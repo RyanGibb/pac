@@ -375,7 +375,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         VSet.In v vs.
     Proof.
       intros vs v; unfold embedVS.
-      exact (SOvv.mem_map_inj (fun u => u) vs v (fun x y H => H)).
+      exact (SOvv.mem_map_inj (fun u => u) vs v (fun u w H => H)).
     Qed.
 
     Lemma mem_singVS : forall v u, Reduced.VSet.In u (singVS v) <-> u = v.
@@ -594,8 +594,8 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       Feature.FeaturedSet.
     Definition concurrentFeatureResolution (g : V.t -> G.t)
         (S : Reduced.PackageSet.t) : Feature.FeaturedSet.t :=
-      SOts.filterMap (fun p' =>
-          match p' with
+      SOts.filterMap (fun p =>
+          match p with
           | (Name.GranularOrig n w, v) =>
               if G.eq_dec w (g v) then Some ((n, v), featsOf g n v S) else None
           | _ => None
@@ -713,31 +713,31 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Lemma parent_closure_step :
-      forall RR D r g S P (q : Reduced.Package.t) n v m vs fs
-        (iF : F.t -> Name.t),
-        Reduced.IsResolution RR D r S -> Reduced.PackageSet.In q S ->
+      forall R D r g S pi (q : Reduced.Package.t) n v m vs fs
+        (j : F.t -> Name.t),
+        Reduced.IsResolution R D r S -> Reduced.PackageSet.In q S ->
         (forall u, VSet.In u vs ->
            Reduced.PackageSet.In (Name.Intermediate n v m, u) S ->
-           ParentRel.In ((m, u), (n, v)) P) ->
+           ParentRel.In ((m, u), (n, v)) pi) ->
         Reduced.DependencyRel.In (q, (Name.Intermediate n v m, embedVS vs)) D ->
         (forall u, VSet.In u vs ->
            Reduced.DependencyRel.In ((Name.Intermediate n v m, u),
                         (Name.GranularOrig m (g u), singVS u)) D) ->
         (forall f, Feature.FSet.In f fs ->
-           Reduced.DependencyRel.In (q, (iF f, embedVS vs)) D) ->
+           Reduced.DependencyRel.In (q, (j f, embedVS vs)) D) ->
         (forall f u, Feature.FSet.In f fs -> VSet.In u vs ->
            Reduced.DependencyRel.In
-             ((iF f, u), (Name.Intermediate n v m, singVS u)) D) ->
+             ((j f, u), (Name.Intermediate n v m, singVS u)) D) ->
         (forall f u, Feature.FSet.In f fs -> VSet.In u vs ->
-           Reduced.DependencyRel.In ((iF f, u),
+           Reduced.DependencyRel.In ((j f, u),
                         (Name.GranularFeatPkg m f (g u), singVS u)) D) ->
         exists u, VSet.In u vs /\
           (exists fs', Feature.FSet.Subset fs fs' /\
              Feature.FeaturedSet.In ((m, u), fs')
                (concurrentFeatureResolution g S)) /\
-          ParentRel.In ((m, u), (n, v)) P.
+          ParentRel.In ((m, u), (n, v)) pi.
     Proof.
-      intros RR D r g S P q n v m vs fs iF [_ _ Hdep Huniq] HqS Hin Hd
+      intros R D r g S pi q n v m vs fs j [_ _ Hdep Huniq] HqS Hin Hd
         Hto Hfd Hback Hfwd.
       destruct (Hdep _ HqS _ _ Hd) as [u [Hu HiS]]; rewrite mem_embedVS in Hu.
       destruct (Hdep _ HiS _ _ (Hto u Hu)) as [w [Hw HoS]].
@@ -771,7 +771,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Proof.
       intros R support Df Da g r S Hnosupp Hres.
       pose proof Hres as [Hsub Hroot Hdep Huniq].
-      destruct r as [rn rv].
+      destruct r as [n_r v_r].
       unfold embedOrigPkg in Hroot; simpl in Hroot.
       assert (HorigR : forall n v,
                  Reduced.PackageSet.In (Name.GranularOrig n (g v), v) S ->
@@ -792,9 +792,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         rewrite mem_concurrentFeatureResolution in Hmem.
         destruct Hmem as [HS _].
         exact (HorigR n v HS).
-      - assert (Hfe : featsOf g rn rv S = Feature.FSet.empty).
+      - assert (Hfe : featsOf g n_r v_r S = Feature.FSet.empty).
         { apply Feature.FSet.ext; intro f; rewrite featsOf_spec; split; intro H.
-          - exfalso; exact (Hnosupp f (proj1 (HfeatSup rn f rv H))).
+          - exfalso; exact (Hnosupp f (proj1 (HfeatSup n_r f v_r H))).
           - exfalso; exact (Feature.FSet.empty_spec H). }
         rewrite <- Hfe.
         rewrite mem_concurrentFeatureResolution; split;
@@ -826,9 +826,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             | eapply EdgeADepToInterFeat | eapply EdgeAInterFeatToInter
             | eapply EdgeAInterToFeat]; eassumption.
       - intros m u u' p H1 H2.
-        destruct p as [pn pv].
+        destruct p as [n v].
         apply mem_parents in H1, H2.
-        exact (Huniq (Name.Intermediate pn pv m) _ _ (proj1 H1) (proj1 H2)).
+        exact (Huniq (Name.Intermediate n v m) _ _ (proj1 H1) (proj1 H2)).
       - intros n v v' fs fs' H1 H2 Hne Hg.
         rewrite mem_concurrentFeatureResolution in H1, H2.
         destruct H1 as [HS1 _]; destruct H2 as [HS2 _].
@@ -944,8 +944,8 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       intros S_CF p; unfold inSb.
       rewrite Feature.FeaturedSet.exists_spec'.
       unfold Feature.FeaturedSet.Exists; split.
-      - intros [[q fsq] [Hq Hb]]; cbn beta iota in Hb.
-        apply PackageEqb.eqb_true_iff in Hb as ->; exists fsq; exact Hq.
+      - intros [[q fs_q] [Hq Hb]]; cbn beta iota in Hb.
+        apply PackageEqb.eqb_true_iff in Hb as ->; exists fs_q; exact Hq.
       - intros [fs_p H]; exists (p, fs_p); split;
           [exact H | apply PackageEqb.eqb_refl].
     Qed.
@@ -1042,7 +1042,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Proof.
       intros R support Df Da g r S_CF pi Hres.
       destruct Hres as [Hsubset Hrootm [Hpc Hpca] Hpif Hvg Hfu Hsm _].
-      destruct r as [rn rv].
+      destruct r as [n_r v_r].
       constructor.
       - intros q Hq; apply mem_coreResolution in Hq; apply mem_reduceReal.
         destruct Hq as [n v fs HS | n v fs f HS Hf | n v m vs fs u HD Hu _
@@ -1058,7 +1058,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         + eapply RealAInterA; eassumption.
       - apply mem_coreResolution; unfold embedOrigPkg.
         eapply CoreOrig; exact Hrootm.
-      - intros q Hq m' ws Hd.
+      - intros q Hq m' vs' Hd.
         apply mem_coreResolution in Hq; apply mem_reduceDeps in Hd.
         destruct Hq as [n v fs HS | n v fs f HS Hf
           | n v m vs fs u HD Hu Hc | n v f m vs fs u HD Hu Hc
@@ -1109,7 +1109,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           * apply activeb_iff in Hc as [_ [[fs' [Hsub' HS']] _]].
             eapply CoreFeatPkg; [exact HS' | exact (Hsub' _ Hf')].
           * eapply CoreAInter; [exact HD | exact Hu | exact Hc].
-      - intros n cv1 cv2 H1 H2.
+      - intros n v v' H1 H2.
         apply mem_coreResolution in H1, H2.
         inversion H1; subst; inversion H2; subst;
           repeat match goal with
@@ -1318,7 +1318,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             (Name.GranularOrig n (g v), v).
       Proof.
         intros R support Df Da g n v; apply Reduced.dependees_ext;
-          intros [m ws].
+          intros [m vs].
         split; [| apply reduceDeps_mono;
                   [apply PackageSet.empty_subset
                   | apply Feature.SupportRel.empty_subset
@@ -1369,7 +1369,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             (Name.GranularFeatPkg n f (g v), v).
       Proof.
         intros R support Df Da g n v f; apply Reduced.dependees_ext;
-          intros [m ws].
+          intros [m vs].
         split; [| apply reduceDeps_mono;
                   [apply PackageSetFibred.idFibre_subset
                   | apply SupportRelFibred.idFibre_subset
@@ -1412,7 +1412,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           eapply Feature.Reduction.mem_reduceReal_featPkg; eassumption. }
         assert (PackageSetFibred.idFibre R (n, v) =
           PackageSet.singleton (n, v)) as ER.
-        { apply PackageSet.ext; intro x.
+        { apply PackageSet.ext; intro p.
           rewrite PackageSetFibred.mem_idFibre, PackageSet.singleton_spec.
           split; [intros [_ E]; exact E
                  | intro E; split; [rewrite E; exact HR | exact E]]. }
@@ -1468,7 +1468,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             (Name.Intermediate n v m, u).
       Proof.
         intros R support Df Da g n v m u.
-        apply Reduced.dependees_ext; intros [m' ws].
+        apply Reduced.dependees_ext; intros [m' vs].
         split; [| apply reduceDeps_mono;
                   [apply PackageSet.empty_subset
                   | apply Feature.SupportRel.empty_subset
@@ -1521,7 +1521,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             (Name.IntermediateF n v m f', u).
       Proof.
         intros R support Df Da g n v m f' u.
-        apply Reduced.dependees_ext; intros [m' ws].
+        apply Reduced.dependees_ext; intros [m' vs].
         split; [| apply reduceDeps_mono;
                   [apply PackageSet.empty_subset
                   | apply Feature.SupportRel.empty_subset
@@ -1576,7 +1576,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             (Name.IntermediateA n v f m f', u).
       Proof.
         intros R support Df Da g n v f m f' u.
-        apply Reduced.dependees_ext; intros [m' ws].
+        apply Reduced.dependees_ext; intros [m' vs].
         split; [| apply reduceDeps_mono;
                   [apply PackageSet.empty_subset
                   | apply Feature.SupportRel.empty_subset
