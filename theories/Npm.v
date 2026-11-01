@@ -3828,7 +3828,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
       Definition linkSubInst (I : Inst) (p p_c : RealPackage.t)
           (a : N.t) : Inst :=
-        subInst I (NSet.add a (NSet.union (dependeeNames I p) (dependeeNames I p_c)))
+        subInst I
+          (NSet.add a (NSet.union (dependeeNames I p) (dependeeNames I p_c)))
           (twoDeps I p p_c) (twoPeers I p p_c).
 
       Theorem versions_lookupLink : forall I a m v a' m' u n,
@@ -3870,7 +3871,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         intros I p p' theta m Hr; unfold slotKey.
         destruct (slotOf I p (p_name theta)) as [d |] eqn:Hd; intro E; inversion E;
           subst; apply NSet.union_spec.
-        - left; apply dependeeNames_spec; exact (proj1 (findDepL_some _ _ _ Hd)).
+        - left; apply dependeeNames_spec;
+            exact (proj1 (findDepL_some _ _ _ Hd)).
         - right; unfold peerNames; apply mem_namesOfL.
           exists theta; split; [exact Hr | reflexivity].
       Qed.
