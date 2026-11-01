@@ -1455,7 +1455,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                  (SOmt.unionMap (fun n =>
                       match n with
                       | Name.Desc _ m _ =>
-                          SOwt.map (fun v => (n, v))
+                          SOwt.map (fun u => (n, u))
                             (embedVS (realVersions (inst_real I) m))
                       | _ => Reduced.PackageSet.empty
                       end)
@@ -1586,40 +1586,40 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma versions_reduceReal : forall I n,
         ReducedName I n -> Reduced.versions (reduceReal I) n = versions I n.
     Proof.
-      intros I n Hn; apply Reduced.VSet.ext; intro x.
+      intros I n Hn; apply Reduced.VSet.ext; intro v''.
       rewrite Reduced.mem_versions, mem_reduceReal.
       destruct n as [k w | k v [a m] | [a m] v n | k v [a m] u n | a m s];
         cbn [ReducedName] in Hn;
         (split;
          [intros [[k' [v' [Hp E]]] |
-                  [[k' [v' [a' [m' [y [Hp [Hm [Hy E]]]]]]]] |
-                   [[k' [v' [n' [y [Hc [Ha [Hy E]]]]]]] |
-                    [[k' [v' [a' [m' [u' [n' [y
-                       [Hp [Hm [Hu [Ha [Hy E]]]]]]]]]]]] |
+                  [[k' [v' [a' [m' [u' [Hp [Hm [Hu' E]]]]]]]] |
+                   [[k' [v' [n' [w' [Hc [Ha [Hw' E]]]]]]] |
+                    [[k' [v' [a' [m' [u' [n' [w'
+                       [Hp [Hm [Hu [Ha [Hw' E]]]]]]]]]]]] |
                      [a' [m' [s' [u' [Hd [Hu E]]]]]]]]]];
           try discriminate E; cbn [fst snd] in E; injection E; intros; subst
          | ]).
       - apply versions_gran_real.
-      - intro Hx; cbn [versions] in Hx.
-        apply Reduced.VSet.singleton_spec in Hx; subst x.
+      - intro Hv''; cbn [versions] in Hv''.
+        apply Reduced.VSet.singleton_spec in Hv''; subst v''.
         left; exists k, w; split; [exact Hn | reflexivity].
-      - apply versions_int; exact Hy.
-      - intro Hx; apply versions_int in Hx; destruct Hn as [Hp Hm].
-        right; left; exists k, v, a, m, x.
-        exact (conj Hp (conj Hm (conj Hx eq_refl))).
-      - cbn [versions]; rewrite !Reduced.VSet.add_spec, mem_embedVS; exact Hy.
-      - intro Hx; cbn [versions] in Hx.
-        rewrite !Reduced.VSet.add_spec, mem_embedVS in Hx;
+      - apply versions_int; exact Hu'.
+      - intro Hv''; apply versions_int in Hv''; destruct Hn as [Hp Hm].
+        right; left; exists k, v, a, m, v''.
+        exact (conj Hp (conj Hm (conj Hv'' eq_refl))).
+      - cbn [versions]; rewrite !Reduced.VSet.add_spec, mem_embedVS; exact Hw'.
+      - intro Hv''; cbn [versions] in Hv''.
+        rewrite !Reduced.VSet.add_spec, mem_embedVS in Hv'';
           destruct Hn as [Hp Ha].
-        right; right; left; exists (a, m), v, n, x.
-        exact (conj Hp (conj Ha (conj Hx eq_refl))).
-      - exact Hy.
-      - intro Hx; destruct Hn as [Hp [Hm [Hu Ha]]].
-        right; right; right; left; exists k, v, a, m, u, n, x.
-        exact (conj Hp (conj Hm (conj Hu (conj Ha (conj Hx eq_refl))))).
+        right; right; left; exists (a, m), v, n, v''.
+        exact (conj Hp (conj Ha (conj Hv'' eq_refl))).
+      - exact Hw'.
+      - intro Hv''; destruct Hn as [Hp [Hm [Hu Ha]]].
+        right; right; right; left; exists k, v, a, m, u, n, v''.
+        exact (conj Hp (conj Hm (conj Hu (conj Ha (conj Hv'' eq_refl))))).
       - cbn [versions]; apply orig_embedVS; exact Hu.
-      - intro Hx; cbn [versions] in Hx; apply mem_embedVS in Hx.
-        destruct Hx as [u [Hu ->]].
+      - intro Hv''; cbn [versions] in Hv''; apply mem_embedVS in Hv''.
+        destruct Hv'' as [u [Hu ->]].
         right; right; right; right; exists a, m, s, u.
         split; [apply mem_descNames; exact Hn | split; [exact Hu | reflexivity]].
     Qed.
@@ -3274,15 +3274,15 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         Reduced.DependeeSet.In (m, vs) (dependees I p) ->
         NameSet.In m (reducedNames I).
     Proof.
-      intros I [n x] n' vs Hp Hh; change n' with (fst (n', vs)).
-      revert Hh; generalize (n', vs); intros h Hh; pose proof (reduced_reduceReal I n x Hp) as Hn.
-      apply Reduced.mem_versions in Hp as Hx.
-      rewrite (versions_reduceReal I n Hn) in Hx.
+      intros I [n v'] n' vs Hp Hh; change n' with (fst (n', vs)).
+      revert Hh; generalize (n', vs); intros h Hh; pose proof (reduced_reduceReal I n v' Hp) as Hn.
+      apply Reduced.mem_versions in Hp as Hv'.
+      rewrite (versions_reduceReal I n Hn) in Hv'.
       apply mem_reducedNames.
       destruct n as [k w | [a m] v [a' m'] | k v n | [a m] v [a' m'] u n | a m s];
         cbn [ReducedName] in Hn.
-      - cbn [versions] in Hx.
-        apply Reduced.VSet.singleton_spec in Hx; subst x.
+      - cbn [versions] in Hv'.
+        apply Reduced.VSet.singleton_spec in Hv'; subst v'.
         rewrite dependees_gran in Hh;
           apply Reduced.DependeeSet.union_spec in Hh.
         destruct Hh as [Hh | Hh].
@@ -3301,8 +3301,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           rewrite Hq, base_rootPkg in Hr, Hact.
           rewrite base_rootPkg; exact (rootPeer_childKeys I theta Hr Hact).
       - destruct Hn as [Hkv Hm].
-        apply versions_int in Hx.
-        destruct Hx as [[-> _] | [u [Hu ->]]];
+        apply versions_int in Hv'.
+        destruct Hv' as [[-> _] | [u [Hu ->]]];
           [cbn [dependees] in Hh; destruct (SOhh.empty_in _ Hh) |].
         apply dependees_int in Hh.
         destruct Hh as [-> | [Hh | [Hh | Hh]]].
