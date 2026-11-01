@@ -104,8 +104,8 @@ PeerDependency.Reduction.peer_completeness
 PeerDependency.Reduction.peer_retraction
 PeerDependency.Reduction.peer_soundness
 PeerDependency.Reduction.reduceDeps
-PeerDependency.Reduction.reduceDepsDepToInt
-PeerDependency.Reduction.reduceDepsIntToDep
+PeerDependency.Reduction.reduceDepsDepToIntermediate
+PeerDependency.Reduction.reduceDepsIntermediateToDep
 PeerDependency.Reduction.reduceDepsPeer
 PeerDependency.Reduction.reduceReal
 PeerDependency.Reduction.reduceRealIntermediate
@@ -118,7 +118,7 @@ Visibility.Reduction.Lookup.versions_lookupAgreement
 Visibility.Reduction.Lookup.versions_lookupIntermediate
 Visibility.Reduction.Lookup.versions_lookupOccurrence
 Visibility.Reduction.reduceDeps
-Visibility.Reduction.reduceDepsIntToAgr
+Visibility.Reduction.reduceDepsIntermediateToAgr
 Visibility.Reduction.reduceDepsIntermediateToOccurrence
 Visibility.Reduction.reduceDepsOccurrenceToIntermediate
 Visibility.Reduction.reduceDepsSelf
@@ -318,7 +318,7 @@ Opam.mem_depexts
 
 Cargo.Reduction.Lookup.claimants
 Cargo.Reduction.Lookup.dependees_lookupDecision
-Cargo.Reduction.Lookup.dependees_lookupFeatP
+Cargo.Reduction.Lookup.dependees_lookupFeaturePackage
 Cargo.Reduction.Lookup.dependees_lookupGranular
 Cargo.Reduction.Lookup.dependees_lookupRoot
 Cargo.Reduction.Lookup.dependees_lookupSlot
@@ -330,13 +330,13 @@ Cargo.Reduction.Lookup.supportAt
 Cargo.Reduction.Lookup.versions_cls_mono
 Cargo.Reduction.Lookup.versions_lookupCls
 Cargo.Reduction.Lookup.versions_lookupDecision
-Cargo.Reduction.Lookup.versions_lookupFeatP
+Cargo.Reduction.Lookup.versions_lookupFeaturePackage
 Cargo.Reduction.Lookup.versions_lookupGranular
 Cargo.Reduction.Lookup.versions_lookupRoot
 Cargo.Reduction.Lookup.versions_lookupSlot
 Cargo.Reduction.Lookup.versions_reduceRealCls
 Cargo.Reduction.Lookup.versions_reduceRealDecision
-Cargo.Reduction.Lookup.versions_reduceRealFeatP
+Cargo.Reduction.Lookup.versions_reduceRealFeaturePackage
 Cargo.Reduction.Lookup.versions_reduceRealGranular
 Cargo.Reduction.Lookup.versions_reduceRealRoot
 Cargo.Reduction.Lookup.versions_reduceRealSlot

@@ -846,7 +846,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       | Name.Desc _ m _ => embedVS (realVersions (inst_real I) m)
       end.
 
-    Lemma versions_int : forall I k v a m u',
+    Lemma versions_intermediate : forall I k v a m u',
         Reduced.VSet.In u' (versions I (Name.Intermediate k v (a, m))) <->
         (u' = Version.Bot /\ canBeAbsent I (k, v) a = true) \/
         exists u, VSet.In u (childCands I (k, v) (a, m)) /\ u' = Version.Orig u.
@@ -860,12 +860,12 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         intros [[_ E] | H]; [discriminate E | exact H].
     Qed.
 
-    Lemma orig_versions_int : forall I k v a m u,
+    Lemma orig_versions_intermediate : forall I k v a m u,
         Reduced.VSet.In (Version.Orig u)
           (versions I (Name.Intermediate k v (a, m))) <->
         VSet.In u (childCands I (k, v) (a, m)).
     Proof.
-      intros I k v a m u; rewrite versions_int; split.
+      intros I k v a m u; rewrite versions_intermediate; split.
       - intros [[E _] | [u' [Hu E]]]; [discriminate E | injection E as ->; exact Hu].
       - intro Hu; right; exists u; split; [exact Hu | reflexivity].
     Qed.
@@ -1242,7 +1242,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       rewrite SOhh.add_in, Reduced.DependeeSet.union_spec; reflexivity.
     Qed.
 
-    Lemma dependees_int : forall I k v k' u h,
+    Lemma dependees_intermediate : forall I k v k' u h,
         Reduced.DependeeSet.In h
           (dependees I (Name.Intermediate k v k', Version.Orig u)) <->
         h = (Name.Granular k' u, Reduced.VSet.singleton (Version.Orig u)) \/
@@ -1497,7 +1497,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                  (u' = Version.Bot /\ canBeAbsent I q a = true) \/
                  exists u, VSet.In u (childCands I q (a, m)) /\ u' =
                    Version.Orig u)
-        by (intros [k v] a m u'; exact (versions_int I k v a m u')).
+        by (intros [k v] a m u'; exact (versions_intermediate I k v a m u')).
       assert (Hsight : forall c n w',
                  Reduced.VSet.In w'
                    (Reduced.VSet.add Version.Bot (Reduced.VSet.add Version.Free
@@ -1603,8 +1603,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       - intro Hv''; cbn [versions] in Hv''.
         apply Reduced.VSet.singleton_spec in Hv''; subst v''.
         left; exists k, w; split; [exact Hn | reflexivity].
-      - apply versions_int; exact Hu'.
-      - intro Hv''; apply versions_int in Hv''; destruct Hn as [Hp Hm].
+      - apply versions_intermediate; exact Hu'.
+      - intro Hv''; apply versions_intermediate in Hv''; destruct Hn as [Hp Hm].
         right; left; exists k, v, a, m, v''.
         exact (conj Hp (conj Hm (conj Hv'' eq_refl))).
       - cbn [versions]; rewrite !Reduced.VSet.add_spec, mem_embedVS; exact Hw'.
@@ -1875,7 +1875,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                    (linkCands I (k, v) ((a, m), u) theta)
                  Hres Hin)
         as [w [Hw HwS]].
-      { apply dependees_int; right; left.
+      { apply dependees_intermediate; right; left.
         apply mem_linkEdges; exists theta; split; [exact Hr | reflexivity]. }
       exists w; split; assumption.
     Qed.
@@ -2067,7 +2067,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         apply Reduced.mem_versions in Hi as Hw.
         rewrite (versions_reduceReal I _ Hn) in Hw.
         unfold rootPkg in Hw; cbn [fst snd] in Hw.
-        apply orig_versions_int in Hw.
+        apply orig_versions_intermediate in Hw.
         exact (childCands_root_dirs I a' m' u Hw Hnd).
       - intros [k v] Hq a Hch Hdp w Hi.
         destruct (slotKey_dir I (base (k, v)) a) as [m Ek]; rewrite Ek in Hi.
@@ -2075,7 +2075,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         pose proof (reduced_reduceReal I _ _ Hi) as Hn.
         apply Reduced.mem_versions in Hi as Hw.
         rewrite (versions_reduceReal I _ Hn) in Hw.
-        apply orig_versions_int in Hw.
+        apply orig_versions_intermediate in Hw.
         apply (SOrv.empty_in w).
         rewrite <- (childCands_chains I (k, v) a m Hch Hdp); exact Hw.
       - intros [k v] Hq a0 m0 u Hmu theta Hr Hopt Hdp.
@@ -2170,7 +2170,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                          (if plainKey I (base (k', u)) a
                          then Reduced.VSet.add (Version.Orig u'') (Reduced.VSet.singleton Version.Free)
                          else Reduced.VSet.singleton Version.Free) Hres HzS') as [z2 [Hz3 Hz2]].
-            { apply dependees_int; right; right; left; apply mem_ownSight.
+            { apply dependees_intermediate; right; right; left;
+                apply mem_ownSight.
               split; [exact Hd | split; [symmetry; exact Ek | reflexivity]]. }
             rewrite (Huniq _ _ _ Hz2 Hw'') in Hz3.
             cbn [snd] in Hz3; unfold plainKey in Hz3; rewrite Hplain, SourceNameEqb.eqb_refl in Hz3.
@@ -2231,7 +2232,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                        (Reduced.VSet.singleton Version.Free)
                      else Reduced.VSet.singleton Version.Free) Hres Hi) as
                        [w' [Hw' Hw'S]].
-        { apply dependees_int; right; right; left; apply mem_ownSight.
+        { apply dependees_intermediate; right; right; left; apply mem_ownSight.
           split; [exact Hdp | split; [symmetry; exact Ek | reflexivity]]. }
         rewrite (Huniq _ _ _ Hw'S Hw) in Hw'.
         cbn [snd] in Hw'; unfold plainKey in Hw'.
@@ -2255,13 +2256,15 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                     (Name.Desc a' m' s)
                       (Reduced.VSet.singleton (Version.Orig u))
                     Hres Hi) as [u'' [Hu'' Hu''S]].
-        { apply dependees_int; right; right; right; apply mem_descEdges.
+        { apply dependees_intermediate; right; right; right;
+            apply mem_descEdges.
           exists d, s; repeat split; assumption. }
         destruct (dep_met I S _
                     (Name.Desc a' m' s)
                       (Reduced.VSet.singleton (Version.Orig u'))
                     Hres Hi') as [u''' [Hu''' Hu'''S]].
-        { apply dependees_int; right; right; right; apply mem_descEdges.
+        { apply dependees_intermediate; right; right; right;
+            apply mem_descEdges.
           exists d', s; repeat split; assumption. }
         apply Reduced.VSet.singleton_spec in Hu'';
           apply Reduced.VSet.singleton_spec in Hu'''.
@@ -3038,7 +3041,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             rewrite versions_reduceReal.
         + exact (versions_gran_real I k v).
         + exact (Hreal _ Hp).
-        + apply orig_versions_int.
+        + apply orig_versions_intermediate.
           exact (installs_childCands I S pi sg (k, v) a m u Hres Hp Hm Hi).
         + split; [exact (Hreal _ Hp) | exact Hm].
         + exact (sightVal_versions I S pi sg (a', m') u n Hres).
@@ -3049,7 +3052,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           exact (linkVal_cands I S pi sg (k, v) a m u theta Hres Hp Hi Hr).
         + split; [exact (Hreal _ Hp) |].
           split; [exact Hm | split; [exact Hu | exact Ha]].
-        + apply versions_int; left; split; [reflexivity | exact Hl].
+        + apply versions_intermediate; left; split; [reflexivity | exact Hl].
         + split; [exact (Hreal _ Hp) | exact Hm].
         + cbn [versions]; apply orig_embedVS; exact Hu.
         + cbn [ReducedName].
@@ -3117,7 +3120,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             rewrite <- Hq in Hi.
             exists (Version.Orig w); split; [apply orig_embedVS; exact Hw |].
             exact (HcoreI (k, v) _ w Hp Hi).
-        + apply dependees_int in Hd.
+        + apply dependees_intermediate in Hd.
           destruct Hd as [He | [Hd | [Hd | Hd]]]; [injection He as -> -> | | |].
           * exists (Version.Orig u); split;
               [apply Reduced.VSet.singleton_spec; reflexivity |].
@@ -3301,10 +3304,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           rewrite Hq, base_rootPkg in Hr, Hact.
           rewrite base_rootPkg; exact (rootPeer_childKeys I theta Hr Hact).
       - destruct Hn as [Hkv Hm].
-        apply versions_int in Hv'.
+        apply versions_intermediate in Hv'.
         destruct Hv' as [[-> _] | [u [Hu ->]]];
           [cbn [dependees] in Hh; destruct (SOhh.empty_in _ Hh) |].
-        apply dependees_int in Hh.
+        apply dependees_intermediate in Hh.
         destruct Hh as [-> | [Hh | [Hh | Hh]]].
         + cbn [fst ReducedName]; exact (childCands_real I ((a, m), v) a' m' u Hu).
         + apply mem_linkEdges in Hh; destruct Hh as [theta [Hr ->]].
@@ -3691,18 +3694,18 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             Reduced.VSet.singleton (Version.Orig w).
       Proof. intros I a m w; reflexivity. Qed.
 
-      Definition intSubInst (I : Inst) (p : RealPackage.t)
+      Definition intermediateSubInst (I : Inst) (p : RealPackage.t)
           '((a, m) : SourceName.t) : Inst :=
         subInst I (NSet.add m (dependeeNames I p)) (ownDependencies I p)
           (peerDependenciesNamed I a).
 
       Theorem versions_lookupIntermediate : forall I a m v a' m',
           versions I (Name.Intermediate (a, m) v (a', m')) =
-          versions (intSubInst I (m, v) (a', m'))
+          versions (intermediateSubInst I (m, v) (a', m'))
             (Name.Intermediate (a, m) v (a', m')).
       Proof.
-        intros I a m v a' m'; symmetry; cbn [versions]; unfold intSubInst;
-          cbn [fst snd].
+        intros I a m v a' m'; symmetry; cbn [versions];
+          unfold intermediateSubInst; cbn [fst snd].
         rewrite (canBeAbsent_agree I _ _ _ ((a, m), v) a' (ownDependencies_id I (m, v))
                    (chains_named I _ _ a' ((a, m), v))).
         rewrite childCands_agree; [reflexivity | ..].
@@ -3767,7 +3770,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             destruct (NSet.mem a (rootPeerDirs I')) eqn:E3;
               [rewrite (Hrp _ E3); intros u Hu; exact Hu |].
             intros u Hu; destruct (VSet.empty_spec Hu). }
-        intro u'; rewrite !versions_int.
+        intro u'; rewrite !versions_intermediate.
         intros [[-> Hb] | [u [Hu ->]]].
         - left; split; [reflexivity | exact (Hcb _ _ Hb)].
         - right; exists u; split; [exact (Hcc _ Hu) | reflexivity].

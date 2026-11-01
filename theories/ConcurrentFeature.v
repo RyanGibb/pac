@@ -195,15 +195,15 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Module SOfp :=
       SetOps Feature.ParameterisedDependencyElt Reduced.Package
       Feature.ParameterisedDependencyRel Reduced.PackageSet.
-    Definition fInterReal (Df : Feature.ParameterisedDependencyRel.t) :
+    Definition fIntermediateReal (Df : Feature.ParameterisedDependencyRel.t) :
         Reduced.PackageSet.t :=
       SOfp.unionMap (fun '((n, v), (m, (vs, _))) =>
           SOvp.map (fun u => (Name.Intermediate n v m, u)) vs)
         Df.
 
     Module SOfsp := SetOps F Reduced.Package Feature.FSet Reduced.PackageSet.
-    Definition fInterFeatReal (Df : Feature.ParameterisedDependencyRel.t) :
-        Reduced.PackageSet.t :=
+    Definition fIntermediateFeatReal
+        (Df : Feature.ParameterisedDependencyRel.t) : Reduced.PackageSet.t :=
       SOfp.unionMap (fun '((n, v), (m, (vs, fs))) =>
           SOvp.unionMap (fun u =>
               SOfsp.map (fun f => (Name.IntermediateF n v m f, u)) fs)
@@ -213,13 +213,13 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Module SOap :=
       SetOps Feature.AdditionalDependencyElt Reduced.Package
       Feature.AdditionalDependencyRel Reduced.PackageSet.
-    Definition aInterReal (Da : Feature.AdditionalDependencyRel.t) :
+    Definition aIntermediateReal (Da : Feature.AdditionalDependencyRel.t) :
         Reduced.PackageSet.t :=
       SOap.unionMap (fun '(((n, v), _), (m, (vs, _))) =>
           SOvp.map (fun u => (Name.Intermediate n v m, u)) vs)
         Da.
 
-    Definition aInterFeatReal (Da : Feature.AdditionalDependencyRel.t) :
+    Definition aIntermediateFeatReal (Da : Feature.AdditionalDependencyRel.t) :
         Reduced.PackageSet.t :=
       SOap.unionMap (fun '(((n, v), f), (m, (vs, fs))) =>
           SOvp.unionMap (fun u =>
@@ -233,9 +233,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           (Da : Feature.AdditionalDependencyRel.t)
         (g : V.t -> G.t) : Reduced.PackageSet.t :=
       Reduced.PackageSet.union (granularReal R support g)
-        (Reduced.PackageSet.union (fInterReal Df)
-           (Reduced.PackageSet.union (fInterFeatReal Df)
-              (Reduced.PackageSet.union (aInterReal Da) (aInterFeatReal Da)))).
+        (Reduced.PackageSet.union (fIntermediateReal Df)
+           (Reduced.PackageSet.union (fIntermediateFeatReal Df)
+              (Reduced.PackageSet.union (aIntermediateReal Da)
+                 (aIntermediateFeatReal Da)))).
 
     Module SOsd :=
       SetOps Feature.PackageF Reduced.DependencyElt Feature.SupportRel
@@ -252,16 +253,18 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Module SOfd :=
       SetOps Feature.ParameterisedDependencyElt Reduced.DependencyElt
       Feature.ParameterisedDependencyRel Reduced.DependencyRel.
-    Definition fDepToInterEdges (Df : Feature.ParameterisedDependencyRel.t)
-        (g : V.t -> G.t) : Reduced.DependencyRel.t :=
+    Definition fDepToIntermediateEdges
+        (Df : Feature.ParameterisedDependencyRel.t) (g : V.t -> G.t) :
+        Reduced.DependencyRel.t :=
       SOfd.map (fun '((n, v), (m, (vs, _))) =>
           ((Name.GranularOrig n (g v), v),
            (Name.Intermediate n v m, embedVS vs)))
         Df.
 
     Module SOvd := SetOps V Reduced.DependencyElt VSet Reduced.DependencyRel.
-    Definition fInterToOrigEdges (Df : Feature.ParameterisedDependencyRel.t)
-        (g : V.t -> G.t) : Reduced.DependencyRel.t :=
+    Definition fIntermediateToOrigEdges
+        (Df : Feature.ParameterisedDependencyRel.t) (g : V.t -> G.t) :
+        Reduced.DependencyRel.t :=
       SOfd.unionMap (fun '((n, v), (m, (vs, _))) =>
           SOvd.map (fun u =>
               ((Name.Intermediate n v m, u),
@@ -271,8 +274,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
 
     Module SOfsd :=
       SetOps F Reduced.DependencyElt Feature.FSet Reduced.DependencyRel.
-    Definition fDepToInterFeatEdges (Df : Feature.ParameterisedDependencyRel.t)
-        (g : V.t -> G.t) : Reduced.DependencyRel.t :=
+    Definition fDepToIntermediateFeatEdges
+        (Df : Feature.ParameterisedDependencyRel.t) (g : V.t -> G.t) :
+        Reduced.DependencyRel.t :=
       SOfd.unionMap (fun '((n, v), (m, (vs, fs))) =>
           SOfsd.map (fun f =>
               ((Name.GranularOrig n (g v), v),
@@ -280,8 +284,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             fs)
         Df.
 
-    Definition fInterToFeatEdges (Df : Feature.ParameterisedDependencyRel.t)
-        (g : V.t -> G.t) : Reduced.DependencyRel.t :=
+    Definition fIntermediateToFeatEdges
+        (Df : Feature.ParameterisedDependencyRel.t) (g : V.t -> G.t) :
+        Reduced.DependencyRel.t :=
       SOfd.unionMap (fun '((n, v), (m, (vs, fs))) =>
           SOvd.unionMap (fun u =>
               SOfsd.map (fun f =>
@@ -291,7 +296,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             vs)
         Df.
 
-    Definition fInterFeatToInterEdges
+    Definition fIntermediateFeatToIntermediateEdges
         (Df : Feature.ParameterisedDependencyRel.t) : Reduced.DependencyRel.t :=
       SOfd.unionMap (fun '((n, v), (m, (vs, fs))) =>
           SOfsd.unionMap (fun f =>
@@ -305,14 +310,14 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Module SOad :=
       SetOps Feature.AdditionalDependencyElt Reduced.DependencyElt
       Feature.AdditionalDependencyRel Reduced.DependencyRel.
-    Definition aDepToInterEdges (Da : Feature.AdditionalDependencyRel.t)
+    Definition aDepToIntermediateEdges (Da : Feature.AdditionalDependencyRel.t)
         (g : V.t -> G.t) : Reduced.DependencyRel.t :=
       SOad.map (fun '(((n, v), f), (m, (vs, _))) =>
           ((Name.GranularFeaturePackage n f (g v), v),
            (Name.Intermediate n v m, embedVS vs)))
         Da.
 
-    Definition aInterToOrigEdges (Da : Feature.AdditionalDependencyRel.t)
+    Definition aIntermediateToOrigEdges (Da : Feature.AdditionalDependencyRel.t)
         (g : V.t -> G.t) : Reduced.DependencyRel.t :=
       SOad.unionMap (fun '(((n, v), _), (m, (vs, _))) =>
           SOvd.map (fun u =>
@@ -321,8 +326,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             vs)
         Da.
 
-    Definition aDepToInterFeatEdges (Da : Feature.AdditionalDependencyRel.t)
-        (g : V.t -> G.t) : Reduced.DependencyRel.t :=
+    Definition aDepToIntermediateFeatEdges
+        (Da : Feature.AdditionalDependencyRel.t) (g : V.t -> G.t) :
+        Reduced.DependencyRel.t :=
       SOad.unionMap (fun '(((n, v), f), (m, (vs, fs))) =>
           SOfsd.map (fun f' =>
               ((Name.GranularFeaturePackage n f (g v), v),
@@ -330,7 +336,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             fs)
         Da.
 
-    Definition aInterToFeatEdges (Da : Feature.AdditionalDependencyRel.t)
+    Definition aIntermediateToFeatEdges (Da : Feature.AdditionalDependencyRel.t)
         (g : V.t -> G.t) : Reduced.DependencyRel.t :=
       SOad.unionMap (fun '(((n, v), f), (m, (vs, fs))) =>
           SOvd.unionMap (fun u =>
@@ -341,8 +347,8 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             vs)
         Da.
 
-    Definition aInterFeatToInterEdges (Da : Feature.AdditionalDependencyRel.t) :
-        Reduced.DependencyRel.t :=
+    Definition aIntermediateFeatToIntermediateEdges
+        (Da : Feature.AdditionalDependencyRel.t) : Reduced.DependencyRel.t :=
       SOad.unionMap (fun '(((n, v), f), (m, (vs, fs))) =>
           SOfsd.unionMap (fun f' =>
               SOvd.map (fun u =>
@@ -358,18 +364,17 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           (Da : Feature.AdditionalDependencyRel.t)
         (g : V.t -> G.t) : Reduced.DependencyRel.t :=
       Reduced.DependencyRel.union (supportEdges R support g)
-        (Reduced.DependencyRel.union (fDepToInterEdges Df g)
-           (Reduced.DependencyRel.union (fInterToOrigEdges Df g)
-              (Reduced.DependencyRel.union (fDepToInterFeatEdges Df g)
-                 (Reduced.DependencyRel.union (fInterToFeatEdges Df g)
-                    (Reduced.DependencyRel.union (fInterFeatToInterEdges Df)
-                       (Reduced.DependencyRel.union (aDepToInterEdges Da g)
-                          (Reduced.DependencyRel.union (aInterToOrigEdges Da g)
-                             (Reduced.DependencyRel.union
-                               (aDepToInterFeatEdges Da g)
-                                (Reduced.DependencyRel.union
-                                  (aInterToFeatEdges Da g)
-                                   (aInterFeatToInterEdges Da)))))))))).
+        (Reduced.DependencyRel.union (fDepToIntermediateEdges Df g)
+         (Reduced.DependencyRel.union (fIntermediateToOrigEdges Df g)
+          (Reduced.DependencyRel.union (fDepToIntermediateFeatEdges Df g)
+           (Reduced.DependencyRel.union (fIntermediateToFeatEdges Df g)
+            (Reduced.DependencyRel.union
+               (fIntermediateFeatToIntermediateEdges Df)
+             (Reduced.DependencyRel.union (aDepToIntermediateEdges Da g)
+              (Reduced.DependencyRel.union (aIntermediateToOrigEdges Da g)
+               (Reduced.DependencyRel.union (aDepToIntermediateFeatEdges Da g)
+                (Reduced.DependencyRel.union (aIntermediateToFeatEdges Da g)
+                   (aIntermediateFeatToIntermediateEdges Da)))))))))).
 
     Lemma mem_embedVS : forall vs v, Reduced.VSet.In v (embedVS vs) <->
         VSet.In v vs.
@@ -443,20 +448,20 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           (Feature.Reduction.Name.FeaturePackage n f, v)
           (Feature.Reduction.reduceReal R support) ->
         RealMember R support Df Da g (Name.GranularFeaturePackage n f (g v), v)
-    | RealFInter : forall n v m vs fs u,
+    | RealFIntermediate : forall n v m vs fs u,
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
           VSet.In u vs ->
         RealMember R support Df Da g (Name.Intermediate n v m, u)
-    | RealFInterF : forall n v m vs fs u f,
+    | RealFIntermediateF : forall n v m vs fs u f,
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
           VSet.In u vs ->
         Feature.FSet.In f fs ->
         RealMember R support Df Da g (Name.IntermediateF n v m f, u)
-    | RealAInter : forall n v f m vs fs u,
+    | RealAIntermediate : forall n v f m vs fs u,
         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
           VSet.In u vs ->
         RealMember R support Df Da g (Name.Intermediate n v m, u)
-    | RealAInterA : forall n v f m vs fs u f',
+    | RealAIntermediateA : forall n v f m vs fs u f',
         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
           VSet.In u vs ->
         Feature.FSet.In f' fs ->
@@ -468,7 +473,8 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         RealMember R support Df Da g p.
     Proof.
       intros R support Df Da g p; unfold reduceReal, granularReal,
-        fInterReal, fInterFeatReal, aInterReal, aInterFeatReal.
+        fIntermediateReal, fIntermediateFeatReal, aIntermediateReal,
+        aIntermediateFeatReal.
       rewrite !Reduced.PackageSet.union_spec, SOqp.mem_map, !SOfp.mem_unionMap,
         !SOap.mem_unionMap.
       split.
@@ -490,62 +496,62 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         EncodedEdge R support Df Da g
           ((Name.GranularFeaturePackage n f (g v), v),
            (Name.GranularOrig n (g v), singVS v))
-    | EdgeFDepToInter : forall n v m vs fs,
+    | EdgeFDepToIntermediate : forall n v m vs fs,
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
         EncodedEdge R support Df Da g
           ((Name.GranularOrig n (g v), v),
            (Name.Intermediate n v m, embedVS vs))
-    | EdgeFInterToOrig : forall n v m vs fs u,
+    | EdgeFIntermediateToOrig : forall n v m vs fs u,
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
           VSet.In u vs ->
         EncodedEdge R support Df Da g
           ((Name.Intermediate n v m, u),
            (Name.GranularOrig m (g u), singVS u))
-    | EdgeFDepToInterFeat : forall n v m vs fs f,
+    | EdgeFDepToIntermediateFeat : forall n v m vs fs f,
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
           Feature.FSet.In f fs ->
         EncodedEdge R support Df Da g
           ((Name.GranularOrig n (g v), v),
            (Name.IntermediateF n v m f, embedVS vs))
-    | EdgeFInterToFeat : forall n v m vs fs u f,
+    | EdgeFIntermediateToFeat : forall n v m vs fs u f,
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
           VSet.In u vs ->
         Feature.FSet.In f fs ->
         EncodedEdge R support Df Da g
           ((Name.IntermediateF n v m f, u),
            (Name.GranularFeaturePackage m f (g u), singVS u))
-    | EdgeFInterFeatToInter : forall n v m vs fs f u,
+    | EdgeFIntermediateFeatToIntermediate : forall n v m vs fs f u,
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
           Feature.FSet.In f fs ->
         VSet.In u vs ->
         EncodedEdge R support Df Da g
           ((Name.IntermediateF n v m f, u),
            (Name.Intermediate n v m, singVS u))
-    | EdgeADepToInter : forall n v f m vs fs,
+    | EdgeADepToIntermediate : forall n v f m vs fs,
         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
         EncodedEdge R support Df Da g
           ((Name.GranularFeaturePackage n f (g v), v),
            (Name.Intermediate n v m, embedVS vs))
-    | EdgeAInterToOrig : forall n v f m vs fs u,
+    | EdgeAIntermediateToOrig : forall n v f m vs fs u,
         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
           VSet.In u vs ->
         EncodedEdge R support Df Da g
           ((Name.Intermediate n v m, u),
            (Name.GranularOrig m (g u), singVS u))
-    | EdgeADepToInterFeat : forall n v f m vs fs f',
+    | EdgeADepToIntermediateFeat : forall n v f m vs fs f',
         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
         Feature.FSet.In f' fs ->
         EncodedEdge R support Df Da g
           ((Name.GranularFeaturePackage n f (g v), v),
            (Name.IntermediateA n v f m f', embedVS vs))
-    | EdgeAInterToFeat : forall n v f m vs fs u f',
+    | EdgeAIntermediateToFeat : forall n v f m vs fs u f',
         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
           VSet.In u vs ->
         Feature.FSet.In f' fs ->
         EncodedEdge R support Df Da g
           ((Name.IntermediateA n v f m f', u),
            (Name.GranularFeaturePackage m f' (g u), singVS u))
-    | EdgeAInterFeatToInter : forall n v f m vs fs f' u,
+    | EdgeAIntermediateFeatToIntermediate : forall n v f m vs fs f' u,
         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
         Feature.FSet.In f' fs -> VSet.In u vs ->
         EncodedEdge R support Df Da g
@@ -559,10 +565,11 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         EncodedEdge R support Df Da g y.
     Proof.
       intros R support Df Da g y; unfold reduceDeps, supportEdges,
-        fDepToInterEdges, fInterToOrigEdges, fDepToInterFeatEdges,
-        fInterToFeatEdges, fInterFeatToInterEdges, aDepToInterEdges,
-        aInterToOrigEdges, aDepToInterFeatEdges, aInterToFeatEdges,
-        aInterFeatToInterEdges.
+        fDepToIntermediateEdges, fIntermediateToOrigEdges,
+        fDepToIntermediateFeatEdges, fIntermediateToFeatEdges,
+        fIntermediateFeatToIntermediateEdges, aDepToIntermediateEdges,
+        aIntermediateToOrigEdges, aDepToIntermediateFeatEdges,
+        aIntermediateToFeatEdges, aIntermediateFeatToIntermediateEdges.
       rewrite !Reduced.DependencyRel.union_spec, SOsd.mem_filterMap,
         SOfd.mem_map,
         !SOfd.mem_unionMap, SOad.mem_map, !SOad.mem_unionMap.
@@ -812,9 +819,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                       (conj Hi (or_introl (ex_intro _ vs (ex_intro _ fs
                          (conj Hdf (conj Hu HpS))))))));
             intros; apply mem_reduceDeps;
-            [eapply EdgeFDepToInter | eapply EdgeFInterToOrig
-            | eapply EdgeFDepToInterFeat | eapply EdgeFInterFeatToInter
-            | eapply EdgeFInterToFeat]; eassumption.
+            [eapply EdgeFDepToIntermediate | eapply EdgeFIntermediateToOrig
+            | eapply EdgeFDepToIntermediateFeat
+            | eapply EdgeFIntermediateFeatToIntermediate
+            | eapply EdgeFIntermediateToFeat]; eassumption.
         + intros [n v] fs_p Hmem f Hf m vs fs Hda.
           rewrite mem_concurrentFeatureResolution in Hmem.
           destruct Hmem as [HpS ->].
@@ -825,9 +833,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                       (conj Hi (or_intror (ex_intro _ f (ex_intro _ vs
                          (ex_intro _ fs (conj Hda (conj Hu Hf)))))))));
             intros; apply mem_reduceDeps;
-            [eapply EdgeADepToInter | eapply EdgeAInterToOrig
-            | eapply EdgeADepToInterFeat | eapply EdgeAInterFeatToInter
-            | eapply EdgeAInterToFeat]; eassumption.
+            [eapply EdgeADepToIntermediate | eapply EdgeAIntermediateToOrig
+            | eapply EdgeADepToIntermediateFeat
+            | eapply EdgeAIntermediateFeatToIntermediate
+            | eapply EdgeAIntermediateToFeat]; eassumption.
       - intros m u u' p H1 H2.
         destruct p as [n v].
         apply mem_parents in H1, H2.
@@ -859,12 +868,12 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                              | (f & vs & fs & HA & Hu & Hf)]];
           split; apply Hin.
         + destruct (Hdep _ Hi _ _ (proj2 (mem_reduceDeps _ _ _ _ _ _)
-                     (EdgeFInterToOrig _ _ _ _ _ n v m vs fs u HD Hu)))
+                     (EdgeFIntermediateToOrig _ _ _ _ _ n v m vs fs u HD Hu)))
             as [w [Hw HwS]].
           apply mem_singVS in Hw; subst w; exact HwS.
         + exact Hp.
         + destruct (Hdep _ Hi _ _ (proj2 (mem_reduceDeps _ _ _ _ _ _)
-                     (EdgeAInterToOrig _ _ _ _ _ n v f m vs fs u HA Hu)))
+                     (EdgeAIntermediateToOrig _ _ _ _ _ n v f m vs fs u HA Hu)))
             as [w [Hw HwS]].
           apply mem_singVS in Hw; subst w; exact HwS.
         + destruct (HfeatSup _ _ _ Hf) as [Hs HR].
@@ -997,22 +1006,22 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     | CoreFeaturePackage : forall n v fs f,
         Feature.FeaturedSet.In ((n, v), fs) S_CF -> Feature.FSet.In f fs ->
         CoreMember S_CF pi Df Da g (Name.GranularFeaturePackage n f (g v), v)
-    | CoreFInter : forall n v m vs fs u,
+    | CoreFIntermediate : forall n v m vs fs u,
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
           VSet.In u vs ->
         activeb S_CF pi (n, v) fs m u = true ->
         CoreMember S_CF pi Df Da g (Name.Intermediate n v m, u)
-    | CoreAInter : forall n v f m vs fs u,
+    | CoreAIntermediate : forall n v f m vs fs u,
         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
           VSet.In u vs ->
         activeb S_CF pi (n, v) fs m u = true ->
         CoreMember S_CF pi Df Da g (Name.Intermediate n v m, u)
-    | CoreFInterF : forall n v m vs fs f u,
+    | CoreFIntermediateF : forall n v m vs fs f u,
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
           Feature.FSet.In f fs ->
         VSet.In u vs -> activeb S_CF pi (n, v) fs m u = true ->
         CoreMember S_CF pi Df Da g (Name.IntermediateF n v m f, u)
-    | CoreAInterA : forall n v f m vs fs f' u,
+    | CoreAIntermediateA : forall n v f m vs fs f' u,
         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
         Feature.FSet.In f' fs -> VSet.In u vs ->
         activeb S_CF pi (n, v) fs m u = true ->
@@ -1057,10 +1066,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         + apply RealFeaturePackage,
             Feature.Reduction.mem_reduceReal_featurePackage.
           exact (conj (Hsm _ fs f HS Hf) (Hsubset _ _ HS)).
-        + eapply RealFInter; eassumption.
-        + eapply RealAInter; eassumption.
-        + eapply RealFInterF; eassumption.
-        + eapply RealAInterA; eassumption.
+        + eapply RealFIntermediate; eassumption.
+        + eapply RealAIntermediate; eassumption.
+        + eapply RealFIntermediateF; eassumption.
+        + eapply RealAIntermediateA; eassumption.
       - apply mem_coreResolution; unfold embedOrigPkg.
         eapply CoreOrig; exact Hrootm.
       - intros q Hq m' vs' Hd.
@@ -1072,12 +1081,12 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           * destruct (Hpc _ _ HS _ _ _ ltac:(eassumption))
               as [u [Hu [Htk Hpi]]].
             exists u; split; [apply mem_embedVS; exact Hu |].
-            apply mem_coreResolution; eapply CoreFInter;
+            apply mem_coreResolution; eapply CoreFIntermediate;
               [eassumption | exact Hu | apply activeb_iff; eauto].
           * destruct (Hpc _ _ HS _ _ _ ltac:(eassumption))
               as [u [Hu [Htk Hpi]]].
             exists u; split; [apply mem_embedVS; exact Hu |].
-            apply mem_coreResolution; eapply CoreFInterF;
+            apply mem_coreResolution; eapply CoreFIntermediateF;
               [eassumption | eassumption | exact Hu
               | apply activeb_iff; eauto].
         + inversion Hd; subst.
@@ -1086,12 +1095,12 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           * destruct (Hpca _ _ HS _ Hf _ _ _ ltac:(eassumption))
               as [u [Hu [Htk Hpi]]].
             exists u; split; [apply mem_embedVS; exact Hu |].
-            apply mem_coreResolution; eapply CoreAInter;
+            apply mem_coreResolution; eapply CoreAIntermediate;
               [eassumption | exact Hu | apply activeb_iff; eauto].
           * destruct (Hpca _ _ HS _ Hf _ _ _ ltac:(eassumption))
               as [u [Hu [Htk Hpi]]].
             exists u; split; [apply mem_embedVS; exact Hu |].
-            apply mem_coreResolution; eapply CoreAInterA;
+            apply mem_coreResolution; eapply CoreAIntermediateA;
               [eassumption | eassumption | exact Hu
               | apply activeb_iff; eauto].
         + inversion Hd; subst;
@@ -1107,13 +1116,13 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             apply mem_coreResolution.
           * apply activeb_iff in Hc as [_ [[fs' [Hsub' HS']] _]].
             eapply CoreFeaturePackage; [exact HS' | exact (Hsub' _ Hf)].
-          * eapply CoreFInter; [exact HD | exact Hu | exact Hc].
+          * eapply CoreFIntermediate; [exact HD | exact Hu | exact Hc].
         + inversion Hd; subst;
             eexists; (split; [apply mem_singVS; reflexivity |]);
             apply mem_coreResolution.
           * apply activeb_iff in Hc as [_ [[fs' [Hsub' HS']] _]].
             eapply CoreFeaturePackage; [exact HS' | exact (Hsub' _ Hf')].
-          * eapply CoreAInter; [exact HD | exact Hu | exact Hc].
+          * eapply CoreAIntermediate; [exact HD | exact Hu | exact Hc].
       - intros n v v' H1 H2.
         apply mem_coreResolution in H1, H2.
         inversion H1; subst; inversion H2; subst;
@@ -1201,7 +1210,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             by exact (res_pi_functional _ _ _ _ _ _ _ _ Hres _ _ _ _ Hpiw Hpi).
           split.
           * apply mem_coreResolution,
-              (CoreFInter _ _ _ _ _ n v m vs fs u HD Hw).
+              (CoreFIntermediate _ _ _ _ _ n v m vs fs u HD Hw).
             apply activeb_iff; split; [exists fs_p; exact Hp |].
             split; [exact Htk | exact Hpi].
           * left; exists vs, fs; split; [exact HD | split; [exact Hw |]].
@@ -1213,7 +1222,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             by exact (res_pi_functional _ _ _ _ _ _ _ _ Hres _ _ _ _ Hpiw Hpi).
           split.
           * apply mem_coreResolution,
-              (CoreAInter _ _ _ _ _ n v f m vs fs u HA Hw).
+              (CoreAIntermediate _ _ _ _ _ n v f m vs fs u HA Hw).
             apply activeb_iff; split; [exists fs_p; exact Hp |].
             split; [exact Htk | exact Hpi].
           * right; exists f, vs, fs; split; [exact HA | split; [exact Hw |]].
@@ -1271,10 +1280,12 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       Proof.
         intros R R' support support' Df Df' Da Da' g y HR Hsup HDf HDa;
           revert y.
-        unfold reduceDeps, supportEdges, fDepToInterEdges, fInterToOrigEdges,
-          fDepToInterFeatEdges, fInterToFeatEdges, fInterFeatToInterEdges,
-          aDepToInterEdges, aInterToOrigEdges, aDepToInterFeatEdges,
-          aInterToFeatEdges, aInterFeatToInterEdges.
+        unfold reduceDeps, supportEdges, fDepToIntermediateEdges,
+          fIntermediateToOrigEdges, fDepToIntermediateFeatEdges,
+          fIntermediateToFeatEdges, fIntermediateFeatToIntermediateEdges,
+          aDepToIntermediateEdges, aIntermediateToOrigEdges,
+          aDepToIntermediateFeatEdges, aIntermediateToFeatEdges,
+          aIntermediateFeatToIntermediateEdges.
         repeat apply SOsd.union_subset.
         - apply SOsd.filterMap_mono; [exact Hsup |].
           intros [[n v] f] z Hz; cbn beta iota in Hz |- *.
@@ -1331,10 +1342,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                   | apply Feature.AdditionalDependencyRel.empty_subset]].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H; subst.
-        - eapply EdgeFDepToInter;
+        - eapply EdgeFDepToIntermediate;
             apply ParameterisedDependencyRelFibred.mem_tailFibre;
             split; [eassumption | reflexivity].
-        - eapply EdgeFDepToInterFeat;
+        - eapply EdgeFDepToIntermediateFeat;
             [apply ParameterisedDependencyRelFibred.mem_tailFibre;
                split; [eassumption | reflexivity]
             | eassumption].
@@ -1388,10 +1399,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                split; [eassumption | reflexivity]
             | apply PackageSetFibred.mem_idFibre; split;
                 [eassumption | reflexivity]].
-        - eapply EdgeADepToInter;
+        - eapply EdgeADepToIntermediate;
             apply AdditionalDependencyRelFibred.mem_tailFibre;
             split; [eassumption | reflexivity].
-        - eapply EdgeADepToInterFeat;
+        - eapply EdgeADepToIntermediateFeat;
             [apply AdditionalDependencyRelFibred.mem_tailFibre;
                split; [eassumption | reflexivity]
             | eassumption].
@@ -1445,10 +1456,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         intros R support Df Da g n v m; apply Reduced.versions_ext; intro u.
         rewrite !mem_reduceReal.
         split; intro H; inversion H; subst.
-        - eapply RealFInter; [| eassumption].
+        - eapply RealFIntermediate; [| eassumption].
           apply ParameterisedDependencyRelFibred.mem_endsFibre;
             split; [eassumption | split; reflexivity].
-        - eapply RealAInter; [| eassumption].
+        - eapply RealAIntermediate; [| eassumption].
           apply mem_pkgNodeFibre; split; [eassumption | split; reflexivity].
         - match goal with
           | Hx : Feature.ParameterisedDependencyRel.In _
@@ -1456,13 +1467,13 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
               apply ParameterisedDependencyRelFibred.mem_endsFibre in Hx;
                 destruct Hx as [Hx _]
           end.
-          eapply RealFInter; eassumption.
+          eapply RealFIntermediate; eassumption.
         - match goal with
           | Hx : Feature.AdditionalDependencyRel.In _
               (pkgNodeFibre _ _ _) |- _ =>
               apply mem_pkgNodeFibre in Hx; destruct Hx as [Hx _]
           end.
-          eapply RealAInter; eassumption.
+          eapply RealAIntermediate; eassumption.
       Qed.
 
       Theorem dependees_lookupIntermediate : forall R support Df Da g n v m u,
@@ -1484,11 +1495,11 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                     destruct Hq as [Hq _]; exact Hq]].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H; subst.
-        - eapply EdgeFInterToOrig;
+        - eapply EdgeFIntermediateToOrig;
             [apply ParameterisedDependencyRelFibred.mem_endsFibre;
                split; [eassumption | split; reflexivity]
             | eassumption].
-        - eapply EdgeAInterToOrig;
+        - eapply EdgeAIntermediateToOrig;
             [apply mem_pkgNodeFibre; split; [eassumption | split; reflexivity]
             | eassumption].
       Qed.
@@ -1505,7 +1516,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         intros R support Df Da g n v m f'; apply Reduced.versions_ext; intro u.
         rewrite !mem_reduceReal.
         split; intro H; inversion H; subst.
-        - eapply RealFInterF; [| eassumption | eassumption].
+        - eapply RealFIntermediateF; [| eassumption | eassumption].
           apply ParameterisedDependencyRelFibred.mem_endsFibre;
             split; [eassumption | split; reflexivity].
         - match goal with
@@ -1514,7 +1525,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
               apply ParameterisedDependencyRelFibred.mem_endsFibre in Hx;
                 destruct Hx as [Hx _]
           end.
-          eapply RealFInterF; eassumption.
+          eapply RealFIntermediateF; eassumption.
       Qed.
 
       Theorem dependees_lookupIntermediateF :
@@ -1536,11 +1547,11 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                   | apply Feature.AdditionalDependencyRel.empty_subset]].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H; subst.
-        - eapply EdgeFInterToFeat;
+        - eapply EdgeFIntermediateToFeat;
             [apply ParameterisedDependencyRelFibred.mem_endsFibre;
                split; [eassumption | split; reflexivity]
             | eassumption | eassumption].
-        - eapply EdgeFInterFeatToInter;
+        - eapply EdgeFIntermediateFeatToIntermediate;
             [apply ParameterisedDependencyRelFibred.mem_endsFibre;
                split; [eassumption | split; reflexivity]
             | eassumption | eassumption].
@@ -1560,7 +1571,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           apply Reduced.versions_ext; intro u.
         rewrite !mem_reduceReal.
         split; intro H; inversion H; subst.
-        - eapply RealAInterA; [| eassumption | eassumption].
+        - eapply RealAIntermediateA; [| eassumption | eassumption].
           apply AdditionalDependencyRelFibred.mem_endsFibre;
             split; [eassumption | split; reflexivity].
         - match goal with
@@ -1569,7 +1580,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
               apply AdditionalDependencyRelFibred.mem_endsFibre in Hx;
                 destruct Hx as [Hx _]
           end.
-          eapply RealAInterA; eassumption.
+          eapply RealAIntermediateA; eassumption.
       Qed.
 
       Theorem dependees_lookupIntermediateA :
@@ -1591,11 +1602,11 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                   | apply AdditionalDependencyRelFibred.endsFibre_subset]].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H; subst.
-        - eapply EdgeAInterToFeat;
+        - eapply EdgeAIntermediateToFeat;
             [apply AdditionalDependencyRelFibred.mem_endsFibre;
                split; [eassumption | split; reflexivity]
             | eassumption | eassumption].
-        - eapply EdgeAInterFeatToInter;
+        - eapply EdgeAIntermediateFeatToIntermediate;
             [apply AdditionalDependencyRelFibred.mem_endsFibre;
                split; [eassumption | split; reflexivity]
             | eassumption | eassumption].

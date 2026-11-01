@@ -19,10 +19,10 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
   Include Semver.
 
   Module Occupant.
-    Inductive occ : Type :=
+    Inductive occupant : Type :=
     | Proj
     | Reg (m : N.t) (v : V.t).
-    Definition t := occ.
+    Definition t := occupant.
 
     Definition rank (x : t) : nat := match x with Proj => 0 | Reg _ _ => 1 end.
 
@@ -378,7 +378,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           apply Placement.PackageSet.add_spec; left; reflexivity.
         - split; [| exact (Hocc _ _ _ Hl)].
           apply Placement.PackageSet.add_spec; right.
-          exact (proj2 (Placement.Reduction.placementResolution_loc
+          exact (proj2 (Placement.Reduction.placementResolution_location
                           (tr I) depth S H l a o Hl)). }
       destruct Hin as [Hp' ->]; rewrite in_map_iff; split.
       - intros [e [<- He]]; exists (e_peer e), (e_optional e), (accepts I e).
@@ -520,7 +520,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         intros I I' depth l a H Ha w.
         rewrite (versions_lookupLocation I I depth l a H
                    (fun m v => iff_refl _)).
-        rewrite !Placement.Reduction.mem_versions_loc.
+        rewrite !Placement.Reduction.mem_versions_location.
         intros [-> | [o [Hl [Hx ->]]]]; [left; reflexivity |].
         right; exists o; split; [exact Hl |].
         split; [exact (keyRepo_sub I' I a o Ha Hx) | reflexivity].
@@ -692,7 +692,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         intros I depth l a o H; unfold reduceDeps.
         rewrite (Placement.Reduction.dependees_reduceDeps _ _ _ H).
         apply Placement.Reduction.mem_reduceReal in H; destruct H as [_ H].
-        apply Placement.Reduction.mem_versions_loc in H.
+        apply Placement.Reduction.mem_versions_location in H.
         destruct H as [E | [v [_ [Hv E]]]]; [discriminate E |].
         injection E as ->; cbn [Placement.Reduction.dependees].
         exact (edgeAtoms_tr I a v (a :: l)
@@ -859,7 +859,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         assert (Hk : SourceNameSet.In (a, m) (keysOf I) /\
                      RealPackageSet.In (m, v) (inst_real I)).
         { apply Placement.Reduction.mem_reduceReal in H; destruct H as [_ H].
-          apply Placement.Reduction.mem_versions_loc in H.
+          apply Placement.Reduction.mem_versions_location in H.
           destruct H as [E | [o [_ [Ho E]]]]; [discriminate E |].
           injection E as <-; cbn [tr Placement.inst_real] in Ho.
           apply mem_placeReal in Ho; destruct Ho as [m' [v' [E Hk]]].

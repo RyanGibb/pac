@@ -684,7 +684,7 @@ Module Placement (N V : UsualOrderedType).
         (split; [| exact H]); apply Hdirs; auto.
     Qed.
 
-    Lemma landingsBy_occ : forall l a v o, LayoutRel.In (l, (a, v)) L ->
+    Lemma landingsBy_occupant : forall l a v o, LayoutRel.In (l, (a, v)) L ->
         List.In o (landingsBy dirs (index L) (a :: l) (a, v)) <->
         exists n l' u, Edge I (a, v) n /\ walk L (a :: l) n = Some (l', u) /\
           o = (l', (n, u)).
@@ -701,7 +701,7 @@ Module Placement (N V : UsualOrderedType).
       intro H; induction H as [n l' u He Hw | l a v n l' u Hrl IH He Hw].
       - apply Hroot, landingsBy_root; exists n, l', u; auto.
       - apply (Hcl l a v _ IH (fun H => H)).
-        apply landingsBy_occ; [exact (reaches_in _ _ _ Hrl) |].
+        apply landingsBy_occupant; [exact (reaches_in _ _ _ Hrl) |].
         exists n, l', u; auto.
     Qed.
 
@@ -730,7 +730,7 @@ Module Placement (N V : UsualOrderedType).
         split; [| split; [| split]].
         + intros o Ho; apply Hs in Ho; destruct Ho as [Ho | Ho]; [exact (Hr _ Ho) |].
           pose proof (Hr _ Hx) as Hrx.
-          apply (landingsBy_occ l a v o (reaches_in _ _ _ Hrx)) in Ho.
+          apply (landingsBy_occupant l a v o (reaches_in _ _ _ Hrx)) in Ho.
           destruct Ho as [n [l' [u [He [Hw ->]]]]].
           exact (ReachesStep I L l a v n l' u Hrx He Hw).
         + intros o Ho; apply Hs; apply Ht in Ho.
@@ -1063,7 +1063,7 @@ Module Placement (N V : UsualOrderedType).
                (Source.versions (inst_real I) a))
       end.
 
-    Lemma mem_versions_loc : forall I depth l a u,
+    Lemma mem_versions_location : forall I depth l a u,
         Reduced.VSet.In u (versions I depth (Name.Location l a)) <->
         u = Version.Bot \/
         exists v, length l < depth /\ PackageSet.In (a, v) (inst_real I) /\
@@ -1375,14 +1375,14 @@ Module Placement (N V : UsualOrderedType).
         split; [exact Hs | exact Hu].
     Qed.
 
-    Lemma placementResolution_loc : forall I depth S,
+    Lemma placementResolution_location : forall I depth S,
         Reduced.IsResolution (reduceReal I depth) (reduceDeps I depth) (rootPkg I) S ->
         forall l a v, LayoutRel.In (l, (a, v)) (placementResolution S) ->
         length l < depth /\ PackageSet.In (a, v) (inst_real I).
     Proof.
       intros I depth S [Hsub _ _ _] l a v H.
       apply mem_placementResolution, Hsub, mem_reduceReal in H.
-      destruct H as [_ H]; apply mem_versions_loc in H.
+      destruct H as [_ H]; apply mem_versions_location in H.
       destruct H as [H | [v' [Hl [Hr E]]]]; [discriminate H |].
       injection E as <-; split; assumption.
     Qed.
@@ -1399,7 +1399,7 @@ Module Placement (N V : UsualOrderedType).
                    Reduced.PackageSet.In (n, w) S)
         by (intros q n vs Hq Hh; apply (Hdep _ Hq), mem_reduceDeps;
             split; [exact (Hsub _ Hq) | exact Hh]).
-      pose proof (placementResolution_loc I depth S Hres) as Hloc.
+      pose proof (placementResolution_location I depth S Hres) as Hloc.
       split;
         [| intros l [a v] H; apply mem_reachable in H;
            exact (proj1 (Hloc _ _ _ (proj1 H)))].
@@ -1521,7 +1521,7 @@ Module Placement (N V : UsualOrderedType).
         apply mem_reduceReal; split; [exact Hn |].
         destruct n as [| l a | l a]; cbn [value].
         + apply Reduced.VSet.singleton_spec; reflexivity.
-        + apply mem_versions_loc.
+        + apply mem_versions_location.
           destruct (VSet.choose (occupants L l a)) as [v |] eqn:Hc;
             [right | left; reflexivity].
           apply VSet.choose_spec1, mem_occupants in Hc.
@@ -1644,7 +1644,7 @@ Module Placement (N V : UsualOrderedType).
           try destruct (Reduced.DependeeSet.empty_spec Hh).
         apply (edgeAtoms_inRange I depth nil (inst_root I) n vs);
           [cbn [length]; lia | constructor | exact Hh].
-      - destruct Hm as [Hlen Hk]; apply mem_versions_loc in Hw.
+      - destruct Hm as [Hlen Hk]; apply mem_versions_location in Hw.
         destruct Hw as [-> | [v [Hl [_ ->]]]]; cbn [dependees] in Hh;
           [destruct (Reduced.DependeeSet.empty_spec Hh) |].
         apply (edgeAtoms_inRange I depth (a :: l) (a, v) n vs);

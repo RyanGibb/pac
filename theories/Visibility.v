@@ -536,7 +536,7 @@ Module Visibility (N V : UsualOrderedType).
             origins)
         D.
 
-    Definition reduceDepsIntToAgr (D : Source.DependencyRel.t)
+    Definition reduceDepsIntermediateToAgr (D : Source.DependencyRel.t)
         (pub : PublicDependencyRel.t)
         (origins : PackageSet.t) : Reduced.DependencyRel.t :=
       SOdtd.unionMap (fun '((n, v), (m, vs)) =>
@@ -558,7 +558,7 @@ Module Visibility (N V : UsualOrderedType).
            (reduceDepsOccurrenceToIntermediate D pub (origins R D pub r))
            (Reduced.DependencyRel.union
               (reduceDepsIntermediateToOccurrence D pub (origins R D pub r))
-              (reduceDepsIntToAgr D pub (origins R D pub r)))).
+              (reduceDepsIntermediateToAgr D pub (origins R D pub r)))).
 
     Lemma mem_reduceRealOccurrence : forall R origins p,
         Reduced.PackageSet.In p (reduceRealOccurrence R origins) <->
@@ -710,8 +710,9 @@ Module Visibility (N V : UsualOrderedType).
         rewrite carriedb_iff, SOvtd.mem_map; eauto.
     Qed.
 
-    Lemma mem_reduceDepsIntToAgr : forall D pub origins y,
-        Reduced.DependencyRel.In y (reduceDepsIntToAgr D pub origins) <->
+    Lemma mem_reduceDepsIntermediateToAgr : forall D pub origins y,
+        Reduced.DependencyRel.In y
+          (reduceDepsIntermediateToAgr D pub origins) <->
         exists n v m vs q u,
           Source.DependencyRel.In ((n, v), (m, vs)) D /\
             PackageSet.In q origins /\
@@ -719,7 +720,7 @@ Module Visibility (N V : UsualOrderedType).
           y = ((Name.Intermediate n v m q, u),
                (Name.Agreement n v m, Reduced.VSet.singleton u)).
     Proof.
-      intros D pub origins y; unfold reduceDepsIntToAgr.
+      intros D pub origins y; unfold reduceDepsIntermediateToAgr.
       rewrite SOdtd.mem_unionMap.
       split.
       - intros [[[n v] [m vs]] [HD Hh]]; cbn beta iota in Hh.
@@ -755,7 +756,7 @@ Module Visibility (N V : UsualOrderedType).
         DepsSpec R D pub r
           ((Name.Intermediate n v m q, u),
            (Name.Occurrence m q, Reduced.VSet.singleton u))
-    | DepsIntToAgr : forall n v m vs q u,
+    | DepsIntermediateToAgr : forall n v m vs q u,
         Source.DependencyRel.In ((n, v), (m, vs)) D ->
         PackageSet.In q (origins R D pub r) -> Carried pub q (n, v) m ->
         VSet.In u vs ->
@@ -770,7 +771,7 @@ Module Visibility (N V : UsualOrderedType).
       intros R D pub r y; unfold reduceDeps.
       rewrite !Reduced.DependencyRel.union_spec, mem_reduceDepsSelf,
         mem_reduceDepsOccurrenceToIntermediate,
-        mem_reduceDepsIntermediateToOccurrence, mem_reduceDepsIntToAgr.
+        mem_reduceDepsIntermediateToOccurrence, mem_reduceDepsIntermediateToAgr.
       split.
       - intros [H | [H | [H | H]]]; mem_destruct; econstructor; eassumption.
       - destruct 1 as [n v q | n v m vs q | n v m vs q u | n v m vs q u].
@@ -796,7 +797,7 @@ Module Visibility (N V : UsualOrderedType).
           (reduceDeps R D pub r).
     Proof. intros; apply mem_reduceDeps; constructor; assumption. Qed.
 
-    Lemma mem_reduceDeps_occ2int : forall R D pub r n v m vs q,
+    Lemma mem_reduceDeps_occurrence2intermediate : forall R D pub r n v m vs q,
         Source.DependencyRel.In ((n, v), (m, vs)) D ->
         PackageSet.In q (origins R D pub r) -> Carried pub q (n, v) m ->
         Reduced.DependencyRel.In ((Name.Occurrence n q, v),
@@ -804,7 +805,8 @@ Module Visibility (N V : UsualOrderedType).
           (reduceDeps R D pub r).
     Proof. intros; apply mem_reduceDeps; constructor; assumption. Qed.
 
-    Lemma mem_reduceDeps_int2occ : forall R D pub r n v m vs q u,
+    Lemma mem_reduceDeps_intermediate2occurrence :
+        forall R D pub r n v m vs q u,
         Source.DependencyRel.In ((n, v), (m, vs)) D ->
         PackageSet.In q (origins R D pub r) -> Carried pub q (n, v) m ->
         VSet.In u vs ->
@@ -813,7 +815,7 @@ Module Visibility (N V : UsualOrderedType).
           (reduceDeps R D pub r).
     Proof. intros; apply mem_reduceDeps; econstructor; eassumption. Qed.
 
-    Lemma mem_reduceDeps_int2agr : forall R D pub r n v m vs q u,
+    Lemma mem_reduceDeps_intermediate2agr : forall R D pub r n v m vs q u,
         Source.DependencyRel.In ((n, v), (m, vs)) D ->
         PackageSet.In q (origins R D pub r) -> Carried pub q (n, v) m ->
         VSet.In u vs ->
@@ -923,15 +925,18 @@ Module Visibility (N V : UsualOrderedType).
       intros R D pub r S n v m vs q Hres HD Hq Hc Hocc.
       destruct Hres as [Hsub Hroot Hdc Huniq].
       destruct (Hdc _ Hocc _ _
-                  (mem_reduceDeps_occ2int R D pub r n v m vs q HD Hq Hc))
+                  (mem_reduceDeps_occurrence2intermediate R D pub r n v m vs q
+                     HD Hq Hc))
         as [u [Hu HintS]].
       apply mem_embedVS in Hu.
       destruct (Hdc _ HintS _ _
-                  (mem_reduceDeps_int2agr R D pub r n v m vs q u HD Hq Hc Hu))
+                  (mem_reduceDeps_intermediate2agr R D pub r n v m vs q u
+                     HD Hq Hc Hu))
         as [w1 [Hw1 HagrS]].
       apply SOvv.singleton_in in Hw1; subst w1.
       destruct (Hdc _ HintS _ _
-                  (mem_reduceDeps_int2occ R D pub r n v m vs q u HD Hq Hc Hu))
+                  (mem_reduceDeps_intermediate2occurrence R D pub r n v m vs q u
+                     HD Hq Hc Hu))
         as [w2 [Hw2 HoccS]].
       apply SOvv.singleton_in in Hw2; subst w2.
       exists u; repeat split; assumption.

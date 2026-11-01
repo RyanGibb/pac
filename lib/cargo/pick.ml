@@ -149,7 +149,7 @@ struct
     | Some mm ->
         List.fold_left
           (fun acc (f, _) ->
-            let x = Cargo.Reduction.Name.CFeatP (m, f, gr) in
+            let x = Cargo.Reduction.Name.CFeaturePackage (m, f, gr) in
             match assigned x with
             | Resolver.Entailed r
               when Resolver.Ranges.contains
@@ -200,7 +200,7 @@ struct
                   && la.live m u (asked st ~assigned m gr u) false
               | _ -> true)
             (List.sort (fun a b -> PVersion.compare b a) cands)
-      | Cargo.Reduction.Name.CFeatP (m, _, gr) ->
+      | Cargo.Reduction.Name.CFeaturePackage (m, _, gr) ->
           Option.bind
             (decided_v assigned (Cargo.Reduction.Name.CGran (m, gr)))
             offered
@@ -242,7 +242,7 @@ struct
       | None -> []
       | Some m -> (
           List.map
-            (fun (f, _) -> Cargo.Reduction.Name.CFeatP (t, f, gr))
+            (fun (f, _) -> Cargo.Reduction.Name.CFeaturePackage (t, f, gr))
             m.Cargo_parse.v_feats
           @
           match m.Cargo_parse.v_links with

@@ -155,9 +155,9 @@ module Make (Encoding : Encoding.S) = struct
             | Some m -> msrv_ok rustc m.Cargo_parse.v_msrv)
 
   (* the support relation at a name and feature -- Lookup.supportAt n f,
-     which versions_lookupFeatP reads -- from its versions' support pairs.
-     Memoized for the same reason name_set is: load_name takes a name whole,
-     so this cannot grow once it has been asked. *)
+     which versions_lookupFeaturePackage reads -- from its versions' support
+     pairs.  Memoized for the same reason name_set is: load_name takes a name
+     whole, so this cannot grow once it has been asked. *)
   let support_at st (n : string) (f : string) : Cargo.SupportRel.t =
     Tbl.memo st.supports (n, f) (fun () ->
         let by_feature =
@@ -192,8 +192,9 @@ module Make (Encoding : Encoding.S) = struct
       inst_rootFeats = st.rfeats;
     }
 
-  (* one branch per versions_lookup{Root,Granular,FeatP,Slot,Decision,Cls},
-     each filling in the components its theorem names and nothing else *)
+  (* one branch per
+     versions_lookup{Root,Granular,FeaturePackage,Slot,Decision,Cls}, each
+     filling in the components its theorem names and nothing else *)
   let versions st (tn : Cargo.Reduction.Name.t) : Cargo.Reduction.Version.t list
       =
     let call i = Reduced.VSet.elements (Cargo.Reduction.versions i tn) in
@@ -202,7 +203,7 @@ module Make (Encoding : Encoding.S) = struct
     | Cargo.Reduction.Name.CRoot -> call e
     | Cargo.Reduction.Name.CGran (n, _) ->
         call { e with inst_real = name_set st n }
-    | Cargo.Reduction.Name.CFeatP (n, f, _) ->
+    | Cargo.Reduction.Name.CFeaturePackage (n, f, _) ->
         let supp = support_at st n f in
         call { e with inst_real = name_set st n; inst_support = supp }
     | Cargo.Reduction.Name.CSlot (_, _, d)
@@ -220,7 +221,8 @@ module Make (Encoding : Encoding.S) = struct
         in
         call { e with inst_real = repo; inst_links = links }
 
-  (* one branch per dependees_lookup{Root,Granular,FeatP,Slot,Decision}, the
+  (* one branch per
+     dependees_lookup{Root,Granular,FeaturePackage,Slot,Decision}, the
      repository read through name_versions alone; the fall-through is
      dependees_reduceDepsInert, empty.  A crate version's reads are all
      loaded before it answers, an optional slot's dependee too, so that which
@@ -238,7 +240,7 @@ module Make (Encoding : Encoding.S) = struct
         let rw = fibres_of st (n, v) in
         List.iter (fun m -> ignore (name_versions st m)) rw.r_reads;
         call { e with inst_slots = rw.r_slots; inst_links = rw.r_links }
-    | Cargo.Reduction.Name.CFeatP (n, _, _), Cargo.Reduction.Version.WOrig v ->
+    | Cargo.Reduction.Name.CFeaturePackage (n, _, _), Cargo.Reduction.Version.WOrig v ->
         let rw = fibres_of st (n, v) in
         List.iter (fun m -> ignore (name_versions st m)) rw.r_reads;
         call
@@ -261,19 +263,19 @@ module Make (Encoding : Encoding.S) = struct
           (Cargo.SlotRel.elements (fibres_of st p).r_slots))
 
   (* the preference must land on both names whose candidates are crate
-     versions: CFeatP carries WOrig as CGran does, and whichever of the
-     two is decided first fixes the version (a decided CFeatP entails its
-     CGran; choose gives a later CFeatP its CGran's version), so a family
-     left untagged decides by bare semver and the demotion never acts.  A
-     granularity class, which CSlot and CDec carry, has no standing: cargo
-     ranks the versions a dependency admits and not their granularity
-     classes, and which one the ranked walk lands on depends on what is
-     already activated, which only choose can see. *)
+     versions: CFeaturePackage carries WOrig as CGran does, and whichever of
+     the two is decided first fixes the version (a decided CFeaturePackage
+     entails its CGran; choose gives a later CFeaturePackage its CGran's
+     version), so a family left untagged decides by bare semver and the
+     demotion never acts.  A granularity class, which CSlot and CDec carry,
+     has no standing: cargo ranks the versions a dependency admits and not
+     their granularity classes, and which one the ranked walk lands on
+     depends on what is already activated, which only choose can see. *)
   let tag st (tn : Cargo.Reduction.Name.t) (w : Cargo.Reduction.Version.t) :
       PVersion.t =
     match (tn, w) with
     | ( ( Cargo.Reduction.Name.CGran (n, _)
-        | Cargo.Reduction.Name.CFeatP (n, _, _) ),
+        | Cargo.Reduction.Name.CFeaturePackage (n, _, _) ),
         Cargo.Reduction.Version.WOrig v ) ->
         { PVersion.msrv = msrv_fits st (n, v); v = w }
     | _ -> { PVersion.msrv = true; v = w }
