@@ -45,8 +45,8 @@ Module Visibility (N V : UsualOrderedType).
   Inductive InSub (pub : PublicDependencyRel.t) (pi : ParentRel.t)
       (p : Package.t)
     : Package.t -> Prop :=
-  | InSubSelf : InSub pub pi p p
-  | InSubChild : forall (n : N.t) (v : V.t),
+  | Self : InSub pub pi p p
+  | Children : forall (n : N.t) (v : V.t),
       ParentRel.In ((n, v), p) pi -> InSub pub pi p (n, v)
   | PublicPropagation : forall (q : Package.t) (n : N.t) (v : V.t),
       InSub pub pi p q -> ParentRel.In ((n, v), q) pi ->
@@ -292,7 +292,7 @@ Module Visibility (N V : UsualOrderedType).
         exact (PublicPropagation pub pi q p' m u Hp He Hm).
       + intros [n v] Hc'; apply mem_subBase in Hc'.
         destruct Hc' as [-> | He];
-          [apply InSubSelf | exact (InSubChild pub pi q n v He)].
+          [apply Self | exact (Children pub pi q n v He)].
     - intro H; induction H as [| n v He | p' m u H IH He Hm].
       + unfold sub; apply subIter_incl, mem_subBase; left; reflexivity.
       + unfold sub; apply subIter_incl, mem_subBase; right; exact He.
@@ -1281,7 +1281,7 @@ Module Visibility (N V : UsualOrderedType).
       - destruct r as [rn rv].
         apply mem_coreResolution; constructor;
           [exact Hroot | apply mem_origins; left; reflexivity
-          | left; reflexivity | apply InSubSelf].
+          | left; reflexivity | apply Self].
       - intros p Hp; apply mem_coreResolution in Hp.
         destruct Hp as [n v q HS Hq Ho Hins
                        | n v m vs q u HD Hq Hu Ho Hins Hc Hpi
@@ -1292,7 +1292,7 @@ Module Visibility (N V : UsualOrderedType).
           * eexists; split; [apply SOvv.singleton_in; reflexivity |].
             apply mem_coreResolution; constructor;
               [exact HS | apply mem_origins; right; split; assumption
-              | right; split; assumption | apply InSubSelf].
+              | right; split; assumption | apply Self].
           * destruct (Hpc _ HS _ _ HD1) as [u [Hu [HmS Hpi]]].
             exists u; split; [apply mem_embedVS; exact Hu |].
             apply mem_coreResolution; econstructor; eassumption.
@@ -1303,7 +1303,7 @@ Module Visibility (N V : UsualOrderedType).
           * constructor; [exact (proj1 (Hps _ _ Hpi)) | exact Hq | exact Ho |].
             destruct Hc as [Hpub | <-];
               [ eapply PublicPropagation; eassumption
-              | apply InSubChild; exact Hpi ].
+              | apply Children; exact Hpi ].
           * econstructor;
               [exact HD1 | exact Hu1 | exact (proj2 (Hps _ _ Hpi)) | exact Hpi].
         + inversion Hd.
