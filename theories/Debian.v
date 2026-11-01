@@ -118,12 +118,13 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
   Module NEqb := UOTEqb N.
   Module PackageEqb := UOTEqb Package.
 
-  Definition matchb (Pi : ProvidesRel.t) (q : Package.t) (a : Atom.t) : bool :=
+  Definition matchb (Pi : ProvidesRel.t) '((m', u) : Package.t) (a : Atom.t)
+      : bool :=
     orb
-      (andb (NEqb.eqb (fst q) (aname a))
-        (VersionFormula.satisfiesb (snd q) (aform a)))
+      (andb (NEqb.eqb m' (aname a))
+        (VersionFormula.satisfiesb u (aform a)))
       (ProvidesRel.exists_ (fun '(p, (m, v)) =>
-           andb (PackageEqb.eqb p q)
+           andb (PackageEqb.eqb p (m', u))
              (andb (NEqb.eqb m (aname a)) (vtMatchb v (aform a))))
          Pi).
 
@@ -594,7 +595,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         matchb (ProvidesRelFibred.nodeFibre Pi n) q (n, phi) =
           matchb Pi q (n, phi).
     Proof.
-      intros Pi q n phi; unfold matchb; f_equal.
+      intros Pi [m' u] n phi; unfold matchb; f_equal.
       apply ProvidesRel.exists_restrict;
         [apply ProvidesRelFibred.nodeFibre_subset |].
       intros [q' [m v]] Hin Hb; cbn beta iota in Hb.
@@ -1128,9 +1129,8 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         option Atom.t :=
       AtomSet.min_elt (satAtoms Pi S A).
 
-    Definition rmatchb (q : Package.t) (a : Atom.t) : bool :=
-      andb (NEqb.eqb (fst q) (aname a))
-        (VersionFormula.satisfiesb (snd q) (aform a)).
+    Definition rmatchb '((m, u) : Package.t) (a : Atom.t) : bool :=
+      andb (NEqb.eqb m (aname a)) (VersionFormula.satisfiesb u (aform a)).
 
     Definition chosenVersion '((m, w) : Package.t) (a : Atom.t) : Version.t :=
       if rmatchb (m, w) a then Version.RefReal w else Version.Ref m w.
@@ -1735,11 +1735,12 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
 
       Lemma mem_providerNames : forall Pi (n m : N.t),
           NSet.In m (providerNames Pi n) <->
-          exists q v, ProvidesRel.In (q, (n, v)) Pi /\ fst q = m.
+          exists u v, ProvidesRel.In ((m, u), (n, v)) Pi.
       Proof.
         intros Pi n m; unfold providerNames; rewrite SOpin.mem_filterMap_dec.
-        split; [intros [[q [m0 v]] [He [Hm ->]]]; cbn in Hm; subst m0; eauto |].
-        intros [q [v [He <-]]]; exists (q, (n, v)); auto.
+        split;
+          [intros [[[m1 u] [m0 v]] [He [Hm ->]]]; cbn in Hm |- *; subst m0; eauto |].
+        intros [u [v He]]; exists ((m, u), (n, v)); auto.
       Qed.
 
       Definition confRead (Pi : ProvidesRel.t) (G : ConflictRel.t)
@@ -1777,7 +1778,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
             q a
           = matchb Pi q a.
       Proof.
-        intros Pi ns p q a Hm; unfold matchb; f_equal.
+        intros Pi ns p [m' u] a Hm; unfold matchb; f_equal.
         apply ProvidesRel.exists_restrict; [apply provRestrict_sub |].
         intros [q' [m v]] Hin Hb; cbn [fst snd aname aform] in Hb.
         apply andb_prop in Hb; destruct Hb as [_ Hb].
@@ -1840,7 +1841,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
                    NSet.In m ms).
         { intros a e m u vt Hg Hin; apply NSet.union_spec; right.
           apply mem_confRead; exists a, e; split; [exact Hg | right].
-          apply mem_providerNames; exists (m, u), vt; auto. }
+          apply mem_providerNames; exists u, vt; auto. }
         assert (Hmatch : forall a e (m : N.t) u,
                    ConflictRel.In ((n, v), (a, e)) (inst_conf I) ->
                    matchb (inst_prov I) (m, u) a = true -> NSet.In m ms).

@@ -1643,7 +1643,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
       Proof.
         intros I ns I' q [[m y] phi] Hsl Hm; cbn [fst] in Hm.
         assert (Hsub := Hsl); destruct Hsub as [Hr [Hp _]].
-        unfold Debian.matchb; f_equal.
+        destruct q as [n' u]; unfold Debian.matchb; f_equal.
         apply Debian.ProvidesRel.exists_restrict.
         - exact (reduceProv_mono _ _ _ _ (inst_cls I) Hr Hp).
         - intros [q' [mx v]] Hin Hb;
@@ -1652,7 +1652,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
           apply andb_prop in Hb; destruct Hb as [Hn _].
           apply Debian.PackageEqb.eqb_true_iff in Hq as ->.
           apply Debian.NEqb.eqb_true_iff in Hn as ->.
-          apply (reduceProv_node I ns I' q m y v Hsl Hm); exact Hin.
+          apply (reduceProv_node I ns I' (n', u) m y v Hsl Hm); exact Hin.
       Qed.
 
       Lemma confNames_restrict : forall I ns Rr I' (a' : Debian.Atom.t),

@@ -98,7 +98,7 @@ Module Core (N V : UsualOrderedType).
   Module NSet := FSetUOT N.
 
   Definition hasNameb (S : PackageSet.t) (n : N.t) : bool :=
-    PackageSet.exists_ (fun p => if N.eq_dec (fst p) n then true else false) S.
+    PackageSet.exists_ (fun '(m, _) => if N.eq_dec m n then true else false) S.
 
   Lemma hasNameb_true : forall S n,
       hasNameb S n = true <-> exists v, PackageSet.In (n, v) S.
@@ -533,14 +533,16 @@ Module Core (N V : UsualOrderedType).
           * exact (H2 p q Hpq).
     Qed.
 
-    Lemma step_true : forall es seen, snd (step es seen true) = true.
+    Lemma step_true : forall es seen,
+        let '(_, b) := step es seen true in b = true.
     Proof.
       intro es; induction es as [| [p q] es IH]; intro seen; cbn; [reflexivity |].
       destruct (andb _ _); apply IH.
     Qed.
 
     Lemma step_mono : forall es seen c x,
-        PackageTree.In x seen -> PackageTree.In x (fst (step es seen c)).
+        PackageTree.In x seen ->
+        let '(seen', _) := step es seen c in PackageTree.In x seen'.
     Proof.
       intro es; induction es as [| [p q] es IH]; intros seen c x Hx; cbn;
         [exact Hx |].
@@ -550,7 +552,8 @@ Module Core (N V : UsualOrderedType).
     Lemma step_sound : forall (P : Package.t -> Prop) es seen c,
         (forall p q, List.In (p, q) es -> P p -> P q) ->
         (forall x, PackageTree.In x seen -> P x) ->
-        forall x, PackageTree.In x (fst (step es seen c)) -> P x.
+        let '(seen', _) := step es seen c in
+        forall x, PackageTree.In x seen' -> P x.
     Proof.
       intros P es; induction es as [| [p q] es IH]; intros seen c Hes Hs;
         cbn; [exact Hs |].
@@ -563,15 +566,20 @@ Module Core (N V : UsualOrderedType).
     Qed.
 
     Lemma step_false : forall es seen c,
-        snd (step es seen c) = false ->
-        c = false /\ fst (step es seen c) = seen /\
+        let '(seen', b) := step es seen c in
+        b = false ->
+        c = false /\ seen' = seen /\
         (forall p q, List.In (p, q) es ->
          PackageTree.In p seen -> PackageTree.In q seen).
     Proof.
       intro es; induction es as [| [p q] es IH]; intros seen c; cbn.
       - intros ->; split; [reflexivity | split; [reflexivity | intros _ _ []]].
-      - destruct (andb _ _) eqn:E; [rewrite step_true; discriminate |].
-        intro H; destruct (IH seen c H) as [Hc [Hf Hcl]].
+      - destruct (andb _ _) eqn:E.
+        { pose proof (step_true es (PackageTree.add q seen)) as Ht.
+          destruct (step es (PackageTree.add q seen) true) as [s b]; cbn in Ht |- *.
+          intro H; congruence. }
+        pose proof (IH seen c) as IHc; destruct (step es seen c) as [s b].
+        cbn in IHc |- *; intro H; destruct (IHc H) as [Hc [Hf Hcl]].
         split; [exact Hc | split; [exact Hf |]].
         intros p' q' [Heq | Hin] Hp'; [| exact (Hcl p' q' Hin Hp')].
         injection Heq as <- <-.
@@ -580,18 +588,20 @@ Module Core (N V : UsualOrderedType).
     Qed.
 
     Lemma step_card : forall es seen c,
-        PackageTree.cardinal seen <=
-          PackageTree.cardinal (fst (step es seen c)) /\
-        (c = false -> snd (step es seen c) = true ->
-         PackageTree.cardinal seen < PackageTree.cardinal
-           (fst (step es seen c))).
+        let '(seen', b) := step es seen c in
+        PackageTree.cardinal seen <= PackageTree.cardinal seen' /\
+        (c = false -> b = true ->
+         PackageTree.cardinal seen < PackageTree.cardinal seen').
     Proof.
       intro es; induction es as [| [p q] es IH]; intros seen c; cbn.
       - split; [reflexivity | intros -> H; discriminate].
       - destruct (andb _ _) eqn:E; [| exact (IH seen c)].
         apply Bool.andb_true_iff in E; destruct E as [_ Hq].
         apply Bool.negb_true_iff, mem_tree_false in Hq.
-        destruct (IH (PackageTree.add q seen) true) as [Hle _].
+        pose proof (IH (PackageTree.add q seen) true) as IHq.
+        destruct (step es (PackageTree.add q seen) true) as [s b].
+        cbv beta iota in IHq |- *.
+        destruct IHq as [Hle _].
         rewrite (PackageTreeProperties.add_cardinal_2 Hq) in Hle.
         split; [| intros _ _]; Lia.lia.
     Qed.
@@ -648,9 +658,10 @@ Module Core (N V : UsualOrderedType).
       - cbn.
         pose proof (step_sound (fun x => PackageSet.In x S) es seen false
                       (fun p q Hin _ => Hes p q Hin) Hs) as Hst.
-        pose proof (step_card es seen false) as [_ Hlt].
+        pose proof (step_card es seen false) as Hcard.
         pose proof (step_false es seen false) as Hf.
-        destruct (step es seen false) as [seen' c]; cbn in Hst, Hlt, Hf.
+        destruct (step es seen false) as [seen' c]; cbn in Hst, Hcard, Hf.
+        destruct Hcard as [_ Hlt].
         destruct c.
         + apply IH; [exact Hes | exact Hst |].
           specialize (Hlt eq_refl eq_refl); Lia.lia.

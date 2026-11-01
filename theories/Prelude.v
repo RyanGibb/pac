@@ -270,8 +270,8 @@ Module PairUOT (A B : UsualOrderedType) <: UsualOrderedType.
   Definition eq := @Logic.eq t.
   Definition eq_equiv : Equivalence eq := eq_equivalence.
 
-  Definition lt (x y : t) : Prop :=
-    A.lt (fst x) (fst y) \/ (fst x = fst y /\ B.lt (snd x) (snd y)).
+  Definition lt '((a1, b1) : t) '((a2, b2) : t) : Prop :=
+    A.lt a1 a2 \/ (a1 = a2 /\ B.lt b1 b2).
 
   #[global] Instance lt_strorder : StrictOrder lt.
   Proof.
