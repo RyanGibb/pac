@@ -294,11 +294,11 @@ Module Opam (N V X Y E : UsualOrderedType).
 
     Module SOvv := SetOps V VersionOT VSet PackageFormula.VSet.
 
-    Definition pinOKb (Pins : PackageSet.t) (p : Package.t) : bool :=
+    Definition pinOKb (Pins : PackageSet.t) '((n, v) : Package.t) : bool :=
       PackageSet.for_all
         (fun '(m, w) =>
-           if N.eq_dec m (fst p)
-           then if V.eq_dec w (snd p) then true else false
+           if N.eq_dec m n
+           then if V.eq_dec w v then true else false
            else true)
         Pins.
 
@@ -348,8 +348,9 @@ Module Opam (N V X Y E : UsualOrderedType).
     Module PackageFormulaSet := PackageFormula.PackageFormulaSet.
     Module NSet := Source.NSet.
 
-    Definition ownb {A : Type} (p : Package.t) (r : Package.t * A) : bool :=
-      if Package.eq_dec (fst r) p then true else false.
+    Definition ownb {A : Type} (p : Package.t) '((q, _) : Package.t * A)
+        : bool :=
+      if Package.eq_dec q p then true else false.
 
     Definition ownedBy {A : Type} (p : Package.t) (l : list (Package.t * A))
       : list A :=
@@ -567,36 +568,36 @@ Module Opam (N V X Y E : UsualOrderedType).
         cbn beta iota; rewrite dec_refl; reflexivity.
     Qed.
 
-    Definition PinOK (Pins : PackageSet.t) (p : Package.t) : Prop :=
-      forall m w, PackageSet.In (m, w) Pins -> m = fst p -> w = snd p.
+    Definition PinOK (Pins : PackageSet.t) '((n, v) : Package.t) : Prop :=
+      forall m w, PackageSet.In (m, w) Pins -> m = n -> w = v.
 
     Lemma mem_effRepo : forall sigma I p,
         PackageSet.In p (effRepo sigma I) <->
         PackageSet.In p (inst_real I) /\ PinOK (inst_pins I) p /\
         availOK sigma I p.
     Proof.
-      intros sigma I p; unfold effRepo; rewrite PackageSet.filter_spec'.
-      rewrite Bool.andb_true_iff; unfold pinOKb, availb.
+      intros sigma I [n v]; unfold effRepo; rewrite PackageSet.filter_spec'.
+      rewrite Bool.andb_true_iff; unfold pinOKb, availb; cbv beta iota.
       rewrite PackageSet.for_all_spec'.
       split.
       - intros [Hr [Hpin Hav]]; split; [exact Hr |]; split.
         + intros m w Hm Hn.
           specialize (Hpin _ Hm); simpl in Hpin.
-          destruct (N.eq_dec m (fst p)) as [_ | NE];
+          destruct (N.eq_dec m n) as [_ | NE];
             [| contradiction NE].
-          destruct (V.eq_dec w (snd p)) as [E | _];
+          destruct (V.eq_dec w v) as [E | _];
             [exact E | discriminate].
         + intros c Hg.
           rewrite List.forallb_forall in Hav.
-          specialize (Hav _ Hg); simpl in Hav; rewrite dec_refl in Hav.
+          specialize (Hav _ Hg); cbv beta iota in Hav; rewrite dec_refl in Hav.
           exact Hav.
       - intros [Hr [Hpin Hav]]; split; [exact Hr |]; split.
         + intros [m w] Hm; simpl.
-          destruct (N.eq_dec m (fst p)) as [E | _]; [| reflexivity].
-          destruct (V.eq_dec w (snd p)) as [_ | NE]; [reflexivity |].
+          destruct (N.eq_dec m n) as [E | _]; [| reflexivity].
+          destruct (V.eq_dec w v) as [_ | NE]; [reflexivity |].
           contradiction NE; exact (Hpin _ _ Hm E).
         + rewrite List.forallb_forall; intros [q c] Hg; simpl.
-          destruct (Package.eq_dec q p) as [-> |]; [| reflexivity].
+          destruct (Package.eq_dec q (n, v)) as [-> |]; [| reflexivity].
           exact (Hav _ Hg).
     Qed.
 
@@ -1222,23 +1223,22 @@ Module Opam (N V X Y E : UsualOrderedType).
           [exact (encR_agree sigma Vq Vq' d H g Hred) | reflexivity].
       Qed.
 
-      Lemma cflForm_agree : forall sigma Vq Vq' p nc,
-          Vq (fst nc) = Vq' (fst nc) ->
-          cflForm sigma Vq p nc = cflForm sigma Vq' p nc.
+      Lemma cflForm_agree : forall sigma Vq Vq' p n c phi,
+          Vq n = Vq' n ->
+          cflForm sigma Vq p (n, (c, phi)) = cflForm sigma Vq' p (n, (c, phi)).
       Proof.
-        intros sigma Vq Vq' p [n [c phi]] H; unfold cflForm, confVS;
+        intros sigma Vq Vq' p n c phi H; unfold cflForm, confVS;
           cbn [fst snd].
-        cbn [fst snd] in H.
         destruct (defTrue sigma c); [| reflexivity].
         destruct (N.eq_dec (fst p) n); [reflexivity |].
         rewrite (versSetBy_agree Vq Vq' n phi H); reflexivity.
       Qed.
 
-      Lemma pindForm_agree : forall Vq Vq' nvu,
-          Vq (fst (fst nvu)) = Vq' (fst (fst nvu)) ->
-          pindForm Vq nvu = pindForm Vq' nvu.
+      Lemma pindForm_agree : forall Vq Vq' m u y,
+          Vq m = Vq' m ->
+          pindForm Vq ((m, u), y) = pindForm Vq' ((m, u), y).
       Proof.
-        intros Vq Vq' [[n v] u] H; unfold pindForm; simpl in *.
+        intros Vq Vq' m u y H; unfold pindForm; simpl in *.
         rewrite H; reflexivity.
       Qed.
 
@@ -1366,7 +1366,7 @@ Module Opam (N V X Y E : UsualOrderedType).
         - f_equal; apply List.map_ext_in; intros psi0 Hin.
           apply encodeOF_agree; intros m Hm; apply HVq.
           apply NSet.union_spec; left; exact (listNames_in _ _ _ _ _ Hin Hm).
-        - f_equal; apply List.map_ext_in; intros [m nc] Hin.
+        - f_equal; apply List.map_ext_in; intros [m [c phi]] Hin.
           apply cflForm_agree, HVq; rewrite !NSet.union_spec; right; left.
           apply (listNames_in _ _ _ _ _ Hin), NSet.singleton_spec; reflexivity.
         - apply PackageFormulaSet.ext; intro psi; apply SOcf.filterMap_restrict.
@@ -1377,7 +1377,7 @@ Module Opam (N V X Y E : UsualOrderedType).
             cbn beta iota in Hf; cbn [fst].
             destruct (Package.eq_dec q (n, v)); [reflexivity | discriminate Hf].
         - destruct (PackageSet.mem (n, v) (inst_pins I)); [| reflexivity].
-          f_equal; apply List.map_ext_in; intros nvu Hin.
+          f_equal; apply List.map_ext_in; intros [[m u] y] Hin.
           apply pindForm_agree, HVq; rewrite !NSet.union_spec; right; right.
           apply (listNames_in _ _ _ _ _ Hin), NSet.singleton_spec; reflexivity.
       Qed.
@@ -1496,21 +1496,21 @@ Module Opam (N V X Y E : UsualOrderedType).
               exists n; exact Hx.
       Qed.
 
-      Lemma dependees_core : forall sigma I Vq q,
-          PackageFormula.PackageSet.In q (reduceReal sigma I) ->
+      Lemma dependees_core : forall sigma I Vq o u,
+          PackageFormula.PackageSet.In (o, u) (reduceReal sigma I) ->
           (forall m, Vq (Name.Real m) = versions sigma I (Name.Real m)) ->
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDeps (reduceReal sigma I)
               (reduceDeps sigma I))
-            (PackageFormula.Reduction.Name.Orig (fst q),
-             PackageFormula.Reduction.Version.Orig (snd q)) =
+            (PackageFormula.Reduction.Name.Orig o,
+             PackageFormula.Reduction.Version.Orig u) =
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDepsBy Vq
-              (PackageFormula.depEdges q (dependees sigma I q)))
-            (PackageFormula.Reduction.Name.Orig (fst q),
-             PackageFormula.Reduction.Version.Orig (snd q)).
+              (PackageFormula.depEdges (o, u) (dependees sigma I (o, u))))
+            (PackageFormula.Reduction.Name.Orig o,
+             PackageFormula.Reduction.Version.Orig u).
       Proof.
-        intros sigma I Vq [o u] Hq HVq; cbn [fst snd].
+        intros sigma I Vq o u Hq HVq.
         rewrite
           (PackageFormula.Reduction.Lookup.dependees_lookupOrigBy _ _
             (versions sigma I))
@@ -1538,7 +1538,7 @@ Module Opam (N V X Y E : UsualOrderedType).
             (PackageFormula.Reduction.embedPkg (embedPkg (n, v))).
       Proof.
         intros sigma I Vq n v Hnv HVq; rewrite <- dependees_lookupOrig.
-        apply (dependees_core sigma I Vq (embedPkg (n, v))); [| exact HVq].
+        apply (dependees_core sigma I Vq); [| exact HVq].
         apply mem_reduceReal; left; exists (n, v); split;
           [exact Hnv | reflexivity].
       Qed.
@@ -1556,7 +1556,7 @@ Module Opam (N V X Y E : UsualOrderedType).
             (PackageFormula.Reduction.embedPkg rootPkg).
       Proof.
         intros sigma I Vq HVq; rewrite <- dependees_lookupRoot.
-        apply (dependees_core sigma I Vq rootPkg); [| exact HVq].
+        apply (dependees_core sigma I Vq); [| exact HVq].
         apply mem_reduceReal; right; left; reflexivity.
       Qed.
 

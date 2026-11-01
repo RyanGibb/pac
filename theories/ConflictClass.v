@@ -397,7 +397,7 @@ Module ConflictClass (N V : UsualOrderedType).
       Module SOpv := SetOps Package VersionOT PackageSet Reduced.VSet.
       Lemma versions_cls : forall R Om (k : N.t),
           Reduced.versions (reduceReal R Om) (Name.Class k) =
-          SOpv.map (fun q => Version.Name (fst q)) (inClass R Om k).
+          SOpv.map (fun '(n, _) => Version.Name n) (inClass R Om k).
       Proof.
         intros R Om k; apply Reduced.VSet.ext; intro w.
         rewrite Reduced.mem_versions, mem_reduceReal, SOpv.mem_map.

@@ -207,8 +207,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     | DNeg (n, zeta) => ~ Match I S n zeta
     end.
 
-  Definition Claims (I : Inst) (n : N.t) (p : Package.t) : Prop :=
-    fst p = n \/ exists u, ProvidesRel.In (p, (n, PVer u)) (inst_prov I).
+  Definition Claims (I : Inst) (n : N.t) '((m, v) : Package.t) : Prop :=
+    m = n \/ exists u, ProvidesRel.In ((m, v), (n, PVer u)) (inst_prov I).
 
   Record IsResolution (I : Inst) (S : PackageSet.t) : Prop :=
     { res_subset : PackageSet.Subset S (inst_real I)
@@ -417,8 +417,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
                   end)
         (inst_world I).
 
-    Definition selectableb (I : Inst) (q : Package.t) : bool :=
-      orb (hasPriorityb I q) (worldNamesb I (fst q)).
+    Definition selectableb (I : Inst) '((m, u) : Package.t) : bool :=
+      orb (hasPriorityb I (m, u)) (worldNamesb I m).
 
     Definition encReq (I : Inst) (n : N.t) (zeta : Constr) :
         PackageFormula.Formula :=
@@ -439,15 +439,16 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
       | DNeg (n, zeta) => PackageFormula.FNeg (encPos I n zeta)
       end.
 
-    Definition attachAt (I : Inst) (p : Package.t) (a : Atom.t) : bool :=
-      orb (andb (NEqb.eqb (fst p) (fst a)) (constrMatch (snd a) (snd p)))
+    Definition attachAt (I : Inst) '((n, v) : Package.t) '((m', zeta) : Atom.t)
+        : bool :=
+      orb (andb (NEqb.eqb n m') (constrMatch zeta v))
         (ProvidesRel.exists_
            (fun '(q, (m, tg)) =>
-              andb (PackageEqb.eqb q p)
-                (andb (NEqb.eqb m (fst a))
+              andb (PackageEqb.eqb q (n, v))
+                (andb (NEqb.eqb m m')
                    (match tg with
-                    | PVer u => constrMatch (snd a) u
-                    | PBare => bareMatch (snd a)
+                    | PVer u => constrMatch zeta u
+                    | PBare => bareMatch zeta
                     end)))
            (inst_prov I)).
 
@@ -653,33 +654,33 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
         apply if_some_iff; rewrite PackageSet.mem_spec; auto.
     Qed.
 
-    Lemma attachAt_spec : forall I p a,
-        attachAt I p a = true <->
-        (fst p = fst a /\ constrMatch (snd a) (snd p) = true) \/
-        (exists u, ProvidesRel.In (p, (fst a, PVer u)) (inst_prov I) /\
-           constrMatch (snd a) u = true) \/
-        (bareMatch (snd a) = true /\
-         ProvidesRel.In (p, (fst a, PBare)) (inst_prov I)).
+    Lemma attachAt_spec : forall I n v m zeta,
+        attachAt I (n, v) (m, zeta) = true <->
+        (n = m /\ constrMatch zeta v = true) \/
+        (exists u, ProvidesRel.In ((n, v), (m, PVer u)) (inst_prov I) /\
+           constrMatch zeta u = true) \/
+        (bareMatch zeta = true /\
+         ProvidesRel.In ((n, v), (m, PBare)) (inst_prov I)).
     Proof.
-      intros I p a; unfold attachAt.
+      intros I n v m zeta; unfold attachAt; cbv beta iota.
       rewrite Bool.orb_true_iff, Bool.andb_true_iff, NEqb.eqb_true_iff.
       rewrite ProvidesRel.exists_spec'.
       apply or_iff_compat_l.
       split.
-      - intros [[q [m tg]] [Hr Hb]]; cbn in Hb.
+      - intros [[q [m' tg]] [Hr Hb]]; cbn in Hb.
         apply Bool.andb_true_iff in Hb; destruct Hb as [Hq Hb].
         apply PackageEqb.eqb_true_iff in Hq; subst q.
         apply Bool.andb_true_iff in Hb; destruct Hb as [Hm Hb].
-        apply NEqb.eqb_true_iff in Hm; subst m.
+        apply NEqb.eqb_true_iff in Hm; subst m'.
         destruct tg as [u |]; [left; eauto | right; eauto].
       - intros [[u [Hr Hc]] | [Hany Hr]].
-        + exists (p, (fst a, PVer u)); split; [exact Hr | cbn].
-          rewrite (proj2 (PackageEqb.eqb_true_iff p p) eq_refl).
-          rewrite (proj2 (NEqb.eqb_true_iff (fst a) (fst a)) eq_refl).
+        + exists ((n, v), (m, PVer u)); split; [exact Hr | cbv beta iota].
+          rewrite (proj2 (PackageEqb.eqb_true_iff (n, v) (n, v)) eq_refl).
+          rewrite (proj2 (NEqb.eqb_true_iff m m) eq_refl).
           rewrite Hc; reflexivity.
-        + exists (p, (fst a, PBare)); split; [exact Hr | cbn].
-          rewrite (proj2 (PackageEqb.eqb_true_iff p p) eq_refl).
-          rewrite (proj2 (NEqb.eqb_true_iff (fst a) (fst a)) eq_refl).
+        + exists ((n, v), (m, PBare)); split; [exact Hr | cbv beta iota].
+          rewrite (proj2 (PackageEqb.eqb_true_iff (n, v) (n, v)) eq_refl).
+          rewrite (proj2 (NEqb.eqb_true_iff m m) eq_refl).
           rewrite Hany; reflexivity.
     Qed.
 
@@ -693,15 +694,18 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
         + exists (n, v); split; [exact Hv |].
           apply attachAt_spec; left; split; [reflexivity | exact Hc].
         + exists q; split; [exact Hq |].
+          destruct q as [m w].
           apply attachAt_spec; right; left; exists u; split; assumption.
         + exists q; split; [exact Hq |].
+          destruct q as [m w].
           apply attachAt_spec; right; right; split; assumption.
-      - intros [p [Hp Ha]]; apply attachAt_spec in Ha; cbn in Ha.
+      - intros [[m v] [Hp Ha]]; apply attachAt_spec in Ha.
         destruct Ha as [[Hn Hc] | [[u [Hr Hc]] | [Hany Hr]]].
-        + left; exists (snd p); split; [| exact Hc].
-          destruct p as [np vp]; cbn in Hn |- *; subst np; exact Hp.
-        + right; left; exists p, u; repeat split; assumption.
-        + right; right; split; [exact Hany | exists p; split; assumption].
+        + left; exists v; split; [| exact Hc].
+          subst m; exact Hp.
+        + right; left; exists (m, v), u; repeat split; assumption.
+        + right; right; split;
+            [exact Hany | exists (m, v); split; assumption].
     Qed.
 
     Lemma mem_installIfFibre : forall I q p B,
@@ -1160,22 +1164,22 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
                    PackageFormula.PackageSet.In (Name.Orig m, w) S /\
                    ((exists v, p = (m, v) /\ w = Version.Orig v) \/
                     (exists u, w = Version.Prov p u))).
-        { destruct Hp as [Hp | [u Hprovp]].
-          - destruct p as [np vp]; cbn in Hp; subst np.
+        { destruct p as [np vp]; destruct Hp as [Hp | [u Hprovp]].
+          - subst np.
             exists (Version.Orig vp); split; [exact HpS |].
             left; exists vp; split; reflexivity.
-          - exists (Version.Prov p u); split.
+          - exists (Version.Prov (np, vp) u); split.
             + exact (reg_edge _ _ _ _ _ Hres HpS Hprovp).
             + right; exists u; reflexivity. }
         assert (Hwq : exists w,
                    PackageFormula.PackageSet.In (Name.Orig m, w) S /\
                    ((exists v, q = (m, v) /\ w = Version.Orig v) \/
                     (exists u, w = Version.Prov q u))).
-        { destruct Hq as [Hq | [u Hprovq]].
-          - destruct q as [nq vq]; cbn in Hq; subst nq.
+        { destruct q as [nq vq]; destruct Hq as [Hq | [u Hprovq]].
+          - subst nq.
             exists (Version.Orig vq); split; [exact HqS |].
             left; exists vq; split; reflexivity.
-          - exists (Version.Prov q u); split.
+          - exists (Version.Prov (nq, vq) u); split.
             + exact (reg_edge _ _ _ _ _ Hres HqS Hprovq).
             + right; exists u; reflexivity. }
         destruct Hwp as [wp [HwpS Hshp]], Hwq as [wq [HwqS Hshq]].
@@ -1407,17 +1411,17 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           * exfalso.
             assert (He : (n, v1) = q2).
             { apply (Hcu n (n, v1) q2 Hv1 Hq2);
-                [left; reflexivity | right; exists u2; exact Hr2]. }
+                [left; reflexivity | destruct q2; right; exists u2; exact Hr2]. }
             subst q2; exact (Wf2 _ _ _ Hr2).
           * exfalso.
             assert (He : q1 = (n, v2)).
             { apply (Hcu n q1 (n, v2) Hq1 Hv2);
-                [right; exists u1; exact Hr1 | left; reflexivity]. }
+                [destruct q1; right; exists u1; exact Hr1 | left; reflexivity]. }
             subst q1; exact (Wf2 _ _ _ Hr1).
           * assert (He : q1 = q2).
             { apply (Hcu n q1 q2 Hq1 Hq2);
-                [right; exists u1; exact Hr1
-                | right; exists u2; exact Hr2]. }
+                [destruct q1; right; exists u1; exact Hr1
+                | destruct q2; right; exists u2; exact Hr2]. }
             subst q2.
             rewrite (Wf1 _ _ _ _ Hr1 Hr2); reflexivity.
     Qed.
@@ -1452,14 +1456,14 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
         ProvidesRelPreimage.preimage (fun '(_, (m, _)) => m)
           (fun m => NSet.mem m ns) (inst_prov I).
 
-      Lemma mem_repoPreimage : forall I ns q,
-          PackageSet.In q (repoPreimage I ns) <->
-          PackageSet.In q (inst_real I) /\
-          (NSet.In (fst q) ns \/
-           exists m tg, ProvidesRel.In (q, (m, tg)) (inst_prov I) /\
+      Lemma mem_repoPreimage : forall I ns n v,
+          PackageSet.In (n, v) (repoPreimage I ns) <->
+          PackageSet.In (n, v) (inst_real I) /\
+          (NSet.In n ns \/
+           exists m tg, ProvidesRel.In ((n, v), (m, tg)) (inst_prov I) /\
              NSet.In m ns).
       Proof.
-        intros I ns q; unfold repoPreimage.
+        intros I ns n v; unfold repoPreimage.
         rewrite PackageSetPreimage.mem_preimage, Bool.orb_true_iff.
         apply and_iff_compat_l.
         rewrite NSet.mem_spec; apply or_iff_compat_l.
@@ -1469,17 +1473,17 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           apply Bool.andb_true_iff in Hb; destruct Hb as [Hq Hm].
           apply PackageEqb.eqb_true_iff in Hq; subst q'.
           apply NSet.mem_spec in Hm; eauto.
-        - intros [m [tg [Hr Hm]]]; exists (q, (m, tg)); split;
-            [exact Hr | cbn].
-          rewrite (proj2 (PackageEqb.eqb_true_iff q q) eq_refl).
+        - intros [m [tg [Hr Hm]]]; exists ((n, v), (m, tg)); split;
+            [exact Hr | cbv beta iota].
+          rewrite (proj2 (PackageEqb.eqb_true_iff (n, v) (n, v)) eq_refl).
           rewrite (proj2 (NSet.mem_spec _ _) Hm); reflexivity.
       Qed.
 
-      Lemma mem_provPreimage : forall I ns e,
-          ProvidesRel.In e (provPreimage I ns) <->
-          ProvidesRel.In e (inst_prov I) /\ NSet.In (fst (snd e)) ns.
+      Lemma mem_provPreimage : forall I ns q m tg,
+          ProvidesRel.In (q, (m, tg)) (provPreimage I ns) <->
+          ProvidesRel.In (q, (m, tg)) (inst_prov I) /\ NSet.In m ns.
       Proof.
-        intros I ns [q [m tg]]; unfold provPreimage.
+        intros I ns q m tg; unfold provPreimage.
         rewrite ProvidesRelPreimage.mem_preimage, NSet.mem_spec; cbn.
         reflexivity.
       Qed.
@@ -1526,20 +1530,21 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
         apply PackageFormula.VSet.ext; intro w.
         rewrite !mem_versionsAt; cbn [subInst inst_real inst_prov].
         split.
-        - intros [[v [Hrep [Hc ->]]] | [q [u [Hprov [Hrep [Hc ->]]]]]].
+        - intros [[v [Hrep [Hc ->]]] | [[m w'] [u [Hprov [Hrep [Hc ->]]]]]].
           + apply mem_repoPreimage in Hrep; destruct Hrep as [Hrep _].
             left; eauto.
           + apply ProvidesRel.union_spec in Hprov.
-            assert (Hprov' : ProvidesRel.In (q, (n, PVer u)) (inst_prov I)).
+            assert (Hprov' :
+              ProvidesRel.In ((m, w'), (n, PVer u)) (inst_prov I)).
             { destruct Hprov as [Hprov | Hprov]; [exact (Hown _ Hprov) |].
               apply mem_provPreimage in Hprov; exact (proj1 Hprov). }
             apply mem_repoPreimage in Hrep; destruct Hrep as [Hrep _].
-            right; exists q, u; auto.
-        - intros [[v [Hrep [Hc ->]]] | [q [u [Hprov [Hrep [Hc ->]]]]]].
+            right; exists (m, w'), u; auto.
+        - intros [[v [Hrep [Hc ->]]] | [[m w'] [u [Hprov [Hrep [Hc ->]]]]]].
           + left; exists v; repeat split; try assumption.
             apply mem_repoPreimage; split; [exact Hrep |].
             left; exact Hn.
-          + right; exists q, u; repeat split; try assumption.
+          + right; exists (m, w'), u; repeat split; try assumption.
             * apply ProvidesRel.union_spec; right.
               apply mem_provPreimage; split; [exact Hprov | exact Hn].
             * apply mem_repoPreimage; split; [exact Hrep |].
@@ -1553,12 +1558,12 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           bareProvSet I n.
       Proof.
         intros I ns deps ownProv installIf world n Hn Hown.
-        apply PackageSet.ext; intro q.
+        apply PackageSet.ext; intros [m w].
         rewrite !mem_bareProvSet; cbn [subInst inst_real inst_prov].
         split.
         - intros [Hprov Hrep].
           apply ProvidesRel.union_spec in Hprov.
-          assert (Hprov' : ProvidesRel.In (q, (n, PBare)) (inst_prov I)).
+          assert (Hprov' : ProvidesRel.In ((m, w), (n, PBare)) (inst_prov I)).
           { destruct Hprov as [Hprov | Hprov]; [exact (Hown _ Hprov) |].
             apply mem_provPreimage in Hprov; exact (proj1 Hprov). }
           apply mem_repoPreimage in Hrep; destruct Hrep as [Hrep _].
@@ -1615,7 +1620,7 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           selectableb (subInst I ns deps ownProv installIf (inst_world I)) q =
           selectableb I q.
       Proof.
-        intros I ns deps ownProv installIf q Hq.
+        intros I ns deps ownProv installIf [m u] Hq.
         unfold selectableb, hasPriorityb, worldNamesb.
         cbn [subInst inst_prio inst_world]; f_equal.
         apply PriorityRel.exists_restrict.
@@ -1640,7 +1645,7 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
         rewrite (bareProvSet_subInst I ns deps ownProv installIf
                    (inst_world I) n Hn Hown).
         destruct (bareMatch zeta); [| reflexivity].
-        f_equal; apply filter_ext_in; intros q Hq.
+        f_equal; apply filter_ext_in; intros [m w] Hq.
         apply selectableb_subInst.
         apply SOpp.elements_in, mem_bareProvSet in Hq;
           destruct Hq as [Hp Hr].
@@ -1687,17 +1692,17 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
       Qed.
 
       Lemma installIfForm_subInst : forall I ns deps ownProv installIf world
-              (p : Package.t) (B : ConditionSet.t),
-          NSet.In (fst p) ns ->
+              (n : N.t) (v : V.t) (B : ConditionSet.t),
+          NSet.In n ns ->
           (forall a : Dep,
               ConditionSet.In a (condRest B) -> NSet.In (depName a) ns) ->
           ProvidesRel.Subset ownProv (inst_prov I) ->
-          installIfForm (subInst I ns deps ownProv installIf world) p B =
-          installIfForm I p B.
+          installIfForm (subInst I ns deps ownProv installIf world) (n, v) B =
+          installIfForm I (n, v) B.
       Proof.
-        intros I ns deps ownProv installIf world p B Hz Hc Hown.
-        unfold installIfForm.
-        rewrite (encPos_subInst I ns deps ownProv installIf world (fst p) CAny
+        intros I ns deps ownProv installIf world n v B Hz Hc Hown.
+        unfold installIfForm; cbn [fst snd].
+        rewrite (encPos_subInst I ns deps ownProv installIf world n CAny
                    Hz Hown).
         apply negFold_agree; intros a Hcl.
         apply LeastDesignation.in_elements in Hcl.
@@ -1716,14 +1721,14 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           attachAt (subInst I ns deps ownProv installIf world) p a =
           attachAt I p a.
       Proof.
-        intros I ns deps ownProv installIf world p a Hown Hcov.
+        intros I ns deps ownProv installIf world [n v] [m zeta] Hown Hcov.
         unfold attachAt; cbn [subInst inst_prov];
           f_equal; try reflexivity.
         apply ProvidesRel.exists_restrict.
-        - intros e He; apply ProvidesRel.union_spec in He.
+        - intros [q [m' tg]] He; apply ProvidesRel.union_spec in He.
           destruct He as [He | He]; [exact (Hown _ He) |].
           apply mem_provPreimage in He; exact (proj1 He).
-        - intros [q [m tg]] He Hb; cbn in Hb.
+        - intros [q [m' tg]] He Hb; cbn in Hb.
           apply Bool.andb_true_iff in Hb; destruct Hb as [Hq _].
           apply PackageEqb.eqb_true_iff in Hq; subst q.
           apply ProvidesRel.union_spec; left; exact (Hcov _ _ He).
@@ -1780,12 +1785,12 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           [exact H | reflexivity].
       Qed.
 
-      Lemma selfName_pkgNames : forall I q p B,
-          InstallIfRuleRel.In (p, B) (installIfFibre I q) ->
-          NSet.In (fst p) (pkgNames I q).
+      Lemma selfName_pkgNames : forall I q n v B,
+          InstallIfRuleRel.In ((n, v), B) (installIfFibre I q) ->
+          NSet.In n (pkgNames I q).
       Proof.
-        intros I q p B H; unfold pkgNames; apply NSet.union_spec; right.
-        apply SOtn.mem_unionMap; exists (p, B); split; [exact H |].
+        intros I q n v B H; unfold pkgNames; apply NSet.union_spec; right.
+        apply SOtn.mem_unionMap; exists ((n, v), B); split; [exact H |].
         cbv beta iota; apply NSet.add_spec; left; reflexivity.
       Qed.
 
@@ -1876,19 +1881,19 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
             apply ProvidesRelFibred.mem_tailFibre; split;
               [exact Hin | reflexivity].
         - split.
-          + intros [[p B] [Hin ->]].
-            exists (p, B); split; [exact Hin |].
+          + intros [[[m u] B] [Hin ->]].
+            exists ((m, u), B); split; [exact Hin |].
             cbv beta iota; apply installIfForm_subInst;
-              [ exact (selfName_pkgNames I (n, v) p B Hin)
+              [ exact (selfName_pkgNames I (n, v) m u B Hin)
               | intros a Ha;
-                exact (condName_pkgNames I (n, v) p B a Hin Ha)
+                exact (condName_pkgNames I (n, v) (m, u) B a Hin Ha)
               | exact Hown ].
-          + intros [[p B] [Hin ->]].
-            exists (p, B); split; [exact Hin |].
+          + intros [[[m u] B] [Hin ->]].
+            exists ((m, u), B); split; [exact Hin |].
             cbv beta iota; symmetry; apply installIfForm_subInst;
-              [ exact (selfName_pkgNames I (n, v) p B Hin)
+              [ exact (selfName_pkgNames I (n, v) m u B Hin)
               | intros a Ha;
-                exact (condName_pkgNames I (n, v) p B a Hin Ha)
+                exact (condName_pkgNames I (n, v) (m, u) B a Hin Ha)
               | exact Hown ].
       Qed.
 
@@ -1966,21 +1971,21 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
         - intro H; mem_destruct; auto.
       Qed.
 
-      Lemma dependees_core : forall I Vq q,
-          PackageFormula.PackageSet.In q (reduceReal I) ->
+      Lemma dependees_core : forall I Vq n v,
+          PackageFormula.PackageSet.In (n, v) (reduceReal I) ->
           Vq Name.Root = PackageFormula.VSet.singleton Version.UnitV ->
           (forall m, Vq (Name.Orig m) = versions I m) ->
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDeps (reduceReal I) (reduceDeps I))
-            (PackageFormula.Reduction.Name.Orig (fst q),
-             PackageFormula.Reduction.Version.Orig (snd q)) =
+            (PackageFormula.Reduction.Name.Orig n,
+             PackageFormula.Reduction.Version.Orig v) =
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDepsBy Vq
-              (PackageFormula.depEdges q (dependees I q)))
-            (PackageFormula.Reduction.Name.Orig (fst q),
-             PackageFormula.Reduction.Version.Orig (snd q)).
+              (PackageFormula.depEdges (n, v) (dependees I (n, v))))
+            (PackageFormula.Reduction.Name.Orig n,
+             PackageFormula.Reduction.Version.Orig v).
       Proof.
-        intros I Vq [n v] Hq HR HO; cbn [fst snd].
+        intros I Vq n v Hq HR HO.
         rewrite (PackageFormula.Reduction.Lookup.dependees_lookupOrigBy _ _ Vq)
           by (intros [| m] _;
               [rewrite HR, versions_reduceReal_root
@@ -2003,7 +2008,9 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
             (PackageFormula.Reduction.embedPkg (embedPkg (n, v))).
       Proof.
         intros I Vq n v Hnv HR HO; rewrite <- dependees_lookupOrig.
-        apply (dependees_core I Vq (embedPkg (n, v))); [| exact HR | exact HO].
+        apply (dependees_core I Vq (Name.Orig n) (Version.Orig v));
+          [| exact HR | exact HO].
+        change (Name.Orig n, Version.Orig v) with (embedPkg (n, v)).
         rewrite reduceReal_coreResolution, coreResolution_embed; exact Hnv.
       Qed.
 
@@ -2020,7 +2027,7 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
             (PackageFormula.Reduction.embedPkg rootPkg).
       Proof.
         intros I Vq HR HO; rewrite <- dependees_lookupRoot.
-        exact (dependees_core I Vq rootPkg (root_reduceReal I) HR HO).
+        exact (dependees_core I Vq _ _ (root_reduceReal I) HR HO).
       Qed.
 
       Theorem dependees_lookupProvCore : forall I I' Vq m n v u,
@@ -2042,7 +2049,7 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
         intros I I' Vq m n v u Hprov Hq HR HO.
         rewrite (dependees_lookupProv I' m n v u),
           <- (dependees_lookupProv I m n v u).
-        apply (dependees_core I Vq (Name.Orig m, Version.Prov (n, v) u));
+        apply (dependees_core I Vq (Name.Orig m) (Version.Prov (n, v) u));
           [| exact HR | exact HO].
         rewrite reduceReal_coreResolution, coreResolution_prov.
         split; assumption.

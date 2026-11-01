@@ -1615,11 +1615,11 @@ Module Placement (N V : UsualOrderedType).
         [exact (locNames_deps I peer optional p m vs HE) | exact Hk].
     Qed.
 
-    Lemma dependees_inRange : forall I depth q h,
+    Lemma dependees_inRange : forall I depth q n ws,
         Reduced.PackageSet.In q (reduceReal I depth) ->
-        Reduced.DependeeSet.In h (dependees I q) -> InRange I depth (fst h).
+        Reduced.DependeeSet.In (n, ws) (dependees I q) -> InRange I depth n.
     Proof.
-      intros I depth [m w] [n ws] Hq Hh; cbn [fst].
+      intros I depth [m w] n ws Hq Hh.
       apply mem_reduceReal in Hq; destruct Hq as [Hm Hw].
       destruct m as [| l a | l a].
       - destruct w; cbn [dependees] in Hh;
@@ -1662,7 +1662,7 @@ Module Placement (N V : UsualOrderedType).
       intros I depth q H; induction H as [| q n vs v _ IH Hh Hv];
         apply mem_reduceReal.
       - split; [exact Logic.I | apply Reduced.VSet.singleton_spec; reflexivity].
-      - split; [exact (dependees_inRange I depth q (n, vs) IH Hh) | exact Hv].
+      - split; [exact (dependees_inRange I depth q n vs IH Hh) | exact Hv].
     Qed.
 
     Theorem lookup_resolution : forall I depth S,
@@ -1740,7 +1740,7 @@ Module Placement (N V : UsualOrderedType).
       Lemma reached_inRange : forall I depth n, Reached I depth n -> InRange I depth n.
       Proof.
         intros I depth n [q [h Hh]]; apply mem_reduceDeps in Hh.
-        exact (dependees_inRange I depth q (n, h) (proj1 Hh) (proj2 Hh)).
+        exact (dependees_inRange I depth q n h (proj1 Hh) (proj2 Hh)).
       Qed.
 
       Lemma versions_reduceReal : forall I depth n, InRange I depth n ->

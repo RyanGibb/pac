@@ -737,17 +737,17 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         FibredRel Package Source.Dependee PeerDependencyElt PeerDependencyRel.
 
       Definition dependsOnb (D : Source.DependencyRel.t)
-          (p q : Package.t) : bool :=
+          (p : Package.t) '((m, u) : Package.t) : bool :=
         Source.DependencyRel.exists_ (fun '(p0, (m0, vs)) =>
             andb (PackageEqb.eqb p0 p)
-              (andb (NEqb.eqb m0 (fst q)) (VSet.mem (snd q) vs)))
+              (andb (NEqb.eqb m0 m) (VSet.mem u vs)))
           D.
 
       Lemma dependsOnb_iff : forall D (p : Package.t) (m : N.t) (u : V.t),
           dependsOnb D p (m, u) = true <->
           exists vs, Source.DependencyRel.In (p, (m, vs)) D /\ VSet.In u vs.
       Proof.
-        intros D p m u; unfold dependsOnb;
+        intros D p m u; unfold dependsOnb; cbv beta iota;
           rewrite Source.DependencyRel.exists_spec'.
         split.
         - intros [[p0 [m0 vs]] [He Hb]]; cbn [fst snd] in Hb.

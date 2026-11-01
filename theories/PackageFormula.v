@@ -2176,147 +2176,148 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         end.
 
       Lemma arisingPkgs_synthetic_aux : forall psi : Formula,
-          (forall (p q : Reduced.Package.t),
-              Reduced.PackageSet.In q (arisingPkgs p psi) ->
-              Reduced.PackageSet.In q (syntheticPkgs (fst q))) /\
-          (forall (p q : Reduced.Package.t),
-              Reduced.PackageSet.In q (arisingNeg p psi) ->
-              Reduced.PackageSet.In q (syntheticPkgs (fst q))) /\
-          (forall (n : Name.t) (i : nat) (q : Reduced.Package.t),
-              Reduced.PackageSet.In q (arisingDisj n i psi) ->
-              Reduced.PackageSet.In q (syntheticPkgs (fst q))) /\
-          (forall (n : Name.t) (i : nat) (q : Reduced.Package.t),
-              Reduced.PackageSet.In q (arisingConjNeg n i psi) ->
-              Reduced.PackageSet.In q (syntheticPkgs (fst q))).
+          (forall (p : Reduced.Package.t) n v,
+              Reduced.PackageSet.In (n, v) (arisingPkgs p psi) ->
+              Reduced.PackageSet.In (n, v) (syntheticPkgs n)) /\
+          (forall (p : Reduced.Package.t) n v,
+              Reduced.PackageSet.In (n, v) (arisingNeg p psi) ->
+              Reduced.PackageSet.In (n, v) (syntheticPkgs n)) /\
+          (forall (n : Name.t) (i : nat) n' v,
+              Reduced.PackageSet.In (n', v) (arisingDisj n i psi) ->
+              Reduced.PackageSet.In (n', v) (syntheticPkgs n')) /\
+          (forall (n : Name.t) (i : nat) n' v,
+              Reduced.PackageSet.In (n', v) (arisingConjNeg n i psi) ->
+              Reduced.PackageSet.In (n', v) (syntheticPkgs n')).
       Proof.
         induction psi
           as [m ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
         - split4; intros; exfalso; eapply SOpt.empty_in; eassumption.
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
             destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-          + intros p q H; simpl in H; apply Reduced.PackageSet.union_spec in H;
-              destruct H as [H | H]; [exact (IHa1 _ _ H) | exact (IHb1 _ _ H)].
-          + intros p q H; simpl in H; apply Reduced.PackageSet.union_spec in H;
+          + intros p n v H; simpl in H; apply Reduced.PackageSet.union_spec in H;
+              destruct H as [H | H]; [exact (IHa1 _ _ _ H) | exact (IHb1 _ _ _ H)].
+          + intros p n v H; simpl in H; apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H].
-            * apply mem_idxPkgs in H; destruct H as [i [Hi ->]];
+            * apply mem_idxPkgs in H; destruct H as [i [Hi [= -> ->]]];
                 cbn [fst syntheticPkgs]; apply mem_idxPkgs; exists i;
                 split; [exact Hi | reflexivity].
             * apply Reduced.PackageSet.union_spec in H; destruct H as [H | H];
-                [exact (IHa2 _ _ H) | exact (IHb4 _ _ _ H)].
-          + intros n i q H; simpl in H;
+                [exact (IHa2 _ _ _ H) | exact (IHb4 _ _ _ _ H)].
+          + intros n i n' v H; simpl in H;
               apply Reduced.PackageSet.union_spec in H;
-              destruct H as [H | H]; [exact (IHa1 _ _ H) | exact (IHb1 _ _ H)].
-          + intros n i q H; simpl in H;
+              destruct H as [H | H]; [exact (IHa1 _ _ _ H) | exact (IHb1 _ _ _ H)].
+          + intros n i n' v H; simpl in H;
               apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H];
-              [exact (IHa2 _ _ H) | exact (IHb4 _ _ _ H)].
+              [exact (IHa2 _ _ _ H) | exact (IHb4 _ _ _ _ H)].
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
             destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-          + intros p q H; simpl in H; apply Reduced.PackageSet.union_spec in H;
+          + intros p n v H; simpl in H; apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H].
-            * apply mem_idxPkgs in H; destruct H as [i [Hi ->]];
+            * apply mem_idxPkgs in H; destruct H as [i [Hi [= -> ->]]];
                 cbn [fst syntheticPkgs]; apply mem_idxPkgs; exists i;
                 split; [exact Hi | reflexivity].
             * apply Reduced.PackageSet.union_spec in H; destruct H as [H | H];
-                [exact (IHa1 _ _ H) | exact (IHb3 _ _ _ H)].
-          + intros p q H; simpl in H; apply Reduced.PackageSet.union_spec in H;
-              destruct H as [H | H]; [exact (IHa2 _ _ H) | exact (IHb2 _ _ H)].
-          + intros n i q H; simpl in H;
+                [exact (IHa1 _ _ _ H) | exact (IHb3 _ _ _ _ H)].
+          + intros p n v H; simpl in H; apply Reduced.PackageSet.union_spec in H;
+              destruct H as [H | H]; [exact (IHa2 _ _ _ H) | exact (IHb2 _ _ _ H)].
+          + intros n i n' v H; simpl in H;
               apply Reduced.PackageSet.union_spec in H;
               destruct H as [H | H];
-              [exact (IHa1 _ _ H) | exact (IHb3 _ _ _ H)].
-          + intros n i q H; simpl in H;
+              [exact (IHa1 _ _ _ H) | exact (IHb3 _ _ _ _ H)].
+          + intros n i n' v H; simpl in H;
               apply Reduced.PackageSet.union_spec in H;
-              destruct H as [H | H]; [exact (IHa2 _ _ H) | exact (IHb2 _ _ H)].
+              destruct H as [H | H]; [exact (IHa2 _ _ _ H) | exact (IHb2 _ _ _ H)].
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4); split4.
-          + intros p q H; simpl in H; exact (IHa2 _ _ H).
-          + intros p q H; simpl in H; exact (IHa1 _ _ H).
-          + intros n i q H; simpl in H; exact (IHa2 _ _ H).
-          + intros n i q H; simpl in H; exact (IHa1 _ _ H).
+          + intros p n v H; simpl in H; exact (IHa2 _ _ _ H).
+          + intros p n v H; simpl in H; exact (IHa1 _ _ _ H).
+          + intros n i n' v H; simpl in H; exact (IHa2 _ _ _ H).
+          + intros n i n' v H; simpl in H; exact (IHa1 _ _ _ H).
       Qed.
 
       Lemma encode_dependee_synthetic_aux : forall Vq (psi : Formula),
-          (forall (p : Reduced.Package.t) (d : Reduced.DependencyElt.t),
-              Reduced.DependencyRel.In d (encode Vq p psi) ->
-              Reduced.PackageSet.Subset (syntheticPkgs (fst (snd d)))
+          (forall (p q : Reduced.Package.t) m vs,
+              Reduced.DependencyRel.In (q, (m, vs)) (encode Vq p psi) ->
+              Reduced.PackageSet.Subset (syntheticPkgs m)
                 (arisingPkgs p psi)) /\
-          (forall (p : Reduced.Package.t) (d : Reduced.DependencyElt.t),
-              Reduced.DependencyRel.In d (encodeNNFneg Vq p psi) ->
-              Reduced.PackageSet.Subset (syntheticPkgs (fst (snd d)))
+          (forall (p q : Reduced.Package.t) m vs,
+              Reduced.DependencyRel.In (q, (m, vs)) (encodeNNFneg Vq p psi) ->
+              Reduced.PackageSet.Subset (syntheticPkgs m)
                 (arisingNeg p psi)) /\
-          (forall (n : Name.t) (i : nat) (d : Reduced.DependencyElt.t),
-              Reduced.DependencyRel.In d (encodeDisj Vq n i psi) ->
-              Reduced.PackageSet.Subset (syntheticPkgs (fst (snd d)))
+          (forall (n : Name.t) (i : nat) (q : Reduced.Package.t) m vs,
+              Reduced.DependencyRel.In (q, (m, vs)) (encodeDisj Vq n i psi) ->
+              Reduced.PackageSet.Subset (syntheticPkgs m)
                 (arisingDisj n i psi)) /\
-          (forall (n : Name.t) (i : nat) (d : Reduced.DependencyElt.t),
-              Reduced.DependencyRel.In d (encodeConjNeg Vq n i psi) ->
-              Reduced.PackageSet.Subset (syntheticPkgs (fst (snd d)))
+          (forall (n : Name.t) (i : nat) (q : Reduced.Package.t) m vs,
+              Reduced.DependencyRel.In (q, (m, vs)) (encodeConjNeg Vq n i psi) ->
+              Reduced.PackageSet.Subset (syntheticPkgs m)
                 (arisingConjNeg n i psi)).
       Proof.
         intros Vq psi;
           induction psi
             as [m ws | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
-        - split4; intros; apply SOed.singleton_in in H; subst d;
+        - split4; intros; apply SOed.singleton_in in H;
+            injection H as -> -> ->;
             cbn [fst snd syntheticPkgs]; apply Reduced.PackageSet.empty_subset.
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
             destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-          + intros p d H; simpl in H;
+          + intros p q m vs H; simpl in H;
               apply Reduced.DependencyRel.union_spec in H;
               intros z Hz; apply Reduced.PackageSet.union_spec;
                 destruct H as [H | H];
-              [left; exact (IHa1 _ d H z Hz) | right; exact (IHb1 _ d H z Hz)].
-          + intros p d H; simpl in H; rewrite SOed.add_in in H;
-              destruct H as [-> | H].
+              [left; exact (IHa1 _ _ _ _ H z Hz) | right; exact (IHb1 _ _ _ _ H z Hz)].
+          + intros p q m vs H; simpl in H; rewrite SOed.add_in in H;
+              destruct H as [[= -> -> ->] | H].
             * intros z Hz; cbn [fst snd syntheticPkgs] in Hz;
                 apply Reduced.PackageSet.union_spec; left; exact Hz.
             * apply Reduced.DependencyRel.union_spec in H; intros z Hz;
                 apply Reduced.PackageSet.union_spec; right;
                 apply Reduced.PackageSet.union_spec; destruct H as [H | H];
-                [left; exact (IHa2 _ d H z Hz)
-                | right; exact (IHb4 _ _ d H z Hz)].
-          + intros n i d H; simpl in H;
+                [left; exact (IHa2 _ _ _ _ H z Hz)
+                | right; exact (IHb4 _ _ _ _ _ H z Hz)].
+          + intros n i q m vs H; simpl in H;
               apply Reduced.DependencyRel.union_spec in H;
               intros z Hz; apply Reduced.PackageSet.union_spec;
                 destruct H as [H | H];
-              [left; exact (IHa1 _ d H z Hz) | right; exact (IHb1 _ d H z Hz)].
-          + intros n i d H; simpl in H;
+              [left; exact (IHa1 _ _ _ _ H z Hz) | right; exact (IHb1 _ _ _ _ H z Hz)].
+          + intros n i q m vs H; simpl in H;
               apply Reduced.DependencyRel.union_spec in H;
               intros z Hz; apply Reduced.PackageSet.union_spec;
                 destruct H as [H | H];
-              [left; exact (IHa2 _ d H z Hz)
-              | right; exact (IHb4 _ _ d H z Hz)].
+              [left; exact (IHa2 _ _ _ _ H z Hz)
+              | right; exact (IHb4 _ _ _ _ _ H z Hz)].
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
             destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
-          + intros p d H; simpl in H; rewrite SOed.add_in in H;
-              destruct H as [-> | H].
+          + intros p q m vs H; simpl in H; rewrite SOed.add_in in H;
+              destruct H as [[= -> -> ->] | H].
             * intros z Hz; cbn [fst snd syntheticPkgs] in Hz;
                 apply Reduced.PackageSet.union_spec; left; exact Hz.
             * apply Reduced.DependencyRel.union_spec in H; intros z Hz;
                 apply Reduced.PackageSet.union_spec; right;
                 apply Reduced.PackageSet.union_spec; destruct H as [H | H];
-                [left; exact (IHa1 _ d H z Hz)
-                | right; exact (IHb3 _ _ d H z Hz)].
-          + intros p d H; simpl in H;
+                [left; exact (IHa1 _ _ _ _ H z Hz)
+                | right; exact (IHb3 _ _ _ _ _ H z Hz)].
+          + intros p q m vs H; simpl in H;
               apply Reduced.DependencyRel.union_spec in H;
               intros z Hz; apply Reduced.PackageSet.union_spec;
                 destruct H as [H | H];
-              [left; exact (IHa2 _ d H z Hz) | right; exact (IHb2 _ d H z Hz)].
-          + intros n i d H; simpl in H;
+              [left; exact (IHa2 _ _ _ _ H z Hz) | right; exact (IHb2 _ _ _ _ H z Hz)].
+          + intros n i q m vs H; simpl in H;
               apply Reduced.DependencyRel.union_spec in H;
               intros z Hz; apply Reduced.PackageSet.union_spec;
                 destruct H as [H | H];
-              [left; exact (IHa1 _ d H z Hz)
-              | right; exact (IHb3 _ _ d H z Hz)].
-          + intros n i d H; simpl in H;
+              [left; exact (IHa1 _ _ _ _ H z Hz)
+              | right; exact (IHb3 _ _ _ _ _ H z Hz)].
+          + intros n i q m vs H; simpl in H;
               apply Reduced.DependencyRel.union_spec in H;
               intros z Hz; apply Reduced.PackageSet.union_spec;
                 destruct H as [H | H];
-              [left; exact (IHa2 _ d H z Hz) | right; exact (IHb2 _ d H z Hz)].
+              [left; exact (IHa2 _ _ _ _ H z Hz) | right; exact (IHb2 _ _ _ _ H z Hz)].
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4); split4.
-          + intros p d H; simpl in H; exact (IHa2 _ d H).
-          + intros p d H; simpl in H; exact (IHa1 _ d H).
-          + intros n i d H; simpl in H; exact (IHa2 _ d H).
-          + intros n i d H; simpl in H; exact (IHa1 _ d H).
+          + intros p q m vs H; simpl in H; exact (IHa2 _ _ _ _ H).
+          + intros p q m vs H; simpl in H; exact (IHa1 _ _ _ _ H).
+          + intros n i q m vs H; simpl in H; exact (IHa2 _ _ _ _ H).
+          + intros n i q m vs H; simpl in H; exact (IHa1 _ _ _ _ H).
       Qed.
 
       Lemma reachable_instNames : forall R D (m : N.t),
@@ -2589,14 +2590,14 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         apply mem_reduceDeps in Hd; destruct Hd as [r [chi [HD He]]].
         pose proof (proj1
           (encode_dependee_synthetic_aux (Source.versions R) chi)
-                      (embedPkg r) (p, (Name.Disjunct chis, h)) He) as Hsub.
+                      (embedPkg r) p (Name.Disjunct chis) h He) as Hsub.
         cbn [fst snd] in Hsub.
         apply Reduced.VSet.ext; intro w.
         rewrite Reduced.mem_versions, mem_idxSet, mem_reduceReal.
         split.
         - intros [[[qn qv] [_ Hq]] | [[r1 [g1 [_ Hw]]] | [n [_ [_ Hy]]]]].
           + unfold embedPkg in Hq; discriminate Hq.
-          + pose proof (proj1 (arisingPkgs_synthetic_aux g1) _ _ Hw) as Hg.
+          + pose proof (proj1 (arisingPkgs_synthetic_aux g1) _ _ _ Hw) as Hg.
             cbn [fst syntheticPkgs] in Hg; apply mem_idxPkgs in Hg.
             destruct Hg as [i [Hi Hq]]; exists i;
               split; [exact Hi | congruence].
@@ -2984,7 +2985,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         intros R D chis i H; apply mem_reduceReal in H.
         destruct H as [[[pn pv] [_ Hq]] | [[p [psi [HD Hw]]] | [n [_ [_ Hy]]]]];
           [unfold embedPkg in Hq; discriminate Hq | | discriminate Hy].
-        pose proof (proj1 (arisingPkgs_synthetic_aux psi) _ _ Hw) as Hgd.
+        pose proof (proj1 (arisingPkgs_synthetic_aux psi) _ _ _ Hw) as Hgd.
         cbn [fst syntheticPkgs] in Hgd; apply mem_idxPkgs in Hgd.
         destruct Hgd as [k [Hk Hi]].
         assert (Hv : i = Version.Idx k) by congruence; subst i.
@@ -3149,7 +3150,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           end.
       Proof.
         intros Vq D chis i [p [psi [HD Hw]]].
-        pose proof (proj1 (arisingPkgs_synthetic_aux psi) _ _ Hw) as Hgd.
+        pose proof (proj1 (arisingPkgs_synthetic_aux psi) _ _ _ Hw) as Hgd.
         cbn [fst syntheticPkgs] in Hgd; apply mem_idxPkgs in Hgd.
         destruct Hgd as [k [Hk Hi]].
         assert (Hv : i = Version.Idx k) by congruence; subst i.

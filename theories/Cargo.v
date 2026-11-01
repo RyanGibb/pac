@@ -1004,10 +1004,10 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         + apply mem_linkRel; exists n, v, l; repeat split; exact Hl.
       - intros [m [-> Hn]];
           apply ConflictClass.Reduction.Lookup.SOpv.mem_map in Hn.
-        destruct Hn as [q [Hq E]]; injection E as ->.
+        destruct Hn as [[m' w] [Hq E]]; injection E as ->.
         apply ConflictClass.Reduction.Lookup.mem_inClass in Hq;
           destruct Hq as [Hq Hc].
-        apply mem_linkRel in Hc; destruct Hc as [n [v [l' [Hl [-> Ek]]]]].
+        apply mem_linkRel in Hc; destruct Hc as [n [v [l' [Hl [[= -> ->] Ek]]]]].
         injection Ek as <-.
         apply mem_granReal in Hq; destruct Hq as [n' [v' [HR E]]].
         injection E as E1 _ E3; subst n' v'.

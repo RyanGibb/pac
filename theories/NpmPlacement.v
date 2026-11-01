@@ -748,13 +748,19 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
       Lemma keysOf_sub : forall I' I k,
           inst_ovr I' = inst_ovr I ->
-          (forall d, In d (inst_rootDeps I ++ List.map snd (inst_deps I)) ->
+          (forall d,
+             In d (inst_rootDeps I ++ List.map (fun '(_, d) => d) (inst_deps I)) ->
              (d_dir d, ovrName I (d_dir d) (d_name d)) = k ->
-             In d (inst_rootDeps I' ++ List.map snd (inst_deps I'))) ->
+             In d
+               (inst_rootDeps I' ++ List.map (fun '(_, d) => d) (inst_deps I'))) ->
           (forall theta,
-             In theta (inst_rootPeers I ++ List.map snd (inst_peers I)) ->
+             In theta
+               (inst_rootPeers I ++
+                List.map (fun '(_, theta) => theta) (inst_peers I)) ->
              (p_dir theta, ovrName I (p_dir theta) (p_name theta)) = k ->
-             In theta (inst_rootPeers I' ++ List.map snd (inst_peers I'))) ->
+             In theta
+               (inst_rootPeers I' ++
+                List.map (fun '(_, theta) => theta) (inst_peers I'))) ->
           SourceNameSet.In k (keysOf I) -> SourceNameSet.In k (keysOf I').
       Proof.
         intros I' I k Ho Hd Hp Hk.
