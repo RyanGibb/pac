@@ -606,23 +606,23 @@ Module FibredRel (Tail Head : UsualOrderedType)
     (S : SetsOn E).
   Module Specs := SetSpecs E S.
 
-  Definition tail '((q, _) : E.t) : Tail.t := q.
+  Definition tail '((t, _) : E.t) : Tail.t := t.
 
   Definition tailFibre (R : S.t) (t : Tail.t) : S.t :=
     S.filter (fun e => if Tail.eq_dec (tail e) t then true else false) R.
 
-  Lemma mem_tailFibre : forall R (t q : Tail.t) (h : Head.t),
-      S.In (q, h) (tailFibre R t) <-> S.In (q, h) R /\ q = t.
+  Lemma mem_tailFibre : forall R (t t' : Tail.t) (h : Head.t),
+      S.In (t', h) (tailFibre R t) <-> S.In (t', h) R /\ t' = t.
   Proof.
-    intros R t q h; unfold tailFibre.
+    intros R t t' h; unfold tailFibre.
     rewrite Specs.filter_spec'.
     simpl.
-    destruct (Tail.eq_dec q t); intuition congruence.
+    destruct (Tail.eq_dec t' t); intuition congruence.
   Qed.
 
   Lemma tailFibre_subset : forall R (t : Tail.t), S.Subset (tailFibre R t) R.
   Proof.
-    intros R t [q h] Hin; apply mem_tailFibre in Hin; destruct Hin as [Hin _];
+    intros R t [t' h] Hin; apply mem_tailFibre in Hin; destruct Hin as [Hin _];
       exact Hin.
   Qed.
 
@@ -631,13 +631,13 @@ Module FibredRel (Tail Head : UsualOrderedType)
   Definition headFibre (R : S.t) (h : Head.t) : S.t :=
     S.filter (fun e => if Head.eq_dec (head e) h then true else false) R.
 
-  Lemma mem_headFibre : forall R (q : Tail.t) (h g : Head.t),
-      S.In (q, g) (headFibre R h) <-> S.In (q, g) R /\ g = h.
+  Lemma mem_headFibre : forall R (t : Tail.t) (h h' : Head.t),
+      S.In (t, h') (headFibre R h) <-> S.In (t, h') R /\ h' = h.
   Proof.
-    intros R q h g; unfold headFibre.
+    intros R t h h'; unfold headFibre.
     rewrite Specs.filter_spec'.
     simpl.
-    destruct (Head.eq_dec g h); intuition congruence.
+    destruct (Head.eq_dec h' h); intuition congruence.
   Qed.
 
   Definition idFibre (R : S.t) (x : E.t) : S.t :=
@@ -664,30 +664,30 @@ Module FibredLabelledRel (Tail N L : UsualOrderedType)
   Module Head := PairUOT N L.
   Include FibredRel Tail Head E S.
 
-  Definition ends '((q, (m, _)) : E.t) : (Tail.t * N.t)%type := (q, m).
+  Definition ends '((t, (m, _)) : E.t) : (Tail.t * N.t)%type := (t, m).
 
   Definition endsFibre (R : S.t) (t : Tail.t) (m : N.t) : S.t :=
-    S.filter (fun e => let '(q, m') := ends e in
-        if Tail.eq_dec q t
+    S.filter (fun e => let '(t', m') := ends e in
+        if Tail.eq_dec t' t
         then if N.eq_dec m' m then true else false
         else false)
       R.
 
-  Lemma mem_endsFibre : forall R (t q : Tail.t) (m m' : N.t) (l : L.t),
-      S.In (q, (m', l)) (endsFibre R t m) <->
-      S.In (q, (m', l)) R /\ q = t /\ m' = m.
+  Lemma mem_endsFibre : forall R (t t' : Tail.t) (m m' : N.t) (l : L.t),
+      S.In (t', (m', l)) (endsFibre R t m) <->
+      S.In (t', (m', l)) R /\ t' = t /\ m' = m.
   Proof.
-    intros R t q m m' l; unfold endsFibre.
+    intros R t t' m m' l; unfold endsFibre.
     rewrite Specs.filter_spec'.
     simpl.
-    destruct (Tail.eq_dec q t); [destruct (N.eq_dec m' m) |];
+    destruct (Tail.eq_dec t' t); [destruct (N.eq_dec m' m) |];
       intuition congruence.
   Qed.
 
   Lemma endsFibre_subset : forall R (t : Tail.t) (m : N.t),
       S.Subset (endsFibre R t m) R.
   Proof.
-    intros R t m [q [m' l]] Hin; apply mem_endsFibre in Hin;
+    intros R t m [t' [m' l]] Hin; apply mem_endsFibre in Hin;
       destruct Hin as [Hin _]; exact Hin.
   Qed.
 
@@ -696,10 +696,10 @@ Module FibredLabelledRel (Tail N L : UsualOrderedType)
   Definition nodeFibre (R : S.t) (m : N.t) : S.t :=
     S.filter (fun e => if N.eq_dec (node e) m then true else false) R.
 
-  Lemma mem_nodeFibre : forall R (q : Tail.t) (m m' : N.t) (l : L.t),
-      S.In (q, (m', l)) (nodeFibre R m) <-> S.In (q, (m', l)) R /\ m' = m.
+  Lemma mem_nodeFibre : forall R (t : Tail.t) (m m' : N.t) (l : L.t),
+      S.In (t, (m', l)) (nodeFibre R m) <-> S.In (t, (m', l)) R /\ m' = m.
   Proof.
-    intros R q m m' l; unfold nodeFibre.
+    intros R t m m' l; unfold nodeFibre.
     rewrite Specs.filter_spec'.
     simpl.
     destruct (N.eq_dec m' m); intuition congruence.
@@ -707,7 +707,7 @@ Module FibredLabelledRel (Tail N L : UsualOrderedType)
 
   Lemma nodeFibre_subset : forall R (m : N.t), S.Subset (nodeFibre R m) R.
   Proof.
-    intros R m [q [m' l]] Hin; apply mem_nodeFibre in Hin;
+    intros R m [t [m' l]] Hin; apply mem_nodeFibre in Hin;
       destruct Hin as [Hin _]; exact Hin.
   Qed.
 End FibredLabelledRel.
