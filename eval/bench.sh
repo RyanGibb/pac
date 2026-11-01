@@ -225,7 +225,7 @@ setup_debian() {
 # the foreign index, checked against the row eval/SNAPSHOTS records for it
 # as scale.sh checks it, and the two indexes as one file, made once so
 # that pac's cache, which keys a file by its inode and times, holds
-setup_debian_ma() {
+setup_multiarch() {
   local id
   [ -s "$FOREIGN" ] || { log "debian-ma: FOREIGN names no foreign index"; return 1; }
   id=$(sha256sum < "$FOREIGN" | cut -d' ' -f1)
@@ -385,7 +385,7 @@ step() {
   [ "$base" = "$1" ] || mode=${1##*-}
   case $base in
     debian|debian-ma)
-      if [ "$base" = debian ]; then setup_debian; else setup_debian_ma; fi || return 1
+      if [ "$base" = debian ]; then setup_debian; else setup_multiarch; fi || return 1
       [ -z "$mode" ] || DCACHE=${DCACHE:+$RUN/$1/pac-cache}
       sets "$1" "$base" "$mode" pac-tool pac-pubgrub apt ;;
     alpine) setup_alpine && sets "$1" alpine "$mode" pac-tool pac-pubgrub apk ;;
