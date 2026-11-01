@@ -314,7 +314,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
     Definition implProv (mu : ClassRel.t) (p : Package.t) :
         list Debian.ProvidesElt.t :=
       (embedPkg p, ((pname p, QAGroup), Debian.DTVal (pver p)))
-        :: (embedPkg p, ((pname p, QAExplicit (parch p)), Debian.DTVal (pver p)))
+        :: (embedPkg p,
+            ((pname p, QAExplicit (parch p)), Debian.DTVal (pver p)))
         :: match classOf mu p with
            | Foreign =>
                List.map
@@ -601,7 +602,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
           destruct HB as [[Hn Hv] | [v [HPi Hvt]]].
           * subst n; right; exists (Debian.DTVal (pver q)); split; [| exact Hv].
             rewrite mem_reduceProv; right; exists q; split; [exact HqR |].
-            apply in_implProv; exists (QAExplicit (parch q)); split; reflexivity.
+            apply in_implProv; exists (QAExplicit (parch q));
+              split; reflexivity.
           * right; exists v; split; [| exact Hvt].
             rewrite mem_reduceProv; left; exists (q, (n, v)); split;
               [exact HPi |].
