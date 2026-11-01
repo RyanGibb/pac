@@ -149,7 +149,7 @@ Module Feature (N V F : UsualOrderedType).
     Module SOfd :=
       SetOps ParameterisedDependencyElt Reduced.DependencyElt
       ParameterisedDependencyRel Reduced.DependencyRel.
-    Definition featDepEdges (Df : ParameterisedDependencyRel.t) :
+    Definition parameterisedDepEdges (Df : ParameterisedDependencyRel.t) :
         Reduced.DependencyRel.t :=
       SOfd.unionMap (fun '(p, (n, (vs, fs))) =>
           SOhd.map (fun h => (embedPkg p, h)) (targets n vs fs))
@@ -158,7 +158,7 @@ Module Feature (N V F : UsualOrderedType).
     Module SOad :=
       SetOps AdditionalDependencyElt Reduced.DependencyElt
       AdditionalDependencyRel Reduced.DependencyRel.
-    Definition addlDepEdges (Da : AdditionalDependencyRel.t) :
+    Definition additionalDepEdges (Da : AdditionalDependencyRel.t) :
         Reduced.DependencyRel.t :=
       SOad.unionMap (fun '(((n, v), f), (m, (vs, fs))) =>
           SOhd.map (fun h => ((Name.FeaturePackage n f, v), h))
@@ -169,7 +169,8 @@ Module Feature (N V F : UsualOrderedType).
         (Df : ParameterisedDependencyRel.t) (Da : AdditionalDependencyRel.t) :
           Reduced.DependencyRel.t :=
       Reduced.DependencyRel.union (supportEdges R support)
-        (Reduced.DependencyRel.union (featDepEdges Df) (addlDepEdges Da)).
+        (Reduced.DependencyRel.union (parameterisedDepEdges Df)
+           (additionalDepEdges Da)).
 
     Lemma mem_embedVS : forall vs v, Reduced.VSet.In v (embedVS vs) <->
         VSet.In v vs.
@@ -255,20 +256,20 @@ Module Feature (N V F : UsualOrderedType).
         EncodedEdge R support Df Da
           ((Name.FeaturePackage n f, v),
            (Name.Orig n, Reduced.VSet.singleton v))
-    | EdgeDepOrig : forall n v m vs,
+    | EdgeParameterisedOrig : forall n v m vs,
         ParameterisedDependencyRel.In ((n, v), (m, (vs, FSet.empty))) Df ->
         EncodedEdge R support Df Da
           ((Name.Orig n, v), (Name.Orig m, embedVS vs))
-    | EdgeDepFeatPkg : forall n v m vs fs f',
+    | EdgeParameterisedFeaturePackage : forall n v m vs fs f',
         ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
         FSet.is_empty fs = false -> FSet.In f' fs ->
         EncodedEdge R support Df Da
           ((Name.Orig n, v), (Name.FeaturePackage m f', embedVS vs))
-    | EdgeAddlOrig : forall n v f m vs,
+    | EdgeAdditionalOrig : forall n v f m vs,
         AdditionalDependencyRel.In (((n, v), f), (m, (vs, FSet.empty))) Da ->
         EncodedEdge R support Df Da
           ((Name.FeaturePackage n f, v), (Name.Orig m, embedVS vs))
-    | EdgeAddlFeatPkg : forall n v f m vs fs f',
+    | EdgeAdditionalFeaturePackage : forall n v f m vs fs f',
         AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
         FSet.is_empty fs = false -> FSet.In f' fs ->
         EncodedEdge R support Df Da
@@ -280,7 +281,7 @@ Module Feature (N V F : UsualOrderedType).
         EncodedEdge R support Df Da y.
     Proof.
       intros R support Df Da y; unfold reduceDeps, supportEdges,
-        featDepEdges, addlDepEdges.
+        parameterisedDepEdges, additionalDepEdges.
       rewrite !Reduced.DependencyRel.union_spec, SOsd.mem_filterMap,
         SOfd.mem_unionMap, SOad.mem_unionMap.
       split.
@@ -293,13 +294,13 @@ Module Feature (N V F : UsualOrderedType).
         + apply SOhd.mem_map in Hy as [h [Hh ->]]; cbn beta.
           apply mem_targets in Hh as [[E ->] | [E [f [Hf ->]]]].
           * apply FSet.is_empty_iff in E; subst fs.
-            apply EdgeDepOrig; exact Hd.
-          * eapply EdgeDepFeatPkg; eassumption.
+            apply EdgeParameterisedOrig; exact Hd.
+          * eapply EdgeParameterisedFeaturePackage; eassumption.
         + apply SOhd.mem_map in Hy as [h [Hh ->]]; cbn beta.
           apply mem_targets in Hh as [[E ->] | [E [f' [Hf' ->]]]].
           * apply FSet.is_empty_iff in E; subst fs.
-            apply EdgeAddlOrig; exact Hd.
-          * eapply EdgeAddlFeatPkg; eassumption.
+            apply EdgeAdditionalOrig; exact Hd.
+          * eapply EdgeAdditionalFeaturePackage; eassumption.
       - intros [n v f Hs HR | n v m vs Hd | n v m vs fs f Hd E Hf
           | n v f m vs Hd | n v f m vs fs f' Hd E Hf'].
         + left; exists ((n, v), f); split; [exact Hs | cbn beta iota].
@@ -467,13 +468,15 @@ Module Feature (N V F : UsualOrderedType).
         apply mem_featureResolution in Hmem; destruct Hmem as [HpS ->].
         apply (dep_closure_step _ _ _ S _ n vs fs Hres HfeatOrig HpS);
           [intro; subst fs | intros f E Hf]; apply mem_reduceDeps;
-          [apply EdgeDepOrig | eapply EdgeDepFeatPkg]; eassumption.
+          [apply EdgeParameterisedOrig
+          | eapply EdgeParameterisedFeaturePackage]; eassumption.
       - intros [n' v] fs_p Hmem f Hf n vs fs Hda.
         apply mem_featureResolution in Hmem; destruct Hmem as [HpS ->].
         rewrite featsOf_spec in Hf.
         apply (dep_closure_step _ _ _ S _ n vs fs Hres HfeatOrig Hf);
           [intro; subst fs | intros f' E Hf']; apply mem_reduceDeps;
-          [apply EdgeAddlOrig | eapply EdgeAddlFeatPkg]; eassumption.
+          [apply EdgeAdditionalOrig | eapply EdgeAdditionalFeaturePackage];
+          eassumption.
       - intros n v v' fs fs' H1 H2.
         apply mem_featureResolution in H1; destruct H1 as [HS1 ->].
         apply mem_featureResolution in H2; destruct H2 as [HS2 ->].
@@ -629,7 +632,8 @@ Module Feature (N V F : UsualOrderedType).
           Reduced.DependencyRel.In y (reduceDeps R support Df Da).
       Proof.
         intros R R' support support' Df Df' Da Da' y HR Hs HDf HDa; revert y.
-        unfold reduceDeps, supportEdges, featDepEdges, addlDepEdges.
+        unfold reduceDeps, supportEdges, parameterisedDepEdges,
+          additionalDepEdges.
         repeat apply SOsd.union_subset.
         - apply SOsd.filterMap_mono; [exact Hs |].
           intros [[n v] f] z Hz; cbn beta iota in Hz |- *.
@@ -694,9 +698,10 @@ Module Feature (N V F : UsualOrderedType).
                   | apply AdditionalDependencyRel.empty_subset]].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H; subst.
-        - apply EdgeDepOrig, ParameterisedDependencyRelFibred.mem_tailFibre;
-            split; [eassumption | reflexivity].
-        - eapply EdgeDepFeatPkg;
+        - apply EdgeParameterisedOrig,
+            ParameterisedDependencyRelFibred.mem_tailFibre;
+          split; [eassumption | reflexivity].
+        - eapply EdgeParameterisedFeaturePackage;
             [apply ParameterisedDependencyRelFibred.mem_tailFibre;
                split; [eassumption | reflexivity]
             | eassumption | eassumption].
@@ -737,9 +742,9 @@ Module Feature (N V F : UsualOrderedType).
             [apply SupportRelFibred.mem_idFibre |
               apply PackageSetFibred.mem_idFibre];
             (split; [eassumption | reflexivity]).
-        - apply EdgeAddlOrig, AdditionalDependencyRelFibred.mem_tailFibre;
+        - apply EdgeAdditionalOrig, AdditionalDependencyRelFibred.mem_tailFibre;
             split; [eassumption | reflexivity].
-        - eapply EdgeAddlFeatPkg;
+        - eapply EdgeAdditionalFeaturePackage;
             [apply AdditionalDependencyRelFibred.mem_tailFibre;
                split; [eassumption | reflexivity]
             | eassumption | eassumption].
