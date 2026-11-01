@@ -51,7 +51,7 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
     Module GEqb := UOTEqb G.
     Definition granEqb : G.t -> G.t -> bool := GEqb.eqb.
 
-    Lemma granEqb_iff : forall a b, granEqb a b = true <-> a = b.
+    Lemma granEqb_iff : forall w w', granEqb w w' = true <-> w = w'.
     Proof. exact GEqb.eqb_true_iff. Qed.
 
     Definition isSplitb (g : V.t -> G.t) (vs : VSet.t) : bool :=
@@ -368,9 +368,9 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
             reflexivity.
     Qed.
 
-    Definition tryInvPkg (g : V.t -> G.t) (p' : Reduced.Package.t) :
+    Definition tryInvPkg (g : V.t -> G.t) (p : Reduced.Package.t) :
         option Package.t :=
-      match p' with
+      match p with
       | (Name.Granular n w, Version.Orig v) =>
           if G.eq_dec w (g v) then Some (n, v) else None
       | _ => None
@@ -548,52 +548,52 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
       - intros p Hp; apply mem_concurrentResolution in Hp.
         exact (embedPkg_mem_reduceReal g p R D (Hsub _ Hp)).
       - apply mem_concurrentResolution; exact Hroot.
-      - intros [pn pv] Hp m vs Hdep0.
+      - intros [n v] Hp m vs Hdep0.
         apply mem_concurrentResolution in Hp;
           unfold embedPkg in Hp; simpl in Hp.
         destruct (VSet.is_empty vs) eqn:Hemp.
         + apply VSet.is_empty_iff in Hemp; subst vs.
-          destruct (Hdep _ Hp _ _ (mem_reduceDeps_empty D g pn pv m Hdep0))
-            as [cv [Hcv _]].
-          destruct (SOvcv.empty_in _ Hcv).
+          destruct (Hdep _ Hp _ _ (mem_reduceDeps_empty D g n v m Hdep0))
+            as [v' [Hv' _]].
+          destruct (SOvcv.empty_in _ Hv').
         + destruct (isSplitb g vs) eqn:Hs.
           * apply isSplitb_iff in Hs.
             destruct (Hdep _ Hp _ _
-                (mem_reduceDeps_split1 D g pn pv m vs Hdep0 Hs))
-              as [cv0 [Hcv0 Hcv0S]].
-            unfold gransOfVS in Hcv0; apply SOvcv.mem_map in Hcv0;
-              destruct Hcv0 as [u0 [Hu0 ->]].
-            destruct (Hdep _ Hcv0S _ _
-                (mem_reduceDeps_split2 D g pn pv m vs u0 Hdep0 Hs Hu0))
-              as [cv [Hcv HcvS]].
-            unfold embedVS in Hcv; apply SOvcv.mem_map in Hcv;
-              destruct Hcv as [u [Hu ->]].
+                (mem_reduceDeps_split1 D g n v m vs Hdep0 Hs))
+              as [v' [Hv' Hv'S]].
+            unfold gransOfVS in Hv'; apply SOvcv.mem_map in Hv';
+              destruct Hv' as [u0 [Hu0 ->]].
+            destruct (Hdep _ Hv'S _ _
+                (mem_reduceDeps_split2 D g n v m vs u0 Hdep0 Hs Hu0))
+              as [v'' [Hv'' Hv''S]].
+            unfold embedVS in Hv''; apply SOvcv.mem_map in Hv'';
+              destruct Hv'' as [u [Hu ->]].
             apply mem_filterGran in Hu; destruct Hu as [Hu Hgu].
             assert (Reduced.PackageSet.In
               (Name.Granular m (g u), Version.Orig u) S)
               as HuS
-              by (rewrite Hgu; exact HcvS).
+              by (rewrite Hgu; exact Hv''S).
             exists u; split; [exact Hu | split].
             -- apply mem_concurrentResolution; exact HuS.
             -- apply mem_parents.
                exists vs.
                repeat split; try assumption.
-               intros _; rewrite Hgu; exact Hcv0S.
+               intros _; rewrite Hgu; exact Hv'S.
           * pose proof (proj1 (isSplitb_false_iff g vs) Hs) as Hdir.
             destruct (VSet.choose vs) as [u0 |] eqn:Hch.
             2:{ apply VSet.choose_spec2 in Hch.
                 rewrite <- VSet.is_empty_spec in Hch; congruence. }
             pose proof (VSet.choose_spec1 Hch) as Hu0.
             destruct (Hdep _ Hp _ _
-                (mem_reduceDeps_direct D g pn pv m vs u0 Hdep0 Hdir Hu0))
-              as [cv [Hcv HcvS]].
-            unfold embedVS in Hcv; apply SOvcv.mem_map in Hcv;
-              destruct Hcv as [u [Hu ->]].
+                (mem_reduceDeps_direct D g n v m vs u0 Hdep0 Hdir Hu0))
+              as [v' [Hv' Hv'S]].
+            unfold embedVS in Hv'; apply SOvcv.mem_map in Hv';
+              destruct Hv' as [u [Hu ->]].
             pose proof (Hdir u u0 Hu Hu0) as Hgu.
             assert (Reduced.PackageSet.In
               (Name.Granular m (g u), Version.Orig u) S)
               as HuS
-              by (rewrite Hgu; exact HcvS).
+              by (rewrite Hgu; exact Hv'S).
             exists u; split; [exact Hu | split].
             -- apply mem_concurrentResolution; exact HuS.
             -- apply mem_parents.
@@ -602,7 +602,7 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
                intro Hsplit; exfalso.
                destruct Hsplit as [u1 [u2 [Hu1 [Hu2 Hne]]]].
                exact (Hne (Hdir u1 u2 Hu1 Hu2)).
-      - intros m u u' [pn pv] H1 H2.
+      - intros m u u' [n v] H1 H2.
         apply mem_parents in H1, H2.
         destruct H1 as (vs & HD1 & Hu & _ & HuS & Hsc).
         destruct H2 as (vs' & HD2 & Hu' & _ & Hu'S & Hsc').
@@ -707,9 +707,9 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
       - intros q Hq; apply mem_reduceReal; apply mem_coreResolution in Hq.
         destruct Hq as [n v Hnv | n v m vs u HD Hnv Hs Hmu Hu Hpi];
           [apply PkgEmbed, Hsub, Hnv | eapply PkgIntermediate; eassumption].
-      - destruct r as [rn rv].
-        exact (mem_coreResolution_granular S pi D g rn rv Hroot).
-      - intros q Hq md vsd Hd.
+      - destruct r as [n_r v_r].
+        exact (mem_coreResolution_granular S pi D g n_r v_r Hroot).
+      - intros q Hq m'' vs'' Hd.
         apply mem_coreResolution in Hq; apply mem_reduceDeps in Hd.
         destruct Hq as [n v Hnv | n v m vs u HD Hnv Hs Hmu Hu Hpi].
         + inversion Hd as [n' v' m' vs' u' HD' Hdir' Hu' | n' v' m' vs' HD' Hs'
@@ -738,7 +738,7 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
             apply mem_filterGran; split; [exact Hw | symmetry; exact Hgu]. }
           { rewrite Hgu.
             exact (mem_coreResolution_granular S pi D g m u Hmu). }
-      - intros n cv1 cv2 H1 H2.
+      - intros n v v' H1 H2.
         apply mem_coreResolution in H1, H2.
         inversion H1
           as [n1 v1 Hm1 | n1 v1 m1 vs1 u1 Hd1 Hnv1 Hs1 Hmu1 Hu1 Hpi1]; subst;
@@ -855,7 +855,7 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
       Proof.
         intros R D g n w; apply Reduced.versions_ext; intro v.
         rewrite !mem_reduceReal.
-        split; intro H; inversion H as [qn qv HR |]; subst; apply PkgEmbed.
+        split; intro H; inversion H as [m u HR |]; subst; apply PkgEmbed.
         - apply mem_granFibre; auto.
         - apply mem_granFibre in HR; tauto.
       Qed.
@@ -867,7 +867,7 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
             (reduceDeps (DependencyRelFibred.tailFibre D (n, v)) g)
             (Name.Granular n (g v), Version.Orig v).
       Proof.
-        intros D g n v; apply Reduced.dependees_ext; intros [m ws].
+        intros D g n v; apply Reduced.dependees_ext; intros [m vs].
         split; [| apply reduceDeps_mono, DependencyRelFibred.tailFibre_subset].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H; subst;
@@ -882,7 +882,7 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
             (Name.Granular n w, Version.Gran w') =
           Reduced.DependeeSet.empty.
       Proof.
-        intros D g n w w'; apply Reduced.dependees_empty_iff; intros [m ws] H.
+        intros D g n w w'; apply Reduced.dependees_empty_iff; intros [m vs] H.
         apply mem_reduceDeps in H; inversion H.
       Qed.
 
@@ -909,7 +909,7 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
             (reduceDeps (DependencyRelFibred.endsFibre D (n, v) m) g)
             (Name.Intermediate n v m, Version.Gran w).
       Proof.
-        intros D g n v m w; apply Reduced.dependees_ext; intros [m0 ws].
+        intros D g n v m w; apply Reduced.dependees_ext; intros [m0 vs'].
         split; [| apply reduceDeps_mono, DependencyRelFibred.endsFibre_subset].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H as [| | n' v' m' vs u HD Hs Hu |]; subst.
@@ -923,7 +923,7 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
             (Name.Intermediate n v m, Version.Orig u) =
           Reduced.DependeeSet.empty.
       Proof.
-        intros D g n v m u; apply Reduced.dependees_empty_iff; intros [m0 ws] H.
+        intros D g n v m u; apply Reduced.dependees_empty_iff; intros [m0 vs] H.
         apply mem_reduceDeps in H; inversion H.
       Qed.
 
