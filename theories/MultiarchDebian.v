@@ -199,7 +199,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
     (exists v, ProvidesRel.In (((m, alpha'), u), (n, v)) Pi /\
        Debian.vtMatchb v phi = true).
 
-  Definition MAMatch (Pi : ProvidesRel.t) (mu : ClassRel.t)
+  Definition Match (Pi : ProvidesRel.t) (mu : ClassRel.t)
       (alpha : Architecture.t)
       '((((m, alpha'), u) as q) : Package.t) '((n, (x, phi)) : Atom.t) : Prop :=
     BaseMatch Pi q n phi /\
@@ -209,7 +209,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
     | QAny => classOf mu q = MAAllowed
     end.
 
-  Definition MAConfMatch (Pi : ProvidesRel.t) (mu : ClassRel.t)
+  Definition ConflictMatch (Pi : ProvidesRel.t) (mu : ClassRel.t)
       '((((m, alpha'), u) as q) : Package.t) '((n, (x, phi)) : Atom.t) : Prop :=
     BaseMatch Pi q n phi /\
     match x with
@@ -235,12 +235,12 @@ Module MultiarchDebian (N V : UsualOrderedType)
         forall Al, DependencyRel.In (((n, alpha), v), Al) (inst_deps I) ->
         exists a, List.In a Al /\
           exists q, PackageSet.In q S /\
-            MAMatch (inst_prov I) (inst_cls I) alpha q a
+            Match (inst_prov I) (inst_cls I) alpha q a
     ; res_conflict_avoidance :
         forall n alpha v, PackageSet.In ((n, alpha), v) S ->
         forall a, ConflictRel.In (((n, alpha), v), a) (inst_conf I) ->
         ~ exists m alpha' u, PackageSet.In ((m, alpha'), u) S /\ m <> n /\
-            MAConfMatch (inst_prov I) (inst_cls I) ((m, alpha'), u) a
+            ConflictMatch (inst_prov I) (inst_cls I) ((m, alpha'), u) a
     ; res_lockstep :
         forall n alpha v alpha' u,
         PackageSet.In ((n, alpha), v) S -> PackageSet.In ((n, alpha'), u) S ->
@@ -624,11 +624,11 @@ Module MultiarchDebian (N V : UsualOrderedType)
 
     Lemma match_transfer : forall R Pi mu alpha a q,
         PackageSet.In q R ->
-        (MAMatch Pi mu alpha q a <->
+        (Match Pi mu alpha q a <->
          Debian.Match (reduceProv R Pi mu) (embedPkg q) (reduceAtom alpha a)).
     Proof.
       intros R Pi mu alpha [n [x phi]] [[m b0] u] HqR.
-      unfold MAMatch, reduceAtom; cbn [aname aqual aform fst snd].
+      unfold Match, reduceAtom; cbn [aname aqual aform fst snd].
       set (q := ((m, b0), u)) in *.
       destruct x as [ | | b].
       - exact (iff_sym
@@ -643,10 +643,10 @@ Module MultiarchDebian (N V : UsualOrderedType)
         PackageSet.In q R ->
         ((exists q' ea e, List.In (q', (ea, e)) (declConfOf (p, a)) /\
             Debian.Match (reduceProv R Pi mu) (embedPkg q) ea) <->
-         MAConfMatch Pi mu q a).
+         ConflictMatch Pi mu q a).
     Proof.
       intros R Pi mu p [n [x phi]] [[m b0] u] HqR.
-      unfold MAConfMatch, declConfOf; cbn [fst snd aname aqual aform].
+      unfold ConflictMatch, declConfOf; cbn [fst snd aname aqual aform].
       set (q := ((m, b0), u)) in *.
       destruct x as [ | | b].
       - split.
