@@ -561,13 +561,13 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         exists n, NSet.In n ns /\ p = (Name.Orig n, Version.Bot).
     Proof. intros ns p; unfold absentPkgs; apply SOnt.mem_map. Qed.
 
-    Lemma mem_complementVS : forall R Pi a m (v : Version.t),
-        Reduced.VSet.In v (complementVS R Pi a m) <->
-        v = Version.Bot \/
+    Lemma mem_complementVS : forall R Pi a m (u' : Version.t),
+        Reduced.VSet.In u' (complementVS R Pi a m) <->
+        u' = Version.Bot \/
         exists u, PackageSet.In (m, u) R /\ matchb Pi (m, u) a = false /\
-                  v = Version.Orig u.
+                  u' = Version.Orig u.
     Proof.
-      intros R Pi a m v; unfold complementVS.
+      intros R Pi a m u'; unfold complementVS.
       rewrite SOvw.add_in; unfold embedVS; rewrite SOvw.mem_map.
       split.
       - intros [-> | [u [Hu ->]]]; [left; reflexivity | right].
@@ -615,14 +615,14 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
       intros R Pi n v a e h; unfold confEdges; cbv zeta; cbn [fst].
       assert (HN : confNames R (ProvidesRelFibred.nodeFibre Pi (aname a)) a =
                    confNames R Pi a).
-      { destruct a as [an af]; cbn [aname fst].
+      { destruct a as [n' phi]; cbn [aname fst].
         apply NSet.ext; intro m; rewrite !mem_confNames.
         split; intros [u [HR Hm]]; exists u; rewrite matchb_nodeFibre in *;
           auto. }
       assert (HC : forall m,
                  complementVS R (ProvidesRelFibred.nodeFibre Pi (aname a)) a m =
                  complementVS R Pi a m).
-      { destruct a as [an af]; cbn [aname fst].
+      { destruct a as [n' phi]; cbn [aname fst].
         intro m; apply Reduced.VSet.ext; intro w; rewrite !mem_complementVS.
         apply or_iff_compat_l.
         split; intros [u [HR [Hm Hw]]]; exists u; rewrite matchb_nodeFibre in *;
@@ -633,14 +633,14 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         destruct (orb (NEqb.eqb m n) (exemptb e m n)) eqn:Ho;
           [discriminate |].
         injection Hf as <-.
-        apply Bool.orb_false_iff in Ho; destruct Ho as [Hn Hx].
+        apply Bool.orb_false_iff in Ho; destruct Ho as [Hn He].
         exists m; split; [exact Hqn |].
         split; [apply NEqb.eqb_false_iff; exact Hn |].
-        split; [exact Hx | rewrite HC; reflexivity].
-      - intros [m [Hqn [Hn [Hx ->]]]]; exists m; split; [exact Hqn |].
+        split; [exact He | rewrite HC; reflexivity].
+      - intros [m [Hqn [Hn [He ->]]]]; exists m; split; [exact Hqn |].
         replace (NEqb.eqb m n) with false
           by (symmetry; apply NEqb.eqb_false_iff; exact Hn).
-        rewrite Hx, HC; reflexivity.
+        rewrite He, HC; reflexivity.
     Qed.
 
     Lemma mem_realOrig : forall R p,
@@ -741,12 +741,12 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         rewrite mem_selectorAtoms in *; eauto.
     Qed.
 
-    Lemma versions_orig_spec : forall I n u,
-        Reduced.VSet.In u (versions I (Name.Orig n)) <->
-        (exists v, PackageSet.In (n, v) (inst_real I) /\ u = Version.Orig v) \/
-        ((exists v, PackageSet.In (n, v) (inst_real I)) /\ u = Version.Bot).
+    Lemma versions_orig_spec : forall I n v',
+        Reduced.VSet.In v' (versions I (Name.Orig n)) <->
+        (exists v, PackageSet.In (n, v) (inst_real I) /\ v' = Version.Orig v) \/
+        ((exists v, PackageSet.In (n, v) (inst_real I)) /\ v' = Version.Bot).
     Proof.
-      intros I n u; cbn [versions].
+      intros I n v'; cbn [versions].
       destruct (VSet.is_empty (Source.versions (inst_real I) n)) eqn:He.
       - apply VSet.is_empty_spec in He.
         split; [intro H; exfalso; exact (SOvw.empty_in _ H) |].
@@ -814,8 +814,8 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
     Lemma tryInvPkg_embed : forall p, tryInvPkg (embedPkg p) = Some p.
     Proof. intros [n v]; reflexivity. Qed.
 
-    Lemma tryInvPkg_some : forall (q : Reduced.Package.t) (p : Package.t),
-        tryInvPkg q = Some p -> embedPkg p = q.
+    Lemma tryInvPkg_some : forall (p' : Reduced.Package.t) (p : Package.t),
+        tryInvPkg p' = Some p -> embedPkg p = p'.
     Proof.
       intros [n' v'] p H; destruct n', v'; cbn [tryInvPkg] in H;
         try discriminate.
@@ -876,25 +876,25 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
           right; left; exists A; split; [exact Hr | reflexivity].
         + destruct (Package.eq_dec p (n, v)) as [-> | NE];
             [| exfalso; exact (SOde.empty_in _ Hy)].
-          apply mem_confEdges in Hy; destruct Hy as [m [Hqn [Hne [Hx ->]]]].
+          apply mem_confEdges in Hy; destruct Hy as [m [Hqn [Hne [He' ->]]]].
           right; right; exists a, e, m.
           split; [exact He | split; [exact Hqn | split; [exact Hne |]]].
           split; [| reflexivity].
-          intros ->; exact Hx.
+          intros ->; exact He'.
       - intros [[A [HA Hcase]] |
                 [[A [HA ->]] |
-                 [a0 [x0 [m [Ha0 [Hqn [Hne [Hx ->]]]]]]]]].
+                 [a0 [e [m [Ha0 [Hqn [Hne [He ->]]]]]]]]].
         + left; exists ((n, v), A); split; [exact HA |].
           cbn [fst snd]; rewrite dec_refl.
           destruct Hcase as [[Hcard [a0 [Hmin ->]]] | [Hcard ->]];
             rewrite Hcard; [rewrite Hmin |]; reflexivity.
         + right; left; exists ((n, v), A); split; [exact HA |].
           cbn [fst snd]; rewrite dec_refl; reflexivity.
-        + right; right; exists ((n, v), (a0, x0)); split; [exact Ha0 |].
+        + right; right; exists ((n, v), (a0, e)); split; [exact Ha0 |].
           cbn [fst snd]; rewrite dec_refl.
           apply mem_confEdges; exists m.
           split; [exact Hqn | split; [exact Hne | split; [| reflexivity]]].
-          unfold exemptb; destruct x0; [exact (Hx eq_refl) | reflexivity].
+          unfold exemptb; destruct e; [exact (He eq_refl) | reflexivity].
     Qed.
 
     Lemma dependees_disjunct_spec : forall I A a y,
@@ -949,33 +949,33 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
             (dependees I p) ->
           exists q, PackageSet.In q (debianResolution S) /\
             Match (inst_prov I) q a).
-      { intros p [an af] HsS Hedge.
-        assert (HsReal := Hsub _ HsS).
+      { intros p [n phi] HpS Hedge.
+        assert (HpReal := Hsub _ HpS).
         unfold dependee in Hedge.
-        destruct (provb (inst_prov I) (an, af)) eqn:Hpb; rewrite ?Hpb in Hedge.
+        destruct (provb (inst_prov I) (n, phi)) eqn:Hpb; rewrite ?Hpb in Hedge.
         - assert (Hd : Reduced.DependencyRel.In
-              (p, (Name.Selector (an, af),
-                   us (inst_real I) (inst_prov I) (an, af)))
+              (p, (Name.Selector (n, phi),
+                   us (inst_real I) (inst_prov I) (n, phi)))
               (reduceDeps I))
-            by (apply mem_reduceDeps; split; [exact HsReal | exact Hedge]).
-          destruct (Hdep _ HsS _ _ Hd) as [dv [Hdv HdvS]].
-          apply mem_us in Hdv.
-          destruct Hdv as [[u [Hu ->]] | [m0 [u0 [vt [Hin [Hvt ->]]]]]].
+            by (apply mem_reduceDeps; split; [exact HpReal | exact Hedge]).
+          destruct (Hdep _ HpS _ _ Hd) as [v [Hv HvS]].
+          apply mem_us in Hv.
+          destruct Hv as [[u [Hu ->]] | [m0 [u0 [v' [Hin [Hv' ->]]]]]].
           + assert (Hedge2 : Reduced.DependeeSet.In
-                (Name.Orig an, Reduced.VSet.singleton (Version.Orig u))
+                (Name.Orig n, Reduced.VSet.singleton (Version.Orig u))
                 (dependees I
-                   (Name.Selector (an, af), Version.RefReal u)))
+                   (Name.Selector (n, phi), Version.RefReal u)))
               by (apply dependees_selector_real_spec; reflexivity).
             assert (Hd2 : Reduced.DependencyRel.In
-                ((Name.Selector (an, af), Version.RefReal u),
-                 (Name.Orig an, Reduced.VSet.singleton (Version.Orig u)))
+                ((Name.Selector (n, phi), Version.RefReal u),
+                 (Name.Orig n, Reduced.VSet.singleton (Version.Orig u)))
                 (reduceDeps I))
               by (apply mem_reduceDeps; split;
-                  [apply Hsub; exact HdvS | exact Hedge2]).
-            destruct (Hdep _ HdvS _ _ Hd2) as [dv2 [Hdv2 Hdv2S]].
-            apply Reduced.VSet.singleton_spec in Hdv2; rewrite Hdv2 in Hdv2S.
-            exists (an, u); split.
-            { apply mem_debianResolution; exact Hdv2S. }
+                  [apply Hsub; exact HvS | exact Hedge2]).
+            destruct (Hdep _ HvS _ _ Hd2) as [v2 [Hv2 Hv2S]].
+            apply Reduced.VSet.singleton_spec in Hv2; rewrite Hv2 in Hv2S.
+            exists (n, u); split.
+            { apply mem_debianResolution; exact Hv2S. }
             { left; cbn [aname aform fst snd]; split; [reflexivity |].
               unfold evalAt, VersionFormula.eval in Hu;
                 apply VSet.filter_spec' in Hu.
@@ -983,28 +983,28 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
           + assert (Hedge2 : Reduced.DependeeSet.In
                 (Name.Orig m0, Reduced.VSet.singleton (Version.Orig u0))
                 (dependees I
-                   (Name.Selector (an, af), Version.Ref m0 u0)))
+                   (Name.Selector (n, phi), Version.Ref m0 u0)))
               by (apply dependees_selector_spec; reflexivity).
             assert (Hd2 : Reduced.DependencyRel.In
-                ((Name.Selector (an, af), Version.Ref m0 u0),
+                ((Name.Selector (n, phi), Version.Ref m0 u0),
                  (Name.Orig m0, Reduced.VSet.singleton (Version.Orig u0)))
                 (reduceDeps I))
               by (apply mem_reduceDeps; split;
-                  [apply Hsub; exact HdvS | exact Hedge2]).
-            destruct (Hdep _ HdvS _ _ Hd2) as [dv2 [Hdv2 Hdv2S]].
-            apply Reduced.VSet.singleton_spec in Hdv2; rewrite Hdv2 in Hdv2S.
+                  [apply Hsub; exact HvS | exact Hedge2]).
+            destruct (Hdep _ HvS _ _ Hd2) as [v2 [Hv2 Hv2S]].
+            apply Reduced.VSet.singleton_spec in Hv2; rewrite Hv2 in Hv2S.
             exists (m0, u0); split.
-            { apply mem_debianResolution; exact Hdv2S. }
-            { right; exists vt; split; [exact Hin | exact Hvt]. }
+            { apply mem_debianResolution; exact Hv2S. }
+            { right; exists v'; split; [exact Hin | exact Hv']. }
         - assert (Hd : Reduced.DependencyRel.In
-              (p, (Name.Orig an, embedVS (evalAt (inst_real I) (an, af))))
+              (p, (Name.Orig n, embedVS (evalAt (inst_real I) (n, phi))))
               (reduceDeps I))
-            by (apply mem_reduceDeps; split; [exact HsReal | exact Hedge]).
-          destruct (Hdep _ HsS _ _ Hd) as [dv [Hdv HdvS]].
-          unfold embedVS in Hdv; apply SOvw.mem_map in Hdv;
-            destruct Hdv as [u [Hu ->]].
-          exists (an, u); split.
-          { apply mem_debianResolution; exact HdvS. }
+            by (apply mem_reduceDeps; split; [exact HpReal | exact Hedge]).
+          destruct (Hdep _ HpS _ _ Hd) as [v [Hv HvS]].
+          unfold embedVS in Hv; apply SOvw.mem_map in Hv;
+            destruct Hv as [u [Hu ->]].
+          exists (n, u); split.
+          { apply mem_debianResolution; exact HvS. }
           { left; cbn [aname aform fst snd]; split; [reflexivity |].
             unfold evalAt, VersionFormula.eval in Hu;
               apply VSet.filter_spec' in Hu.
@@ -1042,9 +1042,9 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
             apply AtomSet.min_elt_spec3 in Hmin.
             apply Nat.eqb_eq in Hcard.
             rewrite AtomSet.cardinal_spec in Hcard.
-            destruct (AtomSet.elements (clauseAtoms A)) as [| z l] eqn:He;
+            destruct (AtomSet.elements (clauseAtoms A)) as [| a l] eqn:He;
               [discriminate |].
-            apply (Hmin z).
+            apply (Hmin a).
             apply SOap.elements_in.
             rewrite He; left; reflexivity.
         + assert (Hedge :
@@ -1059,53 +1059,53 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
                          (reduceDeps I))
             by (apply mem_reduceDeps; split;
                 [apply Hsub; exact Hp | exact Hedge]).
-          destruct (Hdep _ Hp _ _ Hd) as [dv [Hdv HdvS]].
-          unfold versionsDisj in Hdv; apply SOaw.mem_map in Hdv;
-            destruct Hdv as [a [HaA ->]].
+          destruct (Hdep _ Hp _ _ Hd) as [v [Hv HvS]].
+          unfold versionsDisj in Hv; apply SOaw.mem_map in Hv;
+            destruct Hv as [a [HaA ->]].
           assert (Hedge2 : Reduced.DependeeSet.In
                              (dependee (inst_real I) (inst_prov I) a)
                              (dependees I
                                 (Name.Disjunct A, Version.Atom a)))
             by (apply dependees_disjunct_spec; reflexivity).
           destruct
-            (Hdependee (Name.Disjunct A, Version.Atom a) a HdvS Hedge2)
+            (Hdependee (Name.Disjunct A, Version.Atom a) a HvS Hedge2)
             as [q [HqS HqM]].
           exists a; split; [apply mem_clauseAtoms; exact HaA |].
           exists q; split; assumption.
-      - intros pn pv Hp a e HaG [m [qv [HqS [Hqp [Hxq HqM]]]]].
+      - intros n v Hp a e HaG [m [u [HqS [Hqp [He HqM]]]]].
         apply mem_debianResolution in Hp.
         apply mem_debianResolution in HqS.
-        destruct (N.eq_dec m pn) as [-> | Hne].
-        { assert (E := Huniq (Name.Orig pn) (Version.Orig qv) (Version.Orig pv)
+        destruct (N.eq_dec m n) as [-> | Hne].
+        { assert (E := Huniq (Name.Orig n) (Version.Orig u) (Version.Orig v)
                          HqS Hp).
           injection E as E; apply Hqp; rewrite E; reflexivity. }
-        assert (Hmb : matchb (inst_prov I) (m, qv) a = true)
+        assert (Hmb : matchb (inst_prov I) (m, u) a = true)
           by (apply matchb_iff; exact HqM).
-        assert (HqR : PackageSet.In (m, qv) (inst_real I)).
+        assert (HqR : PackageSet.In (m, u) (inst_real I)).
         { assert (H := Hsub _ HqS).
           apply mem_reduceReal, versions_orig_spec in H.
-          destruct H as [[v [HvR Hv]] | [_ Hv]]; [| discriminate Hv].
-          injection Hv as ->; exact HvR. }
+          destruct H as [[v' [Hv'R Hv']] | [_ Hv']]; [| discriminate Hv'].
+          injection Hv' as ->; exact Hv'R. }
         assert (Hqn : NSet.In m (confNames (inst_real I) (inst_prov I) a))
-          by (apply mem_confNames; exists qv; auto).
+          by (apply mem_confNames; exists u; auto).
         assert (Hedge : Reduced.DependeeSet.In
                           (Name.Orig m,
                            complementVS (inst_real I) (inst_prov I) a m)
-                          (dependees I (embedPkg (pn, pv)))).
-        { apply (dependees_orig_spec I pn pv).
+                          (dependees I (embedPkg (n, v)))).
+        { apply (dependees_orig_spec I n v).
           right; right; exists a, e, m; auto 6. }
         assert (Hd : Reduced.DependencyRel.In
-                       (embedPkg (pn, pv),
+                       (embedPkg (n, v),
                         (Name.Orig m,
                          complementVS (inst_real I) (inst_prov I) a m))
                        (reduceDeps I))
           by (apply mem_reduceDeps; split;
               [apply Hsub; exact Hp | exact Hedge]).
-        destruct (Hdep _ Hp _ _ Hd) as [dv [Hdv HdvS]].
-        assert (E := Huniq (Name.Orig m) dv (Version.Orig qv) HdvS HqS);
-          subst dv.
-        apply mem_complementVS in Hdv.
-        destruct Hdv as [Hdv | [u [_ [Hmu E]]]]; [discriminate Hdv |].
+        destruct (Hdep _ Hp _ _ Hd) as [u' [Hu' Hu'S]].
+        assert (E := Huniq (Name.Orig m) u' (Version.Orig u) Hu'S HqS);
+          subst u'.
+        apply mem_complementVS in Hu'.
+        destruct Hu' as [Hu' | [u' [_ [Hmu' E]]]]; [discriminate Hu' |].
         injection E as <-; congruence.
       - intros n v v' Hv Hv'.
         apply mem_debianResolution in Hv; apply mem_debianResolution in Hv'.
@@ -1189,16 +1189,16 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
                     (allClauses (inst_deps I) (inst_rec I)))
                  (absentPkgs (Source.absentIn S (repoNames (inst_real I))))))).
 
-    Lemma cardinal1_eq : forall A (a b : Atom.t),
+    Lemma cardinal1_eq : forall A (a a' : Atom.t),
         AtomSet.cardinal (clauseAtoms A) = 1 ->
-        AtomSet.In a (clauseAtoms A) -> AtomSet.In b (clauseAtoms A) -> a = b.
+        AtomSet.In a (clauseAtoms A) -> AtomSet.In a' (clauseAtoms A) -> a = a'.
     Proof.
-      intros A a b Hcard Ha Hb.
+      intros A a a' Hcard Ha Ha'.
       rewrite AtomSet.cardinal_spec in Hcard.
-      apply SOap.elements_in in Ha; apply SOap.elements_in in Hb.
-      destruct (AtomSet.elements (clauseAtoms A)) as [| c l]; [discriminate |].
+      apply SOap.elements_in in Ha; apply SOap.elements_in in Ha'.
+      destruct (AtomSet.elements (clauseAtoms A)) as [| a'' l]; [discriminate |].
       destruct l; [| discriminate].
-      destruct Ha as [Ha | []]; destruct Hb as [Hb | []]; subst; reflexivity.
+      destruct Ha as [Ha | []]; destruct Ha' as [Ha' | []]; subst; reflexivity.
     Qed.
 
     Lemma mem_satAtoms : forall Pi S A a,
@@ -1217,7 +1217,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         exists m w, PackageSet.In (m, w) S /\ matchb Pi (m, w) a = true /\
           v = chosenVersion (m, w) a.
     Proof.
-      intros Pi S a u H; unfold chooseSatisfier, sat in H.
+      intros Pi S a v H; unfold chooseSatisfier, sat in H.
       destruct (PackageSet.min_elt
         (PackageSet.filter (fun q => matchb Pi q a) S))
         as [q |] eqn:Hmin; [| discriminate].
@@ -1225,8 +1225,8 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
       apply PackageSet.min_elt_spec1 in Hmin.
       rewrite PackageSet.filter_spec' in Hmin.
       destruct Hmin as [HqS Hm].
-      destruct q as [n v].
-      exists n, v; split; [exact HqS | split; [exact Hm | reflexivity]].
+      destruct q as [m w].
+      exists m, w; split; [exact HqS | split; [exact Hm | reflexivity]].
     Qed.
 
     Lemma chooseSatisfier_some : forall Pi S a (q : Package.t),
@@ -1290,7 +1290,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         provb (inst_prov I) a = true ->
         chooseSatisfier (inst_prov I) S a = Some v ->
         CoreMem I S (Name.Selector a, v)
-    | CoreAbsent : forall n v, PackageSet.In (n, v) (inst_real I) ->
+    | CoreAbsent : forall n u, PackageSet.In (n, u) (inst_real I) ->
         (forall v, ~ PackageSet.In (n, v) S) ->
         CoreMem I S (Name.Orig n, Version.Bot).
 
@@ -1320,9 +1320,9 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
           apply mem_cwSelector in Hy; mem_destruct.
           eapply CoreSelector; eassumption.
         + apply Source.mem_absentIn in Hn as [Hn Hnone].
-          apply mem_repoNames in Hn as [v Hv]; eapply CoreAbsent; eassumption.
+          apply mem_repoNames in Hn as [u Hu]; eapply CoreAbsent; eassumption.
       - destruct 1 as [n v Hp | p A a Hc Hm Hcard Hmin | p A Hc Hm
-                      | p A a w Hc Hm Ha Hpv Hcs | n v Hn Hnone].
+                      | p A a w Hc Hm Ha Hpv Hcs | n u Hn Hnone].
         + left; exists (n, v); auto.
         + right; left; exists (p, A); split; [exact Hc | cbn [fst snd]].
           rewrite Hm, Hcard, Hmin; reflexivity.
@@ -1344,24 +1344,24 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
           PackageSet.In q S -> Match (inst_prov I) q a ->
           Reduced.VSet.In (chosenVersion q a)
             (us (inst_real I) (inst_prov I) a)).
-      { intros [m qv] [an af] HqS HM.
+      { intros [m w] [n phi] HqS HM.
         unfold chosenVersion, rmatchb; cbn [aname aform fst snd].
-        destruct (andb (NEqb.eqb m an)
-          (VersionFormula.satisfiesb qv af)) eqn:Hr;
+        destruct (andb (NEqb.eqb m n)
+          (VersionFormula.satisfiesb w phi)) eqn:Hr;
           apply mem_us.
         - apply andb_prop in Hr; destruct Hr as [Hn Hh].
           apply NEqb.eqb_true_iff in Hn as ->.
-          left; exists qv; split; [| reflexivity].
+          left; exists w; split; [| reflexivity].
           unfold evalAt, VersionFormula.eval; cbn [aname aform fst snd].
           apply VSet.filter_spec'.
           split; [| exact Hh].
           apply Source.mem_versions.
           apply Hsub; exact HqS.
-        - destruct HM as [[Hfq Hh] | [vt [Hin Hvt]]].
+        - destruct HM as [[Hfq Hh] | [v [Hin Hv]]].
           + exfalso; cbn [aname aform fst snd] in Hfq, Hh.
             subst m; rewrite NEqb.eqb_refl, Hh in Hr; discriminate Hr.
-          + right; exists m, qv, vt.
-            split; [exact Hin | split; [exact Hvt | reflexivity]]. }
+          + right; exists m, w, v.
+            split; [exact Hin | split; [exact Hv | reflexivity]]. }
       assert (Hfwd : forall (a : Atom.t) (q : Package.t) n vs,
           PackageSet.In q S -> Match (inst_prov I) q a ->
           (exists p A,
@@ -1369,8 +1369,8 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
              PackageSet.In p S /\
              AtomSet.In a (clauseAtoms A)) ->
           (n, vs) = dependee (inst_real I) (inst_prov I) a ->
-          exists dv, Reduced.VSet.In dv vs /\
-            Reduced.PackageSet.In (n, dv) (coreResolution I S)).
+          exists v, Reduced.VSet.In v vs /\
+            Reduced.PackageSet.In (n, v) (coreResolution I S)).
       { intros a q n vs HqS HM Hcl Heq.
         unfold dependee in Heq.
         destruct (provb (inst_prov I) a) eqn:Hpb; cbn [andb] in Heq;
@@ -1380,21 +1380,21 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
           destruct (chooseSatisfier_some (inst_prov I) S a q HqS Hmb) as
             [w0 Hcs].
           pose proof (chooseSatisfier_spec (inst_prov I) S a w0 Hcs)
-            as [qn0 [qv0 [Hq0S [Hq0m ->]]]].
-          exists (chosenVersion (qn0, qv0) a); split.
-          + apply (Hus (qn0, qv0)); [exact Hq0S | apply matchb_iff; exact Hq0m].
+            as [m [w [Hq0S [Hq0m ->]]]].
+          exists (chosenVersion (m, w) a); split.
+          + apply (Hus (m, w)); [exact Hq0S | apply matchb_iff; exact Hq0m].
           + destruct Hcl as [p [A [Hc [HpS HaA]]]].
             apply mem_coreResolution; eapply CoreSelector; try eassumption.
             apply PackageSet.mem_spec; exact HpS.
-        - destruct q as [m qv], a as [an af].
-          destruct HM as [[Hfq Hh] | [vt [Hin Hvt]]].
+        - destruct q as [m u], a as [n phi].
+          destruct HM as [[Hfq Hh] | [v [Hin Hv]]].
           2:{ exfalso.
-              assert (Hpb2 : provb (inst_prov I) (an, af) = true)
-                by (apply provb_iff; exists (m, qv), vt; split; assumption).
+              assert (Hpb2 : provb (inst_prov I) (n, phi) = true)
+                by (apply provb_iff; exists (m, u), v; split; assumption).
               congruence. }
-          exists (Version.Orig qv); split.
+          exists (Version.Orig u); split.
           + unfold embedVS; apply SOvw.mem_map;
-              exists qv; split; [| reflexivity].
+              exists u; split; [| reflexivity].
             unfold evalAt, VersionFormula.eval; apply VSet.filter_spec'.
             split; [| exact Hh].
             apply Source.mem_versions.
@@ -1422,54 +1422,54 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
           exists a0; split; [exact Ha0 |]; split; [exact Hp0 |].
           exists w0; split; [| reflexivity].
           apply chooseSatisfier_spec in Hcs.
-          destruct Hcs as [m [qv [HqS [Hqm ->]]]].
-          apply (Hus (m, qv)); [exact HqS | apply matchb_iff; exact Hqm].
+          destruct Hcs as [m [w [HqS [Hqm ->]]]].
+          apply (Hus (m, w)); [exact HqS | apply matchb_iff; exact Hqm].
         + right; right; right; right; exists n0; split; [| reflexivity].
           apply mem_repoNames; exists v0; exact Hn0.
-      - revert Hroot; destruct (inst_root I) as [rn rv]; intro Hroot.
+      - revert Hroot; destruct (inst_root I) as [n_r v_r]; intro Hroot.
         apply mem_coreResolution, CoreReal; exact Hroot.
-      - intros p' Hp' n vs Hd.
+      - intros p' Hp' n' vs Hd.
         apply mem_coreResolution in Hp'.
         apply mem_reduceDeps in Hd; destruct Hd as [_ Hout].
-        destruct Hp' as [pn pv HpS | p A a0 Hc Hmem Hcard Hmin | p A Hc Hmem
+        destruct Hp' as [n v HpS | p A a0 Hc Hmem Hcard Hmin | p A Hc Hmem
                        | p A a0 w0 Hc Hmem Ha0 Hpv Hcs | n0 _ _ _].
-        + apply (dependees_orig_spec I pn pv) in Hout.
+        + apply (dependees_orig_spec I n v) in Hout.
           destruct Hout as [[A [HA Hcase]] |
                             [[A [HA Heq]] |
-                             [a0 [x0 [m [Ha0 [Hqn [Hne [Hx Heq]]]]]]]]].
-          * assert (HpA : DependencyRel.In ((pn, pv), A) (inst_deps I))
+                             [a0 [e [m [Ha0 [Hqn [Hne [He Heq]]]]]]]]].
+          * assert (HpA : DependencyRel.In ((n, v), A) (inst_deps I))
               by exact HA.
-            destruct (Hclo (pn, pv) HpS A HpA) as [aw [HawA [q [HqS HqM]]]].
-            apply mem_clauseAtoms in HawA.
-            destruct Hcase as [[Hcard [am [Hmin Heq]]] | [Hcard Heq]].
-            { assert (HamA : AtomSet.In am (clauseAtoms A))
+            destruct (Hclo (n, v) HpS A HpA) as [a [HaA [q [HqS HqM]]]].
+            apply mem_clauseAtoms in HaA.
+            destruct Hcase as [[Hcard [a' [Hmin Heq]]] | [Hcard Heq]].
+            { assert (Ha'A : AtomSet.In a' (clauseAtoms A))
                 by (apply AtomSet.min_elt_spec1; exact Hmin).
-              assert (Haw : aw = am)
+              assert (Ha : a = a')
                 by (apply Nat.eqb_eq in Hcard;
-                    exact (cardinal1_eq A aw am Hcard HawA HamA)).
-              subst aw.
-              apply (Hfwd am q n vs HqS HqM); [| exact Heq].
-              exists (pn, pv), A.
+                    exact (cardinal1_eq A a a' Hcard HaA Ha'A)).
+              subst a.
+              apply (Hfwd a' q n' vs HqS HqM); [| exact Heq].
+              exists (n, v), A.
               split; [apply allClauses_inL; exact HpA |].
-              split; [exact HpS | exact HamA]. }
+              split; [exact HpS | exact Ha'A]. }
             { injection Heq as -> ->.
-              assert (Hsat : AtomSet.In aw (satAtoms (inst_prov I) S A)).
-              { apply mem_satAtoms; split; [exact HawA |].
+              assert (Hsat : AtomSet.In a (satAtoms (inst_prov I) S A)).
+              { apply mem_satAtoms; split; [exact HaA |].
                 exists q; split; [exact HqS | apply matchb_iff; exact HqM]. }
-              destruct (AtomSet.min_elt (satAtoms (inst_prov I) S A)) as [am |]
+              destruct (AtomSet.min_elt (satAtoms (inst_prov I) S A)) as [a' |]
                 eqn:Hmin.
               2:{ exfalso; apply AtomSet.min_elt_spec3 in Hmin.
-                  exact (Hmin aw Hsat). }
+                  exact (Hmin a Hsat). }
               assert (Hmin1 := AtomSet.min_elt_spec1 Hmin).
-              apply mem_satAtoms in Hmin1; destruct Hmin1 as [HamA _].
-              exists (Version.Atom am); split.
-              - unfold versionsDisj; apply SOaw.mem_map; exists am; split;
-                  [exact HamA | reflexivity].
+              apply mem_satAtoms in Hmin1; destruct Hmin1 as [Ha'A _].
+              exists (Version.Atom a'); split.
+              - unfold versionsDisj; apply SOaw.mem_map; exists a'; split;
+                  [exact Ha'A | reflexivity].
               - apply mem_coreResolution; eapply CoreDisjunct;
                   [exact HpA | apply PackageSet.mem_spec;
                     exact HpS | | exact Hmin].
                 apply Nat.leb_le; apply Nat.eqb_neq in Hcard.
-                assert (Hle := cardinal_in A aw HawA); lia. }
+                assert (Hle := cardinal_in A a HaA); lia. }
           * injection Heq as -> ->.
             exists (cwSoft (inst_prov I) S A);
               split; [apply cwSoft_versionsSoft |].
@@ -1482,10 +1482,10 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
               - apply mem_complementVS; right; exists u.
                 split; [apply Hsub; exact Hu |]; split; [| reflexivity].
                 destruct (matchb (inst_prov I) (m, u) a0) eqn:Hm; [| exact Hm].
-                exfalso; apply (Hconf pn pv HpS a0 x0 Ha0).
+                exfalso; apply (Hconf n v HpS a0 e Ha0).
                 exists m, u; split; [exact Hu |].
                 split; [intro E; injection E as E _; exact (Hne E) |].
-                split; [exact Hx | apply matchb_iff; exact Hm].
+                split; [exact He | apply matchb_iff; exact Hm].
               - apply mem_coreResolution, CoreReal; exact Hu. }
             { assert (Hnone := proj1 (Source.hasNameb_false S m) Hh).
               exists Version.Bot; split; [apply mem_complementVS; left; reflexivity |].
@@ -1494,7 +1494,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         + apply dependees_disjunct_spec in Hout; rename Hout into Heq.
           assert (Hmin1 := AtomSet.min_elt_spec1 Hmin).
           apply mem_satAtoms in Hmin1; destruct Hmin1 as [Ha0A [q [HqS Hqm]]].
-          apply (Hfwd a0 q n vs HqS);
+          apply (Hfwd a0 q n' vs HqS);
             [apply matchb_iff; exact Hqm | | exact Heq].
           exists p, A; split; [apply allClauses_inL; exact Hc |].
           split; [apply PackageSet.mem_spec; exact Hmem | exact Ha0A].
@@ -1504,35 +1504,35 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
           * apply dependees_soft_spec in Hout; rename Hout into Heq.
             assert (Hmin1 := AtomSet.min_elt_spec1 Hmin).
             apply mem_satAtoms in Hmin1; destruct Hmin1 as [Ha0A [q [HqS Hqm]]].
-            apply (Hfwd a0 q n vs HqS);
+            apply (Hfwd a0 q n' vs HqS);
               [apply matchb_iff; exact Hqm | | exact Heq].
             exists p, A; split; [apply allClauses_inR; exact Hc |].
             split; [apply PackageSet.mem_spec; exact Hmem | exact Ha0A].
           * rewrite dependees_soft_escape in Hout.
             exfalso; exact (SOde.empty_in _ Hout).
         + pose proof (chooseSatisfier_spec (inst_prov I) S a0 w0 Hcs)
-            as [qn0 [qv0 [Hq0S [Hq0m Ew]]]].
+            as [m [w [Hq0S [Hq0m Ew]]]].
           subst w0.
           unfold chosenVersion, rmatchb in Hout; cbn [fst snd] in Hout.
-          destruct (andb (NEqb.eqb qn0 (aname a0))
-                      (VersionFormula.satisfiesb qv0 (aform a0)))
+          destruct (andb (NEqb.eqb m (aname a0))
+                      (VersionFormula.satisfiesb w (aform a0)))
             eqn:Hr.
-          * destruct a0 as [an0 af0].
+          * destruct a0 as [n phi].
             apply dependees_selector_real_spec in Hout.
             injection Hout as -> ->.
             apply andb_prop in Hr; destruct Hr as [Hn _].
             apply NEqb.eqb_true_iff in Hn; cbn [aname fst] in Hn.
-            exists (Version.Orig qv0); split.
+            exists (Version.Orig w); split.
             { apply Reduced.VSet.singleton_spec; reflexivity. }
             { rewrite <- Hn; apply mem_coreResolution, CoreReal.
               exact Hq0S. }
           * apply dependees_selector_spec in Hout.
             injection Hout as -> ->.
-            exists (Version.Orig qv0); split.
+            exists (Version.Orig w); split.
             { apply Reduced.VSet.singleton_spec; reflexivity. }
             { apply mem_coreResolution, CoreReal; exact Hq0S. }
         + cbn [dependees] in Hout; exfalso; exact (SOde.empty_in _ Hout).
-      - intros n cv1 cv2 H1 H2.
+      - intros n v v' H1 H2.
         apply mem_coreResolution in H1, H2.
         inversion H1 as [n1 v1 Hp1 | | | | n1]; subst;
           inversion H2 as [n2 v2 Hp2 | | | | n2]; subst;
@@ -1681,7 +1681,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
             (n, phi)
           = us R Pi (n, phi).
       Proof.
-        intros R Pi ns p n phi Hm; apply Reduced.VSet.ext; intro y; unfold us.
+        intros R Pi ns p n phi Hm; apply Reduced.VSet.ext; intro u'; unfold us.
         rewrite !Reduced.VSet.union_spec, evalAt_namePreimage by exact Hm.
         apply or_iff_compat_l.
         apply SOew.filterMap_restrict; [apply provRestrict_sub |].
@@ -1761,9 +1761,9 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
       Proof.
         intros Pi G p m; unfold confRead; rewrite SOgn.mem_unionMap_dec.
         split.
-        - intros [[q [a e]] [Hg [Hq Hx]]]; cbn [fst snd] in Hq, Hx; subst q.
-          apply NSet.add_spec in Hx; eauto.
-        - intros [a [e [Hg Hx]]]; exists (p, (a, e)); cbn [fst snd].
+        - intros [[q [a e]] [Hg [Hq Hm]]]; cbn [fst snd] in Hq, Hm; subst q.
+          apply NSet.add_spec in Hm; eauto.
+        - intros [a [e [Hg Hm]]]; exists (p, (a, e)); cbn [fst snd].
           rewrite NSet.add_spec; auto.
       Qed.
 
@@ -1807,11 +1807,11 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         set (ms := readNames (inst_prov I) (inst_deps I) (inst_conf I) (n, v)).
         rewrite !dependees_orig_spec.
         cbn [inst_real inst_deps inst_rec inst_prov inst_conf].
-        assert (Hfib : forall (E : DependencyRel.t) A,
+        assert (Hfib : forall (D : DependencyRel.t) A,
                    DependencyRel.In ((n, v), A)
-                     (DependencyRelFibred.tailFibre E (n, v)) <->
-                   DependencyRel.In ((n, v), A) E).
-        { intros E A; unfold DependencyRelFibred.tailFibre.
+                     (DependencyRelFibred.tailFibre D (n, v)) <->
+                   DependencyRel.In ((n, v), A) D).
+        { intros D A; unfold DependencyRelFibred.tailFibre.
           rewrite DependencyRel.filter_spec';
             cbn [DependencyRelFibred.tail fst].
           split.
@@ -1828,28 +1828,28 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
           - intros [H _]; exact H.
           - intro H; split; [exact H |].
             apply dec_refl. }
-        assert (Hatom : forall an,
-                   NSet.In an (atomNames (inst_deps I) (n, v)) -> NSet.In an ms)
-          by (intros an H; apply NSet.union_spec; left; exact H).
+        assert (Hatom : forall m,
+                   NSet.In m (atomNames (inst_deps I) (n, v)) -> NSet.In m ms)
+          by (intros m H; apply NSet.union_spec; left; exact H).
         assert (Hcn : forall a e,
           ConflictRel.In ((n, v), (a, e)) (inst_conf I) ->
                                 NSet.In (aname a) ms).
         { intros a e Hg; apply NSet.union_spec; right; apply mem_confRead.
           exists a, e; split; [exact Hg | left; reflexivity]. }
-        assert (Hcp : forall a e (m : N.t) u vt,
+        assert (Hcp : forall a e (m : N.t) w v',
                    ConflictRel.In ((n, v), (a, e)) (inst_conf I) ->
-                   ProvidesRel.In ((m, u), (aname a, vt)) (inst_prov I) ->
+                   ProvidesRel.In ((m, w), (aname a, v')) (inst_prov I) ->
                    NSet.In m ms).
-        { intros a e m u vt Hg Hin; apply NSet.union_spec; right.
+        { intros a e m w v' Hg Hin; apply NSet.union_spec; right.
           apply mem_confRead; exists a, e; split; [exact Hg | right].
-          apply mem_providerNames; exists u, vt; auto. }
+          apply mem_providerNames; exists w, v'; auto. }
         assert (Hmatch : forall a e (m : N.t) u,
                    ConflictRel.In ((n, v), (a, e)) (inst_conf I) ->
                    matchb (inst_prov I) (m, u) a = true -> NSet.In m ms).
-        { intros [an af] e m u Hg Hm; apply matchb_iff in Hm.
-          destruct Hm as [[Hn _] | [vt [Hin _]]].
-          - rewrite Hn; exact (Hcn (an, af) e Hg).
-          - exact (Hcp (an, af) e m u vt Hg Hin). }
+        { intros [n' phi] e m u Hg Hm; apply matchb_iff in Hm.
+          destruct Hm as [[Hn _] | [v' [Hin _]]].
+          - rewrite Hn; exact (Hcn (n', phi) e Hg).
+          - exact (Hcp (n', phi) e m u v' Hg Hin). }
         assert (HconfN : forall a e,
           ConflictRel.In ((n, v), (a, e)) (inst_conf I) ->
                    confNames (Source.namePreimage (inst_real I) ms)
@@ -1891,16 +1891,16 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         split.
         - intros [[A [HA Hcase]] |
                   [[A [HA Hy]] |
-                   [a [e [m [Hg [Hqn [Hne [Hx Hy]]]]]]]]].
+                   [a [e [m [Hg [Hqn [Hne [He Hy]]]]]]]]].
           + left; exists A; split;
               [apply (proj2 (Hfib (inst_deps I) A)); exact HA |].
             destruct Hcase as [[Hcard [a0 [Hmin Hy]]] | [Hcard Hy]].
-            * destruct a0 as [an af].
-              assert (Hin : NSet.In an ms).
+            * destruct a0 as [m phi].
+              assert (Hin : NSet.In m ms).
               { apply Hatom, mem_atomNames; exists A; split; [exact HA |].
-                exists af; exact (AtomSet.min_elt_spec1 Hmin). }
+                exists phi; exact (AtomSet.min_elt_spec1 Hmin). }
               left; split; [exact Hcard |].
-              exists (an, af); split; [exact Hmin |].
+              exists (m, phi); split; [exact Hmin |].
               rewrite dependee_union_restrict by exact Hin.
               exact Hy.
             * right; split; [exact Hcard | exact Hy].
@@ -1910,20 +1910,20 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
             split; [apply Hcfib; exact Hg |].
             split; [rewrite (HconfN a e Hg); exact Hqn |].
             split; [exact Hne |].
-            split; [exact Hx |].
+            split; [exact He |].
             rewrite (Hadm a e m Hg Hqn); exact Hy.
         - intros [[A [HA Hcase]] |
                   [[A [HA Hy]] |
-                   [a [e [m [Hg [Hqn [Hne [Hx Hy]]]]]]]]].
+                   [a [e [m [Hg [Hqn [Hne [He Hy]]]]]]]]].
           + apply (proj1 (Hfib (inst_deps I) A)) in HA.
             left; exists A; split; [exact HA |].
             destruct Hcase as [[Hcard [a0 [Hmin Hy]]] | [Hcard Hy]].
-            * destruct a0 as [an af].
-              assert (Hin : NSet.In an ms).
+            * destruct a0 as [m phi].
+              assert (Hin : NSet.In m ms).
               { apply Hatom, mem_atomNames; exists A; split; [exact HA |].
-                exists af; exact (AtomSet.min_elt_spec1 Hmin). }
+                exists phi; exact (AtomSet.min_elt_spec1 Hmin). }
               left; split; [exact Hcard |].
-              exists (an, af); split; [exact Hmin |].
+              exists (m, phi); split; [exact Hmin |].
               rewrite dependee_union_restrict in Hy by exact Hin.
               exact Hy.
             * right; split; [exact Hcard | exact Hy].
@@ -1935,7 +1935,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
             split; [exact Hg |].
             split; [exact Hqn |].
             split; [exact Hne |].
-            split; [exact Hx |].
+            split; [exact He |].
             rewrite (Hadm a e m Hg Hqn) in Hy; exact Hy.
       Qed.
 
