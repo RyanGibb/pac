@@ -37,7 +37,7 @@ Module Feature (N V F : UsualOrderedType).
         forall n vs fs, ParameterisedDependencyRel.In (p, (n, (vs, fs))) Df ->
         exists v, VSet.In v vs /\
           exists fs', FSet.Subset fs fs' /\ FeaturedSet.In ((n, v), fs') S
-    ; res_additional_dep_closure :
+    ; res_addl_dep_closure :
         forall p fs_p, FeaturedSet.In (p, fs_p) S ->
         forall f, FSet.In f fs_p ->
         forall n vs fs, AdditionalDependencyRel.In ((p, f), (n, (vs, fs))) Da ->
