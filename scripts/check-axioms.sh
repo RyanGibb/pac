@@ -327,14 +327,14 @@ Cargo.Reduction.Lookup.dependees_reduceDepsInert
 Cargo.Reduction.Lookup.fdefFibre
 Cargo.Reduction.Lookup.reads
 Cargo.Reduction.Lookup.supportAt
-Cargo.Reduction.Lookup.versions_cls_mono
-Cargo.Reduction.Lookup.versions_lookupCls
+Cargo.Reduction.Lookup.versions_class_mono
+Cargo.Reduction.Lookup.versions_lookupClass
 Cargo.Reduction.Lookup.versions_lookupDecision
 Cargo.Reduction.Lookup.versions_lookupFeaturePackage
 Cargo.Reduction.Lookup.versions_lookupGranular
 Cargo.Reduction.Lookup.versions_lookupRoot
 Cargo.Reduction.Lookup.versions_lookupSlot
-Cargo.Reduction.Lookup.versions_reduceRealCls
+Cargo.Reduction.Lookup.versions_reduceRealClass
 Cargo.Reduction.Lookup.versions_reduceRealDecision
 Cargo.Reduction.Lookup.versions_reduceRealFeaturePackage
 Cargo.Reduction.Lookup.versions_reduceRealGranular
@@ -355,7 +355,7 @@ Cargo.Reduction.parents
 Cargo.Reduction.reduceDeps
 Cargo.Reduction.reduceReal
 Cargo.Reduction.versions
-Cargo.Reduction.versions_cls_reduceReal
+Cargo.Reduction.versions_class_reduceReal
 Cargo.csAdmits
 Cargo.csHolds
 Cargo.rangeEval

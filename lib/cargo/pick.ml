@@ -77,10 +77,10 @@ struct
     let links_free t u gr =
       match L.meta st t u with
       | Some { Cargo_parse.v_links = Some l; _ } -> (
-          match decided_v assigned (Cargo.Reduction.Name.CCls l) with
+          match decided_v assigned (Cargo.Reduction.Name.CClass l) with
           | Some
               (Cargo.Reduction.Version.WName
-                 (Cargo.Reduction.Name.CGran (t', gr'))) ->
+                 (Cargo.Reduction.Name.CGranular (t', gr'))) ->
               t' = t && gr' = gr
           | _ -> true)
       | _ -> true
@@ -89,7 +89,7 @@ struct
     let valid t u =
       Pac_common.Tbl.memo valid_memo (t, u) (fun () ->
           let gr = L.granularity st u in
-          let g = Cargo.Reduction.Name.CGran (t, gr) in
+          let g = Cargo.Reduction.Name.CGranular (t, gr) in
           (match assigned g with
             | Resolver.Decided
                 { PVersion.v = Cargo.Reduction.Version.WOrig w; _ } ->
@@ -187,11 +187,11 @@ struct
       match tn with
       | Cargo.Reduction.Name.CSlot (_, _, d) ->
           Option.bind (L.slot_dep st d) walk
-      | Cargo.Reduction.Name.CDec (n, gr, _, d, _) -> (
+      | Cargo.Reduction.Name.CDecision (n, gr, _, d, _) -> (
           match decided_v assigned (Cargo.Reduction.Name.CSlot (n, gr, d)) with
           | Some w -> offered w
           | None -> Option.bind (L.slot_dep st d) walk)
-      | Cargo.Reduction.Name.CGran (m, gr) ->
+      | Cargo.Reduction.Name.CGranular (m, gr) ->
           List.find_opt
             (fun (c : PVersion.t) ->
               match c.PVersion.v with
@@ -202,7 +202,7 @@ struct
             (List.sort (fun a b -> PVersion.compare b a) cands)
       | Cargo.Reduction.Name.CFeaturePackage (m, _, gr) ->
           Option.bind
-            (decided_v assigned (Cargo.Reduction.Name.CGran (m, gr)))
+            (decided_v assigned (Cargo.Reduction.Name.CGranular (m, gr)))
             offered
       | _ -> None
     in
@@ -246,7 +246,7 @@ struct
             m.Cargo_parse.v_feats
           @
           match m.Cargo_parse.v_links with
-          | Some l -> [ Cargo.Reduction.Name.CCls l ]
+          | Some l -> [ Cargo.Reduction.Name.CClass l ]
           | None -> [])
 
     let root_step assigned =
@@ -254,7 +254,7 @@ struct
       let gr = L.granularity st v in
       List.find_opt (is_open assigned)
         (Cargo.Reduction.Name.CRoot
-        :: Cargo.Reduction.Name.CGran (n, gr)
+        :: Cargo.Reduction.Name.CGranular (n, gr)
         :: owned (n, v) gr)
 
     (* the decisions for what (n, v) delivers to d's site: every dependency
@@ -270,7 +270,7 @@ struct
                   | Cargo_parse.FDepFeat (a, f')
                   | Cargo_parse.FWeakFeat (a, f')
                     when a = d.Cargo_parse.d_alias ->
-                      Some (Cargo.Reduction.Name.CDec (n, gr0, f, sd, f'))
+                      Some (Cargo.Reduction.Name.CDecision (n, gr0, f, sd, f'))
                   | _ -> None)
                 es)
             m.Cargo_parse.v_feats
@@ -278,7 +278,7 @@ struct
     (* once the dependee crate is decided, its owned names, then the
        activation that ends the dependency's processing *)
     let crate_step assigned t gr =
-      let g = Cargo.Reduction.Name.CGran (t, gr) in
+      let g = Cargo.Reduction.Name.CGranular (t, gr) in
       match assigned g with
       | Resolver.Entailed _ -> Order.Decide g
       | Resolver.Decided { PVersion.v = Cargo.Reduction.Version.WOrig u; _ }

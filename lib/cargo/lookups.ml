@@ -193,7 +193,7 @@ module Make (Encoding : Encoding.S) = struct
     }
 
   (* one branch per
-     versions_lookup{Root,Granular,FeaturePackage,Slot,Decision,Cls}, each
+     versions_lookup{Root,Granular,FeaturePackage,Slot,Decision,Class}, each
      filling in the components its theorem names and nothing else *)
   let versions st (tn : Cargo.Reduction.Name.t) : Cargo.Reduction.Version.t list
       =
@@ -201,18 +201,18 @@ module Make (Encoding : Encoding.S) = struct
     let e = empty_inst st in
     match tn with
     | Cargo.Reduction.Name.CRoot -> call e
-    | Cargo.Reduction.Name.CGran (n, _) ->
+    | Cargo.Reduction.Name.CGranular (n, _) ->
         call { e with inst_real = name_set st n }
     | Cargo.Reduction.Name.CFeaturePackage (n, f, _) ->
         let supp = support_at st n f in
         call { e with inst_real = name_set st n; inst_support = supp }
     | Cargo.Reduction.Name.CSlot (_, _, d)
-    | Cargo.Reduction.Name.CDec (_, _, _, d, _) ->
+    | Cargo.Reduction.Name.CDecision (_, _, _, d, _) ->
         call { e with inst_real = name_set st (Cargo.sName d) }
-    | Cargo.Reduction.Name.CCls l ->
+    | Cargo.Reduction.Name.CClass l ->
         (* Lookup.claimants and LinksRelFibred.headFibre at l, over the
            declarers loaded so far: the answer may only grow
-           (versions_cls_mono) *)
+           (versions_class_mono) *)
         let rs = Archive.link_preimage st.ar l in
         let links = Cargo.LinksRel.ofList (List.map (fun q -> (q, l)) rs) in
         let repo =
@@ -236,7 +236,7 @@ module Make (Encoding : Encoding.S) = struct
     let e = empty_inst st in
     match p with
     | Cargo.Reduction.Name.CRoot, _ -> call e
-    | Cargo.Reduction.Name.CGran (n, _), Cargo.Reduction.Version.WOrig v ->
+    | Cargo.Reduction.Name.CGranular (n, _), Cargo.Reduction.Version.WOrig v ->
         let rw = fibres_of st (n, v) in
         List.iter (fun m -> ignore (name_versions st m)) rw.r_reads;
         call { e with inst_slots = rw.r_slots; inst_links = rw.r_links }
@@ -251,7 +251,7 @@ module Make (Encoding : Encoding.S) = struct
             inst_fdefs = rw.r_fdefs;
             inst_slots = rw.r_slots;
           }
-    | ( (Cargo.Reduction.Name.CSlot _ | Cargo.Reduction.Name.CDec _),
+    | ( (Cargo.Reduction.Name.CSlot _ | Cargo.Reduction.Name.CDecision _),
         Cargo.Reduction.Version.WClass _ ) ->
         call e
     | _, _ -> []
@@ -264,31 +264,31 @@ module Make (Encoding : Encoding.S) = struct
           (Cargo.SlotRel.elements (fibres_of st p).r_slots))
 
   (* the preference must land on both names whose candidates are crate
-     versions: CFeaturePackage carries WOrig as CGran does, and whichever of
+     versions: CFeaturePackage carries WOrig as CGranular does, and whichever of
      the two is decided first fixes the version (a decided CFeaturePackage
-     entails its CGran; choose gives a later CFeaturePackage its CGran's
+     entails its CGranular; choose gives a later CFeaturePackage its CGranular's
      version), so a family left untagged decides by bare semver and the
-     demotion never acts.  A granularity class, which CSlot and CDec carry,
+     demotion never acts.  A granularity class, which CSlot and CDecision carry,
      has no standing: cargo ranks the versions a dependency admits and not
      their granularity classes, and which one the ranked walk lands on
      depends on what is already activated, which only choose can see. *)
   let tag st (tn : Cargo.Reduction.Name.t) (w : Cargo.Reduction.Version.t) :
       PVersion.t =
     match (tn, w) with
-    | ( ( Cargo.Reduction.Name.CGran (n, _)
+    | ( ( Cargo.Reduction.Name.CGranular (n, _)
         | Cargo.Reduction.Name.CFeaturePackage (n, _, _) ),
         Cargo.Reduction.Version.WOrig v ) ->
         { PVersion.msrv = msrv_fits st (n, v); v = w }
     | _ -> { PVersion.msrv = true; v = w }
 
-  (* CCls l's versions may only grow (versions_cls_mono), so they are not
+  (* CClass l's versions may only grow (versions_class_mono), so they are not
      held: a memo would refuse a declarer loaded later.  The rest of the
      contract that makes growth safe holds too: its dependees are fixed,
      being none, and every range onto it is an exact set of listed versions,
      built by pg_dependencies with of_list from a loaded declarer's own *)
   let pg_versions st tn =
     match tn with
-    | Cargo.Reduction.Name.CCls _ -> List.map (tag st tn) (versions st tn)
+    | Cargo.Reduction.Name.CClass _ -> List.map (tag st tn) (versions st tn)
     | _ ->
         Tbl.memo st.pg_vers tn (fun () -> List.map (tag st tn) (versions st tn))
 

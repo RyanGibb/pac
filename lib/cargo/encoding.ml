@@ -262,15 +262,15 @@ module Make () = struct
     let pp fmt (tn : t) =
       match tn with
       | Cargo.Reduction.Name.CRoot -> Format.fprintf fmt "root"
-      | Cargo.Reduction.Name.CGran (n, gr) -> Format.fprintf fmt "%s@%s" n gr
+      | Cargo.Reduction.Name.CGranular (n, gr) -> Format.fprintf fmt "%s@%s" n gr
       | Cargo.Reduction.Name.CFeaturePackage (n, f, gr) ->
           Format.fprintf fmt "%s/%s@%s" n f gr
       | Cargo.Reduction.Name.CSlot (n, gr, d) ->
           Format.fprintf fmt "%s@%s->%a%a" n gr pp_site (Cargo.sSite d) pp_req d
-      | Cargo.Reduction.Name.CDec (n, gr, f, d, feat) ->
+      | Cargo.Reduction.Name.CDecision (n, gr, f, d, feat) ->
           Format.fprintf fmt "<%s@%s/%s=>%a%a/%s>" n gr f pp_site
             (Cargo.sSite d) pp_req d feat
-      | Cargo.Reduction.Name.CCls l -> Format.fprintf fmt "links:%s" l
+      | Cargo.Reduction.Name.CClass l -> Format.fprintf fmt "links:%s" l
   end
 
   module PVersion = struct

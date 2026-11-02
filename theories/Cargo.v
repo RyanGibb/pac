@@ -455,32 +455,34 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
     Module Name.
       Inductive name : Type :=
       | CRoot
-      | CGran (n : N.t) (w : G.t)
+      | CGranular (n : N.t) (w : G.t)
       | CFeaturePackage (n : N.t) (f : F.t) (w : G.t)
       | CSlot (n : N.t) (w : G.t) (d : DependencyRecord.t)
-      | CDec (n : N.t) (w : G.t) (f : F.t) (d : DependencyRecord.t) (f' : F.t)
-      | CCls (l : N.t).
+      | CDecision (n : N.t) (w : G.t) (f : F.t) (d : DependencyRecord.t)
+          (f' : F.t)
+      | CClass (l : N.t).
       Definition t := name.
 
       Definition rank (x : t) : nat :=
         match x with
-        | CRoot => 0 | CGran _ _ => 1 | CFeaturePackage _ _ _ => 2
-        | CSlot _ _ _ => 3 | CDec _ _ _ _ _ => 4 | CCls _ => 5
+        | CRoot => 0 | CGranular _ _ => 1 | CFeaturePackage _ _ _ => 2
+        | CSlot _ _ _ => 3 | CDecision _ _ _ _ _ => 4 | CClass _ => 5
         end.
 
       Definition compare (x y : t) : comparison :=
         match Nat.compare (rank x) (rank y) with
         | Eq =>
             match x, y with
-            | CGran n1 g1, CGran n2 g2 => GranularName.compare (n1, g1) (n2, g2)
+            | CGranular n1 g1, CGranular n2 g2 =>
+                GranularName.compare (n1, g1) (n2, g2)
             | CFeaturePackage n1 f1 g1, CFeaturePackage n2 f2 g2 =>
                 FeaturePackageName.compare (n1, (f1, g1)) (n2, (f2, g2))
             | CSlot n1 v1 a1, CSlot n2 v2 a2 =>
                 SlotName.compare (n1, (v1, a1)) (n2, (v2, a2))
-            | CDec n1 v1 f1 a1 t1, CDec n2 v2 f2 a2 t2 =>
+            | CDecision n1 v1 f1 a1 t1, CDecision n2 v2 f2 a2 t2 =>
                 DecisionName.compare (n1, (v1, (f1, (a1, t1))))
                   (n2, (v2, (f2, (a2, t2))))
-            | CCls l1, CCls l2 => N.compare l1 l2
+            | CClass l1, CClass l2 => N.compare l1 l2
             | _, _ => Eq
             end
         | c => c
@@ -568,7 +570,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       exists v, g v = w /\ SlotRel.In ((n, v), d) Sigma /\
         slotActive r (n, v) d = true.
 
-    Definition DecOwned (g : V.t -> G.t) (Df : FeatureDefinitionRel.t)
+    Definition DecisionOwned (g : V.t -> G.t) (Df : FeatureDefinitionRel.t)
         (Sigma : SlotRel.t)
         (r : Package.t) (n : N.t) (w : G.t) (f : F.t) (d : DependencyRecord.t)
         (f' : F.t) : Prop :=
@@ -578,9 +580,9 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
     Definition rootPkg : Reduced.Package.t := (Name.CRoot, Version.WUnit).
 
-    Definition granReal (g : V.t -> G.t) (R : PackageSet.t) :
+    Definition granularReal (g : V.t -> G.t) (R : PackageSet.t) :
         Reduced.PackageSet.t :=
-      SOpp.map (fun '(n, v) => (Name.CGran n (g v), Version.WOrig v)) R.
+      SOpp.map (fun '(n, v) => (Name.CGranular n (g v), Version.WOrig v)) R.
 
     Definition featReal (g : V.t -> G.t) (support : SupportRel.t)
       : Reduced.PackageSet.t :=
@@ -596,7 +598,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           else Reduced.PackageSet.empty)
         Sigma.
 
-    Definition decReal (g : V.t -> G.t) (R : PackageSet.t)
+    Definition decisionReal (g : V.t -> G.t) (R : PackageSet.t)
         (Df : FeatureDefinitionRel.t)
         (Sigma : SlotRel.t) (r : Package.t)
       : Reduced.PackageSet.t :=
@@ -605,32 +607,32 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           | Some (a, f') =>
               SOslp.unionMap (fun '(_, d) =>
                   SOvp.map (fun u =>
-                      (Name.CDec n (g v) f d f', Version.WClass (g u)))
+                      (Name.CDecision n (g v) f d f', Version.WClass (g u)))
                     (evalReq R (sName d) (sRange d)))
                 (slotsAt Sigma r (n, v) a)
           | None => Reduced.PackageSet.empty
           end)
         Df.
 
-    Definition clsReal (g : V.t -> G.t) (R : PackageSet.t) (lambda : LinksRel.t)
-      : Reduced.PackageSet.t :=
+    Definition classReal (g : V.t -> G.t) (R : PackageSet.t)
+        (lambda : LinksRel.t) : Reduced.PackageSet.t :=
       SOlp.filterMap (fun '((n, v), l) =>
           if PackageSet.mem (n, v) R
-          then Some (Name.CCls l, Version.WName (Name.CGran n (g v)))
+          then Some (Name.CClass l, Version.WName (Name.CGranular n (g v)))
           else None)
         lambda.
 
     Definition reduceReal (I : Inst) : Reduced.PackageSet.t :=
       Reduced.PackageSet.union (Reduced.PackageSet.singleton rootPkg)
-        (Reduced.PackageSet.union (granReal (inst_gran I) (inst_real I))
+        (Reduced.PackageSet.union (granularReal (inst_gran I) (inst_real I))
            (Reduced.PackageSet.union (featReal (inst_gran I) (inst_support I))
               (Reduced.PackageSet.union
                  (slotReal (inst_gran I) (inst_real I) (inst_slots I)
                     (inst_root I))
                  (Reduced.PackageSet.union
-                    (decReal (inst_gran I) (inst_real I) (inst_fdefs I)
+                    (decisionReal (inst_gran I) (inst_real I) (inst_fdefs I)
                        (inst_slots I) (inst_root I))
-                    (clsReal (inst_gran I) (inst_real I) (inst_links I)))))).
+                    (classReal (inst_gran I) (inst_real I) (inst_links I)))))).
 
     Module SOlc :=
       SetOps LinksElt ConflictClass.ConflictClassElt LinksRel
@@ -638,7 +640,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
     Definition linkRel (g : V.t -> G.t) (lambda : LinksRel.t)
       : ConflictClass.ConflictClassRel.t :=
       SOlc.map (fun '((n, v), l) =>
-          ((Name.CGran n (g v), Version.WOrig v), Name.CCls l))
+          ((Name.CGranular n (g v), Version.WOrig v), Name.CClass l))
         lambda.
 
     Module SOlv := SetOps LinksElt VersionOT LinksRel Reduced.VSet.
@@ -655,7 +657,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
     Definition versions (I : Inst) (m : Name.t) : Reduced.VSet.t :=
       match m with
       | Name.CRoot => Reduced.VSet.singleton Version.WUnit
-      | Name.CGran n w =>
+      | Name.CGranular n w =>
           SOpv2.filterMap (fun '(n', v) =>
               if andb (NEqb.eqb n' n) (GEqb.eqb (inst_gran I v) w)
               then Some (Version.WOrig v) else None)
@@ -666,12 +668,12 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                    (GEqb.eqb (inst_gran I v) w)
               then Some (Version.WOrig v) else None)
             (inst_support I)
-      | Name.CSlot _ _ d | Name.CDec _ _ _ d _ =>
+      | Name.CSlot _ _ d | Name.CDecision _ _ _ d _ =>
           gransOf (inst_gran I) (evalReq (inst_real I) (sName d) (sRange d))
-      | Name.CCls l =>
+      | Name.CClass l =>
           SOlv.filterMap (fun '((n, v), l') =>
               if andb (NEqb.eqb l' l) (PackageSet.mem (n, v) (inst_real I))
-              then Some (Version.WName (Name.CGran n (inst_gran I v))) else
+              then Some (Version.WName (Name.CGranular n (inst_gran I v))) else
                 None)
             (inst_links I)
       end.
@@ -683,13 +685,13 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       | (Name.CRoot, Version.WUnit) =>
           let '(n, v) := inst_root I in
           Reduced.DependeeSet.add
-            (Name.CGran n (inst_gran I v),
+            (Name.CGranular n (inst_gran I v),
               Reduced.VSet.singleton (Version.WOrig v))
             (SOfsh.map (fun f =>
                  (Name.CFeaturePackage n f (inst_gran I v),
                   Reduced.VSet.singleton (Version.WOrig v)))
                (inst_rootFeats I))
-      | (Name.CGran n w, Version.WOrig v) =>
+      | (Name.CGranular n w, Version.WOrig v) =>
           Reduced.DependeeSet.union
             (SOsh.filterMap (fun '(q, d) =>
                  if andb (PackageEqb.eqb q (n, v))
@@ -702,14 +704,14 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                (inst_slots I))
             (SOlh.filterMap (fun '(q, l) =>
                  if PackageEqb.eqb q (n, v)
-                 then Some (Name.CCls l,
+                 then Some (Name.CClass l,
                             Reduced.VSet.singleton
-                              (Version.WName (Name.CGran n w)))
+                              (Version.WName (Name.CGranular n w)))
                  else None)
                (inst_links I))
       | (Name.CFeaturePackage n f _, Version.WOrig v) =>
           Reduced.DependeeSet.add
-            (Name.CGran n (inst_gran I v),
+            (Name.CGranular n (inst_gran I v),
               Reduced.VSet.singleton (Version.WOrig v))
             (SOfh.unionMap (fun '(((n', v'), f0), e) =>
                  if negb (andb (PackageEqb.eqb (n', v') (n, v)) (FEqb.eqb f0 f))
@@ -736,7 +738,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                         (match entryDelivers e with
                          | Some (a, f') =>
                              SOsh.map (fun '(_, d) =>
-                                 (Name.CDec n (inst_gran I v) f d f',
+                                 (Name.CDecision n (inst_gran I v) f d f',
                                   gransOf (inst_gran I)
                                     (evalReqBy Vq (sName d) (sRange d))))
                                (slotsAt (inst_slots I) (inst_root I) (n, v) a)
@@ -745,14 +747,14 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                (inst_fdefs I))
       | (Name.CSlot _ _ d, Version.WClass w) =>
           Reduced.DependeeSet.add
-            (Name.CGran (sName d) w,
+            (Name.CGranular (sName d) w,
              inGran (inst_gran I) w (evalReqBy Vq (sName d) (sRange d)))
             (SOfsh.map (fun f =>
                  (Name.CFeaturePackage (sName d) f w,
                   inGran (inst_gran I) w
                     (evalReqBy Vq (sName d) (sRange d))))
                (slotRequests d (inst_default I)))
-      | (Name.CDec n w0 _ d f', Version.WClass w) =>
+      | (Name.CDecision n w0 _ d f', Version.WClass w) =>
           Reduced.DependeeSet.add
             (Name.CSlot n w0 d, Reduced.VSet.singleton (Version.WClass w))
             (Reduced.DependeeSet.singleton
@@ -797,12 +799,12 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       cbn beta; setoid_rewrite GEqb.eqb_true_iff; reflexivity.
     Qed.
 
-    Lemma mem_granReal : forall g R p,
-        Reduced.PackageSet.In p (granReal g R) <->
+    Lemma mem_granularReal : forall g R p,
+        Reduced.PackageSet.In p (granularReal g R) <->
         exists n v, PackageSet.In (n, v) R /\
-          p = (Name.CGran n (g v), Version.WOrig v).
+          p = (Name.CGranular n (g v), Version.WOrig v).
     Proof.
-      intros g R p; unfold granReal; rewrite SOpp.mem_map; split.
+      intros g R p; unfold granularReal; rewrite SOpp.mem_map; split.
       - intros [[n v] [HR He]]; cbn beta iota in He.
         exists n, v; split; assumption.
       - intros [n [v [HR ->]]]; exists (n, v); split;
@@ -840,17 +842,17 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           [exact Hu | reflexivity].
     Qed.
 
-    Lemma mem_decReal : forall g R Df Sigma r p,
-        Reduced.PackageSet.In p (decReal g R Df Sigma r) <->
+    Lemma mem_decisionReal : forall g R Df Sigma r p,
+        Reduced.PackageSet.In p (decisionReal g R Df Sigma r) <->
         exists n v f e a f' d u,
           FeatureDefinitionRel.In (((n, v), f), e) Df /\
           entryDelivers e = Some (a, f') /\
           SlotRel.In ((n, v), d) Sigma /\ sAlias d = a /\
           slotActive r (n, v) d = true /\
           VSet.In u (evalReq R (sName d) (sRange d)) /\
-          p = (Name.CDec n (g v) f d f', Version.WClass (g u)).
+          p = (Name.CDecision n (g v) f d f', Version.WClass (g u)).
     Proof.
-      intros g R Df Sigma r p; unfold decReal.
+      intros g R Df Sigma r p; unfold decisionReal.
       rewrite SOfp.mem_unionMap; split.
       - intros [[[[n v] f] e] [Hf Hx]]; cbn beta iota in Hx.
         destruct (entryDelivers e) as [[a f'] |] eqn:Ee;
@@ -869,13 +871,13 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           [exact Hu | reflexivity].
     Qed.
 
-    Lemma mem_clsReal : forall g R lambda p,
-        Reduced.PackageSet.In p (clsReal g R lambda) <->
+    Lemma mem_classReal : forall g R lambda p,
+        Reduced.PackageSet.In p (classReal g R lambda) <->
         exists n v l, LinksRel.In ((n, v), l) lambda /\
           PackageSet.In (n, v) R /\
-          p = (Name.CCls l, Version.WName (Name.CGran n (g v))).
+          p = (Name.CClass l, Version.WName (Name.CGranular n (g v))).
     Proof.
-      intros g R lambda p; unfold clsReal; rewrite SOlp.mem_filterMap; split.
+      intros g R lambda p; unfold classReal; rewrite SOlp.mem_filterMap; split.
       - intros [[[n v] l] [Hl He]]; cbn beta iota in He.
         rewrite if_some_iff, PackageSet.mem_spec in He; destruct He as [HR <-].
         exists n, v, l; auto.
@@ -887,7 +889,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
     Lemma mem_linkRel : forall g lambda q k,
         ConflictClass.ConflictClassRel.In (q, k) (linkRel g lambda) <->
         exists n v l, LinksRel.In ((n, v), l) lambda /\
-          q = (Name.CGran n (g v), Version.WOrig v) /\ k = Name.CCls l.
+          q = (Name.CGranular n (g v), Version.WOrig v) /\ k = Name.CClass l.
     Proof.
       intros g lambda q k; unfold linkRel; rewrite SOlc.mem_map; split.
       - intros [[[n v] l] [Hl He]]; cbn beta iota in He.
@@ -901,15 +903,15 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         Reduced.PackageSet.In p
           (reduceReal I) <->
         p = rootPkg \/
-          Reduced.PackageSet.In p (granReal (inst_gran I) (inst_real I)) \/
+          Reduced.PackageSet.In p (granularReal (inst_gran I) (inst_real I)) \/
         Reduced.PackageSet.In p (featReal (inst_gran I) (inst_support I)) \/
         Reduced.PackageSet.In p
           (slotReal (inst_gran I) (inst_real I) (inst_slots I) (inst_root I)) \/
         Reduced.PackageSet.In p
-          (decReal (inst_gran I) (inst_real I) (inst_fdefs I) (inst_slots I)
-             (inst_root I)) \/
+          (decisionReal (inst_gran I) (inst_real I) (inst_fdefs I)
+             (inst_slots I) (inst_root I)) \/
         Reduced.PackageSet.In p
-          (clsReal (inst_gran I) (inst_real I) (inst_links I)).
+          (classReal (inst_gran I) (inst_real I) (inst_links I)).
     Proof.
       intros; unfold reduceReal; rewrite !Reduced.PackageSet.union_spec.
       rewrite Reduced.PackageSet.singleton_spec; reflexivity.
@@ -920,7 +922,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         Reduced.PackageSet.In (m, v') (reduceReal I) <->
         match m with
         | Name.CRoot => v' = Version.WUnit
-        | Name.CGran n w =>
+        | Name.CGranular n w =>
             exists v, v' = Version.WOrig v /\
               PackageSet.In (n, v) (inst_real I) /\
               w = inst_gran I v
@@ -931,20 +933,21 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
             SlotOwned (inst_gran I) (inst_slots I) (inst_root I) n w d /\
             exists u, VSet.In u (evalReq (inst_real I) (sName d) (sRange d)) /\
               v' = Version.WClass (inst_gran I u)
-        | Name.CDec n w f d f' =>
-            DecOwned (inst_gran I) (inst_fdefs I) (inst_slots I) (inst_root I)
-              n w f d f' /\
+        | Name.CDecision n w f d f' =>
+            DecisionOwned (inst_gran I) (inst_fdefs I) (inst_slots I)
+              (inst_root I) n w f d f' /\
             exists u, VSet.In u (evalReq (inst_real I) (sName d) (sRange d)) /\
               v' = Version.WClass (inst_gran I u)
-        | Name.CCls l =>
-            exists n v, v' = Version.WName (Name.CGran n (inst_gran I v)) /\
+        | Name.CClass l =>
+            exists n v, v' = Version.WName (Name.CGranular n (inst_gran I v)) /\
               LinksRel.In ((n, v), l) (inst_links I) /\
               PackageSet.In (n, v) (inst_real I)
         end.
     Proof.
       intros I m v'.
-      rewrite mem_reduceReal, mem_granReal, mem_featReal, mem_slotReal,
-        mem_decReal, mem_clsReal; unfold rootPkg, SlotOwned, DecOwned.
+      rewrite mem_reduceReal, mem_granularReal, mem_featReal, mem_slotReal,
+        mem_decisionReal, mem_classReal;
+        unfold rootPkg, SlotOwned, DecisionOwned.
       split.
       - intros [He | [He | [He | [He | [He | He]]]]]; mem_destruct; eauto 20.
       - destruct m as [| n w | n f w | n w d | n w f d f' | l];
@@ -961,9 +964,9 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           exists n, v, l; auto.
     Qed.
 
-    Lemma mem_versions_cls : forall I l u,
-        Reduced.VSet.In u (versions I (Name.CCls l))
-        <-> exists n v, u = Version.WName (Name.CGran n (inst_gran I v)) /\
+    Lemma mem_versions_class : forall I l u,
+        Reduced.VSet.In u (versions I (Name.CClass l))
+        <-> exists n v, u = Version.WName (Name.CGranular n (inst_gran I v)) /\
           LinksRel.In ((n, v), l) (inst_links I) /\
             PackageSet.In (n, v) (inst_real I).
     Proof.
@@ -979,29 +982,29 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           reflexivity.
     Qed.
 
-    Lemma versions_cls_reduceReal :
+    Lemma versions_class_reduceReal :
       forall I l v,
         Reduced.VSet.In v
-          (versions I (Name.CCls l)) <->
+          (versions I (Name.CClass l)) <->
         exists n, v = Version.WName n /\
           ConflictClass.Reduction.Reduced.VSet.In
             (ConflictClass.Reduction.Version.Name n)
             (ConflictClass.Reduction.Reduced.versions
                (ConflictClass.Reduction.reduceReal
-                  (granReal (inst_gran I) (inst_real I))
+                  (granularReal (inst_gran I) (inst_real I))
                   (linkRel (inst_gran I) (inst_links I)))
-               (ConflictClass.Reduction.Name.Class (Name.CCls l))).
+               (ConflictClass.Reduction.Name.Class (Name.CClass l))).
     Proof.
       intros I l u.
-      rewrite mem_versions_cls, ConflictClass.Reduction.Lookup.versions_cls.
+      rewrite mem_versions_class, ConflictClass.Reduction.Lookup.versions_cls.
       split.
       - intros [n [v [-> [Hl Em]]]].
-        exists (Name.CGran n (inst_gran I v)); split; [reflexivity |].
+        exists (Name.CGranular n (inst_gran I v)); split; [reflexivity |].
         apply ConflictClass.Reduction.Lookup.SOpv.mem_map.
-        exists (Name.CGran n (inst_gran I v), Version.WOrig v);
+        exists (Name.CGranular n (inst_gran I v), Version.WOrig v);
           split; [| reflexivity].
         apply ConflictClass.Reduction.Lookup.mem_inClass; split.
-        + apply mem_granReal; exists n, v; split; [exact Em | reflexivity].
+        + apply mem_granularReal; exists n, v; split; [exact Em | reflexivity].
         + apply mem_linkRel; exists n, v, l; repeat split; exact Hl.
       - intros [m [-> Hn]];
           apply ConflictClass.Reduction.Lookup.SOpv.mem_map in Hn.
@@ -1011,7 +1014,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         apply mem_linkRel in Hc;
           destruct Hc as [n [v [l' [Hl [[= -> ->] Ek]]]]].
         injection Ek as <-.
-        apply mem_granReal in Hq; destruct Hq as [n' [v' [HR E]]].
+        apply mem_granularReal in Hq; destruct Hq as [n' [v' [HR E]]].
         injection E as E1 _ E3; subst n' v'.
         exists n, v; auto.
     Qed.
@@ -1040,10 +1043,10 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
     Definition Inert (p : Reduced.Package.t) : Prop :=
       match p with
       | (Name.CRoot, Version.WUnit) => False
-      | (Name.CGran _ _, Version.WOrig _) => False
+      | (Name.CGranular _ _, Version.WOrig _) => False
       | (Name.CFeaturePackage _ _ _, Version.WOrig _) => False
       | (Name.CSlot _ _ _, Version.WClass _) => False
-      | (Name.CDec _ _ _ _ _, Version.WClass _) => False
+      | (Name.CDecision _ _ _ _ _, Version.WClass _) => False
       | _ => True
       end.
 
@@ -1061,7 +1064,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         Reduced.DependeeSet.In h
           (dependees (MkInst R Sigma Df lambda support g default (n_r, v_r)
                         fs_r) rootPkg) <->
-        h = (Name.CGran n_r (g v_r),
+        h = (Name.CGranular n_r (g v_r),
              Reduced.VSet.singleton (Version.WOrig v_r)) \/
         exists f, FSet.In f fs_r /\
           h = (Name.CFeaturePackage n_r f (g v_r),
@@ -1075,18 +1078,18 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                | right; exists f; split; [exact Hf | exact Hx]]).
     Qed.
 
-    Lemma mem_depBy_gran :
+    Lemma mem_depBy_granular :
       forall Vq I n w v h,
         Reduced.DependeeSet.In h
-          (dependeesBy Vq I (Name.CGran n w, Version.WOrig v)) <->
+          (dependeesBy Vq I (Name.CGranular n w, Version.WOrig v)) <->
         ((exists d, SlotRel.In ((n, v), d) (inst_slots I) /\
             slotActive (inst_root I) (n, v) d = true /\
             sOptional d = false /\
             h = (Name.CSlot n (inst_gran I v) d,
                  gransOf (inst_gran I) (evalReqBy Vq (sName d) (sRange d)))) \/
          (exists l, LinksRel.In ((n, v), l) (inst_links I) /\
-            h = (Name.CCls l,
-                 Reduced.VSet.singleton (Version.WName (Name.CGran n w))))).
+            h = (Name.CClass l,
+                 Reduced.VSet.singleton (Version.WName (Name.CGranular n w))))).
     Proof.
       intros; cbn [dependeesBy].
       rewrite Reduced.DependeeSet.union_spec, SOsh.mem_filterMap,
@@ -1105,10 +1108,10 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           rewrite PackageEqb.eqb_refl; reflexivity.
     Qed.
 
-    Lemma mem_dep_gran :
+    Lemma mem_dep_granular :
       forall I n w v h,
         Reduced.DependeeSet.In h
-          (dependees I (Name.CGran n w, Version.WOrig v)) <->
+          (dependees I (Name.CGranular n w, Version.WOrig v)) <->
         ((exists d, SlotRel.In ((n, v), d) (inst_slots I) /\
             slotActive (inst_root I) (n, v) d = true /\
             sOptional d = false /\
@@ -1116,10 +1119,10 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                  gransOf (inst_gran I)
                    (evalReq (inst_real I) (sName d) (sRange d)))) \/
          (exists l, LinksRel.In ((n, v), l) (inst_links I) /\
-            h = (Name.CCls l,
-                 Reduced.VSet.singleton (Version.WName (Name.CGran n w))))).
+            h = (Name.CClass l,
+                 Reduced.VSet.singleton (Version.WName (Name.CGranular n w))))).
     Proof.
-      intros; unfold dependees; apply mem_depBy_gran.
+      intros; unfold dependees; apply mem_depBy_granular.
     Qed.
 
     Lemma mem_depBy_featurePackage :
@@ -1127,7 +1130,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         Reduced.DependeeSet.In h
           (dependeesBy Vq I (Name.CFeaturePackage n f w, Version.WOrig v)) <->
         (h =
-           (Name.CGran n (inst_gran I v),
+           (Name.CGranular n (inst_gran I v),
              Reduced.VSet.singleton (Version.WOrig v)) \/
          exists e, FeatureDefinitionRel.In (((n, v), f), e) (inst_fdefs I) /\
            ((exists f', e = FeatureEntry.EFeat f' /\
@@ -1142,7 +1145,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
             (exists a f' d, entryDelivers e = Some (a, f') /\
                SlotRel.In ((n, v), d) (inst_slots I) /\ sAlias d = a /\
                slotActive (inst_root I) (n, v) d = true /\
-               h = (Name.CDec n (inst_gran I v) f d f',
+               h = (Name.CDecision n (inst_gran I v) f d f',
                     gransOf (inst_gran I)
                       (evalReqBy Vq (sName d) (sRange d)))))).
     Proof.
@@ -1196,7 +1199,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         Reduced.DependeeSet.In h
           (dependees I (Name.CFeaturePackage n f w, Version.WOrig v)) <->
         (h =
-           (Name.CGran n (inst_gran I v),
+           (Name.CGranular n (inst_gran I v),
              Reduced.VSet.singleton (Version.WOrig v)) \/
          exists e, FeatureDefinitionRel.In (((n, v), f), e) (inst_fdefs I) /\
            ((exists f', e = FeatureEntry.EFeat f' /\
@@ -1211,7 +1214,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
             (exists a f' d, entryDelivers e = Some (a, f') /\
                SlotRel.In ((n, v), d) (inst_slots I) /\ sAlias d = a /\
                slotActive (inst_root I) (n, v) d = true /\
-               h = (Name.CDec n (inst_gran I v) f d f',
+               h = (Name.CDecision n (inst_gran I v) f d f',
                     gransOf (inst_gran I)
                       (evalReq (inst_real I) (sName d) (sRange d)))))).
     Proof. intros; unfold dependees; apply mem_depBy_featurePackage. Qed.
@@ -1220,7 +1223,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       forall Vq I n w d w' h,
         Reduced.DependeeSet.In h
           (dependeesBy Vq I (Name.CSlot n w d, Version.WClass w')) <->
-        h = (Name.CGran (sName d) w',
+        h = (Name.CGranular (sName d) w',
              inGran (inst_gran I) w' (evalReqBy Vq (sName d) (sRange d))) \/
         exists f, FSet.In f (slotRequests d (inst_default I)) /\
           h = (Name.CFeaturePackage (sName d) f w',
@@ -1234,7 +1237,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       forall I n w d w' h,
         Reduced.DependeeSet.In h
           (dependees I (Name.CSlot n w d, Version.WClass w')) <->
-        h = (Name.CGran (sName d) w',
+        h = (Name.CGranular (sName d) w',
              inGran (inst_gran I) w'
                (evalReq (inst_real I) (sName d) (sRange d))) \/
         exists f, FSet.In f (slotRequests d (inst_default I)) /\
@@ -1243,10 +1246,10 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                  (evalReq (inst_real I) (sName d) (sRange d))).
     Proof. intros; unfold dependees; apply mem_depBy_slot. Qed.
 
-    Lemma mem_depBy_dec :
+    Lemma mem_depBy_decision :
       forall Vq I n w f d f' w' h,
         Reduced.DependeeSet.In h
-          (dependeesBy Vq I (Name.CDec n w f d f', Version.WClass w')) <->
+          (dependeesBy Vq I (Name.CDecision n w f d f', Version.WClass w')) <->
         h = (Name.CSlot n w d, Reduced.VSet.singleton (Version.WClass w')) \/
         h = (Name.CFeaturePackage (sName d) f' w',
              inGran (inst_gran I) w' (evalReqBy Vq (sName d) (sRange d))).
@@ -1256,33 +1259,33 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         reflexivity.
     Qed.
 
-    Lemma mem_dep_dec :
+    Lemma mem_dep_decision :
       forall I n w f d f' w' h,
         Reduced.DependeeSet.In h
-          (dependees I (Name.CDec n w f d f', Version.WClass w')) <->
+          (dependees I (Name.CDecision n w f d f', Version.WClass w')) <->
         h = (Name.CSlot n w d, Reduced.VSet.singleton (Version.WClass w')) \/
         h = (Name.CFeaturePackage (sName d) f' w',
              inGran (inst_gran I) w'
                (evalReq (inst_real I) (sName d) (sRange d))).
-    Proof. intros; unfold dependees; apply mem_depBy_dec. Qed.
+    Proof. intros; unfold dependees; apply mem_depBy_decision. Qed.
     Module SOtp := SetOps Reduced.Package Package Reduced.PackageSet PackageSet.
     Definition cargoResolution (S : Reduced.PackageSet.t) : PackageSet.t :=
       SOtp.filterMap (fun '(m, u) =>
           match m, u with
-          | Name.CGran n _, Version.WOrig v => Some (n, v)
+          | Name.CGranular n _, Version.WOrig v => Some (n, v)
           | _, _ => None
           end)
         S.
 
     Lemma mem_cargoResolution : forall S n v,
         PackageSet.In (n, v) (cargoResolution S) <->
-        exists w, Reduced.PackageSet.In (Name.CGran n w, Version.WOrig v) S.
+        exists w, Reduced.PackageSet.In (Name.CGranular n w, Version.WOrig v) S.
     Proof.
       intros S n v; unfold cargoResolution; rewrite SOtp.mem_filterMap; split.
       - intros [[m u] [Hin He]]; cbn beta iota in He.
         destruct m; try discriminate; destruct u; try discriminate.
         injection He as -> ->; exists w; exact Hin.
-      - intros [w Hin]; exists (Name.CGran n w, Version.WOrig v); split;
+      - intros [w Hin]; exists (Name.CGranular n w, Version.WOrig v); split;
           [exact Hin | reflexivity].
     Qed.
 
@@ -1330,7 +1333,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         (w : G.t) : VSet.t :=
       SOtv2.filterMap (fun '(m, v) =>
           match m, v with
-          | Name.CGran n' w', Version.WOrig u =>
+          | Name.CGranular n' w', Version.WOrig u =>
               if andb (NEqb.eqb n' n) (GEqb.eqb w' w) then Some u else None
           | _, _ => None
           end)
@@ -1338,7 +1341,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
     Lemma mem_versionsAt : forall S n w u,
         VSet.In u (versionsAt S n w) <->
-        Reduced.PackageSet.In (Name.CGran n w, Version.WOrig u) S.
+        Reduced.PackageSet.In (Name.CGranular n w, Version.WOrig u) S.
     Proof.
       intros S n w u; unfold versionsAt; rewrite SOtv2.mem_filterMap; split.
       - intros [[m v] [Hin He]]; cbn beta iota in He.
@@ -1346,7 +1349,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         rewrite if_some_iff, andb_true_iff, NEqb.eqb_true_iff, GEqb.eqb_true_iff
           in He.
         destruct He as [[-> ->] ->]; exact Hin.
-      - intro Hin; exists (Name.CGran n w, Version.WOrig u); split;
+      - intro Hin; exists (Name.CGranular n w, Version.WOrig u); split;
           [exact Hin | cbn beta iota].
         rewrite NEqb.eqb_refl, GEqb.eqb_refl; reflexivity.
     Qed.
@@ -1377,12 +1380,13 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         ParentRel.In (((n, v), s), u) (parents I S) <->
         exists w w' d,
           Reduced.PackageSet.In (Name.CSlot n w d, Version.WClass w') S /\
-          Reduced.PackageSet.In (Name.CGran n w, Version.WOrig v) S /\
+          Reduced.PackageSet.In (Name.CGranular n w, Version.WOrig v) S /\
           SlotRel.In ((n, v), d) (inst_slots I) /\ sSite d = s /\
           slotActive (inst_root I) (n, v) d = true /\
           (sOptional d = false \/
            Activated (inst_fdefs I) (featsAt S (n, v)) (n, v) (sAlias d)) /\
-          Reduced.PackageSet.In (Name.CGran (sName d) w', Version.WOrig u) S.
+          Reduced.PackageSet.In
+            (Name.CGranular (sName d) w', Version.WOrig u) S.
     Proof.
       intros I S n v s u; unfold parents.
       rewrite SOtpar.mem_unionMap; split.
@@ -1424,7 +1428,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       cbn [inst_slots] in Hsite.
       destruct Hres as [Hsub Hroot Hdep Huniq].
       assert (A1 : forall n w v,
-          Reduced.PackageSet.In (Name.CGran n w, Version.WOrig v) S ->
+          Reduced.PackageSet.In (Name.CGranular n w, Version.WOrig v) S ->
           PackageSet.In (n, v) R /\ w = g v).
       { intros n w v Hin; apply Hsub, real_shape in Hin.
         destruct Hin as [v' [E [HR ->]]]; injection E as <-; auto. }
@@ -1442,12 +1446,14 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       assert (A5 : forall n f w u u',
           Reduced.PackageSet.In
             (Name.CFeaturePackage n f w, Version.WOrig u') S ->
-          Reduced.PackageSet.In (Name.CGran n w, Version.WOrig u) S -> u' = u).
+          Reduced.PackageSet.In (Name.CGranular n w, Version.WOrig u) S ->
+          u' = u).
       { intros n f w u u' Hf Hc.
         destruct (A2 _ _ _ _ Hf) as [Hsp Egr]; subst w.
         assert (Hed : Reduced.DependencyRel.In
             ((Name.CFeaturePackage n f (g u'), Version.WOrig u'),
-             (Name.CGran n (g u'), Reduced.VSet.singleton (Version.WOrig u')))
+             (Name.CGranular n (g u'),
+              Reduced.VSet.singleton (Version.WOrig u')))
             (reduceDeps
                (MkInst R Sigma Df lambda support g default (n_r, v_r) fs_r))).
         { apply mem_reduceDeps; split; [exact (Hsub _ Hf) |].
@@ -1461,7 +1467,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       - intros [n v] Hp; apply mem_cargoResolution in Hp; destruct Hp as [w Hp].
         exact (proj1 (A1 _ _ _ Hp)).
       - assert (Hed : Reduced.DependencyRel.In
-            (rootPkg, (Name.CGran n_r (g v_r),
+            (rootPkg, (Name.CGranular n_r (g v_r),
                          Reduced.VSet.singleton (Version.WOrig v_r)))
             (reduceDeps
                (MkInst R Sigma Df lambda support g default (n_r, v_r) fs_r))).
@@ -1498,7 +1504,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           subst w.
           assert (Hed : Reduced.DependencyRel.In
               ((Name.CSlot n (g v) d, Version.WClass (g u0)),
-               (Name.CGran (sName d) (g u0),
+               (Name.CGranular (sName d) (g u0),
                 inGran g (g u0) (evalReq R (sName d) (sRange d))))
               (reduceDeps
                  (MkInst R Sigma Df lambda support g default (n_r, v_r)
@@ -1537,14 +1543,14 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
             apply mem_featsAt; exists (g u0); exact Hw'S. }
         destruct Hopt as [Hno | Hacted].
         + assert (Hed : Reduced.DependencyRel.In
-              ((Name.CGran n (g v), Version.WOrig v),
+              ((Name.CGranular n (g v), Version.WOrig v),
                (Name.CSlot n (g v) d,
                 gransOf g (evalReq R (sName d) (sRange d))))
               (reduceDeps
                  (MkInst R Sigma Df lambda support g default (n_r, v_r)
                     fs_r))).
           { apply mem_reduceDeps; split; [exact (Hsub _ Hp) |].
-            apply mem_dep_gran; left; exists d; repeat split; assumption. }
+            apply mem_dep_granular; left; exists d; repeat split; assumption. }
           destruct (Hdep _ Hp _ _ Hed) as [w [Hw HwS]].
           apply mem_gransOf in Hw; destruct Hw as [u1 [Hu1 ->]].
           exact (Achain _ HwS).
@@ -1616,7 +1622,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           destruct (A1 _ _ _ Hcr2) as [_ ->].
           assert (Hed : Reduced.DependencyRel.In
               ((Name.CFeaturePackage n f (g v), Version.WOrig v),
-               (Name.CDec n (g v) f d f',
+               (Name.CDecision n (g v) f d f',
                 gransOf g (evalReq R (sName d) (sRange d))))
               (reduceDeps
                  (MkInst R Sigma Df lambda support g default (n_r, v_r)
@@ -1629,25 +1635,25 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           destruct (Hdep _ Hf _ _ Hed) as [w [Hw HwS]].
           apply mem_gransOf in Hw; destruct Hw as [u1 [Hu1 ->]].
           assert (Hpin : Reduced.DependencyRel.In
-              ((Name.CDec n (g v) f d f', Version.WClass (g u1)),
+              ((Name.CDecision n (g v) f d f', Version.WClass (g u1)),
                (Name.CSlot n (g v) d,
                 Reduced.VSet.singleton (Version.WClass (g u1))))
               (reduceDeps
                  (MkInst R Sigma Df lambda support g default (n_r, v_r)
                     fs_r))).
           { apply mem_reduceDeps; split; [exact (Hsub _ HwS) |].
-            apply mem_dep_dec; left; reflexivity. }
+            apply mem_dep_decision; left; reflexivity. }
           destruct (Hdep _ HwS _ _ Hpin) as [w [Hx HxS]].
           apply Reduced.VSet.singleton_spec in Hx; subst w.
           assert (Hdel : Reduced.DependencyRel.In
-              ((Name.CDec n (g v) f d f', Version.WClass (g u1)),
+              ((Name.CDecision n (g v) f d f', Version.WClass (g u1)),
                (Name.CFeaturePackage (sName d) f' (g u1),
                 inGran g (g u1) (evalReq R (sName d) (sRange d))))
               (reduceDeps
                  (MkInst R Sigma Df lambda support g default (n_r, v_r)
                     fs_r))).
           { apply mem_reduceDeps; split; [exact (Hsub _ HwS) |].
-            apply mem_dep_dec; right; reflexivity. }
+            apply mem_dep_decision; right; reflexivity. }
           destruct (Hdep _ HwS _ _ Hdel) as [w [Hy HyS]].
           apply mem_inGran in Hy; destruct Hy as [u2 [Hu2 [Hgu2 ->]]].
           assert (Egr : Version.WClass w2' = Version.WClass (g u1))
@@ -1664,22 +1670,22 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         destruct (A1 _ _ _ Hp) as [HpR Egp]; subst w.
         destruct (A1 _ _ _ Hq) as [HqR Egq]; subst w'.
         assert (Hep : Reduced.DependencyRel.In
-            ((Name.CGran n (g v), Version.WOrig v),
-             (Name.CCls l,
-              Reduced.VSet.singleton (Version.WName (Name.CGran n (g v)))))
+            ((Name.CGranular n (g v), Version.WOrig v),
+             (Name.CClass l,
+              Reduced.VSet.singleton (Version.WName (Name.CGranular n (g v)))))
             (reduceDeps
                (MkInst R Sigma Df lambda support g default (n_r, v_r) fs_r))).
         { apply mem_reduceDeps; split; [exact (Hsub _ Hp) |].
-          apply mem_dep_gran; right; exists l; split;
+          apply mem_dep_granular; right; exists l; split;
             [exact Hlp | reflexivity]. }
         assert (Heq : Reduced.DependencyRel.In
-            ((Name.CGran m (g u), Version.WOrig u),
-             (Name.CCls l,
-              Reduced.VSet.singleton (Version.WName (Name.CGran m (g u)))))
+            ((Name.CGranular m (g u), Version.WOrig u),
+             (Name.CClass l,
+              Reduced.VSet.singleton (Version.WName (Name.CGranular m (g u)))))
             (reduceDeps
                (MkInst R Sigma Df lambda support g default (n_r, v_r) fs_r))).
         { apply mem_reduceDeps; split; [exact (Hsub _ Hq) |].
-          apply mem_dep_gran; right; exists l; split;
+          apply mem_dep_granular; right; exists l; split;
             [exact Hlq | reflexivity]. }
         destruct (Hdep _ Hp _ _ Hep) as [v' [Hv' Hv'S]].
         destruct (Hdep _ Hq _ _ Heq) as [u' [Hu' Hu'S]].
@@ -1790,7 +1796,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           [apply mem_slotsAtSite; repeat split; assumption | reflexivity].
     Qed.
 
-    Definition wDecs (g : V.t -> G.t) (Df : FeatureDefinitionRel.t)
+    Definition wDecisions (g : V.t -> G.t) (Df : FeatureDefinitionRel.t)
         (Sigma : SlotRel.t) (r : Package.t)
         (S : PackageSet.t) (FS : FeaturedSet.t) (pi : ParentRel.t) :
           Reduced.PackageSet.t :=
@@ -1803,7 +1809,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                                 (NEqb.eqb a (siteAlias s)))
                           (FSet.mem f (fsAt FS (n, v)))
                      then SOslp.map (fun '(_, d) =>
-                              (Name.CDec n (g v) f d f', Version.WClass (g u)))
+                              (Name.CDecision n (g v) f d f',
+                               Version.WClass (g u)))
                             (slotsAtSite Sigma r (n, v) s)
                      else Reduced.PackageSet.empty
                  | None => Reduced.PackageSet.empty
@@ -1812,8 +1819,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           else Reduced.PackageSet.empty)
         pi.
 
-    Lemma mem_wDecs : forall g Df Sigma r S FS pi p,
-        Reduced.PackageSet.In p (wDecs g Df Sigma r S FS pi) <->
+    Lemma mem_wDecisions : forall g Df Sigma r S FS pi p,
+        Reduced.PackageSet.In p (wDecisions g Df Sigma r S FS pi) <->
         exists n v s u f e f' d, ParentRel.In (((n, v), s), u) pi /\
           parentsb Df Sigma r S FS (n, v) s = true /\
           FeatureDefinitionRel.In (((n, v), f), e) Df /\
@@ -1821,9 +1828,9 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           FSet.In f (fsAt FS (n, v)) /\
           SlotRel.In ((n, v), d) Sigma /\ sSite d = s /\
           slotActive r (n, v) d = true /\
-          p = (Name.CDec n (g v) f d f', Version.WClass (g u)).
+          p = (Name.CDecision n (g v) f d f', Version.WClass (g u)).
     Proof.
-      intros g Df Sigma r S FS pi p; unfold wDecs.
+      intros g Df Sigma r S FS pi p; unfold wDecisions.
       rewrite SOparp.mem_unionMap; split.
       - intros [[[[n v] s] u] [Hin Hx]]; cbn beta iota in Hx.
         apply SOslp.in_if_empty in Hx as [Eb Hx].
@@ -1851,30 +1858,30 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
     Definition coreResolution (I : Inst) (S : PackageSet.t)
         (FS : FeaturedSet.t) (pi : ParentRel.t) : Reduced.PackageSet.t :=
       Reduced.PackageSet.add rootPkg
-        (Reduced.PackageSet.union (granReal (inst_gran I) S)
+        (Reduced.PackageSet.union (granularReal (inst_gran I) S)
            (Reduced.PackageSet.union (wFeats (inst_gran I) FS)
               (Reduced.PackageSet.union
                  (wSlots (inst_gran I) (inst_fdefs I) (inst_slots I)
                     (inst_root I)
                     S FS pi)
                  (Reduced.PackageSet.union
-                    (wDecs (inst_gran I) (inst_fdefs I) (inst_slots I)
+                    (wDecisions (inst_gran I) (inst_fdefs I) (inst_slots I)
                        (inst_root I) S FS pi)
-                    (clsReal (inst_gran I) S (inst_links I)))))).
+                    (classReal (inst_gran I) S (inst_links I)))))).
 
     Lemma mem_coreResolution :
       forall I S FS pi p,
         Reduced.PackageSet.In p
           (coreResolution I S FS pi) <->
-        p = rootPkg \/ Reduced.PackageSet.In p (granReal (inst_gran I) S) \/
+        p = rootPkg \/ Reduced.PackageSet.In p (granularReal (inst_gran I) S) \/
         Reduced.PackageSet.In p (wFeats (inst_gran I) FS) \/
         Reduced.PackageSet.In p
           (wSlots (inst_gran I) (inst_fdefs I) (inst_slots I) (inst_root I)
              S FS pi) \/
         Reduced.PackageSet.In p
-          (wDecs (inst_gran I) (inst_fdefs I) (inst_slots I) (inst_root I)
+          (wDecisions (inst_gran I) (inst_fdefs I) (inst_slots I) (inst_root I)
              S FS pi) \/
-        Reduced.PackageSet.In p (clsReal (inst_gran I) S (inst_links I)).
+        Reduced.PackageSet.In p (classReal (inst_gran I) S (inst_links I)).
     Proof.
       intros; unfold coreResolution.
       rewrite Reduced.PackageSet.add_spec, !Reduced.PackageSet.union_spec;
@@ -1887,7 +1894,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           (coreResolution I S FS pi) <->
         match m with
         | Name.CRoot => v' = Version.WUnit
-        | Name.CGran n w =>
+        | Name.CGranular n w =>
             exists v, v' = Version.WOrig v /\ PackageSet.In (n, v) S /\
               w = inst_gran I v
         | Name.CFeaturePackage n f w =>
@@ -1902,7 +1909,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                 (sSite d) = true /\
               SlotRel.In ((n, v), d) (inst_slots I) /\
               slotActive (inst_root I) (n, v) d = true
-        | Name.CDec n w f d f' =>
+        | Name.CDecision n w f d f' =>
             exists v u e, v' = Version.WClass (inst_gran I u) /\
               w = inst_gran I v /\
               ParentRel.In (((n, v), sSite d), u) pi /\
@@ -1913,14 +1920,14 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
               FeatureDefinitionRel.In (((n, v), f), e) (inst_fdefs I) /\
               entryDelivers e = Some (sAlias d, f') /\
               FSet.In f (fsAt FS (n, v))
-        | Name.CCls l =>
-            exists n v, v' = Version.WName (Name.CGran n (inst_gran I v)) /\
+        | Name.CClass l =>
+            exists n v, v' = Version.WName (Name.CGranular n (inst_gran I v)) /\
               LinksRel.In ((n, v), l) (inst_links I) /\ PackageSet.In (n, v) S
         end.
     Proof.
       intros I S FS pi m v'.
-      rewrite mem_coreResolution, mem_granReal, mem_wFeats, mem_wSlots,
-        mem_wDecs, mem_clsReal; unfold rootPkg; split.
+      rewrite mem_coreResolution, mem_granularReal, mem_wFeats, mem_wSlots,
+        mem_wDecisions, mem_classReal; unfold rootPkg; split.
       - intros [He | [He | [He | [He | [He | He]]]]]; mem_destruct; eauto 20.
       - destruct m as [| n w | n f w | n w d | n w f d f' | l];
           cbn beta iota.
@@ -2046,7 +2053,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           * exists v_r; repeat split; exact Hroot.
           * exists v_r, (fsAt FS (n_r, v_r)); repeat split;
               [exact (HfsAt _ Hroot) | exact (Hrootf _ (HfsAt _ Hroot) f Hf)].
-        + apply mem_dep_gran in Hh.
+        + apply mem_dep_granular in Hh.
           apply core_shape in Hp; cbn beta iota in Hp.
           destruct Hp as [v1 [Ev [HS ->]]]; injection Ev as Ev; subst v1.
           destruct Hh
@@ -2058,7 +2065,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
             { apply mem_gransOf; exists u; split;
                 [exact Hu | reflexivity]. }
             apply core_shape; exists v0, u; repeat split; assumption.
-          * exists (Version.WName (Name.CGran n (g v0))); split;
+          * exists (Version.WName (Name.CGranular n (g v0))); split;
               [apply Reduced.VSet.singleton_spec; reflexivity |].
             apply core_shape; exists n, v0; repeat split; assumption.
         + apply mem_dep_featurePackage in Hh.
@@ -2124,7 +2131,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           * exists u; repeat split; assumption.
           * exists u, (fsAt FS (sName d, u)); repeat split; try assumption;
               [exact (HfsAt _ Hname) | exact (Hss _ Hf0)].
-        + apply mem_dep_dec in Hh; rename Hh into Hcase.
+        + apply mem_dep_decision in Hh; rename Hh into Hcase.
           apply core_shape in Hp; cbn beta iota in Hp.
           destruct Hp as [v [u [e [Eu [Egr [Hpi [Eb [Hd [Hact
             [Hfd2 [Ee2 Hf]]]]]]]]]]].
@@ -2207,11 +2214,11 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
       Theorem versions_reduceRealGranular :
         forall I n w v,
-          Reduced.PackageSet.In (Name.CGran n w, v)
+          Reduced.PackageSet.In (Name.CGranular n w, v)
             (reduceReal I) <->
           Reduced.VSet.In v
             (versions I
-               (Name.CGran n w)).
+               (Name.CGranular n w)).
       Proof.
         intros I n w u; rewrite real_shape; cbn [versions].
         rewrite SOpv2.mem_filterMap; split.
@@ -2258,26 +2265,26 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
       Theorem versions_reduceRealDecision :
         forall I n w f d f' v,
-          DecOwned (inst_gran I) (inst_fdefs I) (inst_slots I) (inst_root I)
-            n w f d f' ->
-          Reduced.PackageSet.In (Name.CDec n w f d f', v)
+          DecisionOwned (inst_gran I) (inst_fdefs I) (inst_slots I)
+            (inst_root I) n w f d f' ->
+          Reduced.PackageSet.In (Name.CDecision n w f d f', v)
             (reduceReal I) <->
           Reduced.VSet.In v
             (versions I
-               (Name.CDec n w f d f')).
+               (Name.CDecision n w f d f')).
       Proof.
         intros I n w f d f' v Ho; rewrite real_shape; cbn [versions].
         rewrite mem_gransOf; tauto.
       Qed.
 
-      Theorem versions_reduceRealCls :
+      Theorem versions_reduceRealClass :
         forall I l v,
-          Reduced.PackageSet.In (Name.CCls l, v)
+          Reduced.PackageSet.In (Name.CClass l, v)
             (reduceReal I) <->
           Reduced.VSet.In v
             (versions I
-               (Name.CCls l)).
-      Proof. intros; rewrite real_shape, mem_versions_cls; reflexivity. Qed.
+               (Name.CClass l)).
+      Proof. intros; rewrite real_shape, mem_versions_class; reflexivity. Qed.
 
       Theorem dependees_reduceDeps :
         forall I p,
@@ -2412,13 +2419,13 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
       Theorem versions_lookupGranular :
         forall I n w,
-          versions I (Name.CGran n w) =
+          versions I (Name.CGranular n w) =
           versions
             (MkInst (Source.namePreimage (inst_real I) (NSet.singleton n))
                SlotRel.empty FeatureDefinitionRel.empty LinksRel.empty
                  SupportRel.empty
                (inst_gran I) (inst_default I) (inst_root I) (inst_rootFeats I))
-            (Name.CGran n w).
+            (Name.CGranular n w).
       Proof.
         intros; cbn [versions inst_real inst_gran];
           apply Reduced.VSet.ext; intro u; symmetry.
@@ -2468,28 +2475,28 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
       Theorem versions_lookupDecision :
         forall I n w f d f',
-          versions I (Name.CDec n w f d f') =
+          versions I (Name.CDecision n w f d f') =
           versions
             (MkInst (Source.namePreimage (inst_real I)
               (NSet.singleton (sName d)))
                SlotRel.empty FeatureDefinitionRel.empty LinksRel.empty
                  SupportRel.empty
                (inst_gran I) (inst_default I) (inst_root I) (inst_rootFeats I))
-            (Name.CDec n w f d f').
+            (Name.CDecision n w f d f').
       Proof.
         intros I n w f d f'; cbn [versions inst_real inst_gran].
         rewrite evalReq_namePreimage;
           [reflexivity | apply NSet.singleton_spec; reflexivity].
       Qed.
 
-      Lemma granReal_claimants : forall g R lambda l,
-          granReal g (claimants R lambda l) =
-          ConflictClass.Reduction.Lookup.inClass (granReal g R)
+      Lemma granularReal_claimants : forall g R lambda l,
+          granularReal g (claimants R lambda l) =
+          ConflictClass.Reduction.Lookup.inClass (granularReal g R)
             (linkRel g lambda)
-            (Name.CCls l).
+            (Name.CClass l).
       Proof.
         intros; apply Reduced.PackageSet.ext; intro p.
-        rewrite ConflictClass.Reduction.Lookup.mem_inClass, !mem_granReal.
+        rewrite ConflictClass.Reduction.Lookup.mem_inClass, !mem_granularReal.
         split.
         - intros [n [v [Hc ->]]]; apply mem_claimants in Hc.
           destruct Hc as [HR Hl]; split.
@@ -2505,7 +2512,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       Lemma linkRel_headFibre : forall g lambda l,
           linkRel g (LinksRelFibred.headFibre lambda l) =
           ConflictClass.Reduction.Lookup.classRelAt (linkRel g lambda)
-            (Name.CCls l).
+            (Name.CClass l).
       Proof.
         intros; apply ConflictClass.ConflictClassRel.ext; intros [q k].
         rewrite ConflictClass.Reduction.Lookup.mem_classRelAt, !mem_linkRel.
@@ -2518,39 +2525,40 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           apply LinksRelFibred.mem_headFibre; split; [exact Hl | reflexivity].
       Qed.
 
-      Theorem versions_lookupCls :
+      Theorem versions_lookupClass :
         forall I l,
-          versions I (Name.CCls l) =
+          versions I (Name.CClass l) =
           versions
             (MkInst (claimants (inst_real I) (inst_links I) l) SlotRel.empty
                FeatureDefinitionRel.empty
                  (LinksRelFibred.headFibre (inst_links I) l)
                SupportRel.empty
                (inst_gran I) (inst_default I) (inst_root I) (inst_rootFeats I))
-            (Name.CCls l).
+            (Name.CClass l).
       Proof.
         intros; apply Reduced.VSet.ext; intro w.
-        rewrite !versions_cls_reduceReal; cbn [inst_real inst_links inst_gran].
-        rewrite granReal_claimants,
+        rewrite !versions_class_reduceReal;
+          cbn [inst_real inst_links inst_gran].
+        rewrite granularReal_claimants,
           linkRel_headFibre,
             <- ConflictClass.Reduction.Lookup.versions_lookupClass.
         reflexivity.
       Qed.
 
-      Lemma versions_cls_mono : forall I' I l,
+      Lemma versions_class_mono : forall I' I l,
           PackageSet.Subset (inst_real I') (inst_real I) ->
           LinksRel.Subset (inst_links I') (inst_links I) ->
           (forall v, inst_gran I' v = inst_gran I v) ->
-          Reduced.VSet.Subset (versions I' (Name.CCls l))
-            (versions I (Name.CCls l)).
+          Reduced.VSet.Subset (versions I' (Name.CClass l))
+            (versions I (Name.CClass l)).
       Proof.
-        intros I' I l HR HL Hg w; rewrite !mem_versions_cls.
+        intros I' I l HR HL Hg w; rewrite !mem_versions_class.
         intros [n [v [-> [Hl Hv]]]]; exists n, v.
         rewrite Hg; split; [reflexivity |].
         split; [exact (HL _ Hl) | exact (HR _ Hv)].
       Qed.
 
-      Lemma dep_gran_mono :
+      Lemma dep_granular_mono :
         forall Vq Vq' g R R' support support' Df Df' Sigma Sigma' lambda
                lambda' default r fs_r fs_r' n w v,
           (forall d, SlotRel.In ((n, v), d) Sigma ->
@@ -2564,14 +2572,14 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
             Reduced.DependeeSet.In h
               (dependeesBy Vq
                  (MkInst R Sigma Df lambda support g default r fs_r)
-                 (Name.CGran n w, Version.WOrig v)) ->
+                 (Name.CGranular n w, Version.WOrig v)) ->
             Reduced.DependeeSet.In h
               (dependeesBy Vq'
                  (MkInst R' Sigma' Df' lambda' support' g default r fs_r')
-                 (Name.CGran n w, Version.WOrig v)).
+                 (Name.CGranular n w, Version.WOrig v)).
       Proof.
         intros * HS Hev HL h Hh.
-        apply mem_depBy_gran in Hh; apply mem_depBy_gran.
+        apply mem_depBy_granular in Hh; apply mem_depBy_granular.
         cbn [inst_slots inst_links inst_gran inst_root] in Hh |- *.
         destruct Hh as [[d [Hd [Ha [Ho ->]]]] | [l [Hl ->]]].
         - left; exists d; rewrite <- (Hev d Hd).
@@ -2616,7 +2624,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
             split; [exact Hal | split; [exact Hact | reflexivity]]]].
       Qed.
 
-      Lemma dep_gran_agree :
+      Lemma dep_granular_agree :
         forall Vq Vq' g R R' support support' Df Df' Sigma Sigma' lambda
                lambda' default r fs_r fs_r' n w v,
           (forall d, SlotRel.In ((n, v), d) Sigma <->
@@ -2627,16 +2635,16 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           (forall l, LinksRel.In ((n, v), l) lambda <->
              LinksRel.In ((n, v), l) lambda') ->
           dependeesBy Vq (MkInst R Sigma Df lambda support g default r fs_r)
-            (Name.CGran n w, Version.WOrig v) =
+            (Name.CGranular n w, Version.WOrig v) =
           dependeesBy Vq'
             (MkInst R' Sigma' Df' lambda' support' g default r fs_r')
-            (Name.CGran n w, Version.WOrig v).
+            (Name.CGranular n w, Version.WOrig v).
       Proof.
         intros * HS Hev HL; apply Reduced.DependeeSet.ext; intro h; split.
-        - apply dep_gran_mono;
+        - apply dep_granular_mono;
             [intros d Hd; apply HS; exact Hd | exact Hev
              | intros l Hl; apply HL; exact Hl].
-        - apply dep_gran_mono;
+        - apply dep_granular_mono;
             [intros d Hd; apply HS; exact Hd
              | intros d Hd; symmetry; apply Hev; apply HS; exact Hd
              | intros l Hl; apply HL; exact Hl].
@@ -2692,7 +2700,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         forall I n w v Vq,
           (forall m, NSet.In m (reads (inst_slots I) (n, v)) ->
              Vq m = Source.versions (inst_real I) m) ->
-          dependees I (Name.CGran n w, Version.WOrig v) =
+          dependees I (Name.CGranular n w, Version.WOrig v) =
           dependeesBy Vq
             (MkInst PackageSet.empty
               (SlotRelFibred.tailFibre (inst_slots I) (n, v))
@@ -2700,13 +2708,13 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                  (LinksRelFibred.tailFibre (inst_links I) (n, v))
                SupportRel.empty
                (inst_gran I) (inst_default I) (inst_root I) (inst_rootFeats I))
-            (Name.CGran n w, Version.WOrig v).
+            (Name.CGranular n w, Version.WOrig v).
       Proof.
         intros [R Sigma Df lambda support g default r fs_r] n w v Vq HVq.
         cbn [inst_real inst_slots inst_links inst_gran inst_default inst_root
              inst_rootFeats] in HVq |- *.
         unfold dependees; cbn [inst_real].
-        apply dep_gran_agree;
+        apply dep_granular_agree;
           [intro d; apply in_slotFibre
            | intros d Hd; exact (evalReqBy_reads R Sigma (n, v) d Vq HVq Hd)
            | intro l; apply in_linkFibre].
@@ -2754,13 +2762,13 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       Theorem dependees_lookupDecision :
         forall I n w f d f' w' Vq,
           Vq (sName d) = Source.versions (inst_real I) (sName d) ->
-          dependees I (Name.CDec n w f d f', Version.WClass w') =
+          dependees I (Name.CDecision n w f d f', Version.WClass w') =
           dependeesBy Vq
             (MkInst PackageSet.empty SlotRel.empty FeatureDefinitionRel.empty
               LinksRel.empty
                SupportRel.empty (inst_gran I) (inst_default I) (inst_root I)
                (inst_rootFeats I))
-            (Name.CDec n w f d f', Version.WClass w').
+            (Name.CDecision n w f d f', Version.WClass w').
       Proof.
         intros I n w f d f' w' Vq HVq.
         unfold dependees; cbn [dependeesBy inst_gran].
