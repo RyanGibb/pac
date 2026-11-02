@@ -588,7 +588,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           p_optional theta = false ->
         exists u, VSet.In u (peerCandsAt I (inst_root I) theta) /\
           Installs S pi (rootPkg I) (peerKeyAt I (inst_root I) theta) u
-    ; res_root_peer_match :
+    ; res_root_peer_satisfaction :
         forall theta, In (inst_root I, theta) (inst_peers I) ->
           p_optional theta = true ->
           NSet.In (p_name theta) (dirs I (inst_root I)) ->
@@ -2505,7 +2505,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                   (p_name theta) Hdir (dp_root I (p_name theta))) as [w [_ Hi]].
       rewrite base_rootPkg in Hi.
       exists w; unfold peerKeyAt; split;
-        [exact (res_root_peer_match _ _ _ _ Hres theta Hr Hopt Hact w Hi)
+        [exact (res_root_peer_satisfaction _ _ _ _ Hres theta Hr Hopt Hact w Hi)
         | exact Hi].
     Qed.
 
