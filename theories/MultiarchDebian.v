@@ -816,7 +816,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
       intros mu p; unfold implConf; destruct (classOf mu p); reflexivity.
     Qed.
 
-    Theorem multiarch_soundness : forall I S,
+    Theorem multiarch_debian_soundness : forall I S,
         Debian.IsResolution (reduceInst I) S ->
         IsResolution I (multiarchResolution S).
     Proof.
@@ -943,7 +943,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         Debian.VersionFormula.Source.PackageSet.t :=
       reduceReal S.
 
-    Theorem multiarch_completeness : forall I S,
+    Theorem multiarch_debian_completeness : forall I S,
         IsResolution I S ->
         Debian.IsResolution (reduceInst I) (coreResolution S).
     Proof.
@@ -1060,7 +1060,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         exact (HSvu (n, alpha) v v''' HpS Hp'S).
     Qed.
 
-    Corollary multiarch_core_soundness : forall I S,
+    Corollary multiarch_debian_core_soundness : forall I S,
         Debian.Reduction.Reduced.IsResolution
           (Debian.Reduction.reduceReal (reduceInst I))
           (Debian.Reduction.reduceDeps (reduceInst I))
@@ -1069,11 +1069,11 @@ Module MultiarchDebian (N V : UsualOrderedType)
           (multiarchResolution (Debian.Reduction.debianResolution S)).
     Proof.
       intros I S H.
-      exact (multiarch_soundness I (Debian.Reduction.debianResolution S)
+      exact (multiarch_debian_soundness I (Debian.Reduction.debianResolution S)
                (Debian.Reduction.debian_soundness (reduceInst I) S H)).
     Qed.
 
-    Corollary multiarch_core_completeness : forall I S,
+    Corollary multiarch_debian_core_completeness : forall I S,
         IsResolution I S ->
         Debian.Reduction.Reduced.IsResolution
           (Debian.Reduction.reduceReal (reduceInst I))
@@ -1084,7 +1084,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
       intros I S H.
       exact (Debian.Reduction.debian_completeness (reduceInst I)
         (coreResolution S)
-               (multiarch_completeness I S H)).
+               (multiarch_debian_completeness I S H)).
     Qed.
 
     Module Lookup.
@@ -2142,7 +2142,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
 
     End Lookup.
 
-    Theorem multiarch_retraction : forall S,
+    Theorem multiarch_debian_retraction : forall S,
         multiarchResolution (coreResolution S) = S.
     Proof.
       intro S; apply PackageSet.ext; intro q.
@@ -2150,7 +2150,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
       exact (SOmr.mem_map_inj _ _ _ embedPkg_injective).
     Qed.
 
-    Corollary multiarch_core_retraction : forall I S,
+    Corollary multiarch_debian_core_retraction : forall I S,
         multiarchResolution
           (Debian.Reduction.debianResolution
              (Debian.Reduction.coreResolution (reduceInst I)
@@ -2159,7 +2159,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
     Proof.
       intros I S.
       rewrite Debian.Reduction.debian_retraction.
-      apply multiarch_retraction.
+      apply multiarch_debian_retraction.
     Qed.
   End Reduction.
 End MultiarchDebian.
