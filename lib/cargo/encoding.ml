@@ -262,7 +262,8 @@ module Make () = struct
     let pp fmt (tn : t) =
       match tn with
       | Cargo.Reduction.Name.CRoot -> Format.fprintf fmt "root"
-      | Cargo.Reduction.Name.CGranular (n, gr) -> Format.fprintf fmt "%s@%s" n gr
+      | Cargo.Reduction.Name.CGranular (n, gr) ->
+          Format.fprintf fmt "%s@%s" n gr
       | Cargo.Reduction.Name.CFeaturePackage (n, f, gr) ->
           Format.fprintf fmt "%s/%s@%s" n f gr
       | Cargo.Reduction.Name.CSlot (n, gr, d) ->
