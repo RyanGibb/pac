@@ -584,7 +584,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         Reduced.PackageSet.t :=
       SOpp.map (fun '(n, v) => (Name.CGranular n (g v), Version.WOrig v)) R.
 
-    Definition featReal (g : V.t -> G.t) (support : SupportRel.t)
+    Definition featurePackageReal (g : V.t -> G.t) (support : SupportRel.t)
       : Reduced.PackageSet.t :=
       SOsp.map (fun '((n, v), f) =>
           (Name.CFeaturePackage n f (g v), Version.WOrig v)) support.
@@ -625,7 +625,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
     Definition reduceReal (I : Inst) : Reduced.PackageSet.t :=
       Reduced.PackageSet.union (Reduced.PackageSet.singleton rootPkg)
         (Reduced.PackageSet.union (granularReal (inst_gran I) (inst_real I))
-           (Reduced.PackageSet.union (featReal (inst_gran I) (inst_support I))
+           (Reduced.PackageSet.union
+              (featurePackageReal (inst_gran I) (inst_support I))
               (Reduced.PackageSet.union
                  (slotReal (inst_gran I) (inst_real I) (inst_slots I)
                     (inst_root I))
@@ -811,12 +812,13 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           [exact HR | reflexivity].
     Qed.
 
-    Lemma mem_featReal : forall g support p,
-        Reduced.PackageSet.In p (featReal g support) <->
+    Lemma mem_featurePackageReal : forall g support p,
+        Reduced.PackageSet.In p (featurePackageReal g support) <->
         exists n v f, SupportRel.In ((n, v), f) support /\
           p = (Name.CFeaturePackage n f (g v), Version.WOrig v).
     Proof.
-      intros g support p; unfold featReal; rewrite SOsp.mem_map; split.
+      intros g support p; unfold featurePackageReal; rewrite SOsp.mem_map;
+        split.
       - intros [[[n v] f] [HR He]]; cbn beta iota in He.
         exists n, v, f; split; assumption.
       - intros [n [v [f [HR ->]]]]; exists ((n, v), f); split;
@@ -904,7 +906,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           (reduceReal I) <->
         p = rootPkg \/
           Reduced.PackageSet.In p (granularReal (inst_gran I) (inst_real I)) \/
-        Reduced.PackageSet.In p (featReal (inst_gran I) (inst_support I)) \/
+        Reduced.PackageSet.In p
+          (featurePackageReal (inst_gran I) (inst_support I)) \/
         Reduced.PackageSet.In p
           (slotReal (inst_gran I) (inst_real I) (inst_slots I) (inst_root I)) \/
         Reduced.PackageSet.In p
@@ -945,8 +948,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         end.
     Proof.
       intros I m v'.
-      rewrite mem_reduceReal, mem_granularReal, mem_featReal, mem_slotReal,
-        mem_decisionReal, mem_classReal;
+      rewrite mem_reduceReal, mem_granularReal, mem_featurePackageReal,
+        mem_slotReal, mem_decisionReal, mem_classReal;
         unfold rootPkg, SlotOwned, DecisionOwned.
       split.
       - intros [He | [He | [He | [He | [He | He]]]]]; mem_destruct; eauto 20.
