@@ -207,8 +207,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
     BaseMatch Pi q n phi /\
     match x with
     | QUnq => alpha' = alpha \/ classOf mu q = Foreign
-    | QExplicit x' => alpha' = x'
     | QAny => classOf mu q = Allowed
+    | QExplicit x' => alpha' = x'
     end.
 
   Definition ConflictMatch (Pi : ProvidesRel.t) (mu : ClassRel.t)
@@ -216,8 +216,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
     BaseMatch Pi q n phi /\
     match x with
     | QUnq => True
-    | QExplicit x' => alpha' = x'
     | QAny => classOf mu q = Allowed
+    | QExplicit x' => alpha' = x'
     end.
 
   Record Inst : Type := MkInst
@@ -268,8 +268,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
       ((aname a,
         match aqual a with
         | QUnq => QAArch alpha
-        | QExplicit x => QAExplicit x
         | QAny => QAAny
+        | QExplicit x => QAExplicit x
         end), aform a).
 
     Definition reduceClause (alpha : Architecture.t) (A : Clause.t) :
@@ -354,8 +354,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
             :: List.map
               (fun alpha => (embedPkg p, (((n, QAArch alpha), phi), true)))
                 Architecture.enum
-      | QExplicit x => (embedPkg p, (((n, QAExplicit x), phi), true)) :: nil
       | QAny => (embedPkg p, (((n, QAAny), phi), true)) :: nil
+      | QExplicit x => (embedPkg p, (((n, QAExplicit x), phi), true)) :: nil
       end.
 
     Definition implConf (mu : ClassRel.t) (p : Package.t) :
