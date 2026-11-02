@@ -118,7 +118,7 @@ Visibility.Reduction.Lookup.versions_lookupAgreement
 Visibility.Reduction.Lookup.versions_lookupIntermediate
 Visibility.Reduction.Lookup.versions_lookupOccurrence
 Visibility.Reduction.reduceDeps
-Visibility.Reduction.reduceDepsIntermediateToAgr
+Visibility.Reduction.reduceDepsIntermediateToAgreement
 Visibility.Reduction.reduceDepsIntermediateToOccurrence
 Visibility.Reduction.reduceDepsOccurrenceToIntermediate
 Visibility.Reduction.reduceDepsSelf
