@@ -243,7 +243,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         forall a, ConflictRel.In (((n, alpha), v), a) (inst_conf I) ->
         ~ exists m alpha' u, PackageSet.In ((m, alpha'), u) S /\ m <> n /\
             ConflictMatch (inst_prov I) (inst_cls I) ((m, alpha'), u) a
-    ; res_lockstep :
+    ; res_cross_architecture :
         forall n alpha v alpha' u,
         PackageSet.In ((n, alpha), v) S -> PackageSet.In ((n, alpha'), u) S ->
         alpha <> alpha' ->
