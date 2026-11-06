@@ -376,12 +376,18 @@ module Make (S : SEARCH) = struct
      as an empty pseudo-package -- and its version formula holds of p's
      version, or of the version p provides the name at (IsSatisfied over a
      PrvIterator: an unversioned Provides never meets a versioned
-     negative). *)
+     negative).  A :any atom names the pseudo-package n:any, which only a
+     Multi-Arch: allowed p provides (ParseProvides, deblistparser.cc:920-922,
+     :945-947): apt's reading, where [ConflictMatch] follows dpkg. *)
   let reaches (((pkgname, pb), v) as p : MultiarchDebian.Package.t)
       (a : MultiarchDebian.Atom.t) n =
     String.equal (MultiarchDebian.aname a) n
     && (match MultiarchDebian.aqual a with
-      | MultiarchDebian.QUnq | MultiarchDebian.QAny -> true
+      | MultiarchDebian.QUnq -> true
+      | MultiarchDebian.QAny -> (
+          match stanza p with
+          | Some stz -> stz.ncls = MultiarchDebian.Allowed
+          | None -> false)
       | MultiarchDebian.QExplicit c -> String.equal c pb)
     &&
     if String.equal n pkgname then sat (MultiarchDebian.aform a) v
