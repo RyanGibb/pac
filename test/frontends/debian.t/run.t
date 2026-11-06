@@ -1124,6 +1124,27 @@ Provides, so neither qpvirt:amd64 nor qpvirt:any provides qpgoal's qpvirt:
   parser dropped 2 declarations
   [1]
 
+An explicit qualifier may name an architecture no package has, as sid's
+Conflicts: libc6-dev-i386:x32 does, and nothing then matches it: dpkg
+compares the qualifier with the package's architecture
+(lib/dpkg/depcon.c:80), and apt files an empty package under the
+qualified name (apt-pkg/pkgcachegen.cc:764-780).  With amd64 and i386
+configured, xqdep, whose one alternative is xqfoo:x32, cannot be
+installed, and xqconf, which conflicts with xqbar:x32, is installed
+beside xqbar:
+
+  $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.x32 xqdep
+  unsatisfiable:
+  Because xqdep:amd64 1 -> xqfoo:<x32> ∅ and root -> xqdep:amd64 1, version solving failed.
+  loaded: 4 names, 5 versions
+  [1]
+  $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.x32 xqconf xqbar
+  packages (2):
+    xqbar:amd64 1
+    xqconf:amd64 1
+  encoded solution: 2 core nodes (2 lookups)
+  loaded: 4 names, 5 versions
+
 apt refuses an index with an alternative that names no package, or a line
 that is no field, where pac drops them, counting what it dropped: nl's
 Depends has five such alternatives (an empty one, and ones opening on a

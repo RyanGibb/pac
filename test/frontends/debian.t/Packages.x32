@@ -1,0 +1,21 @@
+Package: xqdep
+Version: 1
+Architecture: amd64
+Depends: xqfoo:x32
+
+Package: xqfoo
+Version: 1
+Architecture: amd64
+
+Package: xqfoo
+Version: 1
+Architecture: i386
+
+Package: xqconf
+Version: 1
+Architecture: amd64
+Conflicts: xqbar:x32
+
+Package: xqbar
+Version: 1
+Architecture: amd64
