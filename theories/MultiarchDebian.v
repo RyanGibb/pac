@@ -216,8 +216,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
       '((((m, alpha'), u) as q) : Package.t) '((n, (x, phi)) : Atom.t) : Prop :=
     UnderlyingMatch Pi q n phi /\
     match x with
-    | QUnq => True
-    | QAny => classOf mu q = Allowed
+    | QUnq | QAny => True
     | QExplicit x' => alpha' = x'
     end.
 
@@ -349,13 +348,12 @@ Module MultiarchDebian (N V : UsualOrderedType)
       let n := aname a in
       let phi := aform a in
       match aqual a with
-      | QUnq =>
+      | QUnq | QAny =>
           (embedPkg p, (((n, QAGroup), phi), true))
             :: (embedPkg p, (((n, QAAny), phi), true))
             :: List.map
               (fun alpha => (embedPkg p, (((n, QAArch alpha), phi), true)))
                 Architecture.enum
-      | QAny => (embedPkg p, (((n, QAAny), phi), true)) :: nil
       | QExplicit x => (embedPkg p, (((n, QAExplicit x), phi), true)) :: nil
       end.
 
@@ -655,51 +653,15 @@ Module MultiarchDebian (N V : UsualOrderedType)
          ConflictMatch Pi mu q a).
     Proof.
       intros R Pi mu p [n [x phi]] [[m alpha'] u] HqR.
-      unfold ConflictMatch, declConf; cbn [fst snd aname aqual aform].
-      set (q := ((m, alpha'), u)) in *.
-      destruct x as [ | | x].
-      - split.
-        + intros [q' [a' [e [Hce HM]]]].
-          split; [| exact I].
-          destruct Hce as [E | [E | Hce]].
-          * injection E as _ <- _.
-            destruct (proj1 (debMatch_char R Pi mu q n QAGroup
-                               phi HqR) HM) as [Hn Hv].
-            left; split; assumption.
-          * injection E as _ <- _.
-            exact (proj1 (proj1 (debMatch_char R Pi mu q n QAAny
-                                   phi HqR) HM)).
-          * apply in_map_iff in Hce; destruct Hce as [alpha [E Halpha]].
-            injection E as _ <- _.
-            exact (proj1 (proj1 (debMatch_char R Pi mu q n (QAArch alpha)
-                                   phi HqR) HM)).
-        + intros [HB _].
-          destruct HB as [[Hn Hv] | [v [HPi Hvt]]].
-          * exists (embedPkg p), ((n, QAGroup), phi), true.
-            split; [left; reflexivity |].
-            apply (proj2 (debMatch_char R Pi mu q n QAGroup
-                            phi HqR)).
-            split; assumption.
-          * exists (embedPkg p), ((n, QAArch (parch q)), phi), true.
-            split.
-            -- right; right; apply in_map_iff.
-               exists (parch q); split;
-                 [reflexivity | apply Architecture.enum_complete].
-            -- apply (proj2 (debMatch_char R Pi mu q n
-                               (QAArch (parch q)) phi HqR)).
-               split; [right; exists v; split; assumption | left; reflexivity].
-      - split.
-        + intros [q' [a' [e [Hce HM]]]].
-          destruct Hce as [E | []].
-          injection E as _ <- _.
-          exact (proj1 (debMatch_char R Pi mu q n QAAny phi
-                          HqR) HM).
-        + intros H.
-          exists (embedPkg p), ((n, QAAny), phi), true.
-          split; [left; reflexivity |].
-          exact (proj2 (debMatch_char R Pi mu q n QAAny phi
-                          HqR) H).
-      - split.
+      enough (Hunq :
+          (exists q' a' e,
+             List.In (q', (a', e)) (declConf (p, (n, (QUnq, phi)))) /\
+             Debian.Match (reduceProv R Pi mu) (embedPkg ((m, alpha'), u)) a')
+          <-> ConflictMatch Pi mu ((m, alpha'), u) (n, (QUnq, phi))).
+      { destruct x as [ | | x]; [exact Hunq | exact Hunq |].
+        unfold ConflictMatch, declConf; cbn [fst snd aname aqual aform].
+        set (q := ((m, alpha'), u)) in *.
+        split.
         + intros [q' [a' [e [Hce HM]]]].
           destruct Hce as [E | []].
           injection E as _ <- _.
@@ -709,7 +671,39 @@ Module MultiarchDebian (N V : UsualOrderedType)
           exists (embedPkg p), ((n, QAExplicit x), phi), true.
           split; [left; reflexivity |].
           exact (proj2 (debMatch_char R Pi mu q n (QAExplicit x)
-                          phi HqR) H).
+                          phi HqR) H). }
+      unfold ConflictMatch, declConf; cbn [fst snd aname aqual aform].
+      set (q := ((m, alpha'), u)) in *.
+      split.
+      - intros [q' [a' [e [Hce HM]]]].
+        split; [| exact I].
+        destruct Hce as [E | [E | Hce]].
+        + injection E as _ <- _.
+          destruct (proj1 (debMatch_char R Pi mu q n QAGroup
+                             phi HqR) HM) as [Hn Hv].
+          left; split; assumption.
+        + injection E as _ <- _.
+          exact (proj1 (proj1 (debMatch_char R Pi mu q n QAAny
+                                 phi HqR) HM)).
+        + apply in_map_iff in Hce; destruct Hce as [alpha [E Halpha]].
+          injection E as _ <- _.
+          exact (proj1 (proj1 (debMatch_char R Pi mu q n (QAArch alpha)
+                                 phi HqR) HM)).
+      - intros [HB _].
+        destruct HB as [[Hn Hv] | [v [HPi Hvt]]].
+        + exists (embedPkg p), ((n, QAGroup), phi), true.
+          split; [left; reflexivity |].
+          apply (proj2 (debMatch_char R Pi mu q n QAGroup
+                          phi HqR)).
+          split; assumption.
+        + exists (embedPkg p), ((n, QAArch (parch q)), phi), true.
+          split.
+          * right; right; apply in_map_iff.
+            exists (parch q); split;
+              [reflexivity | apply Architecture.enum_complete].
+          * apply (proj2 (debMatch_char R Pi mu q n
+                            (QAArch (parch q)) phi HqR)).
+            split; [right; exists v; split; assumption | left; reflexivity].
     Qed.
 
     Lemma impl_conf_transfer : forall R Pi mu (p q : Package.t),
@@ -771,8 +765,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
       intros p a p' a' e H; unfold declConf in H; cbn [fst snd] in H.
       destruct (aqual a) as [ | | x]; simpl in H;
         repeat (destruct H as [E | H]; [congruence |]);
-        try contradiction.
-      apply in_map_iff in H; destruct H as [alpha [E _]]; congruence.
+        try contradiction;
+        apply in_map_iff in H; destruct H as [alpha [E _]]; congruence.
     Qed.
 
     Lemma declConf_flag : forall p a p' a' e,
@@ -781,8 +775,8 @@ Module MultiarchDebian (N V : UsualOrderedType)
       intros p a p' a' e H; unfold declConf in H; cbn [fst snd] in H.
       destruct (aqual a) as [ | | x]; simpl in H;
         repeat (destruct H as [E | H]; [congruence |]);
-        try contradiction.
-      apply in_map_iff in H; destruct H as [alpha [E _]]; congruence.
+        try contradiction;
+        apply in_map_iff in H; destruct H as [alpha [E _]]; congruence.
     Qed.
 
     Lemma declConf_name : forall (p : Package.t) (a : Atom.t)
@@ -795,9 +789,9 @@ Module MultiarchDebian (N V : UsualOrderedType)
       destruct (aqual a) as [ | | x]; simpl in H;
         repeat (destruct H as [E | H];
                 [injection E as _ E2 _; rewrite <- E2; reflexivity |]);
-        try contradiction.
-      apply in_map_iff in H; destruct H as [alpha [E _]].
-      injection E as _ E2 _; rewrite <- E2; reflexivity.
+        try contradiction;
+        apply in_map_iff in H; destruct H as [alpha [E _]];
+        injection E as _ E2 _; rewrite <- E2; reflexivity.
     Qed.
 
     Lemma implConf_atomName : forall mu (p : Package.t),

@@ -1,0 +1,8 @@
+Package: acm
+Version: 1
+Architecture: i386
+
+Package: acgoal
+Version: 1
+Architecture: amd64
+Conflicts: acm:any

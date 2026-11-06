@@ -938,6 +938,22 @@ xvc3:i386 excludes the xpc3:i386 it needs:
   loaded: 17 names, 18 versions
   [1]
 
+A Conflicts or Breaks on m:any reaches every package of m, whatever its
+class, as one on m does: dpkg holds a :any negative relation whatever the
+class (deparchsatisfied, lib/dpkg/depcon.c:65-70), Multi-Arch having "no
+effect on Breaks, Conflicts and Replaces" (Policy 5.6.34.1), and refuses
+to unpack a package whose conflicts are present.  So acgoal's Conflicts:
+acm:any keeps out acm:i386, which has no Multi-Arch field, though apt's
+acm:any is a pseudo-package only a Multi-Arch: allowed acm provides
+(deblistparser.cc:945-947):
+
+  $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.anyconflicts acgoal acm:i386
+  unsatisfiable:
+  Because acgoal:amd64 1 -> acm:i386 ⊥ and root -> acgoal:amd64 1, not acm:i386 ⊥ is forbidden.
+  And because root -> acm:i386 1, version solving failed.
+  loaded: 2 names, 2 versions
+  [1]
+
 A Conflicts or Breaks never meets a provider in its declarer's own group,
 and, when the declarer is Multi-Arch: same, never a real package of that
 group either (DepIterator::IsIgnorable, pkgcache.cc), so a library goes in
