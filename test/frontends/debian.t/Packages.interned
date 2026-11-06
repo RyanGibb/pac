@@ -1,0 +1,17 @@
+Package: ivgoal
+Version: 1
+Architecture: amd64
+Depends: iv (= 1.00), iw
+
+Package: iv
+Version: 1.0
+Architecture: amd64
+
+Package: iw
+Version: 1.00
+Architecture: amd64
+
+Package: iv
+Version: 1.00
+Architecture: amd64
+Depends: ivnone

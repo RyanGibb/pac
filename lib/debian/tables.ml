@@ -1,3 +1,11 @@
+(* V is a UsualOrderedType, whose compare is Eq only on equal elements
+   ([compare_eq_iff]), and the version formulae evaluate with it
+   ([cmpOpEval]), so it must be Debian's order, which is Eq on distinct
+   strings: Policy 5.6.12 orders 1.0 and 1.00, or 0:1 and 1, as one
+   version.  So V is the canonical form, the one string of each class
+   (lib/version/debian.ml's [canonical]), which every version the driver
+   reads is written as before it reaches the model; the string printed,
+   and the one a query names a version by, is the stanza's own ([nver]). *)
 module DebianVersionOT = Pac_common.Ot.Make (struct
   type t = string
 
@@ -43,6 +51,7 @@ module type S = sig
     nprio : int;
     nsrc : string * string;
     nall : bool;
+    nver : string;
   }
 
   type tables
@@ -109,18 +118,17 @@ module Make (AP : ARCH) : S = struct
   module MultiarchDebian =
     Pac.MultiarchDebian (Pac_common.Ot.Str) (DebianVersionOT) (APx)
 
-  let formula_of_constr = function
+  let formula_of_constr c =
+    let cmp op v =
+      MultiarchDebian.Debian.VersionFormula.FCmp (op, Version.Debian.canonical v)
+    in
+    match c with
     | None -> MultiarchDebian.Debian.VersionFormula.FTop
-    | Some (Deb_packages.Ge, v) ->
-        MultiarchDebian.Debian.VersionFormula.FCmp (Pac.OpGe, v)
-    | Some (Deb_packages.Gt, v) ->
-        MultiarchDebian.Debian.VersionFormula.FCmp (Pac.OpGt, v)
-    | Some (Deb_packages.Le, v) ->
-        MultiarchDebian.Debian.VersionFormula.FCmp (Pac.OpLe, v)
-    | Some (Deb_packages.Lt, v) ->
-        MultiarchDebian.Debian.VersionFormula.FCmp (Pac.OpLt, v)
-    | Some (Deb_packages.Eq, v) ->
-        MultiarchDebian.Debian.VersionFormula.FCmp (Pac.OpEq, v)
+    | Some (Deb_packages.Ge, v) -> cmp Pac.OpGe v
+    | Some (Deb_packages.Gt, v) -> cmp Pac.OpGt v
+    | Some (Deb_packages.Le, v) -> cmp Pac.OpLe v
+    | Some (Deb_packages.Lt, v) -> cmp Pac.OpLt v
+    | Some (Deb_packages.Eq, v) -> cmp Pac.OpEq v
 
   let qual_of = function
     | Deb_packages.Unqual -> MultiarchDebian.QUnq
@@ -132,7 +140,7 @@ module Make (AP : ARCH) : S = struct
     (a.name, (qual_of a.aqual, formula_of_constr a.constr))
 
   let dtop_of = function
-    | Some v -> MultiarchDebian.Debian.DTVal v
+    | Some v -> MultiarchDebian.Debian.DTVal (Version.Debian.canonical v)
     | None -> MultiarchDebian.Debian.DTTop
 
   type nstanza = {
@@ -150,6 +158,7 @@ module Make (AP : ARCH) : S = struct
     nprio : int;
     nsrc : string * string;
     nall : bool;
+    nver : string;
   }
 
   (* ~recommends false is the --no-install-recommends reading: the Rec
@@ -165,7 +174,7 @@ module Make (AP : ARCH) : S = struct
       | _ -> MultiarchDebian.No
     in
     {
-      npkg = ((st.package, arch), st.version);
+      npkg = ((st.package, arch), Version.Debian.canonical st.version);
       ncls;
       raw_deps = st.depends_raw;
       raw_recs = (if recommends then st.recommends_raw else []);
@@ -184,6 +193,7 @@ module Make (AP : ARCH) : S = struct
       nprio = st.priority;
       nsrc = st.source;
       nall = st.architecture = "all";
+      nver = st.version;
     }
 
   type eager = {

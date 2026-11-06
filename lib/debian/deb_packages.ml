@@ -72,6 +72,7 @@ let parse_atom s =
   let cut mark s =
     match String.index_opt s mark with Some i -> String.sub s 0 i | None -> s
   in
+  (* :all has no reading, so it names nothing: see [all_qualified] *)
   let split_qual n =
     match String.index_opt n ':' with
     | None -> (n, Unqual)
@@ -80,6 +81,7 @@ let parse_atom s =
         match String.sub n (i + 1) (String.length n - i - 1) with
         | "any" -> (underlying, AnyArch)
         | "native" -> (underlying, NativeArch)
+        | "all" -> ("", Unqual)
         | a -> (underlying, ExplicitArch a))
   in
   (* The '(op ver)' part precedes '[archs]' and '<profiles>' (Policy 7.1),
@@ -165,11 +167,56 @@ let parse_depends field =
    straddles a field boundary, so the concatenation is the parse of each *)
 let parse_depends_fields fields = List.concat_map parse_depends fields
 
-(* Policy 7.1 allows alternatives only in the Depends family *)
+(* Policy defines no :all qualifier, and deb-control(5) allows only an
+   architecture name or any.  dpkg reads foo:all as foo at the native
+   architecture (lib/dpkg/depcon.c:73-75); apt keeps it as a dependency on
+   the architecture all (deblistparser.cc:853) and files no package there
+   (pkgcachegen.cc:674, all is the native architecture).  pac reads it as
+   neither, so a stanza with one in a relationship field is refused as out
+   of scope, as a qualified Provides is: dropping the atom alone would
+   change the field, losing a Conflicts entry or a one-alternative clause.
+   It is found as the stanza is read, the Depends family's parse waiting
+   for a lookup, and the fields are split only where ":all" occurs. *)
+let all_qualified field =
+  let n = String.length field in
+  let rec mentions i =
+    match String.index_from_opt field i ':' with
+    | Some j ->
+        j + 3 < n
+        && field.[j + 1] = 'a'
+        && field.[j + 2] = 'l'
+        && field.[j + 3] = 'l'
+        || mentions (j + 1)
+    | None -> false
+  in
+  mentions 0
+  && List.exists
+       (fun clause ->
+         List.exists
+           (fun alt ->
+             let name =
+               String.trim
+                 (List.fold_left
+                    (fun n c ->
+                      match String.index_opt n c with
+                      | Some i -> String.sub n 0 i
+                      | None -> n)
+                    alt [ '('; '['; '<' ])
+             in
+             match String.index_opt name ':' with
+             | Some i ->
+                 String.sub name (i + 1) (String.length name - i - 1) = "all"
+             | None -> false)
+           (String.split_on_char '|' clause))
+       (String.split_on_char ',' field)
+
+(* Policy 7.1 allows alternatives only in the Depends family, and dpkg
+   refuses one elsewhere (lib/dpkg/fields.c:681-686): an entry with one is
+   dropped *)
 let parse_conflicts ~reject field =
   split_on ',' field
   |> List.filter_map (fun s ->
-      match parse_atom s with
+      match if String.contains s '|' then None else parse_atom s with
       | None ->
           reject ();
           None
@@ -186,7 +233,7 @@ let parse_conflicts ~reject field =
 let parse_provides ~reject field =
   split_on ',' field
   |> List.filter_map (fun s ->
-      match parse_atom s with
+      match if String.contains s '|' then None else parse_atom s with
       | Some { name; aqual = Unqual; constr = Some (Eq, v) } ->
           Some { pname = name; pversion = Some v }
       | Some { name; aqual = Unqual; constr = None } ->
@@ -200,9 +247,28 @@ let multi_arch_known = function
   | "no" | "same" | "foreign" | "allowed" -> true
   | _ -> false
 
+(* Of two stanzas of one package and Architecture whose versions compare
+   equal, apt keeps both as two versions when their hashes differ
+   (pkgcachegen.cc:415-445).  The model identifies a package by name,
+   architecture and version, so it holds the first: a later stanza at the
+   same string stays in the index, which the candidate cut and the tables
+   pass over ([Apt_args.pin_candidates], [Tables.build_tables]), and one at
+   another string of the same canonical form is refused here. *)
+let first_of_class ~read package architecture version =
+  let key = (package, architecture, Version.Debian.canonical version) in
+  match Hashtbl.find_opt read key with
+  | Some v -> String.equal v version
+  | None ->
+      Hashtbl.add read key version;
+      true
+
 (* One pass over a stanza's fields, rather than an assoc lookup per field:
-   an archive is ~69k stanzas.  First occurrence wins. *)
-let stanza_of_fields ~reject (fs : (string * string) list) : stanza option =
+   an archive is ~69k stanzas.  As dpkg reads them, field names are
+   case-insensitive (Policy 5.1, lib/dpkg/parse.c:122) and a field given
+   twice is an error (parse.c:128), which refuses the stanza.  So does a
+   missing Architecture, which a binary package must have (Policy 5.6.8). *)
+let stanza_of_fields ~reject ~read (fs : (string * string) list) : stanza option
+    =
   let package = ref None
   and version = ref None
   and architecture = ref None
@@ -218,29 +284,40 @@ let stanza_of_fields ~reject (fs : (string * string) list) : stanza option =
   and protected_ = ref None
   and priority = ref None
   and source = ref None in
-  let set r v = if !r = None then r := Some v in
+  let set r v = r := Some v in
+  let names = ref [] and twice = ref false in
   List.iter
     (fun (k, v) ->
+      let k = String.lowercase_ascii k in
+      if List.exists (String.equal k) !names then twice := true
+      else names := k :: !names;
       match k with
-      | "Package" -> set package v
-      | "Version" -> set version v
-      | "Architecture" -> set architecture v
-      | "Multi-Arch" -> set multi_arch v
-      | "Pre-Depends" -> set predepends v
-      | "Depends" -> set depends v
-      | "Recommends" -> set recommends v
-      | "Provides" -> set provides v
-      | "Conflicts" -> set conflicts v
-      | "Breaks" -> set breaks v
-      | "Essential" -> set essential v
-      | "Important" -> set important v
-      | "Protected" -> set protected_ v
-      | "Priority" -> set priority v
-      | "Source" -> set source v
+      | "package" -> set package v
+      | "version" -> set version v
+      | "architecture" -> set architecture v
+      | "multi-arch" -> set multi_arch v
+      | "pre-depends" -> set predepends v
+      | "depends" -> set depends v
+      | "recommends" -> set recommends v
+      | "provides" -> set provides v
+      | "conflicts" -> set conflicts v
+      | "breaks" -> set breaks v
+      | "essential" -> set essential v
+      | "important" -> set important v
+      | "protected" -> set protected_ v
+      | "priority" -> set priority v
+      | "source" -> set source v
       | _ -> ())
     fs;
-  match (!package, !version) with
-  | Some package, Some version ->
+  let relations =
+    List.filter_map Fun.id
+      [ !predepends; !depends; !recommends; !conflicts; !breaks ]
+  in
+  match (!package, !version, !architecture) with
+  | Some package, Some version, Some architecture
+    when (not !twice)
+         && (not (List.exists all_qualified relations))
+         && first_of_class ~read package architecture version ->
       let opt f = function Some d -> f d | None -> [] in
       let yes = function
         | Some s -> flag_yes (String.lowercase_ascii s)
@@ -259,8 +336,7 @@ let stanza_of_fields ~reject (fs : (string * string) list) : stanza option =
         {
           package;
           version;
-          architecture =
-            (match !architecture with Some a -> a | None -> "all");
+          architecture;
           multi_arch =
             (match !multi_arch with
             | Some m when not (multi_arch_known m) ->
@@ -301,13 +377,13 @@ let stanza_of_fields ~reject (fs : (string * string) list) : stanza option =
 (* Stanzas are built as the file is read.  Accumulating every physical line
    first cost 1.27M live strings and conses on a Debian archive before any
    stanza was looked at; nothing needs a line once its stanza is closed. *)
-let parse_lines ~reject input =
+let parse_lines ~reject ~read input =
   let acc = ref [] and fields = ref [] in
   let flush () =
     (match !fields with
     | [] -> ()
     | fs -> (
-        match stanza_of_fields ~reject (List.rev fs) with
+        match stanza_of_fields ~reject ~read (List.rev fs) with
         | Some st -> acc := st :: !acc
         | None -> ()));
     fields := []
@@ -335,17 +411,28 @@ let parse_lines ~reject input =
   flush ();
   List.rev !acc
 
-let parse_file ~reject path =
-  let ic = open_in path in
-  Fun.protect ~finally:(fun () -> close_in_noerr ic) @@ fun () ->
-  parse_lines ~reject (fun () -> input_line ic)
+(* one index read from several files, which a version read spans *)
+let parse_all ~reject parse_one sources =
+  let read = Hashtbl.create 65536 in
+  List.concat_map (parse_one (parse_lines ~reject ~read)) sources
+
+let parse_files ~reject paths =
+  parse_all ~reject
+    (fun parse path ->
+      let ic = open_in path in
+      Fun.protect ~finally:(fun () -> close_in_noerr ic) @@ fun () ->
+      parse (fun () -> input_line ic))
+    paths
 
 (* the lines input_line would read off a file of these bytes *)
-let parse_string ~reject s =
-  let n = String.length s and pos = ref 0 in
-  parse_lines ~reject (fun () ->
-      if !pos >= n then raise End_of_file;
-      let e = Option.value (String.index_from_opt s !pos '\n') ~default:n in
-      let line = String.sub s !pos (e - !pos) in
-      pos := e + 1;
-      line)
+let parse_strings ~reject ss =
+  parse_all ~reject
+    (fun parse s ->
+      let n = String.length s and pos = ref 0 in
+      parse (fun () ->
+          if !pos >= n then raise End_of_file;
+          let e = Option.value (String.index_from_opt s !pos '\n') ~default:n in
+          let line = String.sub s !pos (e - !pos) in
+          pos := e + 1;
+          line))
+    ss

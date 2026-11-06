@@ -32,6 +32,9 @@ module Make (AP : Tables.ARCH) = struct
   (* p's own fibre of a component; a package with no stanza has none *)
   let fibre tables p ~none f = Option.fold ~none ~some:f (stanza tables p)
 
+  (* the string printed for a package's version: its stanza's own *)
+  let shown tables p = fibre tables p ~none:(snd p) (fun stz -> stz.nver)
+
   let ma_prov_of_pkg tables p =
     fibre tables p ~none:MultiarchDebian.ProvidesRel.empty (fun stz ->
         MultiarchDebian.ProvidesRel.ofList
@@ -277,14 +280,16 @@ module Make (AP : Tables.ARCH) = struct
   struct
     module PVersion = struct
       (* pos is the candidate's position in the clause whose name is being
-         decided, and tgt the name a selector's candidates provide -- both
-         supplied by tag, where that name is known.  pos is a constant for
-         every candidate that is not an alternative of a clause, and tgt is
-         None for every one that is not a selector's. *)
+         decided, tgt the name a selector's candidates provide, and name the
+         name it is a candidate of -- all supplied by tag, where that name is
+         known.  pos is a constant for every candidate that is not an
+         alternative of a clause, and tgt is None for every one that is not
+         a selector's. *)
       type t = {
         pos : int;
         v : MultiarchDebian.Debian.Reduction.Version.t;
         tgt : (string * MultiarchDebian.coq_ReducedQualifier) option;
+        name : MultiarchDebian.Debian.Reduction.Name.t;
       }
 
       (* A selector candidate as the package it installs: RefReal names no
@@ -343,19 +348,30 @@ module Make (AP : Tables.ARCH) = struct
             | _ -> fallback ())
         | _ -> fallback ()
 
-      let pp fmt ({ v; _ } : t) =
-        match v with
-        | MultiarchDebian.Debian.Reduction.Version.Orig v ->
+      (* a real package's version as its stanza's own string *)
+      let pp fmt ({ v; tgt; name; _ } : t) =
+        let at (n, y) w =
+          match y with
+          | MultiarchDebian.QAArch b -> shown I.tables ((n, b), w)
+          | _ -> w
+        in
+        match (name, v) with
+        | ( MultiarchDebian.Debian.Reduction.Name.Orig m,
+            MultiarchDebian.Debian.Reduction.Version.Orig v ) ->
+            Format.fprintf fmt "%s" (at m v)
+        | _, MultiarchDebian.Debian.Reduction.Version.Orig v ->
             Format.fprintf fmt "%s" v
-        | MultiarchDebian.Debian.Reduction.Version.Atom a ->
+        | _, MultiarchDebian.Debian.Reduction.Version.Atom a ->
             Format.fprintf fmt "alt:%a" pp_atom a
-        | MultiarchDebian.Debian.Reduction.Version.Ref (m, w) ->
-            Format.fprintf fmt "ref:%a=%s" pp_mname m w
-        | MultiarchDebian.Debian.Reduction.Version.RefReal w ->
-            Format.fprintf fmt "real:%s" w
-        | MultiarchDebian.Debian.Reduction.Version.Zero ->
+        | _, MultiarchDebian.Debian.Reduction.Version.Ref (m, w) ->
+            Format.fprintf fmt "ref:%a=%s" pp_mname m (at m w)
+        | _, MultiarchDebian.Debian.Reduction.Version.RefReal w ->
+            Format.fprintf fmt "real:%s"
+              (match tgt with Some m -> at m w | None -> w)
+        | _, MultiarchDebian.Debian.Reduction.Version.Zero ->
             Format.fprintf fmt "0"
-        | MultiarchDebian.Debian.Reduction.Version.Bot -> Format.fprintf fmt "⊥"
+        | _, MultiarchDebian.Debian.Reduction.Version.Bot ->
+            Format.fprintf fmt "⊥"
     end
 
     (* The clause position and the dependee are known only where the name is:
@@ -368,10 +384,10 @@ module Make (AP : Tables.ARCH) = struct
       | ( ( MultiarchDebian.Debian.Reduction.Name.Disjunct aset
           | MultiarchDebian.Debian.Reduction.Name.Soft aset ),
           MultiarchDebian.Debian.Reduction.Version.Atom a ) ->
-          { PVersion.pos = atom_pos aset a; v; tgt = None }
+          { PVersion.pos = atom_pos aset a; v; tgt = None; name = n' }
       | MultiarchDebian.Debian.Reduction.Name.Selector a, _ ->
-          { PVersion.pos = 0; v; tgt = Some (fst a) }
-      | _ -> { PVersion.pos = 0; v; tgt = None }
+          { PVersion.pos = 0; v; tgt = Some (fst a); name = n' }
+      | _ -> { PVersion.pos = 0; v; tgt = None; name = n' }
 
     module Resolver = Pubgrub.Make (PName) (PVersion)
 
@@ -483,13 +499,17 @@ module Make (AP : Tables.ARCH) = struct
 
     (* Ranges.full would admit ⊥, which PubGrub then picks, so a bare query
        would answer nothing; the query asks for the name, so it excludes
-       absence.  A named version is the string apt matched. *)
+       absence.  A named version is the string apt matched, the stanza's
+       own. *)
     let root_cands (n, acc) =
       let accepted (pv : PVersion.t) =
         match (pv.PVersion.v, acc) with
         | MultiarchDebian.Debian.Reduction.Version.Orig _, Args.Any -> true
-        | MultiarchDebian.Debian.Reduction.Version.Orig w, Args.Only x ->
-            String.equal w x
+        | MultiarchDebian.Debian.Reduction.Version.Orig w, Args.Only x -> (
+            match n with
+            | m, MultiarchDebian.QAArch b ->
+                String.equal (shown I.tables ((m, b), w)) x
+            | _ -> String.equal w x)
         | _ -> false
       in
       ( MultiarchDebian.Debian.Reduction.Name.Orig n,
@@ -530,7 +550,7 @@ module Make (AP : Tables.ARCH) = struct
           (List.map (fun (n, (pv : PVersion.t)) -> (n, pv.PVersion.v)) sol)
       in
       List.map
-        (fun ((n, b), v) -> (n, b, v))
+        (fun ((n, b), v) -> (n, b, shown I.tables ((n, b), v)))
         (MultiarchDebian.PackageSet.elements
            (MultiarchDebian.Reduction.multiarchResolution
               (MultiarchDebian.Debian.Reduction.debianResolution s')))
@@ -677,19 +697,20 @@ let solve_files ~debug ~check ~order ~recommends ~strict_pinning ~native ~cache
     let dropped = ref 0 in
     let reject () = incr dropped in
     let index, digests =
-      if not settled then
-        (List.concat_map (Deb_packages.parse_file ~reject) paths, None)
+      if not settled then (Deb_packages.parse_files ~reject paths, None)
       else
         let bytes =
           List.map
             (fun p -> In_channel.with_open_bin p In_channel.input_all)
             paths
         in
-        ( List.concat_map (Deb_packages.parse_string ~reject) bytes,
+        ( Deb_packages.parse_strings ~reject bytes,
           Some (List.map Digest.string bytes) )
     in
     Parsed (index, !dropped, digests)
   in
+  (* every real package's architecture, as the Rocq's theorems ask of enum
+     ([multiarch_debian_soundness]); a qualifier may name another *)
   let arches_of index =
     List.sort_uniq String.compare
       (native

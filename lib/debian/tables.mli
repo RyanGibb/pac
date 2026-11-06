@@ -53,6 +53,9 @@ module type S = sig
     (* apt keys an arch:all version apart from its native twin
        (Version::All), whatever package arch it was filed under *)
     nall : bool;
+    (* the stanza's own Version, which is printed and which a query names
+       a version by; npkg's is its canonical form *)
+    nver : string;
   }
 
   type tables

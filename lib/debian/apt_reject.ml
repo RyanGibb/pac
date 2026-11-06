@@ -6,6 +6,7 @@ module type SEARCH = sig
       pos : int;
       v : Tables.MultiarchDebian.Debian.Reduction.Version.t;
       tgt : (string * Tables.MultiarchDebian.coq_ReducedQualifier) option;
+      name : Tables.MultiarchDebian.Debian.Reduction.Name.t;
     }
 
     val compare : t -> t -> int

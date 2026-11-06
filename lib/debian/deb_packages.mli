@@ -35,5 +35,9 @@ type stanza = {
 val priority_lowest : int
 val parse_depends : string -> atom list list
 val parse_depends_fields : string list -> atom list list
-val parse_file : reject:(unit -> unit) -> string -> stanza list
-val parse_string : reject:(unit -> unit) -> string -> stanza list
+
+(* an index's stanzas, read from these files or their bytes: of two of one
+   package and Architecture at one version written two ways, the later is
+   refused *)
+val parse_files : reject:(unit -> unit) -> string list -> stanza list
+val parse_strings : reject:(unit -> unit) -> string list -> stanza list

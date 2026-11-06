@@ -1,0 +1,52 @@
+package: cigoal
+VERSION: 1
+architecture: amd64
+depends: cidep
+
+Package: cidep
+Version: 1
+Architecture: amd64
+
+Package: dfgoal
+Version: 1
+Architecture: amd64
+Depends: dfdup
+
+Package: dfdup
+Version: 1
+Architecture: amd64
+Depends: cidep
+depends: cidep
+
+Package: nagoal
+Version: 1
+Architecture: amd64
+Depends: noarch
+
+Package: noarch
+Version: 1
+
+Package: bargoal
+Version: 1
+Architecture: amd64
+Depends: barc, barx, bary
+
+Package: bpgoal
+Version: 1
+Architecture: amd64
+Depends: barv
+
+Package: barc
+Version: 1
+Architecture: amd64
+Conflicts: barx | bary
+Breaks: bary | barx
+Provides: barv | barw
+
+Package: barx
+Version: 1
+Architecture: amd64
+
+Package: bary
+Version: 1
+Architecture: amd64

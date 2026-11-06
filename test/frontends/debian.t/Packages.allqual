@@ -1,0 +1,23 @@
+Package: aqgoal
+Version: 1
+Architecture: amd64
+Depends: aqdep
+
+Package: acgoal
+Version: 1
+Architecture: amd64
+Depends: aqconf
+
+Package: aqdep
+Version: 1
+Architecture: amd64
+Depends: aqlib:all
+
+Package: aqconf
+Version: 1
+Architecture: amd64
+Conflicts: aqlib:all
+
+Package: aqlib
+Version: 1
+Architecture: all

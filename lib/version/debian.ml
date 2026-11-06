@@ -82,6 +82,46 @@ let epoch s =
   | Some i when i > 0 && skip_while is_digit s 0 i = i -> (i, i + 1)
   | _ -> (0, 0)
 
+(* compare equates distinct strings only where verrevcmp
+   (lib/dpkg/version.c:82-122) does: a non-digit run equals only itself,
+   and a digit run is its number, leading zeros skipped (:102-105), so an
+   absent last run is 0; an absent epoch (lib/dpkg/parsehelp.c:271-288) is
+   0 and an absent revision (:301) is "", which is "0".  So the canonical
+   form writes each digit run without leading zeros, appends a 0 to a part
+   ending in a non-digit, and drops a 0 epoch and a "0" revision -- unless
+   the rest has a ':', which would then read as the epoch's, or the
+   upstream version a '-', whose last would then read as the revision's. *)
+let canonical v =
+  let n = String.length v in
+  let e, i = epoch v in
+  let r = last_dash v i in
+  let part s j k =
+    let b = Buffer.create (k - j + 1) in
+    let rec go j digit =
+      if j = k then (if not digit then Buffer.add_char b '0')
+      else if is_digit s.[j] then (
+        let d = skip_while is_digit s j k in
+        let z = skip_zeros s j d in
+        if z = d then Buffer.add_char b '0'
+        else Buffer.add_substring b s z (d - z);
+        go d true)
+      else (
+        Buffer.add_char b s.[j];
+        go (j + 1) false)
+    in
+    go j false;
+    Buffer.contents b
+  in
+  let up = part v i r in
+  let rev = if r < n then part v (r + 1) n else "0" in
+  let body =
+    if rev = "0" && not (String.contains up '-') then up else up ^ "-" ^ rev
+  in
+  let z = skip_zeros v 0 e in
+  if z < e then String.sub v z (e - z) ^ ":" ^ body
+  else if String.contains body ':' then "0:" ^ body
+  else body
+
 (* deb-version(7) and Policy 5.6.12: the epoch, then dpkg's verrevcmp
    (lib/dpkg/version.c) on the upstream version and then on the revision *)
 let compare v1 v2 =

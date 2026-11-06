@@ -119,5 +119,38 @@ let () =
         corpus)
     corpus;
 
+  (* canonical a = canonical b exactly when compare a b = 0, on pairs drawn
+     from few tokens, so that most share a class with some other: leading
+     zeros, 0 epochs, "0" and empty revisions, trailing non-digits, '~', and
+     a ':' or '-' inside the upstream version *)
+  let st = Random.State.make [| 78 |] in
+  let pick a = a.(Random.State.int st (Array.length a)) in
+  let part extra =
+    String.concat ""
+      (List.init (Random.State.int st 5) (fun _ ->
+           pick
+             (Array.append
+                [| "0"; "00"; "1"; "01"; "10"; "a"; "."; "+"; "~"; "~~" |]
+                extra)))
+  in
+  let version () =
+    pick [| ""; ""; "0:"; "00:"; "1:"; "01:" |]
+    ^ part [| ":"; "-" |]
+    ^ pick [| ""; ""; "-"; "-0"; "-00"; "-" ^ part [||] |]
+  in
+  for _ = 1 to 200_000 do
+    let a = version () and b = version () in
+    let ca = Version.Debian.canonical a and cb = Version.Debian.canonical b in
+    if Version.Debian.compare a b = 0 <> String.equal ca cb then (
+      Printf.eprintf "FAIL: compare %S %S = %d, canonical %S %S\n" a b
+        (Version.Debian.compare a b)
+        ca cb;
+      incr fail);
+    if Version.Debian.compare a ca <> 0 || Version.Debian.canonical ca <> ca
+    then (
+      Printf.eprintf "FAIL: canonical %S = %S\n" a ca;
+      incr fail)
+  done;
+
   if !fail > 0 then exit 1;
   print_endline "debian: all tests pass"

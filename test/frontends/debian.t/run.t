@@ -1163,20 +1163,91 @@ at all:
   loaded: 5 names, 5 versions
   parser dropped 7 declarations
 
-apt keeps 1.0 and 1.00 as two versions, which compare equal, and NAME=VERSION
-matches the string (pkgVersionMatch::MatchVer), so exv=1.00 is the stanza
-without exv 1.0's missing dependency, and exv=1.0 the one with it:
+Field names are case-insensitive (Policy 5.1), as dpkg matches them
+(lib/dpkg/parse.c:122), so cigoal's lower-case fields are read:
+
+  $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.dpkg cigoal
+  packages (2):
+    cidep:amd64 1
+    cigoal:amd64 1
+  encoded solution: 2 core nodes (2 lookups)
+  loaded: 9 names, 9 versions
+  parser dropped 5 declarations
+
+A field given twice is an error to dpkg (parse.c:128), and a binary package
+must have an Architecture (Policy 5.6.8): pac refuses dfdup, whose Depends
+is given twice in two cases, and noarch, which has none, counting each:
+
+  $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.dpkg dfgoal
+  unsatisfiable:
+  Because dfgoal:amd64 1 -> dfdup:amd64 ∅ and root -> dfgoal:amd64 1, version solving failed.
+  loaded: 9 names, 9 versions
+  parser dropped 5 declarations
+  [1]
+  $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.dpkg nagoal
+  unsatisfiable:
+  Because nagoal:amd64 1 -> noarch:amd64 ∅ and root -> nagoal:amd64 1, version solving failed.
+  loaded: 9 names, 9 versions
+  parser dropped 5 declarations
+  [1]
+
+dpkg refuses an alternative in Conflicts, Breaks or Provides
+(lib/dpkg/fields.c:681-686), and pac drops the entry, counting it, so barc
+conflicts with neither barx nor bary and provides no barv:
+
+  $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.dpkg bargoal
+  packages (4):
+    barc:amd64 1
+    bargoal:amd64 1
+    barx:amd64 1
+    bary:amd64 1
+  encoded solution: 4 core nodes (4 lookups)
+  loaded: 9 names, 9 versions
+  parser dropped 5 declarations
+  $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.dpkg bpgoal
+  unsatisfiable:
+  Because bpgoal:amd64 1 -> barv:amd64 ∅ and root -> bpgoal:amd64 1, version solving failed.
+  loaded: 9 names, 9 versions
+  parser dropped 5 declarations
+  [1]
+
+Policy defines no :all qualifier.  dpkg reads foo:all as foo at the native
+architecture (lib/dpkg/depcon.c:73-75), and apt as a dependency on the
+architecture all (apt-pkg/deb/deblistparser.cc:853), under which it files
+no package (apt-pkg/pkgcachegen.cc:674).  pac reads it as neither, and
+refuses a stanza with one in a relationship field as out of scope, as it
+does a qualified Provides; dropping the atom alone would lose aqconf's
+Conflicts entry, or make aqdep's one-alternative clause vanish:
+
+  $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.allqual aqgoal
+  unsatisfiable:
+  Because aqgoal:amd64 1 -> aqdep:amd64 ∅ and root -> aqgoal:amd64 1, version solving failed.
+  loaded: 3 names, 3 versions
+  parser dropped 2 declarations
+  [1]
+  $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.allqual acgoal
+  unsatisfiable:
+  Because acgoal:amd64 1 -> aqconf:amd64 ∅ and root -> acgoal:amd64 1, version solving failed.
+  loaded: 3 names, 3 versions
+  parser dropped 2 declarations
+  [1]
+
+apt keeps both exv stanzas, at 1.0 and 1.00, as two versions, since their
+hashes differ (pkgcachegen.cc:415-445).  Policy 5.6.12 orders 1.0 and 1.00
+as one version, and the model identifies a package by name, architecture
+and version, so pac refuses the second, counting it.  NAME=VERSION matches
+the string (pkgVersionMatch::MatchVer), so exv=1.00 now names no version,
+and exv=1.0 is the stanza with the missing dependency:
 
   $ untimed ../../../bin/main.exe debian --check --native amd64 Packages.versions exv=1.00
-  packages (1):
-    exv:amd64 1.00
-  encoded solution: 1 core nodes (1 lookups)
-  loaded: 7 names, 7 versions
+  error: Version '1.00' for 'exv' was not found
+  [2]
 
   $ untimed ../../../bin/main.exe debian --check --native amd64 Packages.versions exv=1.0
   unsatisfiable:
   Because exv:amd64 1.0 -> exnone:amd64 ∅ and root -> exv:amd64 1.0, version solving failed.
   loaded: 7 names, 7 versions
+  parser dropped 1 declarations
   [1]
 
 An epoch is compared as dpkg's digit runs are, however long, and never
@@ -1188,6 +1259,7 @@ read into a machine integer:
     epv:amd64 99999999999999999999:1
   encoded solution: 2 core nodes (2 lookups)
   loaded: 7 names, 7 versions
+  parser dropped 1 declarations
 
 Two alternatives the calculus identifies, eqa (>= 1.0) and eqa (>= 1.00),
 are one, so the clause is a single dependency on eqa: the shadow of apt's
@@ -1203,6 +1275,21 @@ eqy | eqz:
     eqy:amd64 1
   encoded solution: 4 core nodes (5 lookups)
   loaded: 7 names, 7 versions
+  parser dropped 1 declarations
+
+The model's version is its canonical form, so ivgoal's iv (= 1.00) is
+met by iv 1.0, and two packages' versions written two ways are one
+version; each still prints as its stanza writes it, iw as 1.00.  A second
+iv stanza, at 1.00, is refused as exv's is:
+
+  $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.interned ivgoal
+  packages (3):
+    iv:amd64 1.0
+    ivgoal:amd64 1
+    iw:amd64 1.00
+  encoded solution: 3 core nodes (3 lookups)
+  loaded: 3 names, 3 versions
+  parser dropped 1 declarations
 
 An arch:all stanza and its native twin at one version are one version here,
 with both stanzas' Provides in the per-package view too.  With
@@ -1279,7 +1366,7 @@ cached (below), so the cases wait that long first:
 
   $ noted() { "$@" > out 2>&1; s=$?; grep -e '^loaded' -e '^parser' out; return $s; }
   $ for f in touched changed other; do cp Packages.nameless $f; done
-  $ chmod u+w changed other && printf '\nPackage: nx\nVersion: 1\n' >> other
+  $ chmod u+w changed other && printf '\nPackage: nx\nVersion: 1\nArchitecture: amd64\n' >> other
   $ sleep 2
   $ untimed ../../../bin/main.exe debian --check --native amd64 Packages.nameless nl > none
   $ tail -n 2 none
