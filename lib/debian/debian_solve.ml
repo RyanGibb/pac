@@ -64,9 +64,9 @@ module Make (AP : Tables.ARCH) = struct
     fibre tables p ~none:[] (fun stz ->
         List.concat_map (List.map MultiarchDebian.aname) (deps_of stz))
 
-  (* The base names p's conflicts can land on: its own, bearing the implicit
-     group exclusion, each negative's, and the names of their declared
-     providers. *)
+  (* The underlying names p's conflicts can land on: its own, bearing the
+     implicit group exclusion, each negative's, and the names of their
+     declared providers. *)
   let conflict_names tables p =
     let names =
       fst (fst p)
@@ -77,7 +77,7 @@ module Make (AP : Tables.ARCH) = struct
       (fun m -> m :: List.map (fun (q, _) -> fst (fst q)) (providers tables m))
       names
 
-  (* R/Pi preimages for a mangled name (m, x): whichever x is, every
+  (* R/Pi preimages for a reduced name (m, x): whichever x is, every
      provider of (m, x) is either a group member of m (reals, implicit group
      / explicit-qualifier / foreign / :any provides) or a declared provider
      of m. *)

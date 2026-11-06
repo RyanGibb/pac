@@ -76,11 +76,11 @@ let parse_atom s =
     match String.index_opt n ':' with
     | None -> (n, Unqual)
     | Some i -> (
-        let base = String.sub n 0 i in
+        let underlying = String.sub n 0 i in
         match String.sub n (i + 1) (String.length n - i - 1) with
-        | "any" -> (base, AnyArch)
-        | "native" -> (base, NativeArch)
-        | a -> (base, ExplicitArch a))
+        | "any" -> (underlying, AnyArch)
+        | "native" -> (underlying, NativeArch)
+        | a -> (underlying, ExplicitArch a))
   in
   (* The '(op ver)' part precedes '[archs]' and '<profiles>' (Policy 7.1),
      so strip those only outside the parens — a bare cut at '<' would eat

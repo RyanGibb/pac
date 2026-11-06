@@ -195,8 +195,9 @@ Module MultiarchDebian (N V : UsualOrderedType)
   Module ConflictElt := PairUOT Package Atom.
   Module ConflictRel := FSetUOT ConflictElt.
 
-  Definition BaseMatch (Pi : ProvidesRel.t) '(((m, alpha'), u) : Package.t)
-      (n : N.t) (phi : Debian.VersionFormula.Formula) : Prop :=
+  Definition UnderlyingMatch (Pi : ProvidesRel.t)
+      '(((m, alpha'), u) : Package.t) (n : N.t)
+      (phi : Debian.VersionFormula.Formula) : Prop :=
     (m = n /\ Debian.VersionFormula.satisfiesb u phi = true) \/
     (exists v, ProvidesRel.In (((m, alpha'), u), (n, v)) Pi /\
        Debian.vtMatchb v phi = true).
@@ -204,7 +205,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
   Definition Match (Pi : ProvidesRel.t) (mu : ClassRel.t)
       (alpha : Architecture.t)
       '((((m, alpha'), u) as q) : Package.t) '((n, (x, phi)) : Atom.t) : Prop :=
-    BaseMatch Pi q n phi /\
+    UnderlyingMatch Pi q n phi /\
     match x with
     | QUnq => alpha' = alpha \/ classOf mu q = Foreign
     | QAny => classOf mu q = Allowed
@@ -213,7 +214,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
 
   Definition ConflictMatch (Pi : ProvidesRel.t) (mu : ClassRel.t)
       '((((m, alpha'), u) as q) : Package.t) '((n, (x, phi)) : Atom.t) : Prop :=
-    BaseMatch Pi q n phi /\
+    UnderlyingMatch Pi q n phi /\
     match x with
     | QUnq => True
     | QAny => classOf mu q = Allowed
@@ -556,9 +557,10 @@ Module MultiarchDebian (N V : UsualOrderedType)
         (Debian.Match (reduceProv R Pi mu) (embedPkg q) ((n, y), phi) <->
          match y with
          | QAArch alpha =>
-             BaseMatch Pi q n phi /\ (parch q = alpha \/ classOf mu q = Foreign)
-         | QAExplicit alpha => BaseMatch Pi q n phi /\ parch q = alpha
-         | QAAny => BaseMatch Pi q n phi /\ classOf mu q = Allowed
+             UnderlyingMatch Pi q n phi /\
+             (parch q = alpha \/ classOf mu q = Foreign)
+         | QAExplicit alpha => UnderlyingMatch Pi q n phi /\ parch q = alpha
+         | QAAny => UnderlyingMatch Pi q n phi /\ classOf mu q = Allowed
          | QAGroup => pname q = n /\
              Debian.VersionFormula.satisfiesb (pver q) phi = true
          end).

@@ -373,13 +373,13 @@ module Make (AP : ARCH) : S = struct
   let recs_of stz = snd (clauses_of stz)
 
   (* One package's clauses in control-file order, Depends before Recommends,
-     each with its mangled alternatives and the synthetic name a multi-way
-     clause would have: the order apt's Propagate walks the watches of a
-     package that just became true, which is the order its work items enter
-     the heap.  A one-alternative Depends has no disjunct package: its work
-     item, when it has one, is the alternative's selector, which the caller
-     resolves because a selector in turn exists only where a Provides
-     matches the atom. *)
+     each with its alternatives translated at the package's architecture and
+     the synthetic name a multi-way clause would have: the order apt's
+     Propagate walks the watches of a package that just became true, which is
+     the order its work items enter the heap.  A one-alternative Depends has
+     no disjunct package: its work item, when it has one, is the alternative's
+     selector, which the caller resolves because a selector in turn exists
+     only where a Provides matches the atom. *)
   let ordered_clauses tables (p : MultiarchDebian.Package.t) :
       (bool
       * MultiarchDebian.Debian.Reduction.Name.t
