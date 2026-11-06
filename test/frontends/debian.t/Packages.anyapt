@@ -1,0 +1,46 @@
+Package: aagoal
+Version: 1
+Architecture: amd64
+Depends: aac, aad
+
+Package: aac
+Version: 1
+Architecture: amd64
+Conflicts: aam:any
+
+Package: aad
+Version: 1
+Architecture: amd64
+Depends: aam:i386 | aaz
+
+Package: aam
+Version: 1
+Architecture: i386
+
+Package: aaz
+Version: 1
+Architecture: amd64
+
+Package: abgoal
+Version: 1
+Architecture: amd64
+Depends: abc, abd
+
+Package: abc
+Version: 1
+Architecture: amd64
+Conflicts: abm:any
+
+Package: abd
+Version: 1
+Architecture: amd64
+Depends: abm:i386 | abz
+
+Package: abm
+Version: 1
+Architecture: i386
+Multi-Arch: allowed
+
+Package: abz
+Version: 1
+Architecture: amd64

@@ -326,12 +326,33 @@ module Make (S : SEARCH) = struct
       rs;
     List.rev !out
 
+  let allowed q =
+    match stanza q with
+    | Some stz -> stz.ncls = MultiarchDebian.Allowed
+    | None -> false
+
   (* what installing p assigns at once through its own Conflicts and Breaks:
      the versions its negatives exclude (the negative clause's solutions,
-     rejected as its reason comes true) *)
+     rejected as its reason comes true).  The extracted model's
+     [ConflictMatch] follows dpkg, so a :any atom gives the entries an
+     unqualified one does; apt's m:any is the pseudo-package of that name
+     (ParseDepends, deblistparser.cc:831), which only a Multi-Arch: allowed
+     m provides (:920-922, :945-947).  The qualifier comes back from p's
+     stanza, and a version of m only a :any atom reaches is rejected only if
+     it is allowed, as [reaches] reads it. *)
   let conflicts st ~assigned
       (((pkgname, _), v) as p : MultiarchDebian.Package.t) =
     let out = ref [] in
+    let declared m x =
+      match stanza p with
+      | Some stz ->
+          List.filter
+            (fun a ->
+              String.equal (MultiarchDebian.aname a) m
+              && MultiarchDebian.aqual a = x)
+            stz.nconfs
+      | None -> []
+    in
     List.iter
       (fun (tn, tvs) ->
         if List.exists is_bot tvs then
@@ -339,9 +360,22 @@ module Make (S : SEARCH) = struct
           | MultiarchDebian.Debian.Reduction.Name.Orig
               (m, MultiarchDebian.QAArch mb)
             when not (String.equal m pkgname) ->
+              let reached =
+                match declared m MultiarchDebian.QAny with
+                | [] -> fun _ -> true
+                | _ ->
+                    let unq = declared m MultiarchDebian.QUnq in
+                    fun w ->
+                      allowed ((m, mb), w)
+                      || List.exists
+                           (fun a -> sat (MultiarchDebian.aform a) w)
+                           unq
+              in
               List.iter
                 (fun ((c : PVersion.t), w) ->
-                  if not (List.exists (fun t -> PVersion.compare c t = 0) tvs)
+                  if
+                    (not (List.exists (fun t -> PVersion.compare c t = 0) tvs))
+                    && reached w
                   then reject_ver st ~assigned out ((m, mb), w))
                 (orig_versions tn)
           | _ -> ())
@@ -376,18 +410,16 @@ module Make (S : SEARCH) = struct
      as an empty pseudo-package -- and its version formula holds of p's
      version, or of the version p provides the name at (IsSatisfied over a
      PrvIterator: an unversioned Provides never meets a versioned
-     negative).  A :any atom names the pseudo-package n:any, which only a
-     Multi-Arch: allowed p provides (ParseProvides, deblistparser.cc:920-922,
-     :945-947): apt's reading, where [ConflictMatch] follows dpkg. *)
+     negative).  A :any atom names the pseudo-package n:any
+     (deblistparser.cc:831), which only a Multi-Arch: allowed p provides
+     (ParseProvides, :920-922, :945-947): apt's reading, as in [conflicts],
+     where [ConflictMatch] follows dpkg. *)
   let reaches (((pkgname, pb), v) as p : MultiarchDebian.Package.t)
       (a : MultiarchDebian.Atom.t) n =
     String.equal (MultiarchDebian.aname a) n
     && (match MultiarchDebian.aqual a with
       | MultiarchDebian.QUnq -> true
-      | MultiarchDebian.QAny -> (
-          match stanza p with
-          | Some stz -> stz.ncls = MultiarchDebian.Allowed
-          | None -> false)
+      | MultiarchDebian.QAny -> allowed p
       | MultiarchDebian.QExplicit c -> String.equal c pb)
     &&
     if String.equal n pkgname then sat (MultiarchDebian.aform a) v

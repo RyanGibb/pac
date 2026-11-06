@@ -954,6 +954,42 @@ acm:any is a pseudo-package only a Multi-Arch: allowed acm provides
   loaded: 2 names, 2 versions
   [1]
 
+The tool order's replay of apt's propagation reads m:any as apt does: a
+Conflicts on m:any is a negative on the pseudo-package m:any (ParseDepends,
+deblistparser.cc:831), which only a Multi-Arch: allowed m provides
+(ParseProvides, deblistparser.cc:920-922, :945-947).  The model keeps
+aagoal's aac from aam:i386, which has no Multi-Arch field:
+
+  $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.anyapt aagoal aam:i386
+  unsatisfiable:
+  Because aagoal:amd64 1 -> aac:amd64 1 and aac:amd64 1 -> aam:i386 ⊥, aagoal:amd64 1 requires aam:i386 ⊥.
+  And because root -> aagoal:amd64 1 and root -> aam:i386 1, version solving failed.
+  loaded: 10 names, 10 versions
+  [1]
+
+but installing aac rejects nothing in the replay, whose prop counter is the
+rejections it propagated, while abgoal's abc rejects the allowed abm:i386:
+
+  $ PACSHADOW=1 ../../../bin/main.exe debian --check --order=tool --native amd64 Packages.anyapt aagoal 2>&1 | sed -E '/^(parse|solve) [0-9.]+s$/d; s/^PACSHADOW.* (prop=[0-9]+).*/\1/'
+  prop=0
+  packages (4):
+    aac:amd64 1
+    aad:amd64 1
+    aagoal:amd64 1
+    aaz:amd64 1
+  encoded solution: 6 core nodes (6 lookups)
+  loaded: 10 names, 10 versions
+
+  $ PACSHADOW=1 ../../../bin/main.exe debian --check --order=tool --native amd64 Packages.anyapt abgoal 2>&1 | sed -E '/^(parse|solve) [0-9.]+s$/d; s/^PACSHADOW.* (prop=[0-9]+).*/\1/'
+  prop=1
+  packages (4):
+    abc:amd64 1
+    abd:amd64 1
+    abgoal:amd64 1
+    abz:amd64 1
+  encoded solution: 6 core nodes (6 lookups)
+  loaded: 10 names, 10 versions
+
 A Conflicts or Breaks never meets a provider in its declarer's own group,
 and, when the declarer is Multi-Arch: same, never a real package of that
 group either (DepIterator::IsIgnorable, pkgcache.cc), so a library goes in
