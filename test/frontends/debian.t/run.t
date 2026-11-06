@@ -1058,6 +1058,20 @@ dropped:
   parser dropped 2 declarations
   [1]
 
+Nor does Provides take an architecture qualifier (Policy 7.5).  dpkg parses
+one (lib/dpkg/fields.c:534), but apt and dpkg read it differently: apt
+lands m:b at b whatever the provider's class (deblistparser.cc:902-910),
+dpkg keeps the provider's class (lib/dpkg/depcon.c:55-81).  pac refuses
+a qualified entry as out of scope, dropping it as it does a non-"="
+Provides, so neither qpvirt:amd64 nor qpvirt:any provides qpgoal's qpvirt:
+
+  $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.qualified qpgoal
+  unsatisfiable:
+  Because qpgoal:amd64 1 -> qpvirt:amd64 ∅ and root -> qpgoal:amd64 1, version solving failed.
+  loaded: 3 names, 3 versions
+  parser dropped 2 declarations
+  [1]
+
 apt refuses an index with an alternative that names no package, or a line
 that is no field, where pac drops them, counting what it dropped: nl's
 Depends has five such alternatives (an empty one, and ones opening on a

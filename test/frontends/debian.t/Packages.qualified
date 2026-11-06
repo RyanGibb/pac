@@ -1,0 +1,15 @@
+Package: qpgoal
+Version: 1
+Architecture: amd64
+Depends: qpvirt
+
+Package: qpprov
+Version: 1
+Architecture: amd64
+Provides: qpvirt:amd64
+
+Package: qpprov2
+Version: 1
+Architecture: amd64
+Multi-Arch: allowed
+Provides: qpvirt:any

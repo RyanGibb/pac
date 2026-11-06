@@ -175,20 +175,23 @@ let parse_conflicts ~reject field =
           None
       | a -> a)
 
-(* Declared arch-qualified Provides are out of scope, so an atom's
-   qualifier is ignored: a single-arch reading of the provided name.  Only
-   "=" provides exist (Policy 7.5); apt drops any other entry with a warning
-   and keeps the rest of the stanza (ParseProvides, deblistparser.cc), and
-   reading it as unversioned would be strictly more permissive. *)
+(* Policy 7.5 gives a Provides no architecture qualifier.  dpkg parses one
+   anyway (lib/dpkg/fields.c:534), but apt lands m:b at b whatever the
+   provider's class (ParseProvides, deblistparser.cc:902-910) where dpkg
+   keeps the provider's class (deparchsatisfied, lib/dpkg/depcon.c:55-81),
+   so a qualified entry is dropped as out of scope.  Only "=" provides exist
+   (Policy 7.5); apt drops any other entry with a warning and keeps the rest
+   of the stanza, and reading it as unversioned would be strictly more
+   permissive. *)
 let parse_provides ~reject field =
   split_on ',' field
   |> List.filter_map (fun s ->
       match parse_atom s with
-      | Some { name; constr = Some (Eq, v); _ } ->
+      | Some { name; aqual = Unqual; constr = Some (Eq, v) } ->
           Some { pname = name; pversion = Some v }
-      | Some { name; constr = None; _ } ->
+      | Some { name; aqual = Unqual; constr = None } ->
           Some { pname = name; pversion = None }
-      | Some { constr = Some _; _ } | None ->
+      | Some _ | None ->
           reject ();
           None)
 
