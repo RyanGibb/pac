@@ -19,7 +19,7 @@ Proof. destruct c; reflexivity. Qed.
 
 (* Transitivity for a lexicographic pair needs the left comparator's eq law to
    transport the tie, but only needs transitivity at the three points actually
-   reached -- which is the shape an induction hypothesis comes in. Everything
+   reached, which is the shape an induction hypothesis comes in. Everything
    but the laws and the two premises is implicit so recursive uses stay one
    appeal. *)
 Lemma lex_lt_trans {A B : Type} {ca : A -> A -> comparison}
@@ -112,10 +112,10 @@ End UOTCompareFacts.
 
 (* Discharging a goal by a UOTCompareFacts instance of a functor-built
    comparator needs delta to see through the instance's statement, which only
-   full elaboration does -- Hint Resolve's simple apply and eassumption both
+   full elaboration does: Hint Resolve's simple apply and eassumption both
    fail. So transitivity, whose middle element resolution would anyway have to
    guess, takes both premises from the context and lets the application
-   typecheck; antisymmetry is a plain apply. *)
+   typecheck. Antisymmetry is a plain apply. *)
 Ltac cmp_by t :=
   first [ match goal with
           | A : _ = Lt, B : _ = Lt |- _ => exact (t _ _ _ A B)
@@ -206,7 +206,7 @@ Module BoolComp <: ComparableType.
 End BoolComp.
 Module BoolOT := UOTFromCompare BoolComp.
 
-(* Syntax whose shape is a list -- a conjunction, a disjunction of those --
+(* Syntax whose shape is a list (a conjunction, a disjunction of those)
    needs an order as soon as it is carried inside a set element. Ordering
    head-first with nil least keeps each of the three laws one appeal to
    the element's own. *)
@@ -422,13 +422,13 @@ Module GranularityFibre (N V G : UsualOrderedType)
 End GranularityFibre.
 
 (* Building a sorted-list set by repeated add is quadratic, since every add
-   walks the list. union, however, is a linear merge of two sorted lists, so
-   pairing off a list of sets and repeating until one remains is a merge sort
-   over proved primitives -- O(n log n), with dedup falling out of the merge --
-   and never needs the representation or a Sorted proof, which is what keeps it
-   usable through the abstract SetsOn interface. The fuel is the input's
-   length, which each round halves, so the fold branch is never reached; it
-   still meets the spec so that the proof need not argue about reachability. *)
+   walks the list. union is a linear merge of two sorted lists, so pairing
+   off a list of sets and repeating until one remains is a merge sort over
+   proved primitives, O(n log n) with dedup falling out of the merge, and
+   never needs the representation or a Sorted proof, which keeps it usable
+   through the abstract SetsOn interface. The fuel is the input's length,
+   which each round halves, so the fold branch is never reached; it still
+   meets the spec so that the proof need not argue about reachability. *)
 Module SetBuild (B : UsualOrderedType) (SB : SetsOn B).
   Fixpoint pairUp (l : list SB.t) : list SB.t :=
     match l with
@@ -559,8 +559,8 @@ Module FSetUOT (X : UsualOrderedType).
   Qed.
 
   (* Sets as elements of other sets need their own order. The set module
-     itself does not match UsualOrderedType -- its eq field is Equal, not
-     Logic.eq, even though eq_leibniz makes them coincide -- so AsUOT
+     itself does not match UsualOrderedType: its eq field is Equal, not
+     Logic.eq, even though eq_leibniz makes them coincide. So AsUOT
      repackages the same components with eq := Logic.eq. *)
   Module AsUOT <: UsualOrderedType.
     Definition t := t.

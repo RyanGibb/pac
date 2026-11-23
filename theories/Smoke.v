@@ -576,8 +576,6 @@ Example npm_slot_versions_computes :
   = Npm.Version.Orig 2 :: Npm.Version.Orig 3 :: nil.
 Proof. reflexivity. Qed.
 
-(* the directory reads B's descriptor too, which every directory with it
-   shares *)
 Example npm_peer_edge_computes :
   npmDeps npmInst (Npm.Name.Intermediate kA 1 kB, Npm.Version.Orig 1)
   = (Npm.Name.Granular kB 1, Npm.Version.Orig 1 :: nil)
