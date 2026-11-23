@@ -1,6 +1,5 @@
 let is_digit c = c >= '0' && c <= '9'
 
-(* the end of the digit run at i *)
 let digits_from s i =
   let n = String.length s in
   let rec go j = if j < n && is_digit s.[j] then go (j + 1) else j in
@@ -142,9 +141,9 @@ let memo size f =
         Hashtbl.add tbl s p;
         p
 
-(* A reading of version strings: how one splits off its prerelease, and
-   how many distinct strings a run meets, which sizes the table of parses
-   the comparator shares. *)
+(* how a version string splits off its prerelease, and how many distinct
+   strings a run meets, which sizes the table of parses the comparator
+   shares *)
 module Reading (R : sig
   val split : string -> string * string
   val size : int
@@ -178,8 +177,6 @@ module Strict = struct
     let size = 65536
   end)
 
-  (* parse's num of the part at !i, leaving !i at the next part, or at the
-     end once the core has ended *)
   let field s n i =
     let j = ref !i in
     while !j < n && s.[!j] = '0' do
@@ -257,17 +254,16 @@ module Strict = struct
   let tiebreak c a b =
     if c <> 0 then c else cmp_build (snd (strip_build a)) (snd (strip_build b))
 
-  (* the order below, off the parsed versions *)
   let compare_parsed a b = tiebreak (precedence (parse a) (parse b)) a b
 
-  (* The semver crate's Version order, cargo's: precedence, and then the
-     build metadata, since cargo keeps two versions that differ only there
-     apart (PackageId's equality is Version's) and sorts its candidates by
-     this order (VersionPreferences::sort_summaries).  The release cores are
-     compared off the strings themselves, a field at a time as parse reads
-     them and no further than the first that differs: even a table of
-     parsed versions costs a hash of the string there.  Sound only for the
-     strict reading, where the core ends at the first '-' or '+'. *)
+  (* The semver crate's Version order, cargo's: precedence, then the build
+     metadata, since cargo keeps two versions that differ only there apart
+     (PackageId's equality is Version's) and sorts its candidates by this
+     order (VersionPreferences::sort_summaries).  The release cores are
+     compared off the strings themselves, a field at a time and no further
+     than the first that differs: even a table of parsed versions costs a
+     hash of the string.  Sound only for the strict reading, where the core
+     ends at the first '-' or '+'. *)
   let compare (a : string) (b : string) : int =
     let na = String.length a and nb = String.length b in
     let ia = ref 0 and ib = ref 0 in

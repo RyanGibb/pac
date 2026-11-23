@@ -72,24 +72,23 @@ let compare_no_epoch v1 v2 =
   if String.equal v1 v2 then 0 else compare_from v1 0 v2 0
 
 (* The epoch is the digits before the first ':', when they are all digits
-   and there are some; otherwise the version has none, and the ':' is part
-   of the upstream version.  Its end and the upstream's start are returned
-   rather than its value: the digits are compared as a run, as apt's
-   DoCmpVersion compares them with CmpFragment, so an epoch of any length
-   is ordered and none overflows. *)
+   and there are some; otherwise the ':' is part of the upstream version.
+   Its end is returned rather than its value: the digits are compared as a
+   run, as apt's DoCmpVersion compares them with CmpFragment, so an epoch
+   of any length is ordered and none overflows. *)
 let epoch s =
   match String.index_opt s ':' with
   | Some i when i > 0 && skip_while is_digit s 0 i = i -> (i, i + 1)
   | _ -> (0, 0)
 
 (* compare equates distinct strings only where verrevcmp
-   (lib/dpkg/version.c:82-122) does: a non-digit run equals only itself,
-   and a digit run is its number, leading zeros skipped (:102-105), so an
-   absent last run is 0; an absent epoch (lib/dpkg/parsehelp.c:271-288) is
-   0 and an absent revision (:301) is "", which is "0".  So the canonical
-   form writes each digit run without leading zeros, appends a 0 to a part
-   ending in a non-digit, and drops a 0 epoch and a "0" revision -- unless
-   the rest has a ':', which would then read as the epoch's, or the
+   (lib/dpkg/version.c:82-122) does.  A non-digit run equals only itself.
+   A digit run is its number, leading zeros skipped (:102-105), so an
+   absent last run is 0.  An absent epoch (lib/dpkg/parsehelp.c:271-288)
+   is 0 and an absent revision (:301) is "", which is "0".  So the
+   canonical form writes each digit run without leading zeros, appends a 0
+   to a part ending in a non-digit, and drops a 0 epoch and a "0" revision,
+   unless the rest has a ':', which would then read as the epoch's, or the
    upstream version a '-', whose last would then read as the revision's. *)
 let canonical v =
   let n = String.length v in
