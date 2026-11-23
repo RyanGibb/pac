@@ -2,13 +2,13 @@ type accepts = Any | Only of string
 
 (* apt's Strict-Pinning (on by default: FromDepCache, solver3.cc) rejects
    every version but the candidate, so the index is cut to candidates
-   before any table is built.  With no pin or Release file read, priorities
-   tie, so the candidate is the newest (pkgPolicy::GetCandidateVer) unless
-   the query names a version string (TryToInstall), and of two stanzas at
-   one version the first read; an arch:all stanza is the native
-   architecture's (pkgCacheGenerator::NewPackage).  A named version is
-   matched by its string, as apt keeps two versions that compare equal
-   apart when their hashes differ (pkgCacheGenerator::MergeListVersion). *)
+   before any table is built.  With no pin or Release file, priorities tie,
+   so the candidate is the newest (pkgPolicy::GetCandidateVer) unless the
+   query names a version string (TryToInstall), and of two stanzas at one
+   version the first read.  An arch:all stanza is the native architecture's
+   (pkgCacheGenerator::NewPackage).  A named version is matched by its
+   string: apt keeps two versions that compare equal apart when their
+   hashes differ (pkgCacheGenerator::MergeListVersion). *)
 let stanza_key ~native (st : Deb_packages.stanza) =
   (st.package, if st.architecture = "all" then native else st.architecture)
 
@@ -69,8 +69,8 @@ let fnmatch p s =
    (apt-pkg/versionmatch.cc): the whole string, case-insensitively, or a
    prefix of it where the pattern ends in '*', or a glob of the pattern less
    that '*', so 1.*2* matches 1.2 and not 1.23.  apt would read /regex/ as a
-   regex, but its argument splits at the last '/', so no argument reaches
-   that branch. *)
+   regex, but an argument splits at the last '/', so none reaches that
+   branch. *)
 let version_matches pat v =
   let n = String.length pat in
   let pre = n > 0 && pat.[n - 1] = '*' in
@@ -81,14 +81,12 @@ let version_matches pat v =
   || fnmatch b v
 
 (* The names apt's cache holds a package for: every name a stanza carries,
-   provides, or relates to (pkgCacheGenerator makes a package of each), read
-   off the whole index, since the cache lists every version and not only
-   the candidates Strict-Pinning later keeps.  The solve's own tables cannot
-   answer this: they are built after the query has chosen the candidates.
-   The relations are parsed only if some name is neither carried nor
-   provided.  apt-get would go on to read an unknown name with glob or
-   regex characters as a pattern over the cache's names, which pac does
-   not. *)
+   provides or relates to (pkgCacheGenerator makes a package of each), off
+   the whole index, since the cache lists every version and not only the
+   candidates Strict-Pinning keeps.  The relations are parsed only if some
+   name is neither carried nor provided.  apt-get would read an unknown
+   name with glob or regex characters as a pattern over the cache's names,
+   which pac does not. *)
 let cache_names (index : Deb_packages.stanza list) : string -> bool =
   let own = Hashtbl.create 65536 in
   List.iter
@@ -133,8 +131,8 @@ let split_arg arg =
 (* an unqualified name is apt's preferred package of the group
    (GrpIterator::FindPreferredPkg): the native one if it has a version,
    else the first architecture that does.  apt tries them in
-   APT::Architectures order, which pac cannot read, and takes the index's
-   architectures in sorted order instead. *)
+   APT::Architectures order, which pac cannot read, so the index's
+   architectures are tried in sorted order. *)
 let package_key ~native ~arches (index : Deb_packages.stanza list) pkg =
   match String.rindex_opt pkg ':' with
   | Some i ->
@@ -153,8 +151,8 @@ let package_key ~native ~arches (index : Deb_packages.stanza list) pkg =
 (* FullName(true), which leaves the native architecture out *)
 let full_name ~native (n, b) = if b = native then n else n ^ ":" ^ b
 
-(* the package's version list, newest first and the first read ahead of
-   a later stanza at the same version *)
+(* newest first, and stable so the first read stays ahead of a later stanza
+   at the same version *)
 let version_list ~native (index : Deb_packages.stanza list) key =
   List.stable_sort
     (fun (a : Deb_packages.stanza) (b : Deb_packages.stanza) ->
@@ -179,11 +177,11 @@ let self_provided name (vlist : Deb_packages.stanza list) v =
       else None)
     vlist
 
-(* CacheSetHelperAPTGet::tryVirtualPackage for a candidate: the provider
-   versions that are their package's candidate, taken when one package
-   holds them all, and of its architectures the one asked for, else
-   arch:all, else the native one.  A Multi-Arch: foreign package provides
-   itself and its Provides to every architecture. *)
+(* CacheSetHelperAPTGet::tryVirtualPackage: the provider versions that are
+   their package's candidate, taken when one package holds them all, at the
+   architecture asked for, else arch:all, else the native one.  A
+   Multi-Arch: foreign package provides itself and its Provides to every
+   architecture. *)
 let virtual_candidate ~native (index : Deb_packages.stanza list) ((n, b) as key)
     =
   let providers =
@@ -210,9 +208,8 @@ let virtual_candidate ~native (index : Deb_packages.stanza list) ((n, b) as key)
         (Printf.sprintf "Package '%s' has no installation candidate"
            (full_name ~native key))
 
-(* The version a selector picks from the version list.  One nothing meets
-   is apt's error before it solves, with the message
-   CacheSetHelper::canNotGetVersion prints. *)
+(* A selector nothing meets is apt's error before it solves, with the
+   message CacheSetHelper::canNotGetVersion prints. *)
 let select ~native key (vlist : Deb_packages.stanza list) (how, what) =
   let full = full_name ~native key in
   let first p =
@@ -259,8 +256,8 @@ let select ~native key (vlist : Deb_packages.stanza list) (how, what) =
         (Printf.sprintf "Release '%s' for '%s' was not found" r full)
         (if r = "*" then first (fun _ -> true) else None)
 
-(* A name apt's cache lacks is "Unable to locate package" whatever selects
-   its version. *)
+(* a name apt's cache lacks is "Unable to locate package" whatever selects
+   its version *)
 let query_element ~native ~arches ~located (index : Deb_packages.stanza list)
     arg =
   let pkg, sel = split_arg arg in
@@ -275,8 +272,8 @@ let query_element ~native ~arches ~located (index : Deb_packages.stanza list)
     | Some sel -> select ~native key vlist sel
 
 (* apt installs each element's version in argument order, setting it as the
-   candidate, so of two naming one package the later wins; the versions the
-   query names are what Strict-Pinning then keeps *)
+   candidate, so of two naming one package the later wins.  The versions the
+   query names are what Strict-Pinning then keeps. *)
 let parse_query ~native ~arches (index : Deb_packages.stanza list) args =
   let located = cache_names index in
   let rec go acc = function

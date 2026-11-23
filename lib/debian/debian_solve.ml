@@ -14,8 +14,8 @@ module Make (AP : Tables.ARCH) = struct
     MultiarchDebian.PackageSet.ofList
       (List.map (fun v -> ((n, b), v)) (versions_of tables (n, b)))
 
-  (* Every group member at any arch: foreign provides and group provides
-     come from any member, so name preimages must span the whole group. *)
+  (* foreign and group provides come from any member, so a name's preimage
+     spans the whole group *)
   let ma_group_of_names tables ns =
     MultiarchDebian.PackageSet.ofList
       (List.concat_map
@@ -29,10 +29,7 @@ module Make (AP : Tables.ARCH) = struct
          (fun n -> List.map (fun (q, vt) -> (q, (n, vt))) (providers tables n))
          ns)
 
-  (* p's own fibre of a component; a package with no stanza has none *)
   let fibre tables p ~none f = Option.fold ~none ~some:f (stanza tables p)
-
-  (* the string printed for a package's version: its stanza's own *)
   let shown tables p = fibre tables p ~none:(snd p) (fun stz -> stz.nver)
 
   let ma_prov_of_pkg tables p =
@@ -55,7 +52,7 @@ module Make (AP : Tables.ARCH) = struct
         MultiarchDebian.ConflictRel.ofList
           (List.map (fun ma -> (p, ma)) stz.nconfs))
 
-  (* classOf defaults to No, so a package with no stanza needs no entry. *)
+  (* classOf defaults to No, so a package with no stanza needs no entry *)
   let classes_of tables pkgs =
     MultiarchDebian.ClassRel.ofList
       (List.filter_map
@@ -67,9 +64,8 @@ module Make (AP : Tables.ARCH) = struct
     fibre tables p ~none:[] (fun stz ->
         List.concat_map (List.map MultiarchDebian.aname) (deps_of stz))
 
-  (* The underlying names p's conflicts can land on: its own, bearing the
-     implicit group exclusion, each negative's, and the names of their
-     declared providers. *)
+  (* the names p's conflicts can land on: its own, bearing the implicit
+     group exclusion, each negative's, and their declared providers' *)
   let conflict_names tables p =
     let names =
       fst (fst p)
@@ -80,10 +76,8 @@ module Make (AP : Tables.ARCH) = struct
       (fun m -> m :: List.map (fun (q, _) -> fst (fst q)) (providers tables m))
       names
 
-  (* R/Pi preimages for a reduced name (m, x): whichever x is, every
-     provider of (m, x) is either a group member of m (reals, implicit group
-     / explicit-qualifier / foreign / :any provides) or a declared provider
-     of m. *)
+  (* whichever the qualifier, every provider of (m, x) is a group member of
+     m or a declared provider of m *)
   let sel_preimages_uncached tables
       (mn : string * MultiarchDebian.coq_ReducedQualifier) =
     let m = fst mn in
@@ -97,9 +91,8 @@ module Make (AP : Tables.ARCH) = struct
     ( MultiarchDebian.Reduction.reduceReal r_ma,
       MultiarchDebian.Reduction.reduceProv r_ma pi_decl cls )
 
-  (* the preimages depend on the name alone, and every atom on a name --
-     each version constraint a depender writes is another selector -- asks
-     for the same pair *)
+  (* every atom on a name is another selector asking for the same pair, so
+     the memo is by name *)
   let sel_preimages sel_cache tables mn =
     Pac_common.Tbl.memo sel_cache mn (fun () ->
         sel_preimages_uncached tables mn)
@@ -139,8 +132,8 @@ module Make (AP : Tables.ARCH) = struct
         let p = ((n, b), v) in
         let m = atom_names_of tables p @ conflict_names tables p in
         let r_ma = ma_group_of_names tables m in
-        (* p itself joins the reduceProv carrier so its implicit provides
-           (group pseudo-name, foreign/:any names) are visible to matchb *)
+        (* p joins the reduceProv carrier so its implicit provides are
+           visible to matchb *)
         let r_pi = MultiarchDebian.PackageSet.add p r_ma in
         let pi_decl =
           MultiarchDebian.ProvidesRel.union
@@ -189,19 +182,19 @@ module Make (AP : Tables.ARCH) = struct
             MultiarchDebian.Debian.Reduction.Reduced.VSet.singleton
               (MultiarchDebian.Debian.Reduction.Version.Orig w) )
     | _ ->
-        (* every other shape is empty by dependees' catch-all, or, at a
-           pseudo-name, because no reduced clause hangs there *)
+        (* empty by dependees' catch-all, or, at a pseudo-name, because no
+           reduced clause hangs there *)
         MultiarchDebian.Debian.Reduction.Reduced.DependeeSet.empty
 
-  (* apt's CompareProviders3 (apt-pkg/solver3.cc) sorts the candidates of one
-     alternative and takes the first undecided one.  Resolving from an empty
-     system with no pins leaves it these keys, in this order: the Essential
-     flag, the Important flag (which Protected also sets), the native
-     architecture, the Priority field, and the package name.  Its earlier keys
-     are a pin, the upgrade candidate, the installed version, obsoleteness and
-     a Multi-Arch:same package with another arch installed, none of which an
-     empty system can distinguish; the one live key above these is "same group
-     as the target", which provider_compare reads. *)
+  (* apt's CompareProviders3 (apt-pkg/solver3.cc) sorts the candidates of
+     one alternative and takes the first undecided.  From an empty system
+     with no pins its live keys are, in order: the Essential flag, the
+     Important flag (which Protected also sets), the native architecture,
+     the Priority field, and the package name.  Its earlier keys (a pin, the
+     upgrade candidate, the installed version, obsoleteness, a
+     Multi-Arch:same package with another arch installed) an empty system
+     cannot distinguish, except "same group as the target", which
+     provider_compare reads. *)
   type pref = {
     pess : bool;
     pimp : bool;
@@ -210,8 +203,8 @@ module Make (AP : Tables.ARCH) = struct
     pkgname : string;
   }
 
-  (* apt sorts the preferred candidate first and PubGrub decides the greatest,
-     so the two rank-ordered keys are read backwards here. *)
+  (* apt sorts the preferred candidate first and PubGrub decides the
+     greatest, so the two rank-ordered keys are read backwards *)
   let pref_compare a b =
     let c = Bool.compare a.pess b.pess in
     if c <> 0 then c
@@ -247,10 +240,10 @@ module Make (AP : Tables.ARCH) = struct
         }
 
   (* apt's order of two candidates for the name n, as the packages they
-     install: one package's versions by the version alone, and two packages
-     first by whether each is in n's group, where foo:amd64 and foo:i386 tie
-     whichever architecture asks for foo, and then by pref, which takes the
-     native one. *)
+     install: one package's versions by version alone; two packages first by
+     whether each is in n's group (foo:amd64 and foo:i386 tie whichever
+     architecture asks for foo), then by pref, which takes the native
+     one. *)
   let provider_compare tables n ((pk, _) as p : MultiarchDebian.Package.t)
       ((qk, _) as q) =
     if pk = qk then Version.Debian.compare (snd p) (snd q)
@@ -263,9 +256,8 @@ module Make (AP : Tables.ARCH) = struct
         let c = pref_compare (pref_of_pkg tables p) (pref_of_pkg tables q) in
         if c <> 0 then c else Version.Debian.compare (snd p) (snd q)
 
-  (* The candidate order reads the tables the candidates were introduced
-     from, so the comparator and the PubGrub instance over it are built per
-     solve. *)
+  (* the candidate order reads the tables, so the comparator and the
+     PubGrub instance over it are built per solve *)
   module Search (I : sig
     val tables : tables
 
@@ -279,12 +271,11 @@ module Make (AP : Tables.ARCH) = struct
   end) =
   struct
     module PVersion = struct
-      (* pos is the candidate's position in the clause whose name is being
-         decided, tgt the name a selector's candidates provide, and name the
-         name it is a candidate of -- all supplied by tag, where that name is
-         known.  pos is a constant for every candidate that is not an
-         alternative of a clause, and tgt is None for every one that is not
-         a selector's. *)
+      (* pos is the candidate's position in the clause being decided, tgt
+         the name a selector's candidates provide, name the name it is a
+         candidate of, all supplied by tag.  pos is 0 for a candidate that
+         is not a clause's alternative, tgt None for one that is not a
+         selector's. *)
       type t = {
         pos : int;
         v : MultiarchDebian.Debian.Reduction.Version.t;
@@ -292,8 +283,8 @@ module Make (AP : Tables.ARCH) = struct
         name : MultiarchDebian.Debian.Reduction.Name.t;
       }
 
-      (* A selector candidate as the package it installs: RefReal names no
-         package, so it is a version of the dependee itself. *)
+      (* the package a selector candidate installs: a RefReal is a version
+         of the dependee itself *)
       let sel_pkg (pv : t) =
         match (pv.tgt, pv.v) with
         | ( Some (n, MultiarchDebian.QAArch b),
@@ -305,16 +296,16 @@ module Make (AP : Tables.ARCH) = struct
             Some ((m, c), w)
         | _ -> None
 
-      (* PubGrub decides the greatest candidate, so preference lives here:
-         dpkg order for real versions; the leftmost alternative, as apt sorts
-         solutions within an alternative and keeps the field's order between
-         them (TranslateOrGroup, apt-pkg/solver3.cc); apt's provider order among
-         a selector's candidates; the escape below every alternative, so a soft
-         disjunct tries them all; and absence greatest, so a name nothing
-         requires is decided absent.  The escape's rank contradicts
-         VersionOT's safely: only one name's candidates are compared, and
-         Version.Zero shares a name with Version.Atom only in the soft
-         disjunct. *)
+      (* PubGrub decides the greatest candidate, so preference lives here.
+         Real versions in dpkg order.  The leftmost alternative first, as apt
+         sorts solutions within an alternative and keeps the field's order
+         between them (TranslateOrGroup, apt-pkg/solver3.cc).  A selector's
+         candidates in apt's provider order.  The escape below every
+         alternative, so a soft disjunct tries them all.  Absence greatest,
+         so a name nothing requires is decided absent.  The escape's rank
+         contradicts VersionOT's safely: only one name's candidates are
+         compared, and Version.Zero shares a name with Version.Atom only in
+         the soft disjunct. *)
       let compare (a : t) (b : t) =
         let fallback () =
           Pac_common.Ot.r2c
@@ -348,7 +339,6 @@ module Make (AP : Tables.ARCH) = struct
             | _ -> fallback ())
         | _ -> fallback ()
 
-      (* a real package's version as its stanza's own string *)
       let pp fmt ({ v; tgt; name; _ } : t) =
         let at (n, y) w =
           match y with
@@ -374,10 +364,9 @@ module Make (AP : Tables.ARCH) = struct
             Format.fprintf fmt "⊥"
     end
 
-    (* The clause position and the dependee are known only where the name is:
-       a Disjunct or Soft name holds the clause its candidates are
-       alternatives of, and no other name has Version.Atom candidates at all;
-       a Selector holds the atom its candidates provide. *)
+    (* a Disjunct or Soft name holds the clause its candidates are
+       alternatives of, and a Selector the atom its candidates provide, so
+       the tag is set here *)
     let tag (n' : MultiarchDebian.Debian.Reduction.Name.t)
         (v : MultiarchDebian.Debian.Reduction.Version.t) : PVersion.t =
       match (n', v) with
@@ -393,12 +382,11 @@ module Make (AP : Tables.ARCH) = struct
 
     let greatest = Pac_common.Order.greatest PVersion.compare
 
-    (* Has the partial solution already assigned [tn] one of [tvs]?  An
-       entailed selector does not: it says only that some provider will be
-       chosen, and apt, whose item for it is still pending, installs a
-       clause's leftmost alternative rather than wait for it.  Nor does a
-       range that still admits ⊥, which is what a conflict leaves a name,
-       not a need for it. *)
+    (* An entailed selector does not count: it says only that some provider
+       will be chosen, and apt, whose item for it is still pending, installs
+       a clause's leftmost alternative rather than wait.  Nor does a range
+       that still admits ⊥, which is what a conflict leaves a name, not a
+       need for it. *)
     let assigned_among ~assigned tn tvs =
       match assigned tn with
       | Resolver.Unselected -> false
@@ -414,9 +402,8 @@ module Make (AP : Tables.ARCH) = struct
                     r))
               && List.exists (fun v -> Resolver.Ranges.contains v r) tvs)
 
-    (* The back edge a selector candidate would add, already assigned:
-       dependees sends Ref m w to (Orig m, Orig w) and RefReal w to
-       (Orig (aname a), Orig w). *)
+    (* dependees sends Ref m w to (Orig m, Orig w) and RefReal w to
+       (Orig (aname a), Orig w) *)
     let sel_assigned ~assigned a (pv : PVersion.t) =
       let at m w =
         assigned_among ~assigned (MultiarchDebian.Debian.Reduction.Name.Orig m)
@@ -454,10 +441,10 @@ module Make (AP : Tables.ARCH) = struct
           | _ -> false)
         (cands_of n)
 
-    (* the candidates of a clause name the partial solution already
-       discharges: an alternative whose dependee it holds, or which resolves
-       through a selector one of whose providers it holds.  Non-empty is apt's
-       ELIDED, a popped clause some solution of which is true. *)
+    (* the candidates the partial solution already discharges: an
+       alternative whose dependee it holds, or which resolves through a
+       selector one of whose providers it holds.  Non-empty is apt's
+       ELIDED. *)
     let free_of ~assigned n cands =
       let alt_assigned (pv : PVersion.t) =
         List.exists
@@ -497,9 +484,8 @@ module Make (AP : Tables.ARCH) = struct
         (fun (tn, tvs) -> (tn, Resolver.Ranges.of_list tvs))
         (dependees_of n pv.PVersion.v)
 
-    (* Ranges.full would admit ⊥, which PubGrub then picks, so a bare query
-       would answer nothing; the query asks for the name, so it excludes
-       absence.  A named version is the string apt matched, the stanza's
+    (* Ranges.full would admit ⊥, which PubGrub then picks, so absence is
+       excluded.  A named version is the string apt matched, the stanza's
        own. *)
     let root_cands (n, acc) =
       let accepted (pv : PVersion.t) =
@@ -522,8 +508,8 @@ module Make (AP : Tables.ARCH) = struct
 
     module Reduced = MultiarchDebian.Debian.Reduction.Reduced
 
-    (* the query has no root package: its names are the roots PubGrub is
-       handed, each at the versions its range lists *)
+    (* the query has no root package: its names are the roots, each at the
+       versions its range lists *)
     let check query sol =
       let s =
         Reduced.PackageSet.ofList
@@ -604,11 +590,9 @@ module Make (AP : Tables.ARCH) = struct
 
   let solve ~debug ~check ~order (tables : tables)
       (query : ((string * string) * Args.accepts) list) =
-    (* each package's dependees, which the rejection cascade and every check
-       of a clause's candidates ask for again *)
+    (* the rejection cascade and every check of a clause's candidates ask a
+       package's dependees again *)
     let looked_up = Hashtbl.create 4096 in
-    (* selector preimages by name, asked for again by every depender and by
-       the rejection cascade *)
     let sel_cache = Hashtbl.create 4096 in
     let module Search = Search (struct
       let tables = tables
@@ -652,11 +636,11 @@ type source =
   | Parsed of Deb_packages.stanza list * int * string list option
 
 (* A cache entry holds the parsed index, its drop count and the tables
-   built with no version named; a query naming a version cuts the other
+   built with no version named.  A query naming a version cuts the other
    candidates under Strict-Pinning, so it builds its own tables and writes
    no entry.  An entry is keyed by each file's device, inode, size and
-   times, so a hit reads none of it; a file changed under two seconds before
-   the run is parsed but not cached, since a write within the previous
+   times, so a hit reads none of it.  A file changed under two seconds
+   before the run is parsed but not cached: a write within the previous
    change's clock tick leaves the ctime where it was.  The entry keeps its
    source's digests, which --debug checks on a hit. *)
 let solve_files ~debug ~check ~order ~recommends ~strict_pinning ~native ~cache
@@ -709,8 +693,8 @@ let solve_files ~debug ~check ~order ~recommends ~strict_pinning ~native ~cache
     in
     Parsed (index, !dropped, digests)
   in
-  (* every real package's architecture, as the Rocq's theorems ask of enum
-     ([multiarch_debian_soundness]); a qualifier may name another *)
+  (* every real package's architecture, as multiarch_debian_soundness asks
+     of enum; a qualifier may name another *)
   let arches_of index =
     List.sort_uniq String.compare
       (native

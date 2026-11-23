@@ -1,5 +1,4 @@
-(* What the replay reads of a solve: the tables, the candidate order PubGrub
-   decides by and what its partial solution says. *)
+(** what the replay reads of a solve *)
 module type SEARCH = sig
   module Tables : Tables.S
 
@@ -58,50 +57,50 @@ module Make (S : SEARCH) : sig
   type name = MultiarchDebian.Debian.Reduction.Name.t
   type assigned = name -> Resolver.selection
 
-  (* apt's Reject propagation (Solver::Propagate, solver3.cc), which PubGrub
-     learns only on deciding the package: a package is rejected once a hard
-     clause of its loses its last solution or a package it conflicts with is
-     installed, and the rejection cascades one queue entry at a time, as apt
-     assigns a rejection at once and propagates it when the queue reaches
-     it.  An installed package's own Conflicts reject the other's version
-     var first, and its package var follows; a conflict declared against
-     something installed rejects the declarer's package var first, and its
-     version var follows.  A solution is the var apt made it: the package
-     var for an unversioned atom on a name nothing provides
-     (Defer-Version-Selection), else a version var. *)
   type state
+  (** apt's Reject propagation (Solver::Propagate, solver3.cc), which PubGrub
+      learns only on deciding the package. A package is rejected once a hard
+      clause of its loses its last solution or a package it conflicts with is
+      installed. The rejection cascades one queue entry at a time, as apt
+      assigns a rejection at once and propagates it when the queue reaches it.
+      An installed package's own Conflicts reject the other's version var first,
+      then its package var; a conflict declared against something installed
+      rejects the declarer's package var first, then its version var. A solution
+      is the var apt made it: the package var for an unversioned atom on a name
+      nothing provides (Defer-Version-Selection), else a version var. *)
 
-  (* one queue entry of the cascade: a version var or a package var
-     assigned false, whose propagation waits for its turn *)
   type rejection =
     [ `Ver of MultiarchDebian.Package.t | `Pkg of string * string ]
+  (** one queue entry of the cascade: a var assigned false, whose propagation
+      waits for its turn *)
 
   val create_state : unit -> state
   val forget_rejections : state -> unit
 
-  (* the atoms clauses on [name] were narrowed to by folding, each with the
-     depender whose clause it was, the latest first *)
   val narrowings :
     state ->
     name ->
     (MultiarchDebian.Package.t * MultiarchDebian.Debian.Atom.t) list
+  (** [narrowings st name] is the atoms clauses on [name] were narrowed to by
+      folding, each with the depender whose clause it was, latest first. *)
 
   val stanza : MultiarchDebian.Package.t -> nstanza option
 
-  (* the declared Provides of [n] that meet the formula *)
   val provides_matching :
     nstanza ->
     string ->
     MultiarchDebian.Debian.VersionFormula.coq_Formula ->
     (string * MultiarchDebian.Debian.coq_DTop) list
+  (** [provides_matching stz n f] is the declared Provides of [n] in [stz] that
+      meet [f]. *)
 
-  (* whether the package, a Multi-Arch: foreign one of the atom's name, meets
-     it from another architecture *)
   val sibling_provides :
     MultiarchDebian.Package.t ->
     nstanza ->
     MultiarchDebian.Debian.Atom.t ->
     bool
+  (** [sibling_provides p stz a] is whether [p], a Multi-Arch: foreign package
+      of [a]'s name, meets [a] from another architecture. *)
 
   val alt_name : MultiarchDebian.Debian.Atom.t -> name
   val orig_versions : name -> (PVersion.t * string) list

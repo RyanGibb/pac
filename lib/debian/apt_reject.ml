@@ -60,12 +60,11 @@ module Make (S : SEARCH) = struct
     (* version vars and package vars assigned false *)
     vdead : (MultiarchDebian.Package.t, unit) Hashtbl.t;
     pdead : (string * string, unit) Hashtbl.t;
-    (* the solutions of a clause apt folded a later one into are the
-       intersection, and Solve takes the first undecided of those: the
-       narrower atom, for the choice among the name's own candidates.  The
-       fold is of the depender's own clause, so it holds only while the
-       depender is installed; the name, which another depender may share,
-       is keyed by that depender too. *)
+    (* The solutions of a clause apt folded a later one into are the
+       intersection, and Solve takes the first undecided of those.  The fold
+       is of the depender's own clause, so it holds only while the depender
+       is installed, and the name, which another depender may share, is
+       keyed by that depender too. *)
     narrowed :
       ( name,
         MultiarchDebian.Package.t * MultiarchDebian.Debian.Atom.t )
@@ -95,14 +94,12 @@ module Make (S : SEARCH) = struct
         String.equal pn n && MultiarchDebian.Debian.vtMatchb vt f)
       stz.nprovs
 
-  (* the alternative's own name in the encoding: its selector where a
-     provider matches it, its dependee otherwise *)
+  (* its selector where a provider matches it, its dependee otherwise *)
   let alt_name a =
     if has_ref (MultiarchDebian.Debian.Reduction.Name.Selector a) then
       MultiarchDebian.Debian.Reduction.Name.Selector a
     else MultiarchDebian.Debian.Reduction.Name.Orig (fst a)
 
-  (* the real versions among a name's candidates *)
   let orig_versions n =
     List.filter_map
       (fun (pv : PVersion.t) ->
@@ -136,14 +133,13 @@ module Make (S : SEARCH) = struct
     | MultiarchDebian.QAArch c -> not (String.equal b c)
     | _ -> false
 
-  (* apt's solution counts: an alternative's solutions are its dependee's
-     versions that satisfy it and, one per entry, the dependee's ProvidesList
-     entries that do (AllTargets, pkgcache.cc), so a package providing its
-     own name is two solutions.  A provided name resolves through its
-     selector, whose Ref candidates are keyed by provider package; the
-     entries apt holds for one are its declared Provides of the name, plus
-     the foo:any of a Multi-Arch: allowed package and the foo:b
-     pseudo-package's entry for each version of b's own foo (ParseProvides,
+  (* An alternative's solutions are its dependee's versions that satisfy it
+     and, one per entry, the dependee's ProvidesList entries that do
+     (AllTargets, pkgcache.cc), so a package providing its own name is two
+     solutions.  A selector's Ref candidates are keyed by provider package.
+     The entries apt holds for one are its declared Provides of the name,
+     the foo:any of a Multi-Arch: allowed package, the foo:b pseudo-package's
+     entry for each version of b's own foo (ParseProvides,
      deblistparser.cc), and a sibling's (sibling_provides). *)
   let provides_count ((m, y) : string * MultiarchDebian.coq_ReducedQualifier) w
       (a : MultiarchDebian.Debian.Atom.t) =
@@ -179,9 +175,9 @@ module Make (S : SEARCH) = struct
   let is_bot (pv : PVersion.t) =
     pv.PVersion.v = MultiarchDebian.Debian.Reduction.Version.Bot
 
-  (* n at b has an entry from a declared Provides that reaches b, or from a
-     Multi-Arch: foreign n at another architecture, as provides_count counts
-     them *)
+  (* whether n at b has an entry from a declared Provides reaching b, or from
+     a Multi-Arch: foreign n at another architecture, as provides_count
+     counts them *)
   let apt_provided st ((n, b) as k) =
     match Hashtbl.find_opt st.provided k with
     | Some p -> p
@@ -217,7 +213,6 @@ module Make (S : SEARCH) = struct
         vs <> [] && List.for_all (sat (snd a)) vs
     | _ -> false
 
-  (* the literal a solution reads is still unassigned *)
   let live_at st ~pkgvar
       ((n, y) : string * MultiarchDebian.coq_ReducedQualifier) w =
     match y with
@@ -228,10 +223,10 @@ module Make (S : SEARCH) = struct
 
   (* PubGrub's partial solution excludes a version the moment a standing
      decision's conflict or range does, which is when apt assigns the
-     version var false; the package var lags until that rejection
+     version var false.  The package var lags until that rejection
      propagates, so a solution reading it stays live until then whatever
-     the partial solution says of the versions.  With no partial solution,
-     the count is over the whole instance, where nothing is rejected yet. *)
+     the partial solution says of the versions.  With no partial solution
+     the count is over the whole instance. *)
   let solutions st (assigned : assigned option) a =
     let pkgvar = deferred st a in
     let live ~pkgvar m w =
@@ -253,10 +248,9 @@ module Make (S : SEARCH) = struct
         in
         if sols = [] then 0 else if pkgvar then 1 else List.length sols
     | cs ->
-        (* apt's solutions are packages, and a solution is out only when its
-           package is false: the selector's own state says nothing about
-           that, since deciding it to one provider leaves the others
-           installable *)
+        (* a solution is out only when its package is false.  The selector's
+           own state says nothing about that: deciding it to one provider
+           leaves the others installable. *)
         let ok ~pkgvar m w =
           let on = MultiarchDebian.Debian.Reduction.Name.Orig m in
           allowed ~pkgvar on
@@ -280,9 +274,7 @@ module Make (S : SEARCH) = struct
            whatever the version count *)
         (if pkgvar then min reals 1 else reals) + provs
 
-  (* the clause's name in this encoding: its synthetic name, or for a
-     one-alternative Depends the alternative's selector where a provider
-     matches it, and its dependee otherwise *)
+  (* a one-alternative Depends is named by its alternative: see alt_name *)
   let clause_name opt g = function [ a ] when not opt -> alt_name a | _ -> g
 
   let pkg_names (((n, _), _) as p : MultiarchDebian.Package.t) =
@@ -332,15 +324,14 @@ module Make (S : SEARCH) = struct
     | Some stz -> stz.ncls = MultiarchDebian.Allowed
     | None -> false
 
-  (* what installing p assigns at once through its own Conflicts and Breaks:
-     the versions its negatives exclude (the negative clause's solutions,
-     rejected as its reason comes true).  The extracted model's
-     [ConflictMatch] follows dpkg, so a :any atom gives the entries an
-     unqualified one does; apt's m:any is the pseudo-package of that name
-     (ParseDepends, deblistparser.cc:831), which only a Multi-Arch: allowed
-     m provides (:920-922, :945-947).  The qualifier comes back from p's
-     stanza, and a version of m only a :any atom reaches is rejected only if
-     it is allowed, as [reaches] reads it. *)
+  (* What installing p assigns at once through its own Conflicts and Breaks:
+     the versions its negatives exclude.  The model's [ConflictMatch]
+     follows dpkg, so a :any atom gives the entries an unqualified one does.
+     apt's m:any is the pseudo-package of that name (ParseDepends,
+     deblistparser.cc:831), which only a Multi-Arch: allowed m provides
+     (:920-922, :945-947).  So the qualifier is read back from p's stanza,
+     and a version of m only a :any atom reaches is rejected only if it is
+     allowed, as [reaches] reads it. *)
   let conflicts st ~assigned
       (((pkgname, _), v) as p : MultiarchDebian.Package.t) =
     let out = ref [] in
@@ -395,8 +386,8 @@ module Make (S : SEARCH) = struct
           | None -> true)
        || Version.Debian.compare v w <> 0)
 
-  (* what installing p assigns through its implicit negatives, which the
-     cache appends to its dependencies after the Recommends *)
+  (* the implicit negatives the cache appends to p's dependencies after the
+     Recommends *)
   let group_conflicts st ~assigned
       (((n, _), _) as p : MultiarchDebian.Package.t) =
     let out = ref [] in
@@ -406,15 +397,14 @@ module Make (S : SEARCH) = struct
       (group_members tables n);
     List.rev !out
 
-  (* The declarer's atom names p, or a name p provides, at p's architecture
-     -- an explicit :arch elsewhere is another package, one apt's cache holds
-     as an empty pseudo-package -- and its version formula holds of p's
-     version, or of the version p provides the name at (IsSatisfied over a
-     PrvIterator: an unversioned Provides never meets a versioned
-     negative).  A :any atom names the pseudo-package n:any
-     (deblistparser.cc:831), which only a Multi-Arch: allowed p provides
-     (ParseProvides, :920-922, :945-947): apt's reading, as in [conflicts],
-     where [ConflictMatch] follows dpkg. *)
+  (* The declarer's atom names p, or a name p provides, at p's architecture.
+     An explicit :arch elsewhere is another package, which apt's cache holds
+     as an empty pseudo-package.  Its version formula holds of p's version,
+     or of the version p provides the name at (IsSatisfied over a
+     PrvIterator: an unversioned Provides never meets a versioned negative).
+     A :any atom names the pseudo-package n:any (deblistparser.cc:831),
+     which only a Multi-Arch: allowed p provides (ParseProvides, :920-922,
+     :945-947): apt's reading, as in [conflicts]. *)
   let reaches (((pkgname, pb), v) as p : MultiarchDebian.Package.t)
       (a : MultiarchDebian.Atom.t) n =
     String.equal (MultiarchDebian.aname a) n
@@ -429,19 +419,17 @@ module Make (S : SEARCH) = struct
       | Some stz -> provides_matching stz n (MultiarchDebian.aform a) <> []
       | None -> false
 
-  (* what p's version var assigns as it propagates: the declarers of a
-     conflict it matches lose their package var, the reason of their
-     negative clause.  A declarer in p's own group is skipped: apt ignores a
-     conflict on the declarer itself, on a provider in its group, and on its
-     group from an MA:same declarer (IsIgnorable,
-     apt-pkg/pkgcache.cc:757-790), and a declarer that is not MA:same
-     already conflicts with its whole group implicitly: those implicit
-     negatives, group_reaches, are what reaches p from its own group. *)
+  (* As p's version var propagates, the declarers of a conflict it matches
+     lose their package var.  A declarer in p's own group is skipped: apt
+     ignores a conflict on the declarer itself, on a provider in its group,
+     and on its group from an MA:same declarer (IsIgnorable,
+     apt-pkg/pkgcache.cc:757-790).  A declarer that is not MA:same already
+     conflicts with its whole group implicitly, which is group_reaches. *)
   let conflicted_by st ~assigned
       (((pkgname, pb), v) as p : MultiarchDebian.Package.t) =
-    (* by package, not version: under Strict-Pinning a package has one,
-       and with it off the replay judges the first it meets, which moves
-       the order and never an answer's validity *)
+    (* by package, not version: under Strict-Pinning a package has one, and
+       with it off the replay judges the first it meets, which moves the
+       order and never an answer's validity *)
     let seen = Hashtbl.create 16 in
     let out = ref [] in
     let names = pkg_names p in
@@ -477,13 +465,12 @@ module Make (S : SEARCH) = struct
       (group_members tables pkgname);
     List.rev !out
 
-  (* the clauses a rejected literal is watched by, and what they assign: a
-     hard clause of an undecided depender that has lost its last solution
-     rejects the depender's package var, the reason of every clause of a
-     single-version package, and a hard clause of an installed depender down
-     to one is unit, its solution apt's next Enqueue.  A clause reads the
+  (* The clauses a rejected literal is watched by.  A hard clause of an
+     undecided depender that has lost its last solution rejects the
+     depender's package var.  A hard clause of an installed depender down to
+     one is unit, its solution apt's next Enqueue.  A clause reads the
      literal apt made its solution, so a version var reaches versioned and
-     provided atoms, a package var the deferred ones; a clause with no
+     provided atoms, a package var the deferred ones.  A clause with no
      solution at all never fires, having nothing to watch. *)
   let cascade st ~assigned ~pkgvar names out units =
     (* by package, as in conflicted_by *)
@@ -538,11 +525,11 @@ module Make (S : SEARCH) = struct
     (List.rev !out, List.rev !units)
 
   (* RegisterClause's merge (solver3.cc): a single-atom clause on a name an
-     earlier one of the same optionality names, with a solution in common, is
-     folded into it, keeping the intersection; a Recommends on a Depends'
-     name keeps the Depends' solutions.  Discover registers the folded
-     clause's second half again on the version var, with its own solutions,
-     so it propagates right after the package's own wave. *)
+     earlier one of the same optionality names, with a solution in common,
+     is folded into it, keeping the intersection.  A Recommends on a
+     Depends' name keeps the Depends' solutions.  Discover registers the
+     folded clause's second half again on the version var, with its own
+     solutions, so it propagates right after the package's own wave. *)
   let conj ((n, f) : MultiarchDebian.Debian.Atom.t)
       ((_, f') : MultiarchDebian.Debian.Atom.t) : MultiarchDebian.Debian.Atom.t
       =
@@ -597,12 +584,11 @@ module Make (S : SEARCH) = struct
     in
     (live out, live (List.rev !again))
 
-  (* A clause found unit is one Enqueue for apt: the alternative left, and
-     where that alternative is deferred -- unversioned, unprovided in apt's
-     cache, which sees none of the calculus's implicit provides with one
-     architecture configured -- the package var itself, processed at the
-     clause's own queue slot.  Any other solution is a version var, and the
-     package var then joins the queue at the back as the version pops. *)
+  (* A clause found unit is one Enqueue for apt: the alternative left.
+     Where that alternative is deferred, the package var itself is
+     processed at the clause's own queue slot.  Any other solution is a
+     version var, and the package var joins the queue at the back as the
+     version pops. *)
   let head st ~assigned atoms =
     let one a =
       let h =

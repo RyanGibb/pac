@@ -63,11 +63,11 @@ module type DRIVER = sig
 end
 
 module Make (D : DRIVER) = struct
-  (* A work item of apt's Solver::Work (solver3.cc): size is the live
-     solution count frozen at push, nsol the clause's static solution count,
-     level the wide-decision depth at push.  eager is not stored because it
-     is [not wopt]: the Clause constructor (solver3.h) sets eager(not
-     optional), so every hard clause outranks every Recommends. *)
+  (* apt's Solver::Work (solver3.cc): wsize is the live solution count
+     frozen at push, wnsol the clause's static solution count, wlevel the
+     wide-decision depth at push.  eager is [not wopt]: the Clause
+     constructor (solver3.h) sets eager(not optional), so every hard clause
+     outranks every Recommends. *)
   type witem = {
     wname : D.name;
     wopt : bool;
@@ -77,14 +77,14 @@ module Make (D : DRIVER) = struct
     (* the clause's group is SatisfyObsolete rather than SatisfyNew, as from
        an empty system every other clause's is (solver3.cc:1103-1107) *)
     wobs : bool;
-    (* the alternatives the item's solutions are counted over, as the wave
-       that pushed it read them: narrower than the name's own where apt
-       folded a second clause on the same dependee into this one *)
+    (* the alternatives the item's solutions are counted over, narrower
+       than the name's own where apt folded a second clause on the same
+       dependee into this one *)
     watoms : D.atom list;
   }
 
-  (* Our own decision trail, to detect PubGrub's backjumps by diffing the
-     partial solution: a fallen suffix is apt's Pop, level by level. *)
+  (* a decision trail, to detect PubGrub's backjumps by diffing the partial
+     solution: a fallen suffix is apt's Pop, level by level *)
   type tentry = {
     tname : D.name;
     mutable tval : D.version option;
@@ -93,13 +93,12 @@ module Make (D : DRIVER) = struct
     (* its place in the trail, which a fallen suffix is cut from *)
     tidx : int;
     (* the names this decision's wave enqueued: apt unassigns them with the
-       decision, and re-enqueues afresh whatever a later wave requires *)
+       decision *)
     mutable tenq : D.name list;
     (* the packages whose version var popped with this decision *)
     mutable tvd : D.name list;
     (* undone by PubGrub's backjump but standing for apt, whose Pop undoes
-       one level: to be decided again, to the same version, before the
-       search moves on *)
+       one level: to be decided again, to the same version *)
     mutable tredo : bool;
   }
 
@@ -110,9 +109,9 @@ module Make (D : DRIVER) = struct
        the package var and walks the version's clauses *)
     | VerFirst of tentry * D.name * D.version
 
-  (* scheduling counters, which PACSHADOW prints: a tool-order run whose
-     backjumps or desyncs are not 0 is one where the replay and apt's own
-     queue parted, which is what the debian cram cases check of theirs *)
+  (* printed under PACSHADOW: a tool-order run whose backjumps or desyncs
+     are not 0 is one where the replay and apt's own queue parted, which the
+     debian cram cases check *)
   type stats = {
     mutable t0 : int;
     mutable prop : int;
@@ -129,12 +128,12 @@ module Make (D : DRIVER) = struct
 
   type t = {
     d : D.state;
-    (* apt's propagation queue (propQ, solver3.cc) as the slot each name was
-       enqueued at: a wave's unit clauses append their solution in field
-       order, behind everything queued before, and the tier-0 drain takes
-       the smallest slot.  A name is queued only when apt would Enqueue it,
-       so an alternative of a wide clause has no slot until that clause is
-       decided to it. *)
+    (* apt's propagation queue (propQ, solver3.cc) as the slot each name
+       was enqueued at.  A wave's unit clauses append their solution in
+       field order, behind everything queued before, and the tier-0 drain
+       takes the smallest slot.  A name is queued only when apt would
+       Enqueue it, so an alternative of a wide clause has no slot until that
+       clause is decided to it. *)
     pos : (D.name, int) Hashtbl.t;
     mutable clock : int;
     heap : witem Stl_heap.t;
@@ -145,35 +144,31 @@ module Make (D : DRIVER) = struct
     (* trail entries whose propagation wave has already been pushed *)
     mutable waved_upto : int;
     popped_at : (int, witem list ref) Hashtbl.t;
-    (* packages whose version var has popped -- reached through a selector,
-       so the version came first and the package var joined the queue behind
-       -- and whose own pop therefore owes no version entry *)
+    (* packages whose version var has popped, reached through a selector,
+       so their own pop owes no version entry *)
     ver_done : (D.name, unit) Hashtbl.t;
     (* packages whose version var is queued ahead of them: their package var
        gets its slot as that entry pops, not before *)
     pending : (D.name, unit) Hashtbl.t;
     (* the versions the trail's redo entries are to be decided at again *)
     keep : (D.name, D.version) Hashtbl.t;
-    (* apt re-examines a clause only when a literal it watches changes; the
-       drain's unit test of an open name is likewise kept from one call to
-       the next while nothing it depends on has: PubGrub's own count of the
-       name's candidates, which its propagation narrows as a dependee is
-       decided or excluded, and the rejections propagated so far *)
+    (* apt re-examines a clause only when a literal it watches changes, so
+       the drain's unit test of an open name is kept while nothing it
+       depends on has: PubGrub's count of the name's candidates, and the
+       rejections propagated so far *)
     nonunit : (D.name, int * int) Hashtbl.t;
     mutable epoch : int;
     mutable nredo : int;
-    (* the negations Pop asserted, each at the level it was asserted at,
-       newest first: apt keeps one while that level stands, through any
-       later Pop above it, while a replay derives rejections afresh from the
-       standing decisions alone *)
+    (* the negations Pop asserted, each at its level, newest first: apt
+       keeps one while that level stands, while a replay derives rejections
+       afresh from the standing decisions alone *)
     mutable negations : (int * D.rejection list) list;
     nsol_tbl : (D.name, int) Hashtbl.t;
     (* the alternatives the last wave to queue or push a name counted it
        over, for the unit test the queue drain makes of it *)
     atoms_tbl : (D.name, D.atom list) Hashtbl.t;
-    (* the entries of apt's queue that are not a name to decide, each at its
-       slot, taken when the drain reaches it, ahead of every name queued
-       after it and after every one queued before: a rejection to propagate,
+    (* the entries of apt's queue that are not a name to decide, each at
+       its slot, taken when the drain reaches it: a rejection to propagate,
        or a decided package's version var, whose pop walks the clauses
        registered on it and assigns what conflicts with it *)
     rq : (int * entry) Queue.t;
@@ -281,7 +276,6 @@ module Make (D : DRIVER) = struct
 
   let top t = if t.tlen > 0 then Some t.tarr.(t.tlen - 1) else None
 
-  (* whether an entry of the trail before [i] decided [n] *)
   let decided_before t i n =
     let rec go j = j < i && (D.same_name t.tarr.(j).tname n || go (j + 1)) in
     go 0
@@ -331,11 +325,10 @@ module Make (D : DRIVER) = struct
         watoms = c.atoms;
       }
 
-  (* apt's Enqueue is of the clause's one live solution, not of the
-     clause: the alternative's own name takes the slot too, ahead of any
-     bare dependency that would reach it later; and where that solution is a
-     version var, the version's pop takes the slot and the package var
-     follows it *)
+  (* apt's Enqueue is of the clause's one live solution, not of the clause.
+     So the alternative's own name takes the slot too, ahead of any bare
+     dependency that would reach it later.  Where that solution is a version
+     var, the version's pop takes the slot and the package var follows. *)
   let enqueue_unit t ~assigned (e : tentry) atoms g =
     match D.head t.d ~assigned atoms with
     | Some { solution = h; version_var = Some (orig, pv) }
@@ -351,10 +344,10 @@ module Make (D : DRIVER) = struct
           e.tenq <- h :: e.tenq)
     | _ -> enqueue t (Some e) g
 
-  (* one clause of a decided package as Solver::Propagate meets it: a hard
-     clause down to one live solution is apt's Enqueue and takes the next
-     queue slot, any other live clause is a work item, and an optional clause
-     nothing can satisfy any more is dropped *)
+  (* Solver::Propagate on one clause of a decided package: a hard clause
+     down to one live solution is apt's Enqueue and takes the next queue
+     slot, any other live clause is a work item, and an optional clause
+     nothing can satisfy is dropped *)
   let clause t ~assigned (e : tentry) (c : (D.name, D.atom) clause) =
     match c.name with
     | None -> ()
@@ -366,19 +359,18 @@ module Make (D : DRIVER) = struct
         if (c.optional && sz >= 1) || sz >= 2 then push_item t e c g nsol sz
         else if not c.optional then enqueue_unit t ~assigned e c.atoms g
 
-  (* a decided package's version var pops, and its watchers fire in an
-     approximation of apt's registration order: the declarers of a conflict
-     it matches, discovered alongside it as alternatives of the same clauses,
-     lose their package var; the version's own clause queues the package
-     var, unless that popped first; then the clauses registered on the
-     version are walked *)
+  (* A decided package's version var pops, and its watchers fire in an
+     approximation of apt's registration order.  The declarers of a conflict
+     it matches lose their package var.  The version's own clause queues the
+     package var, unless that popped first.  Then the clauses registered on
+     the version are walked. *)
   let version_pops t ~assigned (e : tentry) ?pkg_var pkg pv clauses =
     queue_rejections t (D.conflicted_by t.d ~assigned pkg pv);
     (match pkg_var with Some f -> f () | None -> ());
     List.iter (clause t ~assigned e) clauses
 
-  (* one entry reaches its turn in the queue: what it assigns joins the
-     back, rejections and the solutions of clauses left unit alike *)
+  (* what an entry assigns joins the back of the queue, rejections and the
+     solutions of clauses left unit alike *)
   let propagate_one t ~assigned =
     let _, entry = Queue.pop t.rq in
     match entry with
@@ -421,11 +413,11 @@ module Make (D : DRIVER) = struct
     | None -> ());
     Stl_heap.filter t.heap (fun w -> w.wlevel <= lvl - 1)
 
-  (* what the standing decisions reject, derived afresh after a Pop has
-     unassigned a level's rejections, and propagated through, with the
-     negations earlier Pops asserted at the levels that still stand; the
+  (* After a Pop has unassigned a level's rejections, what the standing
+     decisions reject is derived afresh and propagated through, with the
+     negations earlier Pops asserted at the levels that still stand.  The
      queue's pending part is lost with the conflict, except that a standing
-     decision's version var still owes its clauses *)
+     decision's version var still owes its clauses. *)
   let replay t ~assigned =
     let standing =
       Queue.fold
@@ -476,9 +468,8 @@ module Make (D : DRIVER) = struct
     t.tlen <- from;
     if t.waved_upto > t.tlen then t.waved_upto <- t.tlen
 
-  (* the trail entry at [i], if PubGrub ever assigned it: an entry whose
-     decision was refused on the spot as conflicting is no choice of apt's
-     to negate or to redo *)
+  (* an entry whose decision PubGrub refused on the spot as conflicting is
+     no choice of apt's to negate or to redo *)
   let value t i =
     let e = t.tarr.(i) in
     match e.tval with Some v -> Some (e, v) | None -> None
@@ -498,11 +489,11 @@ module Make (D : DRIVER) = struct
     in
     go (top_wide + 1)
 
-  (* A choice PubGrub refutes as soon as the chosen package is decided,
-     before its wave, apt propagates up to the conflict: the package's
-     clauses push their work items at the new level until a hard one with
-     no live solution fails.  Pop then erases those items, but their pushes
-     have reshaped the heap. *)
+  (* A choice PubGrub refutes as soon as the chosen package is decided, apt
+     propagates up to the conflict: the package's clauses push their work
+     items at the new level until a hard one with no live solution fails.
+     Pop then erases those items, but their pushes have reshaped the
+     heap. *)
   let refuted_wave t ~assigned top_wide ((m : tentry), mv) =
     let n, v = choice_at t top_wide (m, mv) in
     let chosen =
@@ -554,7 +545,6 @@ module Make (D : DRIVER) = struct
     t.negations <- (t.wide_count, rs) :: t.negations;
     queue_rejections t (D.assign t.d ~assigned rs)
 
-  (* the whole fallen suffix unwound level by level *)
   let unwind_all t ~assigned ~cut =
     for i = t.tlen - 1 downto cut do
       let e = t.tarr.(i) in
@@ -566,14 +556,14 @@ module Make (D : DRIVER) = struct
     replay t ~assigned
 
   (* A fallen suffix of the trail is a PubGrub backjump.  apt's Pop undoes
-     exactly one level and asserts the negation of its choice (solver3.cc);
+     exactly one level and asserts the negation of its choice (solver3.cc).
      PubGrub's conflict resolution jumps to the previous satisfier's level,
      which may be lower.  The levels apt keeps are kept here too: their
      entries stay on the trail as decisions to make again, first and to the
-     same versions, their slots, work items and rejections untouched.  Only
-     the topmost level is unwound.  A redo entry PubGrub decides otherwise,
-     or a fall with no wide decision in it, is beyond that: the whole suffix
-     is unwound level by level, as before. *)
+     same versions, their slots, work items and rejections untouched, and
+     only the topmost level is unwound.  A redo entry PubGrub decides
+     otherwise, or a fall with no wide decision in it, unwinds the whole
+     suffix level by level. *)
   let sync t ~assigned =
     let cut =
       let c = ref t.tlen in
@@ -610,9 +600,9 @@ module Make (D : DRIVER) = struct
         e.tenq <- n :: e.tenq
     | _ -> ()
 
-  (* the selector's slot was the version var's: it pops here, unless it is
-     true already -- its package decided earlier on the trail, or reached
-     through another selector -- when apt's Enqueue of it does nothing *)
+  (* the selector's slot was the version var's: it pops here, unless its
+     package was decided earlier on the trail or reached through another
+     selector, when apt's Enqueue of it does nothing *)
   let selector_version_pops t ~assigned (e : tentry) pv =
     match D.version_of t.d e.tname pv with
     | Some (orig, _)
@@ -627,10 +617,9 @@ module Make (D : DRIVER) = struct
         e.tvd <- orig :: e.tvd
     | None -> ()
 
-  (* a decided package's version var: a requested one's popped first, the
-     request having enqueued it, and queued the package var behind the clauses
-     registered on the version; one reached through a selector has popped
-     already; any other is queued now, behind the package's own wave *)
+  (* A requested package's version var popped first, the request having
+     enqueued it.  One reached through a selector has popped already.  Any
+     other is queued now, behind the package's own wave. *)
   let queue_version t ~assigned (e : tentry) pv ver_clauses =
     if e.tidx = 0 then version_pops t ~assigned e e.tname pv ver_clauses
     else if Hashtbl.mem t.ver_done e.tname then
@@ -639,13 +628,13 @@ module Make (D : DRIVER) = struct
       t.clock <- t.clock + 1;
       Queue.add (t.clock, VerOf (e, pv, ver_clauses)) t.rq)
 
-  (* the propagation wave of each standing decision, the clauses of a decided
-     package in field order as Solver::Propagate walks its watches when the
-     package var pops: its version var is queued first, then the Depends,
-     then what its Conflicts and Breaks reject -- assigned before the
-     Recommends are counted, since the negatives sit between the two in the
-     cache's field order -- then the Recommends go to the heap, and last
-     come the implicit negatives the cache appends *)
+  (* Each standing decision's wave, in the order Solver::Propagate walks a
+     popped package var's watches: its version var is queued first, then
+     the Depends, then what its Conflicts and Breaks reject, then the
+     Recommends go to the heap, and last the implicit negatives the cache
+     appends.  The negatives sit between Depends and Recommends in the
+     cache's field order, so they are assigned before the Recommends are
+     counted. *)
   let wave t ~assigned =
     for i = t.waved_upto to t.tlen - 1 do
       let e = t.tarr.(i) in
@@ -669,7 +658,7 @@ module Make (D : DRIVER) = struct
     done;
     t.waved_upto <- t.tlen
 
-  (* a decision joins the trail; a wide one opens apt's next level *)
+  (* a wide decision opens apt's next level *)
   let decide t ~wide n =
     let lvl =
       if wide then (
@@ -717,9 +706,9 @@ module Make (D : DRIVER) = struct
            to has only the candidate left *)
         true
 
-  (* A name found unit without a slot became so outside any wave (the
+  (* a name found unit without a slot became so outside any wave (the
      provider a selector just resolved to, which apt reaches through the
-     version's own SelectVersion clause) and is queued now, at the back. *)
+     version's own SelectVersion clause) and is queued now, at the back *)
   let slot_units t ~assigned open_names =
     List.iter
       (fun ((n, c) as nc) ->
@@ -780,11 +769,11 @@ module Make (D : DRIVER) = struct
         record_popped t w;
         pop_offered t ~assigned offered)
 
-  (* PubGrub's [next] hook: sync the trail (a backjump replayed as
-     Solver::Pop), push the new decisions' waves, then drain apt's
-     propagation queue (tier 0: its Enqueues) before answering from the heap.
-     A name with a slot stays unit until a backjump forgets the slot, as
-     nothing rejected comes back before one. *)
+  (* sync the trail (a backjump replayed as Solver::Pop), push the new
+     decisions' waves, then drain apt's propagation queue (tier 0: its
+     Enqueues) before answering from the heap.  A name with a slot stays
+     unit until a backjump forgets the slot, as nothing rejected comes back
+     before one. *)
   let next t ~assigned open_names =
     sync t ~assigned;
     wave t ~assigned;

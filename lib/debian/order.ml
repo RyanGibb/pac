@@ -25,8 +25,8 @@ module Make (S : Apt_reject.SEARCH) = struct
             (MultiarchDebian.Debian.AtomSet.elements
                (MultiarchDebian.Debian.clauseAtoms aset))
       | MultiarchDebian.Debian.Reduction.Name.Selector a ->
-          (* a one-alternative Depends has no disjunct package: the selector
-             itself is the work item *)
+          (* a one-alternative Depends has no Disjunct package: the selector
+             is the work item *)
           Some [ a ]
       | _ -> None
 
@@ -166,15 +166,14 @@ module Make (S : Apt_reject.SEARCH) = struct
 
   let create () = Heap.create (create_state ())
 
-  (* The choice among a name's candidates apt would make.  An alternative
-     nothing satisfies is not among apt's solutions (AllTargets skips it) or
-     is one it has rejected (Solve takes the first undecided), and so is a
-     rejected provider or version of a selector's name: trying either would
-     burn a backtrack and permute the shadow heap where apt's never moves,
-     so it is ranked out whenever a live alternative, or the escape,
-     remains.  A decision apt kept across a Pop that PubGrub undid is made
-     again, to the same version.  And a folded clause takes the first
-     undecided solution of the intersection. *)
+  (* An alternative nothing satisfies is not among apt's solutions
+     (AllTargets skips it) or is one it has rejected (Solve takes the first
+     undecided), and so is a rejected provider or version of a selector's
+     name.  Trying either would burn a backtrack and permute the shadow
+     heap where apt's never moves, so it is ranked out whenever a live
+     alternative, or the escape, remains.  A decision apt kept across a Pop
+     that PubGrub undid is made again, to the same version.  A folded clause
+     takes the first undecided solution of the intersection. *)
   let keep f cands = match List.filter f cands with [] -> cands | live -> live
 
   let live_filter st ~assigned n cands =
@@ -235,12 +234,11 @@ module Make (S : Apt_reject.SEARCH) = struct
     |> kept_filter t n
     |> narrowed_filter st ~assigned n
 
-  (* A name only conflicts have reached admits absence, its greatest
-     version, and is decided last: deciding it earlier would forbid a
-     dependency that later comes to require it.  apt has no work item for
-     such a name, so the shadow heap never sees it.  Only a real name has
-     the absent version; asking the partial solution about a clause name
-     would compare its atom set. *)
+  (* A name only conflicts have reached admits absence and is decided last:
+     deciding it earlier would forbid a dependency that later comes to
+     require it.  apt has no work item for such a name.  Only a real name
+     has the absent version; asking about a clause name would compare its
+     atom set. *)
   let admits_bot ~assigned tn =
     match tn with
     | MultiarchDebian.Debian.Reduction.Name.Orig _ -> (
@@ -253,12 +251,11 @@ module Make (S : Apt_reject.SEARCH) = struct
     | _ -> false
 
   (* apt never resolves a clause one of whose alternatives is already
-     satisfied: it leaves the clause alone and installs nothing for it.
-     PubGrub has to decide the disjunct either way, so the nearest thing is
-     to decide it at no cost -- an alternative, or a provider of one, the
-     solution already holds.  Where it holds none, and for every other
-     name, PVersion.compare's answer stands unchanged; the tool order first
-     narrows the candidates to those apt would consider. *)
+     satisfied: it installs nothing for it.  PubGrub has to decide the
+     disjunct either way, so it is decided at no cost, to an alternative, or
+     a provider of one, the solution already holds.  Otherwise
+     PVersion.compare's answer stands, the tool order having first narrowed
+     the candidates to those apt would consider. *)
   let hooks :
       (name list, name, Resolver.selection, PVersion.t) Pac_common.Order.driver
       =

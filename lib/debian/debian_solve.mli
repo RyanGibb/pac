@@ -10,8 +10,7 @@ type result = {
   names : int;
   versions : int;
   dropped : int;
-  (* whether the parsed index was read from the cache *)
-  cached : bool;
+  cached : bool;  (** whether the parsed index came from the cache *)
   t_parse : float;
 }
 
