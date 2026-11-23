@@ -1,17 +1,14 @@
 type result = {
-  (* each crate version with the features the solution turns on *)
   crates : (string * string * string list) list;
-  (* (owner, owner version, alias, dependee name, dependee version): a crate
-     can depend on one name twice, under two aliases or from two sites, and
-     get two versions, so the alias names the edge for a consumer comparing
-     against cargo's (depender, dependee) edges. *)
+      (** (name, version, features turned on) *)
   parents : (string * string * string * string * string) list;
+      (** (owner, owner version, alias, dependee name, dependee version). A
+          crate can depend on one name twice, under two aliases or from two
+          sites, and get two versions, so the alias names the edge. *)
   nodes : int;
   lookups : int;
 }
 
-(* what one solve read of the index, reported whether or not it found an
-   answer *)
 type run = {
   answer : (result, Pac_common.Report.explanation) Stdlib.result;
   core : unit -> unit;
@@ -35,7 +32,7 @@ module Make () : sig
     run
 end
 
-(* cargo tells packages apart by source as well, so without the
-   self-patch the registry's crate at the root's name and version is a
-   second package, which one node per (name, version) cannot be *)
 val reaches_registry_root : Cargo_query.root -> result -> bool
+(** cargo tells packages apart by source as well, so without the self-patch the
+    registry's crate at the root's name and version is a second package, which
+    one node per (name, version) cannot be *)

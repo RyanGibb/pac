@@ -44,7 +44,6 @@ let skip_comment st =
       adv st
     done
 
-(* whitespace, newlines and comments, as between array elements *)
 let skip_blank st =
   let go = ref true in
   while !go do
@@ -160,8 +159,8 @@ let literal_string st =
   adv st;
   s
 
-(* a newline straight after the opening delimiter is trimmed; up to two
-   quotes may end the body just before the closing three *)
+(* TOML trims a newline straight after the opening delimiter, and lets up
+   to two quotes end the body just before the closing three *)
 let multiline st ~basic =
   let q = if basic then "\"\"\"" else "'''" in
   for _ = 1 to 3 do
@@ -244,8 +243,6 @@ let key st =
   in
   go []
 
-(* numbers, booleans and date-times are one run of the characters any of
-   them may contain, classified once whole *)
 let scalar st =
   let b = st.i in
   let ok c =
@@ -402,8 +399,6 @@ let rec value st =
       Tbl t
   | _ -> scalar st
 
-(* the leading parts of a dotted key, or of a header's, are tables, made
-   on the way if absent *)
 and descend ?(dotted = true) st (t : tbl) (k : string) : tbl =
   match List.assoc_opt k t.fields with
   | None ->
@@ -426,9 +421,9 @@ and assign st (t : tbl) (ks : string list) (v : t) =
       t.fields <- t.fields @ [ (k, v) ]
   | k :: rest -> assign st (descend st t k) rest v
 
-(* The whole TOML 1.0 grammar rather than only the fields cargo reads: an
-   unmodelled field has to be seen to be refused, not skipped by a parser
-   that stopped short.  The switch pac builds in has no TOML library. *)
+(* The whole TOML 1.0 grammar, not only the fields cargo reads: an
+   unmodelled field has to be seen to be refused.  The switch pac builds in
+   has no TOML library. *)
 let parse (s : string) : tbl =
   let st = { s; i = 0; line = 1 } in
   let root = new_tbl Header in

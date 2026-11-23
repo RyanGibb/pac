@@ -1,11 +1,10 @@
-(* The index as read so far: a crate is parsed when a sub-instance first
-   reads its name, as cargo's sparse protocol fetches it.  Every other
-   sub-instance is complete by construction, as it loads each name it reads
-   whole, but a links value's declarers are named by no one crate, so
-   links_table holds those among the names loaded so far.  The resolver
-   contract allows this: its versions only grow (versions_class_mono), the
-   value's package has no dependees, and every range onto it is its
-   declarer's singleton, loaded before its edges are asked. *)
+(* A crate is parsed when a sub-instance first reads its name, as cargo's
+   sparse protocol fetches it.  A links value's declarers are named by no
+   one crate, so links_table holds those among the names loaded so far.
+   The resolver contract allows this: the value's versions only grow
+   (versions_class_mono), its package has no dependees, and every range
+   onto it is its declarer's singleton, loaded before its edges are
+   asked. *)
 type t = {
   index : string;
   cache : string option;
@@ -16,8 +15,6 @@ type t = {
   mutable n_vers : int;
   mutable n_dropped : int;
   mutable n_cached : int;
-  (* wall time inside the parser or the cache, which the solve interleaves
-     with *)
   mutable t_parse : float;
 }
 
@@ -52,10 +49,9 @@ let empty ?cache index =
     t_parse = 0.;
   }
 
-(* Pre-release versions stay in the index.  The calculus admits one only
-   inside a comparator set that names a pre-release at the same release
-   core, so no filtering is needed here; yanked versions are dropped by
-   the parser instead, which is a repository fact rather than a policy. *)
+(* Pre-release versions are not filtered: the calculus admits one only
+   inside a comparator set naming a pre-release at the same core.  Yanked
+   versions are dropped by the parser. *)
 let load_name ar (n : string) : Cargo_parse.ver list =
   match Hashtbl.find_opt ar.crates n with
   | Some vs -> vs

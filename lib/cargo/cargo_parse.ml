@@ -27,8 +27,6 @@ type ver = {
   v_msrv : string option;
 }
 
-(* crate files live at <index>/1/<n>, /2/<n>, /3/<c>/<n> or /<c1c2>/<c3c4>/<n>,
-   with the name lowercased *)
 let crate_path ~index (name : string) : string =
   let n = String.lowercase_ascii name in
   let l = String.length n in
@@ -78,8 +76,8 @@ let dep_of ~reject (j : Yojson.Safe.t) : dep option =
               d_req = Cargo_version.parse_req req;
               d_feats = string_list ~reject (member "features" j);
               d_optional = bool_def false (member "optional" j);
-              (* the index omits the key only on very old entries, where cargo's
-             own default (default features on) applies *)
+              (* absent only on very old entries, where cargo's default (on)
+                 applies *)
               d_default = bool_def true (member "default_features" j);
               d_kind = kind_of ~reject (member "kind" j);
               d_cfg = (match member "target" j with `String t -> t | _ -> "");
@@ -123,8 +121,7 @@ let feature_table ~reject (j : Yojson.Safe.t) : (string * fentry list) list =
   in
   let a = of_assoc (member "features" j)
   and b = of_assoc (member "features2" j) in
-  (* features2 is an overlay: a key present in both contributes to one
-     feature, so merge rather than shadow *)
+  (* features2 is an overlay: a key in both contributes to one feature *)
   let tbl = Hashtbl.create 16 in
   let order = ref [] in
   let add (k, es) =
@@ -143,8 +140,6 @@ let mentions_dep (tbl : (string * fentry list) list) (a : string) : bool =
     (fun (_, es) -> List.exists (function FDep b -> b = a | _ -> false) es)
     tbl
 
-(* an optional dependency's implicit feature, suppressed by any dep: entry
-   naming it and by an explicit feature of the same name *)
 let implicit_features (deps : dep list) (tbl : (string * fentry list) list) =
   List.filter_map
     (fun d ->
@@ -156,10 +151,9 @@ let implicit_features (deps : dep list) (tbl : (string * fentry list) list) =
       else None)
     deps
 
-(* Each check is a lookup in a table built once, since web-sys declares
-   over a thousand features: the implicit features are the optional
-   aliases the table neither keys nor names in a dep: entry, each defined
-   as [FDep a], which is an entry that passes and uses a. *)
+(* Tables built once: web-sys declares over a thousand features.  An
+   implicit feature is defined as [FDep a], an entry that passes and uses
+   a, so it counts as used. *)
 let feature_map_ok (deps : dep list) (tbl : (string * fentry list) list) : bool
     =
   let set () = Hashtbl.create 16 in
@@ -238,9 +232,9 @@ let with_implicit_features (deps : dep list) (tbl : (string * fentry list) list)
       (f, es @ List.sort_uniq compare also))
     tbl
 
-(* A version with a malformed dependency is dropped with its line, as
-   cargo skips an index line it cannot deserialize; any other malformed
-   field is read as its default. *)
+(* A version with a malformed dependency is dropped with its line, as cargo
+   skips an index line it cannot deserialize.  Any other malformed field is
+   read as its default. *)
 let parse_line ~reject (line : string) : ver option =
   match Yojson.Safe.from_string line with
   | exception Yojson.Json_error _ ->

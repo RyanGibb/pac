@@ -1,8 +1,8 @@
 module Make
     (Encoding : Encoding.S)
     (L : module type of Lookups.Make (Encoding)) : sig
-  (* cargo's candidate policy over one solve's lookups, and its memos *)
   type t
+  (** cargo's candidate policy over one solve's lookups, and its memos *)
 
   val create : L.state -> t
 

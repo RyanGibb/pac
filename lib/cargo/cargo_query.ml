@@ -2,9 +2,10 @@ exception Refused of string
 
 let refuse fmt = Printf.ksprintf (fun s -> raise (Refused s)) fmt
 
-(* Rust's str::trim, which cargo's reading of package.version applies
-   (InheritableSemverVersion's deserializer, cargo-util-schemas): it strips
-   Unicode's White_Space, not only the ASCII blanks String.trim does *)
+(* Rust's str::trim, which cargo applies to package.version
+   (InheritableSemverVersion's deserializer, cargo-util-schemas).  It
+   strips Unicode's White_Space, not only the ASCII blanks String.trim
+   does. *)
 let rust_trim s =
   let white u =
     let c = Uchar.to_int u in
@@ -14,7 +15,6 @@ let rust_trim s =
          [ 0x20; 0x85; 0xA0; 0x1680; 0x2028; 0x2029; 0x202F; 0x205F; 0x3000 ]
   in
   let n = String.length s in
-  (* the end of the character at i, and whether it is white *)
   let at i =
     let d = String.get_utf_8_uchar s i in
     ( i + Uchar.utf_decode_length d,
@@ -75,8 +75,8 @@ let rec split_path s =
   | Some i -> String.sub s 0 i :: split_path (String.sub s (i + 2) (n - i - 2))
   | None -> [ s ]
 
-(* restricted_names::validate_package_name, whose XID classes are read
-   only over ASCII: crates.io publishes no other name *)
+(* restricted_names::validate_package_name, over ASCII only: crates.io
+   publishes no other name *)
 let package_name n =
   if not (String.for_all (fun c -> Char.code c < 128) n) then
     refuse "package name `%s`: a non-ASCII name is not modelled" n;
@@ -206,8 +206,7 @@ let deps_of ~cfg ~prefix fields =
           List.map (dep_of ~kind ~cfg ~where) (table where v))
     kinds
 
-(* the edition's resolver when neither [package] nor [workspace] names one
-   (Edition::default_resolve_behavior) *)
+(* Edition::default_resolve_behavior *)
 let resolver_of_edition = function
   | "2015" | "2018" -> 1
   | "2021" -> 2
@@ -222,7 +221,6 @@ let resolver_of = function
 
 let crates_io = [ "crates-io"; "https://github.com/rust-lang/crates.io-index" ]
 
-(* the resolver [package] or [workspace] names, else the edition's *)
 let resolver_of_manifest doc pkg =
   let ws_resolver =
     match get "workspace" doc with
@@ -257,7 +255,6 @@ let resolver_of_manifest doc pkg =
         | Some e -> str "package.edition" e
         | None -> "2015")
 
-(* the unconditional tables, then each [target.'cfg'] one *)
 let deps_of_manifest doc =
   deps_of ~cfg:"" ~prefix:"" doc
   @
@@ -270,8 +267,6 @@ let deps_of_manifest doc =
           deps_of ~cfg ~prefix (table ("target." ^ cfg) p))
         (table "target" t)
 
-(* whether [patch.crates-io] maps the root's own name to the root, the one
-   patch modelled *)
 let self_patch_of doc name =
   match get "patch" doc with
   | None -> false

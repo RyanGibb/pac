@@ -6,11 +6,12 @@ module type S = sig
     val eq_dec : t -> t -> bool
   end
 
-  (* SemverMatch: the two tests a version order cannot express.  sameCore
-     takes the candidate first and the comparator's constant second. *)
+  (** SemverMatch: the two tests a version order cannot express *)
   module PM : sig
     val isPre : string -> bool
+
     val sameCore : string -> string -> bool
+    (** [sameCore candidate constant] *)
   end
 
   module Cargo :
@@ -49,6 +50,6 @@ module type S = sig
   module Resolver : module type of Pubgrub.Make (PName) (PVersion)
 end
 
-(* generative, and applied by the cargo command alone, so that no other
-   command pays for applying the extracted functor *)
 module Make () : S
+(** generative, and applied by the cargo command alone, so that no other command
+    pays for applying the extracted functor *)

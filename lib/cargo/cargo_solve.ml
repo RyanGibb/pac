@@ -32,11 +32,9 @@ module Make () = struct
     let crates =
       Cargo.PackageSet.elements (Cargo.Reduction.cargoResolution s)
     in
-    (* the placeholder default the parser gives a crate declaring none
-       keeps a depender's default-features request satisfiable; cargo
-       records no such feature (dep_cache.rs, handle_default requires
-       the key), so Resolve::features has it only where the manifest
-       does, and the reported set follows *)
+    (* cargo records no default feature where the manifest declares none
+       (dep_cache.rs, handle_default requires the key), so the parser's
+       placeholder is dropped from the reported set *)
     let feats =
       List.map
         (fun (((n, v), fs) : Cargo.Featured.t) ->
@@ -48,11 +46,10 @@ module Make () = struct
           | _ -> ((n, v), fs))
         (Cargo.FeaturedSet.elements (Cargo.Reduction.features s))
     in
-    (* parents is the one decoder that reads the instance, and a
-       lazy run has no global relation to hand it; the fibres of the
-       crates it decodes are all it looks at, since it reads Sigma and
-       Df only at the owner a slot node names and keeps the node
-       only when that owner is decoded *)
+    (* A lazy run has no global relation to hand parents.  The decoded
+       crates' fibres are all it reads: it looks at Sigma and Df only at
+       the owner a slot node names, and keeps the node only when that owner
+       is decoded. *)
     let fibres =
       List.map (Lookups.slots_and_fdefs st) (Lookups.root st :: crates)
     in
@@ -110,8 +107,8 @@ module Make () = struct
     Pubgrub.set_debug debug;
     let ar = Archive.empty ?cache index in
     (* cargo's "no matching package named" is its own error, not a failed
-       resolve, where the dependency is the root's: nothing else could have
-       been chosen instead.  A crate further down is a version that fails. *)
+       resolve, for a dependency of the root.  A missing crate further down
+       is a version that fails. *)
     List.iter
       (fun (d : Cargo_parse.dep) ->
         if not (Archive.listed ar d.Cargo_parse.d_name) then

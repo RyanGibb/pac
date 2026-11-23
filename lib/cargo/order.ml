@@ -32,7 +32,7 @@ let requirements (m : Cargo_parse.ver) ~all feats default =
     feature Cargo_parse.default_feature;
   (!on, deps)
 
-(* a path package's dependencies in the order to_real_manifest gathers them
+(* the order to_real_manifest gathers a path package's dependencies in
    (util/toml/mod.rs): dependencies, dev- and build-dependencies, then each
    platform's normal, build and dev tables, the platforms and the keys of
    every table being BTreeMaps *)
@@ -204,8 +204,8 @@ module Make (D : DRIVER) = struct
           | Activated c -> advance ~assigned (activate rest it c))
 
   (* PubGrub drops a suffix of its decisions, and a decision it refused on
-     the spot as conflicting never lands: either way the entry's name is no
-     longer decided as it was *)
+     the spot as conflicting never lands.  Either way the entry's name is
+     not decided as it was. *)
   let rec sync t ~assigned =
     match t.trail with
     | [] -> ()
@@ -237,8 +237,8 @@ module Make (D : DRIVER) = struct
     t.trail <- { name = n; value = None; pre = st } :: t.trail;
     n
 
-  (* [`Pubgrub] leaves both hooks to PubGrub, which is still sound and
-     complete, only no longer cargo's answer where the two orders part *)
+  (* [`Pubgrub] leaves both hooks to PubGrub: still sound and complete, but
+     not cargo's answer where the two orders part *)
   let hooks : (unit, D.name, D.selection, D.version) Pac_common.Order.driver =
    fun order () ->
     match order with

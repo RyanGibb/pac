@@ -68,13 +68,11 @@ module Make () = struct
 
   module Reduced = Cargo.Reduction.Reduced
 
-  (* fs_r.  Under All, every key of the root's feature table, as
-     Cargo.lock is resolved with every feature (resolve_with_registry,
-     CliFeatures::new_all), with_implicit_features having given each optional
-     dependency its implicit feature.  Only the root gets every feature
+  (* Under All, every key of the root's feature table, as Cargo.lock is
+     resolved with every feature (resolve_with_registry,
+     CliFeatures::new_all).  Only the root gets every feature
      (members_with_features), so a transitive crate's unactivated optional
-     dependencies stay out, as cargo's resolve_features skips them.  Named
-     resolves afresh, so its versions can differ from the lock's. *)
+     dependencies stay out, as cargo's resolve_features skips them. *)
   let root_feats (m : Cargo_parse.ver) : Cargo_query.features -> string list =
     function
     | Cargo_query.All -> List.map fst m.Cargo_parse.v_feats
@@ -84,9 +82,9 @@ module Make () = struct
         else feats
 
   (* cargo's RustVersion::is_compatible_with: the MSRV as a caret
-     requirement against the toolchain with any pre-release dropped.  The
-     index writes a partial MSRV ("1.71"), which caret expansion is defined
-     on, so nothing pads it.  No MSRV is compatible with every toolchain
+     requirement against the toolchain with any pre-release dropped.  Caret
+     expansion is defined on the partial MSRV the index writes ("1.71"), so
+     nothing pads it.  No MSRV is compatible with every toolchain
      (msrv_compat_count). *)
   let msrv_ok (rustc : string) (msrv : string option) : bool =
     match msrv with
@@ -99,13 +97,11 @@ module Make () = struct
         in
         Cargo_version.holds rustc (Cargo_version.comparator ("^" ^ m))
 
-  (* At most one version per semver granularity class.  The label is the
-     class's least release version rather than a tag like "^1", and it is
-     ordered as versions are, because the encoding hands PubGrub a
-     granularity class where the version would otherwise go: what the solver
-     maximises is the label, so an order on labels that disagrees with the
-     order on versions silently reverses the preference.  Lexical order on
-     "0.9" against "0.10" is exactly that disagreement. *)
+  (* The label is the class's least release version, not a tag like "^1",
+     so that it orders as versions do.  PubGrub maximises the label where
+     the version would otherwise go, and an order on labels that disagrees
+     with the order on versions reverses the preference: "0.9" against
+     "0.10" lexically is that disagreement. *)
   let granularity_of (v : string) : string =
     let p = Cargo_version.parse v in
     if p.Cargo_version.major > 0 then
@@ -121,20 +117,16 @@ module Make () = struct
     | Lt -> Pac.OpLt
     | Eq -> Pac.OpEq
 
-  (* a cargo requirement is a single comparator set -- the comma-separated
-     conjunction -- which is also the unit the pre-release rule is scoped
-     to; the empty set is "*", and admits no pre-release *)
+  (* a cargo requirement is one comparator set, the unit the pre-release
+     rule is scoped to.  The empty set is "*", admitting no pre-release. *)
   let xreq (r : Cargo_version.req) : Cargo.coq_Range =
     [ List.map (fun (o, v) -> Cargo.COp (xop o, v)) r ]
 
-  (* Build and normal edges share one feature-unified graph here.  Resolver
-     v2 decouples them, and v3 inherits that, but cargo decouples in
-     FeatureResolver, which runs over an already-fixed resolution: it
-     decides which features each unit is compiled with and cannot move a
-     version.  So the decoupling is not part of what a resolution is, and
-     the only half of v3 that reaches version selection is the MSRV
-     preference.  A dev edge counts from the root alone, which is
-     slotActive's rule in the theory and not a choice made here. *)
+  (* Build and normal edges share one feature-unified graph.  Resolver v2
+     decouples them, but in FeatureResolver, which runs over a fixed
+     resolution and cannot move a version.  So the only half of v3 that
+     reaches version selection is the MSRV preference.  A dev edge counts
+     from the root alone, which is slotActive's rule. *)
   let xkind : Cargo_parse.kind -> Cargo.Kind.t = function
     | Cargo_parse.Normal -> Cargo.Kind.KNormal
     | Cargo_parse.Build -> Cargo.Kind.KBuild
@@ -148,11 +140,10 @@ module Make () = struct
     | Cargo_parse.FDepFeat (a, f) -> Cargo.FeatureEntry.EDepFeat (a, f)
     | Cargo_parse.FWeakFeat (a, f) -> Cargo.FeatureEntry.EWeakFeat (a, f)
 
-  (* one slot per manifest site -- SiteFunctional -- where the site is
-     (cfg, kind, alias): the tables a manifest offers are maps, so two
-     records can only collide here if an index entry repeats a site, which
-     no manifest can spell.  Conjoining the requirements and unioning the
-     requested features is what that unreachable case gets. *)
+  (* One slot per site (SiteFunctional).  A manifest's tables are maps, so
+     two records collide only if an index entry repeats a site, which no
+     manifest can spell.  That unreachable case gets the requirements
+     conjoined and the features unioned. *)
   let unify_site (ds : Cargo_parse.dep list) : Cargo_parse.dep =
     let d0 = List.hd ds in
     {
@@ -173,7 +164,6 @@ module Make () = struct
   let site_of (d : Cargo_parse.dep) : string * Cargo_parse.kind * string =
     (d.Cargo_parse.d_alias, d.Cargo_parse.d_kind, d.Cargo_parse.d_cfg)
 
-  (* [ds] grouped by [key], in order of first appearance, each group merged *)
   let group key merge (ds : Cargo_parse.dep list) : Cargo_parse.dep list =
     let tbl = Hashtbl.create 16 in
     let order = ref [] in
@@ -187,13 +177,11 @@ module Make () = struct
 
   (* cargo resolves each declaration apart (resolve_features,
      core/resolver/dep_cache.rs), so two sites of one alias may take two
-     versions, and cargo's own fresh lock splits them where one version
-     lacks a feature one site asks for.  Two active sites that ask the same
-     of the same crate -- requirement, features, default features -- see
-     the same candidates, newest first, and the second finds the first's
-     version active with nothing new to enable (activate, core/resolver/
-     mod.rs), so they get one version, and are one slot here, at the first
-     site.  A dev-dependency is active from the root alone. *)
+     versions.  Two active sites asking the same of the same crate see the
+     same candidates, and the second finds the first's version active with
+     nothing new to enable (activate, core/resolver/mod.rs).  So they get
+     one version, and are one slot here, at the first site.  A
+     dev-dependency is active from the root alone. *)
   let same_ask ~root (d : Cargo_parse.dep) =
     if d.Cargo_parse.d_kind = Cargo_parse.Dev && not root then `Site (site_of d)
     else
@@ -222,9 +210,6 @@ module Make () = struct
   let site_key (d : Cargo_parse.dep) : Cargo.Site.t =
     (d.Cargo_parse.d_alias, (xkind d.Cargo_parse.d_kind, d.Cargo_parse.d_cfg))
 
-  (* a slot node is one manifest site, so its name has to spell the site
-     out: bare alias for the plain [dependencies] record, and the kind or cfg
-     that told the record apart otherwise *)
   let pp_site fmt ((a, (k, cfg)) : Cargo.Site.t) =
     Format.fprintf fmt "%s%s%s" a
       (match k with
@@ -233,8 +218,6 @@ module Make () = struct
       | Cargo.Kind.KDev -> "[dev]")
       (if cfg = "" then "" else "[" ^ cfg ^ "]")
 
-  (* the requirement a slot name carries, since versions of one granularity
-     class may declare one site differently and so have distinct slots *)
   let pp_req fmt (d : Cargo.DependencyRecord.t) =
     let op = function
       | Pac.OpGe -> ">="

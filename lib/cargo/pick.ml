@@ -25,12 +25,9 @@ struct
   let is_open assigned x =
     match assigned x with Resolver.Entailed _ -> true | _ -> false
 
-  (* what the registry query returns for one dependency record, in the
-     order sort_summaries leaves it (version_prefs.rs): MSRV-compatible
-     first when a toolchain is set, newest first within each.  The
-     requirement is read by the comparator the encoding is handed through
-     xreq, so these are the members of the granularity classes the slot
-     offers. *)
+  (* the registry query's answer for one dependency record, in the order
+     sort_summaries leaves it (version_prefs.rs): MSRV-compatible first
+     when a toolchain is set, newest first within each *)
   let candidates pk (d : Cargo_parse.dep) =
     Pac_common.Tbl.memo pk.cands (d.Cargo_parse.d_name, d.Cargo_parse.d_req)
       (fun () ->
@@ -62,11 +59,9 @@ struct
 
   (* RemainingCandidates::next (core/resolver/mod.rs): a candidate is valid
      unless its granularity class is activated at another version or
-     another crate holds its links key.  That is a rule over the partial
-     solution, and it is where resolver v3's ranking of versions meets the
-     granularity classes a slot decides between.  The partial solution
-     stands still for the length of one lookahead, so its memos are the
-     lookahead's own. *)
+     another crate holds its links key.  The partial solution stands still
+     for the length of one lookahead, so the memos are the lookahead's
+     own. *)
   type lookahead = {
     links_free : string -> string -> string -> bool;
     live : string -> string -> Order.StringSet.t -> bool -> bool;
@@ -101,20 +96,20 @@ struct
             | _ -> true)
           && links_free t u gr)
     in
-    (* a candidate one of whose mandatory dependencies has no valid candidate
-       left, or only a dead one: cargo backtracks from it and its conflict
-       cache then skips it (past_conflicting_activations), while PubGrub learns
-       the same one slot at a time, each lesson a backjump; what it has learned
-       is out of sight here, so the chain of forced candidates is followed a
-       few steps instead. *)
+    (* cargo backtracks from a candidate one of whose mandatory
+       dependencies has no valid candidate left, and its conflict cache
+       then skips it (past_conflicting_activations).  PubGrub learns the
+       same one slot at a time, each lesson a backjump, and what it has
+       learned is out of sight here.  So the chain of forced candidates is
+       followed a few steps instead. *)
     let rec first_two t acc = function
       | [] -> acc
       | _ when List.length acc = 2 -> acc
       | w :: ws -> first_two t (if valid t w then w :: acc else acc) ws
     in
-    (* a dependency with one valid candidate is followed down at no cost
-       in depth, as a forced chain; one with several dies only if all of
-       them do, which is looked into a level at most *)
+    (* a dependency with one valid candidate is followed at no cost in
+       depth, as a forced chain.  One with several dies only if all of them
+       do, looked into a level at most. *)
     let dead_memo = Hashtbl.create 64 in
     let rec dead depth chain t u feats default =
       Pac_common.Tbl.memo dead_memo
@@ -210,12 +205,11 @@ struct
     | Some c -> c
     | None -> Pac_common.Order.greatest PVersion.compare cands
 
-  (* processing one of cargo's dependencies is, in the encoding, the slot,
+  (* Processing one of cargo's dependencies is, in the encoding, the slot,
      then what the parent delivers to it at that site, then the granularity
-     class's crate, then the dependee's own features, forced by then.  The
-     deliveries go before the crate so that its version is chosen seeing
-     every feature asked of it, as cargo's candidate is activated with
-     them. *)
+     class's crate, then the dependee's own features.  The deliveries go
+     before the crate so that its version is chosen seeing every feature
+     asked of it, as cargo's candidate is activated with them. *)
   module Driver (S : sig
     val pk : t
   end) =
@@ -257,8 +251,6 @@ struct
         :: Cargo.Reduction.Name.CGranular (n, gr)
         :: owned (n, v) gr)
 
-    (* the decisions for what (n, v) delivers to d's site: every dependency
-       feature one of its features names under d's alias *)
     let delivered (n, v) gr0 sd (d : Cargo_parse.dep) =
       match meta (n, v) with
       | None -> []
@@ -275,8 +267,6 @@ struct
                 es)
             m.Cargo_parse.v_feats
 
-    (* once the dependee crate is decided, its owned names, then the
-       activation that ends the dependency's processing *)
     let crate_step assigned t gr =
       let g = Cargo.Reduction.Name.CGranular (t, gr) in
       match assigned g with

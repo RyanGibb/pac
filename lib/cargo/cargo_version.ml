@@ -54,8 +54,8 @@ let exact (ma, mi, pa, pre) =
       [ (Ge, vstr m n 0); (Lt, vstr m (n + 1) 0) ]
   | Num m, Num n, Num p -> [ (Eq, vstr ~pre m n p) ]
 
-(* wildcards read as a range over the components left unpinned; a bare
-   version with components simply missing is a caret instead *)
+(* a wildcard spans the components left unpinned, and a bare version with
+   components missing is a caret *)
 let wildcard (ma, mi, pa, pre) =
   match (ma, mi, pa) with
   | (Star | Absent), _, _ -> []
@@ -83,12 +83,12 @@ let ineq op (ma, mi, pa, pre) =
           else [ (Lt, vstr (m + 1) 0 0) ]
       | Eq -> exact (ma, mi, pa, pre))
 
-(* A comparator names a precedence, which the semver crate matches on alone
-   (matches_exact and its siblings, eval.rs), while [compare] also orders
-   build metadata.  So each bound becomes the version of that precedence the
-   order puts at the right end: the build-less one, which is the least, for
-   >= and <, and the greatest, a build no version carries, for > and <=;
-   = is the two together. *)
+(* The semver crate matches a comparator on precedence alone (matches_exact
+   and its siblings, eval.rs), while [compare] also orders build metadata.
+   So each bound becomes the version of that precedence at the right end
+   of the order: the build-less one, the least, for >= and <; the
+   greatest, a build no version carries, for > and <=.  = is the two
+   together. *)
 let bounds (r : req) : req =
   List.concat_map
     (function
@@ -228,7 +228,7 @@ let req_ok (s : string) : bool =
     !i = n)
   else comparators ()
 
-(* a component, which the semver crate reads as a u64 *)
+(* the semver crate reads a component as a u64 *)
 let num_ok d =
   d <> ""
   && String.for_all (fun c -> c >= '0' && c <= '9') d

@@ -16,32 +16,30 @@ module Make (Encoding : Encoding.S) : sig
   val root : state -> string * string
   val root_features : state -> Cargo_query.features
 
-  (* the crate version's slots and feature definitions, which is all
-     parents reads of it *)
   val slots_and_fdefs :
     state -> string * string -> Cargo.SlotRel.t * Cargo.FeatureDefinitionRel.t
 
-  (* the manifest record a slot name's dependency came from, for choose's
-     walk over its candidates: the name carries the dependency but not the
-     parsed requirement the comparator reads *)
   val slot_dep : state -> Cargo.DependencyRecord.t -> Cargo_parse.dep option
+  (** [slot_dep st d] is the manifest record [d] came from, for choose's walk
+      over its candidates: [d] carries the dependency but not the parsed
+      requirement the comparator reads. *)
 
-  (* how many (name, version) pairs PubGrub has asked the dependencies of *)
   val dependency_lookups : state -> int
+  (** how many (name, version) pairs PubGrub has asked the dependencies of *)
 
-  (* whether (n, v) fits the toolchain resolver v3 ranks against; every
-     version does when there is none *)
   val msrv_fits : state -> string * string -> bool
+  (** [msrv_fits st (n, v)] is whether [(n, v)] fits the toolchain resolver v3
+      ranks against; every version does when there is none. *)
+
   val empty_inst : state -> Cargo.coq_Inst
   val dependees : state -> Reduced.Package.t -> Reduced.Dependee.t list
 
-  (* the dependency the owner's fibre holds at a site, which is what a slot
-     name carries: the order replay reads raw manifest records, which
-     slots_of has not merged, so the name is taken from the fibre.  None for
-     a second site with the same ask as one before it, which the slot rule
-     merged into that one's slot. *)
   val site_data :
     state -> string * string -> Cargo.Site.t -> Cargo.DependencyRecord.t option
+  (** [site_data st p k] is the dependency [p]'s fibre holds at site [k]. The
+      order replay reads raw manifest records, which slots_of has not merged, so
+      the name is taken from the fibre. None for a second site with the same ask
+      as one before it, which the slot rule merged into that one's slot. *)
 
   val tag :
     state -> Cargo.Reduction.Name.t -> Cargo.Reduction.Version.t -> PVersion.t

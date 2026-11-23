@@ -1,7 +1,7 @@
 module Cache = Pac_common.Cache
 
-(* What the parser makes of a file is a function of the file's bytes and
-   of the parser alone, so an entry is keyed by a digest of the bytes. *)
+(* keyed by a digest of the bytes: the parse is a function of them and of
+   the parser alone *)
 let load ~cache ~reject ~index n =
   let path = Cargo_parse.crate_path ~index n in
   if not (Sys.file_exists path) then ([], false)

@@ -20,9 +20,8 @@ module Make (Encoding : Encoding.S) = struct
       r_reads = [ n ];
     }
 
-  (* One solve's archive, request and memo tables.  Every table is keyed as
-     narrowly as it is because this record is: a second solve builds its
-     own, so no answer outlives the archive and root it was computed for. *)
+  (* One record per solve, so no memo outlives the archive and root it was
+     computed for. *)
   type state = {
     ar : Archive.t;
     rc : string * string;
@@ -35,7 +34,6 @@ module Make (Encoding : Encoding.S) = struct
     name_sets : (string, Cargo.PackageSet.t) Hashtbl.t;
     name_versions : (string, Cargo.VSet.t) Hashtbl.t;
     msrv : (string * string, bool) Hashtbl.t;
-    (* a name's support pairs by feature, which support_at builds sets of *)
     support_pairs_at :
       (string, (string, ((string * string) * string) list) Hashtbl.t) Hashtbl.t;
     supports : (string * string, Cargo.SupportRel.t) Hashtbl.t;
@@ -46,9 +44,9 @@ module Make (Encoding : Encoding.S) = struct
     (* the tagged list, not just the untagged one, has to be memoized:
        PubGrub asks a name for its versions at every propagation step *)
     pg_vers : (Cargo.Reduction.Name.t, PVersion.t list) Hashtbl.t;
-    (* at each decision PubGrub's dependency_incomps asks for the
-       dependencies of the decided version's neighbours, once per
-       dependency, to widen each incompatibility's range *)
+    (* at each decision PubGrub's dependency_incomps asks the dependencies
+       of the decided version's neighbours again, once per dependency, to
+       widen each incompatibility's range *)
     pg_deps :
       ( Cargo.Reduction.Name.t * Cargo.Reduction.Version.t,
         (Cargo.Reduction.Name.t * Resolver.Ranges.t) list )
@@ -86,8 +84,6 @@ module Make (Encoding : Encoding.S) = struct
   let meta st n v = Archive.meta st.ar n v
   let versions_of st n = Archive.versions_of st.ar n
 
-  (* a version's support pairs, one per key of its feature table, which
-     with_implicit_features has completed *)
   let support_pairs p (m : Cargo_parse.ver) =
     List.map (fun (f, _) -> (p, f)) m.Cargo_parse.v_feats
 
@@ -140,8 +136,6 @@ module Make (Encoding : Encoding.S) = struct
     Tbl.memo st.name_sets n (fun () ->
         Cargo.PackageSet.ofList (List.map (fun v -> (n, v)) (versions_of st n)))
 
-  (* the Vq the dependees lookups take, Source.versions at a name: loaded
-     whole, as name_set is *)
   let name_versions st (m : string) : Cargo.VSet.t =
     Tbl.memo st.name_versions m (fun () -> Cargo.VSet.ofList (versions_of st m))
 
@@ -154,10 +148,9 @@ module Make (Encoding : Encoding.S) = struct
             | None -> true
             | Some m -> msrv_ok rustc m.Cargo_parse.v_msrv)
 
-  (* the support relation at a name and feature -- Lookup.supportAt n f,
-     which versions_lookupFeaturePackage reads -- from its versions' support
-     pairs.  Memoized for the same reason name_set is: load_name takes a name
-     whole, so this cannot grow once it has been asked. *)
+  (* Lookup.supportAt n f, which versions_lookupFeaturePackage reads.  Safe
+     to memoize: load_name takes a name whole, so this cannot grow once
+     asked. *)
   let support_at st (n : string) (f : string) : Cargo.SupportRel.t =
     Tbl.memo st.supports (n, f) (fun () ->
         let by_feature =
@@ -176,9 +169,8 @@ module Make (Encoding : Encoding.S) = struct
         in
         Cargo.SupportRel.ofList (Tbl.find_list by_feature f))
 
-  (* every lookup theorem carries the request (granularity, default, rc,
-     fs_r) whole, so its instance differs from this one only in the
-     relations it names *)
+  (* every lookup theorem carries the request whole, so its instance
+     differs from this one only in the relations it names *)
   let empty_inst st : Cargo.coq_Inst =
     {
       Cargo.inst_real = Cargo.PackageSet.empty;
@@ -192,9 +184,6 @@ module Make (Encoding : Encoding.S) = struct
       inst_rootFeats = st.rfeats;
     }
 
-  (* one branch per
-     versions_lookup{Root,Granular,FeaturePackage,Slot,Decision,Class}, each
-     filling in the components its theorem names and nothing else *)
   let versions st (tn : Cargo.Reduction.Name.t) : Cargo.Reduction.Version.t list
       =
     let call i = Reduced.VSet.elements (Cargo.Reduction.versions i tn) in
@@ -221,13 +210,10 @@ module Make (Encoding : Encoding.S) = struct
         in
         call { e with inst_real = repo; inst_links = links }
 
-  (* one branch per
-     dependees_lookup{Root,Granular,FeaturePackage,Slot,Decision}, the
-     repository read through name_versions alone; the fall-through is
-     dependees_reduceDepsInert, empty.  A crate version's reads are all
-     loaded before it answers, an optional slot's dependee too, so that which
-     names are loaded, and so a links value's declarers so far, does not
-     turn on which ranges the lookup evaluates. *)
+  (* The fall-through is dependees_reduceDepsInert.  A crate version's
+     reads are all loaded before it answers, so which names are loaded, and
+     so a links value's declarers so far, does not turn on which ranges the
+     lookup evaluates. *)
   let dependees st (p : Reduced.Package.t) : Reduced.Dependee.t list =
     let call i =
       Reduced.DependeeSet.elements
@@ -263,15 +249,13 @@ module Make (Encoding : Encoding.S) = struct
             if Cargo.sSite sd = k then Some sd else None)
           (Cargo.SlotRel.elements (fibres_of st p).r_slots))
 
-  (* the preference must land on both names whose candidates are crate
-     versions: CFeaturePackage carries WOrig as CGranular does, and whichever of
-     the two is decided first fixes the version (a decided CFeaturePackage
-     entails its CGranular; choose gives a later CFeaturePackage its CGranular's
-     version), so a family left untagged decides by bare semver and the
-     demotion never acts.  A granularity class, which CSlot and CDecision carry,
-     has no standing: cargo ranks the versions a dependency admits and not
-     their granularity classes, and which one the ranked walk lands on
-     depends on what is already activated, which only choose can see. *)
+  (* The tag must land on both names whose candidates are crate versions.
+     Whichever of CGranular and CFeaturePackage is decided first fixes the
+     version, so a family left untagged decides by bare semver and the
+     demotion never acts.  A granularity class, which CSlot and CDecision
+     carry, is not tagged: cargo ranks the versions a dependency admits,
+     not their classes, and which class the ranked walk lands on depends
+     on what is already activated, which only choose can see. *)
   let tag st (tn : Cargo.Reduction.Name.t) (w : Cargo.Reduction.Version.t) :
       PVersion.t =
     match (tn, w) with
@@ -281,11 +265,11 @@ module Make (Encoding : Encoding.S) = struct
         { PVersion.msrv = msrv_fits st (n, v); v = w }
     | _ -> { PVersion.msrv = true; v = w }
 
-  (* CClass l's versions may only grow (versions_class_mono), so they are not
-     held: a memo would refuse a declarer loaded later.  The rest of the
-     contract that makes growth safe holds too: its dependees are fixed,
-     being none, and every range onto it is an exact set of listed versions,
-     built by pg_dependencies with of_list from a loaded declarer's own *)
+  (* CClass l's versions may only grow (versions_class_mono), so they are
+     not memoized: a memo would refuse a declarer loaded later.  Growth is
+     safe because its dependees are none and every range onto it is an
+     exact set of listed versions, built by pg_dependencies with of_list
+     from a loaded declarer's own. *)
   let pg_versions st tn =
     match tn with
     | Cargo.Reduction.Name.CClass _ -> List.map (tag st tn) (versions st tn)
