@@ -284,10 +284,9 @@ let opam_cmd =
       ~pubgrub:"PubGrub's own order does, absence last"
   in
   (* the flags opam install itself has for enabling dependencies, and only
-     those: build is true whenever opam solves, since nothing is installed
-     without being built, so there is no --with-build to match.  Each is
-     query-scoped rather than global -- it holds of the names the query
-     asks for and of nothing they pull in. *)
+     those: build is true whenever opam solves, so there is no --with-build
+     to match.  Each is query-scoped: it holds of the names the query asks
+     for and of nothing they pull in. *)
   let with_test =
     Arg.(
       value & flag
@@ -306,8 +305,7 @@ let opam_cmd =
       & info [ "with-dev-setup" ]
           ~doc:"Enable the queried packages' developer-only dependencies.")
   in
-  (* the one global variable that is a fact about opam itself rather than
-     about the host: opam answers it with its own version unless
+  (* opam answers opam-version with its own version unless
      OPAMVAR_opam_version or a variable overrides it, so whoever compares
      against an opam says which one here *)
   let opam_version =
@@ -322,8 +320,8 @@ let opam_cmd =
   (* opam admin's option for the same bindings (env_arg,
      opamAdminCommand.ml), but a variable left out keeps its default rather
      than going undefined, and only the platform's are taken, opam-version
-     having a flag of its own.  A name outside them, or one given twice, is
-     more likely a caller's slip than a request. *)
+     having a flag of its own.  A name outside them, or one given twice,
+     is more likely a caller's slip than a request. *)
   let platform =
     let names = List.map fst Opam_solve.default_platform in
     let bindings =
@@ -760,8 +758,8 @@ let npm_cmd =
              answer: it is resolved all the same, as npm resolves it, and what \
              its edges alone reach is left out.")
   in
-  (* npm-pick-manifest's engines preference, which needs a host to rank
-     against -- npm reads its own and node's, this asks for them *)
+  (* npm-pick-manifest's engines preference needs a host to rank against:
+     npm reads its own and node's, this asks for them *)
   let nodev =
     Arg.(
       value
