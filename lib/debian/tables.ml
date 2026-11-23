@@ -1,6 +1,6 @@
 (* Debian's compare is Eq on distinct strings: Policy 5.6.12 reads 1.0 and
    1.00, or 0:1 and 1, as one version.  The model needs Eq only on equal
-   strings, so every version goes through Version.Debian.canonical first.
+   strings, so every version is put in canonical form first.
    [nver] keeps the stanza's own string for printing and queries. *)
 module DebianVersionOT = Pac_common.Ot.Make (struct
   type t = string
