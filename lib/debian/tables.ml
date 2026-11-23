@@ -1,8 +1,7 @@
-(* The model's compare must be Eq only on equal strings.  Debian's is Eq on
-   distinct ones: Policy 5.6.12 reads 1.0 and 1.00, or 0:1 and 1, as one
-   version.  So every version goes through Version.Debian.canonical before
-   it reaches the model.  The stanza's own string is kept in [nver], for
-   printing and for queries. *)
+(* Debian's compare is Eq on distinct strings: Policy 5.6.12 reads 1.0 and
+   1.00, or 0:1 and 1, as one version.  The model needs Eq only on equal
+   strings, so every version goes through Version.Debian.canonical first.
+   [nver] keeps the stanza's own string for printing and queries. *)
 module DebianVersionOT = Pac_common.Ot.Make (struct
   type t = string
 
@@ -158,10 +157,9 @@ module Make (AP : ARCH) : S = struct
     nver : string;
   }
 
-  (* ~recommends false is apt's --no-install-recommends.  No Recommends is
-     read, so every Soft clause is empty and unreachable. *)
   let normalize ~recommends (st : Deb_packages.stanza) : nstanza =
     let _, arch = Apt_args.stanza_key ~native:AP.native st in
+    (* apt reads all+same as no: arch:all content is arch-invariant *)
     let ncls =
       match st.multi_arch with
       | Some "foreign" -> MultiarchDebian.Foreign
@@ -182,9 +180,8 @@ module Make (AP : ARCH) : S = struct
           st.provides;
       nconfs = List.map matom_of st.conflicts;
       (* apt marks the package named apt Essential and Important whatever
-         its stanza says (deblistparser.cc UsePackage,
-         pkgCacheGen::ForceEssential defaults to "apt").  Its solver ranks
-         providers on those flags. *)
+         its stanza says (pkgCacheGen::ForceEssential, deblistparser.cc
+         UsePackage) *)
       ness = st.essential || st.package = "apt";
       nimp = st.important || st.package = "apt";
       nprio = st.priority;
@@ -205,16 +202,11 @@ module Make (AP : ARCH) : S = struct
 
   type tables = {
     eager : eager;
-    (* The watch lists apt's Reject propagation walks, keyed by the bare name
-       as the field writes it.  Built from the field text, so no clause is
-       parsed.  Lazy, since only the tool order asks. *)
+    (* Lazy: only the tool order asks.  The reverse tables are keyed by the
+       bare name as the field writes it, so no clause is parsed for them. *)
     rev_dep_table : (string, MultiarchDebian.Package.t list) Hashtbl.t Lazy.t;
     rev_conf_table : (string, MultiarchDebian.Package.t list) Hashtbl.t Lazy.t;
-    (* The binaries of each source name, for [obsolete].  Only the tool order
-       asks. *)
     source_table : (string, nstanza list) Hashtbl.t Lazy.t;
-    (* [ordered_clauses] is asked again by every depender and by the
-       rejection cascade. *)
     oc_cache :
       ( MultiarchDebian.Package.t,
         (bool
@@ -251,9 +243,7 @@ module Make (AP : ARCH) : S = struct
     in
     go 0 alts
 
-  (* One bare name per alternative, cut before any version or architecture
-     qualifier.  A folded field's continuation lines are joined with "\n",
-     so a name can follow one. *)
+  (* a folded field's continuation lines are joined with "\n" *)
   let field_names fields =
     let blank c = c = ' ' || c = '\t' || c = '\n' in
     List.concat_map
@@ -316,12 +306,10 @@ module Make (AP : ARCH) : S = struct
       oc_cache = Hashtbl.create 4096;
     }
 
-  (* Of two stanzas at one version apt keeps the first read, Provides and
-     all.  An arch:all stanza is a version of its own to apt (Version::All),
-     but here a package has one version.  So an arch:all stanza and its
-     native twin are one version.  Its Provides are both stanzas', in the
-     stanza as in providers_table.  Its other fields are the later
-     stanza's. *)
+  (* Of two stanzas at one version apt keeps the first read.  An arch:all
+     stanza is a version of its own to apt (Version::All), but here a
+     package has one version, so it and its native twin merge: both
+     stanzas' Provides, the later stanza's other fields. *)
   let build_tables ~recommends (index : Deb_packages.stanza list) : tables =
     let versions_table = Hashtbl.create 65536
     and stanza_table = Hashtbl.create 65536
@@ -362,9 +350,9 @@ module Make (AP : ARCH) : S = struct
         && Version.Debian.compare (snd s.nsrc) (snd stz.nsrc) > 0)
       (find_list (Lazy.force tables.source_table) (fst stz.nsrc))
 
-  (* Only a lookup at the stanza's own package reads its clauses, so the
-     parse waits for one.  Provides cannot wait: providers_table is a
-     preimage that no clause of the asking package reaches. *)
+  (* Only a lookup at the stanza's own package reads its clauses.  Provides
+     cannot wait like this: providers_table is a preimage that no clause of
+     the asking package reaches. *)
   let clauses_of (stz : nstanza) =
     match stz.nclauses with
     | Some c -> c
@@ -376,12 +364,11 @@ module Make (AP : ARCH) : S = struct
   let deps_of stz = fst (clauses_of stz)
   let recs_of stz = snd (clauses_of stz)
 
-  (* Control-file order, Depends before Recommends.  That is the order apt's
-     Propagate walks the watches of a package that just became true, and so
-     the order its work items enter the heap.  A one-alternative Depends has
-     no Disjunct package.  Its work item, when it has one, is the
-     alternative's Selector, which the caller resolves: a Selector exists
-     only where a Provides matches the atom. *)
+  (* Control-file order, Depends before Recommends: the order apt's Propagate
+     walks a package's watches, and so the order its work items enter the
+     heap.  A one-alternative Depends has no Disjunct package.  Its name is
+     the alternative's Selector, or its Orig name where no Provides matches
+     the atom, which the caller decides. *)
   let ordered_clauses tables (p : MultiarchDebian.Package.t) :
       (bool
       * MultiarchDebian.Debian.Reduction.Name.t
@@ -395,8 +382,8 @@ module Make (AP : ARCH) : S = struct
           | None -> []
           | Some stz ->
               let b = snd (fst p) in
-              (* A clause is named by its atom set, so a | a, or
-                 a (>= 1.0) | a (>= 1.00), is one atom and a direct edge. *)
+              (* a clause's name is its atom set, so a | a, or
+                 a (>= 1.0) | a (>= 1.00), is one atom *)
               let mk opt synth alts =
                 let ma = MultiarchDebian.Reduction.reduceClause b alts in
                 ( opt,
@@ -468,8 +455,6 @@ module Make (AP : ARCH) : S = struct
       | MultiarchDebian.Debian.Reduction.Name.Selector a ->
           Format.fprintf fmt "<sel %a>" pp_atom a
 
-    (* The core block lists clauses side by side, so unlike [pp] this spells
-       each one out. *)
     let pp_core fmt n =
       let alts =
         Format.pp_print_list

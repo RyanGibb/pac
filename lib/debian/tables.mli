@@ -12,7 +12,6 @@ end
 
 type stats = { names : int; versions : int }
 
-(* What the replay is written against, whatever the architectures. *)
 module type S = sig
   module APx : sig
     module Architecture : sig
@@ -30,9 +29,6 @@ module type S = sig
       module type of
         Pac.MultiarchDebian (Pac_common.Ot.Str) (DebianVersionOT) (APx)
 
-  (* apt files an arch:all package at the native architecture and reads
-     all+same as no, since arch:all content is arch-invariant.  Depends and
-     Recommends stay as field text until the first lookup parses them. *)
   type nstanza = {
     npkg : MultiarchDebian.Package.t;
     ncls : MultiarchDebian.coq_Class;
@@ -43,22 +39,20 @@ module type S = sig
       option;
     nprovs : (string * MultiarchDebian.Debian.coq_DTop) list;
     nconfs : MultiarchDebian.Atom.t list;
-    (* apt ranks the providers of a name by these. *)
     ness : bool;
     nimp : bool;
     nprio : int;
     nsrc : string * string;
-    (* apt keeps an arch:all version apart from its native twin
-       (Version::All), whichever architecture npkg files it under. *)
+    (* npkg files an arch:all stanza at the native architecture.  apt keeps
+       it apart from its native twin (Version::All). *)
     nall : bool;
-    (* The stanza's own Version, for printing and for queries.  npkg's is
-       the canonical form. *)
+    (* the stanza's own string, where npkg's version is the canonical form *)
     nver : string;
   }
 
   type tables
 
-  (* All a cache need keep.  The rest is rebuilt from it on demand. *)
+  (* all a cache need keep: the rest is rebuilt from it on demand *)
   type eager
 
   val eager : tables -> eager
@@ -66,10 +60,10 @@ module type S = sig
   val stats : tables -> stats
   val stanza : tables -> MultiarchDebian.Package.t -> nstanza option
 
-  (* The versions of the package [(name, arch)]. *)
+  (* the package is [(name, arch)] *)
   val versions_of : tables -> string * string -> string list
 
-  (* Every [(arch, version)] of the group [name]. *)
+  (* the members are [(arch, version)] *)
   val group_members : tables -> string -> (string * string) list
 
   val providers :
@@ -77,12 +71,11 @@ module type S = sig
     string ->
     (MultiarchDebian.Package.t * MultiarchDebian.Debian.coq_DTop) list
 
-  (* Keyed by the bare name as the field writes it. *)
+  (* keyed by the bare name as the field writes it *)
   val dependers : tables -> string -> MultiarchDebian.Package.t list
   val conflicters : tables -> string -> MultiarchDebian.Package.t list
 
-  (* max_int for an atom the clause does not list, which cannot arise for a
-     name introduced from that clause. *)
+  (* max_int for an atom the clause does not list *)
   val atom_pos :
     MultiarchDebian.Debian.Clause.t -> MultiarchDebian.Debian.Atom.t -> int
 

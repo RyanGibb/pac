@@ -18,10 +18,9 @@ type stanza = {
   source : string * string;
 }
 
-(* apt's pkgCache::State::VerPriority, required(1) .. extra(5), with the
-   smaller rank preferred.  A missing Priority reads as extra.  apt leaves
-   zero there, which would sort above required, but no stanza of a Debian
-   index omits the field. *)
+(* apt's pkgCache::State::VerPriority, required(1) .. extra(5), smaller
+   preferred.  apt leaves zero for a missing Priority, which would sort
+   above required, but no Debian index omits the field. *)
 let priority_rank = function
   | "required" -> 1
   | "important" -> 2
@@ -31,9 +30,8 @@ let priority_rank = function
 
 let priority_lowest = 5
 
-(* What apt's StringToBool (pkgTagSection::FindFlag) reads as yes, given
-   lower-cased: one of these words, or a string strtol reads as 1 in base
-   0. *)
+(* apt's StringToBool (pkgTagSection::FindFlag): these words, or a string
+   strtol reads as 1 in base 0 *)
 let flag_yes = function
   | "yes" | "true" | "with" | "on" | "enable" -> true
   | s ->
@@ -50,8 +48,6 @@ let flag_yes = function
       String.ends_with ~suffix:"1" s
       && String.for_all (( = ) '0') (String.sub s 0 (String.length s - 1))
 
-(* String.trim also drops the "\n" parse_lines joins a folded field's
-   continuation lines with (Policy 5.1). *)
 let split_on c s = String.split_on_char c s |> List.map String.trim
 
 (* Two-character operators first, so ">" is not read off ">=".  The
@@ -72,7 +68,7 @@ let parse_atom s =
   let cut mark s =
     match String.index_opt s mark with Some i -> String.sub s 0 i | None -> s
   in
-  (* :all names nothing: see [all_qualified]. *)
+  (* :all names nothing: see [all_qualified] *)
   let split_qual n =
     match String.index_opt n ':' with
     | None -> (n, Unqual)
@@ -84,9 +80,8 @@ let parse_atom s =
         | "all" -> ("", Unqual)
         | a -> (underlying, ExplicitArch a))
   in
-  (* '(op ver)' precedes '[archs]' and '<profiles>' (Policy 7.1), so '[' and
-     '<' are cut only when there is no '('.  A cut at '<' inside the parens
-     would eat the '<<' operator. *)
+  (* '(op ver)' precedes '[archs]' and '<profiles>' (Policy 7.1).  '<' is
+     cut only when there is no '(', or it would eat the '<<' operator. *)
   match String.index_opt s '(' with
   | None ->
       let name, aqual = split_qual (String.trim (cut '[' (cut '<' s))) in
@@ -114,11 +109,11 @@ let parse_atom s =
       if name = "" then None
       else Some { name; aqual; constr = Some (op, String.trim v) }
 
-(* Counts the alternatives parse_atom finds no name in: an empty one, one
-   opening on a qualifier, or, with no version to cut the name at, one
-   opening on a restriction.  apt reads each as an error in the index.
-   Counted as the stanza is read, since the parse waits for a lookup.  An
-   empty clause is not counted, as parse_depends skips it. *)
+(* apt reads an alternative with no name as an error in the index: an empty
+   one, or one opening on a qualifier or, with no version to cut the name
+   at, on a restriction.  Counted as the stanza is read, since the parse
+   waits for a lookup.  An empty clause is not counted: parse_depends skips
+   it. *)
 let nameless_alternatives field =
   let n = String.length field and count = ref 0 in
   let ws c = c = ' ' || c = '\t' || c = '\n' || c = '\r' in
@@ -168,12 +163,11 @@ let parse_depends_fields fields = List.concat_map parse_depends fields
 (* Policy defines no :all qualifier, and deb-control(5) allows only an
    architecture name or any.  dpkg reads foo:all as foo at the native
    architecture (lib/dpkg/depcon.c:73-75).  apt keeps it as a dependency on
-   the architecture all (deblistparser.cc:853), where it files no package
-   (pkgcachegen.cc:674).  A stanza with one in a relationship field is
-   refused as out of scope.  Dropping the atom alone would lose a Conflicts
-   entry or a one-alternative clause.  Checked as the stanza is read, since
-   the parse waits for a lookup.  A field is split only where ":all"
-   occurs. *)
+   the architecture all (deblistparser.cc:853), where no package is filed,
+   since arch:all is filed at the native architecture (pkgcachegen.cc:674).
+   A stanza with one is refused: dropping the atom alone would lose a
+   Conflicts entry or a one-alternative clause.  Checked as the stanza is
+   read, since the parse waits for a lookup. *)
 let all_qualified field =
   let n = String.length field in
   let rec mentions i =
@@ -208,8 +202,7 @@ let all_qualified field =
        (String.split_on_char ',' field)
 
 (* Policy 7.1 allows alternatives only in the Depends family, and dpkg
-   refuses one elsewhere (lib/dpkg/fields.c:681-686).  An entry with one is
-   dropped. *)
+   refuses one elsewhere (lib/dpkg/fields.c:681-686) *)
 let parse_conflicts ~reject field =
   split_on ',' field
   |> List.filter_map (fun s ->
@@ -220,13 +213,12 @@ let parse_conflicts ~reject field =
       | a -> a)
 
 (* Policy 7.5 gives a Provides no architecture qualifier.  dpkg parses one
-   anyway (lib/dpkg/fields.c:534).  apt lands m:b at b whatever the
-   provider's class (ParseProvides, deblistparser.cc:902-910).  dpkg keeps
-   the provider's class (deparchsatisfied, lib/dpkg/depcon.c:55-81).  So a
-   qualified entry is dropped as out of scope.  Only "=" provides exist
-   (Policy 7.5).  apt drops any other entry with a warning and keeps the
-   rest of the stanza.  Reading it as unversioned would be more permissive
-   than apt. *)
+   anyway (lib/dpkg/fields.c:534), and apt and dpkg then differ: apt lands
+   m:b at b whatever the provider's class (ParseProvides,
+   deblistparser.cc:902-910), dpkg keeps the provider's class
+   (deparchsatisfied, lib/dpkg/depcon.c:55-81).  So a qualified entry is
+   dropped.  Only "=" provides exist (Policy 7.5): apt drops any other with
+   a warning and keeps the rest of the stanza. *)
 let parse_provides ~reject field =
   split_on ',' field
   |> List.filter_map (fun s ->
@@ -239,7 +231,7 @@ let parse_provides ~reject field =
           reject ();
           None)
 
-(* apt warns on any other value and reads it as no. *)
+(* apt warns on any other value and reads it as no *)
 let multi_arch_known = function
   | "no" | "same" | "foreign" | "allowed" -> true
   | _ -> false
@@ -247,9 +239,8 @@ let multi_arch_known = function
 (* Of two stanzas of one package and Architecture whose versions compare
    equal, apt keeps both when their hashes differ (pkgcachegen.cc:415-445).
    Here a package has one version, the first read.  A later stanza at the
-   same string stays in the index, for the candidate cut and the tables to
-   pass over.  One at another string of the same canonical form is refused
-   here. *)
+   same string is left for the tables to pass over.  One at another string
+   of the same canonical form is refused. *)
 let first_of_class ~read package architecture version =
   let key = (package, architecture, Version.Debian.canonical version) in
   match Hashtbl.find_opt read key with
@@ -258,8 +249,8 @@ let first_of_class ~read package architecture version =
       Hashtbl.add read key version;
       true
 
-(* One pass over the fields, not an assoc lookup per field: an archive is
-   ~69k stanzas.  As in dpkg, field names are case-insensitive (Policy 5.1,
+(* One pass, not an assoc lookup per field: an archive is ~69k stanzas.  As
+   in dpkg, field names are case-insensitive (Policy 5.1,
    lib/dpkg/parse.c:122) and a field given twice refuses the stanza
    (parse.c:128).  So does a missing Architecture (Policy 5.6.8). *)
 let stanza_of_fields ~reject ~read (fs : (string * string) list) : stanza option
@@ -369,9 +360,8 @@ let stanza_of_fields ~reject ~read (fs : (string * string) list) : stanza option
       reject ();
       None
 
-(* Stanzas are built as the file is read.  Holding every line first is 1.27M
-   live strings on a Debian archive, and nothing needs a line once its
-   stanza is closed. *)
+(* line by line: holding a Debian archive's lines first is 1.27M live
+   strings *)
 let parse_lines ~reject ~read input =
   let acc = ref [] and fields = ref [] in
   let flush () =
@@ -406,8 +396,8 @@ let parse_lines ~reject ~read input =
   flush ();
   List.rev !acc
 
-(* One [read] table across the files, so first_of_class sees the whole
-   index. *)
+(* one [read] table across the files, so first_of_class sees the whole
+   index *)
 let parse_all ~reject parse_one sources =
   let read = Hashtbl.create 65536 in
   List.concat_map (parse_one (parse_lines ~reject ~read)) sources
@@ -420,7 +410,6 @@ let parse_files ~reject paths =
       parse (fun () -> input_line ic))
     paths
 
-(* Splits as input_line would read a file of these bytes. *)
 let parse_strings ~reject ss =
   parse_all ~reject
     (fun parse s ->
