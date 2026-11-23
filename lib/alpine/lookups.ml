@@ -92,12 +92,12 @@ module type S = sig
 end
 
 module Make () : S = struct
-  (* Which condition a rule designates is free, and is a performance
-     choice: the rule is materialised only once that condition is selected.
-     Alpine writes the switch name (docs, openrc) first and almost nothing
-     depends on those, where the least positive condition lands on a name
-     most of the archive carries -- so the first-listed positive condition
-     is recorded as the set is built, keyed by the element list, which is
+  (* Which condition a rule designates is free, and a performance choice:
+     the rule is materialised only once that condition is selected.  Alpine
+     writes the switch name (docs, openrc) first and almost nothing depends
+     on those, where the least positive condition lands on a name most of
+     the archive carries.  So the first-listed positive condition is
+     recorded as the set is built, keyed by the element list, which is
      canonical where the set's own representation need not be.  The
      reduction takes the designation as a module, so the table is built
      with it. *)
@@ -142,10 +142,10 @@ module Make () : S = struct
   let ptag (v : string option) : Alpine.coq_PTag =
     match v with Some pv -> Alpine.PVer pv | None -> Alpine.PBare
 
-  (* building the set is also where the rule's first-listed positive
-     condition is offered to [FirstDesignation]; an earlier rule keeps the
-     designation when two rules share a set, so the table does not depend on
-     when it is read *)
+  (* building the set is where the rule's first-listed positive condition
+     is offered to [FirstDesignation].  An earlier rule keeps the
+     designation when two rules share a set, so the table does not depend
+     on when it is read. *)
   let condset_of ds =
     let conds = List.map xdep ds in
     let cs = Alpine.ConditionSet.ofList conds in
@@ -191,9 +191,7 @@ module Make () : S = struct
       dropped = ar.n_dropped;
     }
 
-  (* Architecture is fixed by the index that was loaded.  A repository's
-     APKINDEX is per-arch, so no A: filtering is applied and no cross-arch
-     reasoning is possible here. *)
+  (* a repository's APKINDEX is per-arch, so no A: filtering is applied *)
   let load_index (path : string) : archive =
     let dropped = ref 0 and uninstallable = Hashtbl.create 16 in
     let pkgs =
@@ -236,10 +234,10 @@ module Make () : S = struct
         | None -> ());
         if p.Apk_parse.install_if <> [] then (
           ar.n_iif <- ar.n_iif + 1;
-          (* a rule with no positive condition is left out, and nothing is
-             lost -- apk reaches a rule only from an installed
-             package bearing or providing a condition's name, which falsifies
-             a negated condition unless it is the rule's own package *)
+          (* a rule with no positive condition is left out and nothing is
+             lost: apk reaches a rule only from an installed package bearing
+             or providing a condition's name, which falsifies a negated
+             condition unless it is the rule's own package *)
           if
             List.exists
               (fun (d : Apk_parse.dep) -> not d.Apk_parse.d_neg)
@@ -275,13 +273,12 @@ module Make () : S = struct
     }
 
   (* repoPreimage and provPreimage, built from the archive's tables rather
-     than by filtering a whole-archive instance, which is the only reason a
-     per-lookup sub-instance is cheap.  Lookup.subInst's inst_prio is the k:
-     lines of its repository: provider_priority is apk's preference among
-     the providers of a name, versioned ones included, and preference in
-     this pipeline lives in PVersion.compare, off the archive, but whether
-     it is non-zero also decides whether a provides without a version is
-     selected automatically, which the calculus reads off inst_prio. *)
+     than by filtering a whole-archive instance, which is what makes a
+     per-lookup sub-instance cheap.  Lookup.subInst's inst_prio is the k:
+     lines of its repository.  Preference lives in PVersion.compare, but
+     whether provider_priority is non-zero also decides whether a provides
+     without a version is selected automatically, which the calculus reads
+     off inst_prio. *)
   let preimages_at ar (ns : string list) =
     let repo = ref [] and prov = ref [] in
     List.iter
@@ -337,12 +334,10 @@ module Make () : S = struct
     in
     List.filter (fun r -> Reduction.attachAt inst (n, v) r.designation) cands
 
-  (* Lookup.pkgSubInst: the package's own dependencies, provides entries
-     and install-if rules, and the repository at the names those
-     dependencies mention --
-     together with, per install-if rule the package carries, the rule's
-     declaring name and the names of the conditions it did not designate,
-     and the world, which names the providers without k: it lets be selected *)
+  (* Lookup.pkgSubInst.  Per install-if rule the package carries, the
+     rule's declaring name and the names of the conditions it did not
+     designate are read too, and the world, which names the providers
+     without k: it lets be selected. *)
   let pkg_inst ar (world : Apk_parse.dep list) ((n, v) : string * string) :
       Alpine.coq_Inst =
     match Hashtbl.find_opt ar.meta (n, v) with
@@ -389,11 +384,10 @@ module Make () : S = struct
           inst_prio = prio;
         }
 
-  (* Lookup.rootSubInst: the world set and the repository at the names it
-     mentions.  Every install-if rule is carried by a package, so the root
-     reads no part of the rule table.  The world is the query's
-     arguments and nothing else: this resolves from an empty root rather
-     than from an existing /etc/apk/world. *)
+  (* Lookup.rootSubInst.  Every install-if rule is carried by a package, so
+     the root reads no part of the rule table.  The world is the query's
+     arguments alone: this resolves from an empty root rather than from an
+     existing /etc/apk/world. *)
   let root_inst ar (world : Apk_parse.dep list) : Alpine.coq_Inst =
     let repo, prov, prio =
       preimages_at ar
@@ -448,14 +442,14 @@ module Make () : S = struct
     | Reduction.Name.Orig s -> Format.fprintf fmt "%s" s
 
   (* The rank an unversioned-provider disjunction's branches are compared
-     on: the k: line where a provider carries one; [rank_unranked] below
-     all of them where it does not, since apk-package(5) says such a
-     provider is not selected automatically and encReq admits it only when
-     the world names its owner; [rank_pkg] for the branch holding the
-     name's own versions, above every unversioned provider because those
-     offer no version at the name and apk's first key between providers it
-     has not disqualified is the offered version; and [rank_none] for a
-     branch that offers nothing. *)
+     on.  The k: line where a provider carries one.  [rank_unranked] below
+     all of them where it does not: apk-package(5) says such a provider is
+     not selected automatically, and encReq admits it only when the world
+     names its owner.  [rank_pkg] for the branch holding the name's own
+     versions, above every unversioned provider, since those offer no
+     version at the name and apk's first key between providers it has not
+     disqualified is the offered version.  [rank_none] for a branch that
+     offers nothing. *)
   let rank_pkg = max_int
   let rank_unranked = -1
   let rank_none = min_int
@@ -464,8 +458,8 @@ module Make () : S = struct
     match Hashtbl.find_opt ar.prio q with Some k -> k | None -> rank_unranked
 
   (* apk's provider_priority defaults to 0 for a package with no k: line,
-     and the field is the package's own, read off whichever package offers
-     the name -- a provider and a package claiming the name itself alike. *)
+     and is read off whichever package offers the name, a provider and a
+     package claiming the name itself alike *)
   let prio_of ar (q : string * string) : int =
     match Hashtbl.find_opt ar.prio q with Some k -> k | None -> 0
 
@@ -484,8 +478,7 @@ module Make () : S = struct
         | _ -> None)
     | _ -> None
 
-  (* The alternative a synthetic version selects, and whether it is the last
-     one -- the last alternative is the only one that is not a provider. *)
+  (* the last alternative is the only one that is not a provider *)
   let rec alt_at (fs : PackageFormula.coq_Formula list) (i : Pac.nat) :
       (PackageFormula.coq_Formula * bool) option =
     match (fs, i) with
@@ -505,17 +498,16 @@ module Make () : S = struct
 
   (* apk's compare_providers (solver.c): the version offered at the name
      [pv], provider_priority [rank], then index order [ord], as
-     select_package keeps the first provider it meets; the newer-own-version
-     key (solver.c:651-661) never separates packages an index lists once,
-     and the solver-state keys (solver.c:578-595) only rank a provider apk
-     has not disqualified above one it has, which PubGrub's ranges and
-     backtracking do.  Among other
-     [Idx] alternatives the earliest wins, so an install-if fires only once
-     its conditions hold.  The keys ride on the version, as a comparator
-     sees no name.  [tag] sets them from the (name, version) pair for the
-     versions lookup and every range alike, so the order stays total and
-     agrees with any range's tags.  [bot] is greatest, so a name only a
-     negated requirement reaches is left out. *)
+     select_package keeps the first provider it meets.  The
+     newer-own-version key (solver.c:651-661) never separates packages an
+     index lists once, and the solver-state keys (solver.c:578-595) only
+     rank a provider apk has not disqualified above one it has, which
+     PubGrub's ranges and backtracking do.  Among [Idx] alternatives the
+     earliest wins, so an install-if fires only once its conditions hold.
+     The keys ride on the version, as a comparator sees no name.  [tag]
+     sets them from the (name, version) pair for the versions lookup and
+     every range alike, so the order stays total.  [bot] is greatest, so a
+     name only a negated requirement reaches is left out. *)
   module PVersion = struct
     type t = {
       pv : string option;
@@ -634,9 +626,8 @@ module Make () : S = struct
 
   module Resolver = FormulaLookups.Resolver
 
-  (* Lookup.versions_lookupOrig: what the versions callback answers, before
-     the tagging PubGrub sees -- the name's own versions and its provides.
-     The encoder reads this at the names a formula negates: a negated
+  (* Lookup.versions_lookupOrig, before the tagging PubGrub sees.  The
+     encoder reads this at the names a formula negates: a negated
      requirement's complement ranges over the versions offered at the name,
      provides included. *)
   let oracle ar (tn : Reduction.Name.name) : PackageFormula.VSet.t =

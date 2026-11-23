@@ -5,8 +5,8 @@ module ApkVersionOT : sig
   val eq_dec : t -> t -> bool
 end
 
-(* ApkVersionMatch: the two constraints a version order cannot express.  Both
-   take the candidate version first and the constraint's operand second. *)
+(** ApkVersionMatch: the two constraints a version order cannot express. Both
+    take the candidate version first and the constraint's operand second. *)
 module PM : sig
   val prefix : string -> string -> bool
   val hash : string -> string -> bool
@@ -37,11 +37,12 @@ module type S = sig
   val stats : archive -> stats
   val load_index : string -> archive
 
-  (* the world's names no package of the index is or provides, which apk
-     reports as "no such package" before it solves: it has nothing to select
-     for them.  A package it will not install still names one, and a
-     negated atom asks for nothing. *)
   val no_such_package : archive -> Apk_parse.dep list -> string list
+  (** the world's names no package of the index is or provides, which apk
+      reports as "no such package" before it solves: it has nothing to select
+      for them. A package it will not install still names one, and a negated
+      atom asks for nothing. *)
+
   val lone_provider : PackageFormula.coq_Formula -> (string * string) option
 
   val alt_at :
@@ -52,15 +53,15 @@ module type S = sig
   val alt_rank : archive -> bool -> PackageFormula.coq_Formula -> int
 
   module PVersion : sig
-    (* [pv] is the version offered at the name being decided, absent for a
-       version that is not a provider candidate at a name (the root, and a
-       disjunction's positional [Idx]). *)
     type t = {
       pv : string option;
       rank : int;
       ord : int;
       v : PackageFormulaReduction.Version.t;
     }
+    (** [pv] is the version offered at the name being decided, absent for a
+        version that is not a provider candidate at a name (the root, and a
+        disjunction's positional [Idx]). *)
 
     val v : t -> PackageFormulaReduction.Version.t
     val bot : t
@@ -97,6 +98,6 @@ module type S = sig
     unit
 end
 
-(* generative, since each application holds the designations of the one
-   index it loads *)
 module Make () : S
+(** generative, since each application holds the designations of the one index
+    it loads *)

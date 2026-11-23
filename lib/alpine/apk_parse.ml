@@ -16,7 +16,6 @@ let comparer c = c = '<' || c = '>' || c = '=' || c = '~'
 let rec index_of c s i b =
   if i < b && s.[i] <> c then index_of c s (i + 1) b else i
 
-(* the first index in [i, b) at which [comparer] is [cmp], else b *)
 let rec index_cmp cmp s i b =
   if i < b && comparer s.[i] <> cmp then index_cmp cmp s (i + 1) b else i
 
@@ -49,12 +48,11 @@ let parse_atom (s : string) (a : int) (b : int) : (dep * bool) option =
         | Some Apk_version.Hash -> Some (d (Op (Apk_version.Hash, ver)), true)
         | Some o -> Some (d (Op (o, ver)), Apk_version.validate ver)
 
-(* Only space and newline separate dependency atoms; a tab does not. *)
+(* only space and newline separate dependency atoms; a tab does not *)
 let atom_end s a b = index_of ' ' s a b
 
-(* the atoms of s.[a, b) pushed onto acc, the last on top; None where
-   apk_blob_pull_deps fails, which for D: makes the package uninstallable
-   and for i: drops the whole rule *)
+(* None where apk_blob_pull_deps fails, which for D: makes the package
+   uninstallable and for i: drops the whole rule *)
 let rec push_deps s a b acc : dep list option =
   if a = b then Some acc
   else if s.[a] = ' ' then push_deps s (a + 1) b acc
@@ -105,9 +103,9 @@ let fresh () =
     a_broken = false;
   }
 
-(* A stanza apk cannot read is still a package of its database, one it
+(* a stanza apk cannot read is still a package of its database, one it
    will not install, so [broken] is told the names it holds a provider of:
-   its own and those of its provides read so far. *)
+   its own and those of its provides read so far *)
 let flush ~reject ~broken a out =
   (match a.a_name with
   | Some n when not a.a_broken ->
@@ -133,7 +131,6 @@ let flush ~reject ~broken a out =
   a.a_prio <- None;
   a.a_broken <- false
 
-(* the value of the field line s.[i, e) *)
 let value s i e = String.sub s (i + 2) (e - i - 2)
 
 (* apk_db_fdb_read (apk-tools src/database.c): stanzas end at a line

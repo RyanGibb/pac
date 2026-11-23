@@ -37,13 +37,12 @@ module Make (Lk : Lookups.S) = struct
     | PackageFormula.FNeg _ -> []
 
   (* apk never asserts a condition false: it installs the augmented package
-     when all the conditions hold and otherwise does nothing at all.
-     PubGrub has to decide the disjunct either way, so the nearest thing is
-     to discharge it on a condition the solution already falsifies -- a
-     positive one whose atom it does not hold, or a negated one whose atom
-     it does -- free, constraining nothing, and to take the augmented
-     package only when it falsifies none.  A negated condition's
-     alternative is doubly negated (encCond). *)
+     when all the conditions hold and otherwise does nothing.  PubGrub has
+     to decide the disjunct either way, so it is discharged on a condition
+     the solution already falsifies (a positive one whose atom it does not
+     hold, or a negated one whose atom it does), constraining nothing, and
+     the augmented package is taken only when it falsifies none.  A negated
+     condition's alternative is doubly negated (encCond). *)
   let choose ar ~install_if ~assigned (tn : PackageFormulaReduction.Name.t)
       (cands : PVersion.t list) =
     let held f =
@@ -103,12 +102,10 @@ module Make (Lk : Lookups.S) = struct
 
   (* PubGrub's own order, fewest candidates first, but for two deferrals: a
      name whose open range still admits ⊥, as for every package formula,
-     and behind it an install-if disjunct.  Such a disjunct exists only once
-     its designated condition has been selected, so the conditions it
-     discharges on have largely settled by the time [choose] sees it.
-     Deferring it behind every other open name settles the rest of them;
-     decided early, it asserts a condition false or installs its package
-     before either is known to be needed. *)
+     and behind it an install-if disjunct.  Decided early, a disjunct
+     asserts a condition false or installs its package before either is
+     known to be needed; deferred behind every other open name, the
+     conditions it discharges on have settled. *)
   let next = FormulaLookups.defer_bot ~last:is_install_if
 
   (* apk rerun on an installed set swaps a provider for a higher-ranked one

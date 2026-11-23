@@ -127,8 +127,8 @@ let token_next st s =
       else parse_digits st s (st.pos + 2) Revision_no
     else invalid st
 
-(* apk_blob_sort: memcmp over the common prefix, then shorter is less --
-   not the length-first apk_blob_compare. *)
+(* apk_blob_sort: memcmp over the common prefix, then shorter is less.  Not
+   the length-first apk_blob_compare. *)
 let blob_sort a b =
   let la = String.length a and lb = String.length b in
   let n = if la < lb then la else lb in
@@ -157,8 +157,8 @@ let token_cmp ta tb =
    match is symmetric, it orders leading-zero components by zero count
    rather than by string, it has no ~hash token, and it accepts versions
    3.0.5 rejects (1.2a3, 1..2).  With ~fuzzy, the right-hand side running
-   out of tokens is equality, which is why ~ is asymmetric and is not a
-   range: 1.0_pre1 ~ 1.0 holds even though 1.0_pre1 < 1.0. *)
+   out of tokens is equality.  So ~ is asymmetric and not a range:
+   1.0_pre1 ~ 1.0 holds even though 1.0_pre1 < 1.0. *)
 let compare_fuzzy a b fuzzy =
   let rec go ta tb =
     if ta.tok = tb.tok && rank ta.tok < rank End then
