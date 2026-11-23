@@ -8,8 +8,9 @@ module Make
 
           val v : t -> PF.Reduction.Version.t
 
-          (* the absent version, tagged: [tag] must give it at every name *)
           val bot : t
+          (** the absent version, tagged: [tag] must give it at every name *)
+
           val compare : t -> t -> int
           val pp : Format.formatter -> t -> unit
         end)
@@ -27,10 +28,6 @@ module Make
 
   type t
 
-  (* [oracle] is the versions lookup at an original name, before tagging;
-     the encoder reads it at the names a formula negates, so it must be
-     complete when asked.  Its answer is memoised except at a [volatile]
-     name, whose versions may grow as the run loads more of the archive. *)
   val create :
     root:N.t * V.t ->
     tag:(PF.Reduction.Name.t -> PF.Reduction.Version.t -> P.t) ->
@@ -38,13 +35,17 @@ module Make
     ?volatile:(N.t -> bool) ->
     unit ->
     t
+  (** [oracle] is the versions lookup at an original name, before tagging; the
+      encoder reads it at the names a formula negates, so it must be complete
+      when asked. Its answer is memoised except at a [volatile] name, whose
+      versions may grow as the run loads more of the archive. *)
 
   val lookups : t -> int
 
-  (* [dependees] is PF.Reduction's dependees lookup at the package, read off
-     the sub-instance the driver builds for it; a thunk, so a package asked
-     about twice builds it once *)
   val process : t -> PF.Package.t -> (unit -> PF.coq_Formula list) -> unit
+  (** [dependees] is PF.Reduction's dependees lookup at the package, read off
+      the sub-instance the driver builds for it; a thunk, so a package asked
+      about twice builds it once *)
 
   val dependees :
     t -> PF.Reduction.Reduced.Package.t -> PF.Reduction.Reduced.Dependee.t list
@@ -64,16 +65,16 @@ module Make
 
   val core : t -> touch:(PF.Reduction.Reduced.Package.t -> unit) -> unit
 
-  (* The core solution back through the proved decoder to the package
-     formula's packages.  Reading the ecosystem's packages off the
-     solution directly would be a further, unproved, decoder, and it is
-     the decoded one the soundness theorem is stated about.  [check] runs
-     the calculus's check on the core solution first, which raises
-     [Pac_common.Check.Failed] on one that fails it. *)
   val solve :
     t ->
     check:bool ->
     touch:(PF.Reduction.Reduced.Package.t -> unit) ->
     (Name.t, Resolver.selection, P.t) Pac_common.Order.hooks ->
     (PF.PackageSet.t * int, Pac_common.Report.explanation) result
+  (** The core solution back through the proved decoder to the package formula's
+      packages. Reading the ecosystem's packages off the solution directly would
+      be a further, unproved, decoder, and it is the decoded one the soundness
+      theorem is stated about. [check] runs the calculus's check on the core
+      solution first, which raises [Pac_common.Check.Failed] on one that fails
+      it. *)
 end

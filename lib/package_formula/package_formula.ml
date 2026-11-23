@@ -79,12 +79,12 @@ struct
     unless_volatile st st.oracle_memo n (fun () -> st.oracle n)
 
   (* A Disjunct name carries its formulas, so comparing two equal names
-     walks both in full, and PubGrub does that on every dependency-list scan
-     and map hit.  Each version's reduction builds its own copy of a
+     walks both in full, and PubGrub does that on every dependency-list
+     scan and map hit.  Each version's reduction builds its own copy of a
      synthetic name shared across versions; one representative per name
      lets [Name.compare] answer equality by pointer.  The map is keyed by
-     NameOT itself, so which names unify is exactly NameOT equality and the
-     order PubGrub sees -- a next hook's pick included -- is unchanged. *)
+     NameOT itself, so which names unify is exactly NameOT equality and
+     the order PubGrub sees is unchanged. *)
   let intern st (m : Reduction.Name.t) : Reduction.Name.t =
     match NameMap.find_opt m st.canon with
     | Some c -> c
@@ -92,10 +92,10 @@ struct
         st.canon <- NameMap.add m m st.canon;
         m
 
-  (* A package can carry thousands of dependees -- one per install-if rule
-     designating it, 1023 for Alpine's docs -- so inserting them one at a
-     time into a sorted-list set is quadratic: group by source first and
-     build each source's set in a single pass. *)
+  (* A package can carry thousands of dependees (one per install-if rule
+     designating it, 1023 for Alpine's docs), so inserting them one at a
+     time into a sorted-list set is quadratic.  Grouped by source first,
+     each source's set is built in one pass. *)
   let record_deprel st (d : Reduced.DependencyRel.t) =
     let by_src = Hashtbl.create 64 in
     List.iter
@@ -197,9 +197,8 @@ struct
          (fun best c -> if rank c < rank best then c else best)
          (List.hd open_names) (List.tl open_names))
 
-  (* [Pp.pp_name] stands a disjunct for its formulas, which the explanations
-     print; the core block lists disjuncts side by side, so it spells each
-     one out, its versions tagged as PubGrub sees them *)
+  (* the core block lists disjuncts side by side, so unlike [Pp.pp_name]
+     this spells each one out, its versions tagged as PubGrub sees them *)
   let rec pp_formula st fmt (f : PF.coq_Formula) =
     match f with
     | PF.FAtom (n, vs) ->
