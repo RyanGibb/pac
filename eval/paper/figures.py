@@ -9,7 +9,8 @@ conf's rows replace an earlier's, as level2.conf's do sources.conf's.
 The default target is the paper's 9pt page.  --thesis lays every figure
 and table out for the thesis instead (a 455pt text block at 12pt, its
 tables rotated onto 731pt at \\footnotesize, unscaled), prints no source
-superscripts, and writes no provenance table, preview or PDFs.
+superscripts, and writes provenance.md but no provenance.tex, preview
+or PDFs.
 
 The outputs land in <out-dir>:
 

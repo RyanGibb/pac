@@ -17,6 +17,7 @@ export CHECK=1
 : "${P_REGRESS:=32}" "${P_REGRESS_MA:=48}" "${P_REGRESS_NPM:=25}" "${P_MCCS_REGRESS:=34}" "${P_ACCEPT:=4}"
 : "${P_LANE:=48}" "${P_DEBIAN:=160}" "${P_MA:=96}" "${P_FUZZ_DEBIAN_REGRESS:=128}" "${P_FUZZ_CARGO:=64}"
 : "${P_REASK:=64}"
+: "${ZSTD:=zstd -T32 -10 -q}"
 : "${SEED_STRAT:=20260927}" "${REPS:=5}" "${PIN=taskset -c 42}" "${LOADSTART:=2.5}" "${LOADMAX:=3.5}"
 # each run's shim or proxy port is PORT0 plus a number of its own, so that
 # runs side by side never share one

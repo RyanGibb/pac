@@ -82,3 +82,4 @@ EOF
 run -o "$BASE/figures.conf" conf
 st figures nix develop ./nix#paper -c python3 eval/paper/figures.py "$BASE/figures.conf" "$BASE/figs" --thesis || exit 1
 [ "$DRY_RUN" = 1 ] || tail -n 1 "$R/figures.log"
+step archive

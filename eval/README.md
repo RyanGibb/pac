@@ -320,17 +320,18 @@ The steps, in order, each a script beside `all.sh`:
 3. `prep.sh`: the queries files.
 4. `regress.sh`: each `controls.sh`, and each regression set under `--regress`.
 5. `laneA.sh` to `laneD.sh` at once: the runs at scale and the fuzz runs, Debian; Alpine and Cargo; npm in its three readings; opam. Each pac timeout of a run at scale is asked again at 3600 s.
-6. `post.sh`: mccs over the opam run again, with the machine otherwise idle.
+6. `post.sh`: mccs over the opam run, once step 5 is done and the machine otherwise idle.
 7. `bench.sh`: the stratified draws and every `bench.sh` step.
 8. `triage.sh`: each `triage.py`, the index totals, and the in-text numbers in `tables/exhibits.txt`.
 9. figures.py `--thesis`, over a conf `all.sh` writes from the base directory and the commit.
+10. `archive.sh`: the run directories, the benchmark's and the rest of the base directory as zstd tarballs in `archive/`, with `SHA256SUMS` and the snapshots' identifiers recomputed.
 
 A step that finished leaves `<step>.done` in the base directory, and is skipped when the line is rerun; a killed `scale.sh` run resumes.
 Each command's output is in `runs/<name>.log`, and its wall time and exit status in `times.tsv`.
 `DRY_RUN=1` prints each command instead of running it.
 
 The last run took about 16 hours on iphito, 8 h 45 min of it step 5 and 6 h 47 min the benchmark.
-figures.py's output is in `<base-dir>/figs`.
+figures.py's output is in `<base-dir>/figs`, `provenance.md` among it.
 
 ## Ecosystem notes
 

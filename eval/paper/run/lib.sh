@@ -14,7 +14,7 @@ finish() {  # <step>
 }
 
 run() {  # [-o <stdout>] [-a <stdout to append to>] [-e <stderr>] <cmd...>
-  local o= a= e=
+  local o='' a='' e=''
   while :; do case $1 in -o) o=$2 ;; -a) a=$2 ;; -e) e=$2 ;; *) break ;; esac; shift 2; done
   if [ "$DRY_RUN" = 1 ]; then printf '%q' "$1"; shift; [ $# = 0 ] || printf ' %q' "$@"; echo "${o:+ > $o}${a:+ >> $a}${e:+ 2> $e}"; return 0; fi
   ( [ -z "$o" ] || exec > "$o"; [ -z "$a" ] || exec >> "$a"; [ -z "$e" ] || exec 2> "$e"; "$@" )
