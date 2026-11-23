@@ -60,10 +60,10 @@ module type S = sig
   val stats : tables -> stats
   val stanza : tables -> MultiarchDebian.Package.t -> nstanza option
 
-  (* the package is [(name, arch)] *)
+  (* the versions of the package [(name, arch)] *)
   val versions_of : tables -> string * string -> string list
 
-  (* the members are [(arch, version)] *)
+  (* every [(arch, version)] of every member of the group [name] *)
   val group_members : tables -> string -> (string * string) list
 
   val providers :
