@@ -5,6 +5,7 @@ module Make
 
   val pick : Archive.t -> string -> PVersion.t list -> PVersion.t
 
-  (* npm's pick for a range over every published version of a name *)
   val pick_in : L.t -> string -> Npm.coq_Range -> string option
+  (** [pick_in st t rg] is npm's pick for [rg] over every published version of
+      [t]. *)
 end

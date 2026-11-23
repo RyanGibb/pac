@@ -14,14 +14,13 @@ module Make () = struct
   module Order = Order.Make (Encoding) (Lookup)
 
   (* A dependee's versions as runs of the name's own sorted versions rather
-     than as one point per version.  The solver tests every version of a name
-     against its range on each assignment and each decision, and a union of
-     points costs a comparison per point, so a wide name under "*" -- 2364
-     versions of @types/node -- made each test quadratic, and that was most
-     of the solve time of a seven-node query.  A run [lo, next) holds exactly
-     the same versions of this name, and the solver considers no others.  A
-     few points cost less than asking for the name's versions, which the
-     solver may never need. *)
+     than one point per version.  The solver tests every version of a name
+     against its range on each assignment and decision, and a union of
+     points costs a comparison per point, so a wide name under "*" (2364
+     versions of @types/node) makes each test quadratic.  A run [lo, next)
+     holds exactly the same versions of this name, and the solver considers
+     no others.  A few points cost less than asking the name's versions,
+     which the solver may never need. *)
   let runs (all : PVersion.t list Lazy.t) (vs : PVersion.t list) :
       Resolver.Ranges.t =
     if List.compare_length_with vs 32 <= 0 then Resolver.Ranges.of_list vs
@@ -81,9 +80,9 @@ module Make () = struct
      leaves out of what it installs only the packages that every path from
      the root reaches through an omitted edge (calc-dep-flags.js, and
      Node.shouldOmit), so they still shape the versions the rest gets.  A
-     copy holds its dependencies, and its peer is what its holder shows: the
-     holder's own copy, or where the holder peers on the name too, what the
-     holder's own holders show.  A copy is a package under one holder. *)
+     copy, a package under one holder, holds its dependencies, and its peer
+     is what its holder shows: the holder's own copy, or where the holder
+     peers on the name too, what the holder's own holders show. *)
   let kept ~dev ~optional ar (root : string * string) r =
     let top = ((fst root, fst root), snd root) in
     let kids = Hashtbl.create 64 and up = Hashtbl.create 64 in
@@ -178,9 +177,9 @@ module Make () = struct
     (* dependencies' memo, whose size is the lookup count the answer reports *)
     let asked = Hashtbl.create 65536 in
     let root_n = Npm.Name.Granular ((fst root, fst root), snd root) in
-    (* Where a name's versions are fixed, a depender's block of versions may
+    (* where a name's versions are fixed, a depender's block of versions may
        run up to the next listed one, as [runs] does for a dependee's, so
-       ranges stay few. *)
+       ranges stay few *)
     let dense n _ _ = not (Lookup.grows st n) in
     let r =
       Resolver.solve ?next:h.Pac_common.Order.next

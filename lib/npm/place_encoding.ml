@@ -89,7 +89,8 @@ module Make () = struct
   module Reduced = Reduction.Reduced
   module ReductionLookup = NpmPlacement.Reduction.Lookup
 
-  (* NpmPlacement's ranges are its own type, as each application of Semver makes one *)
+  (* NpmPlacement's ranges are its own type, as each application of Semver
+     makes one *)
   let xcomp : Npm_version.comparator -> NpmPlacement.coq_Comparator = function
     | Npm_version.Any -> NpmPlacement.CAny
     | Npm_version.Cmp (o, c) -> NpmPlacement.COp (Encoding.xop o, IVer.make c)
@@ -105,7 +106,7 @@ module Make () = struct
     String.concat "/"
       (List.concat_map (fun k -> [ "node_modules"; k ]) (List.rev l))
 
-  (* The orders of the extracted Name and Version, restated: PubGrub compares
+  (* The extracted Name and Version orders restated: PubGrub compares
      versions under every range operation, and the extracted ones measure a
      path's length in unary each time.  [check] compares against them. *)
   let check = Sys.getenv_opt "PAC_NPM_CHECKCMP" <> None

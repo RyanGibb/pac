@@ -12,14 +12,12 @@ type t = {
   cache : string;
   offline : bool;
   reading : Npm_parse.reading;
-  (* The host npm-pick-manifest ranks engines against.  npm always has
-     one, arborist passing process.version as nodeVersion and the CLI its
-     own version as npmVersion, but nothing here can read a node that need
-     not be installed, so an unset half leaves that sub-key untested
-     exactly as checkEngine does for a null version: every candidate then
-     passes and the engine keys tie, leaving deprecated and semver to
-     decide.  A correspondence harness has to supply both, or the two
-     sides rank by different rules. *)
+  (* The host npm-pick-manifest ranks engines against.  npm always has one
+     (arborist passes process.version as nodeVersion, the CLI its own
+     version as npmVersion), but nothing here can read a node that need not
+     be installed, so an unset half leaves that sub-key untested, as
+     checkEngine does for a null version.  A correspondence harness has to
+     supply both, or the two sides rank by different rules. *)
   node : string option;
   npm : string option;
   pkgs : (string, Npm_parse.ver list) Hashtbl.t;
@@ -27,14 +25,11 @@ type t = {
   tags : (string, (string * string) list) Hashtbl.t;
   entry : (string * string, Npm_parse.ver) Hashtbl.t;
   mutable root : Npm_parse.ver option;
-  (* peer dependencies keyed by the directory they name *)
   peer_by_name : (string, (string * string) * Npm_parse.peer) Hashtbl.t;
   mutable n_names : int;
   mutable n_vers : int;
   mutable n_fetched : int;
   mutable n_dropped : int;
-  (* wall time fetching and parsing packuments, which the solve
-     interleaves with *)
   mutable t_parse : float;
 }
 
@@ -79,9 +74,9 @@ let create ?node ?npm ?(reading = `Npm) ~cache ~offline () =
     t_parse = 0.;
   }
 
-(* npm has no bulk index, so a packument is fetched per name and cached;
-   a cached file is reused, which is what makes runs repeatable and lets
-   the tests run with no network at all. *)
+(* npm has no bulk index, so a packument is fetched per name and cached.  A
+   cached file is reused, which makes runs repeatable and lets the tests
+   run with no network. *)
 let escape (n : string) : string =
   String.concat "%2F" (String.split_on_char '/' n)
 
@@ -94,9 +89,8 @@ let slurp f =
   | exception Sys_error _ -> ""
 
 (* curl -f exits 22 on every HTTP error status, so the status itself tells
-   a name the registry lacks, which is normal -- the registry is full of
-   manifests naming packages that were never published -- from a registry
-   that failed to answer. *)
+   a name the registry lacks (normal: manifests name packages never
+   published) from a registry that failed to answer *)
 let curl ~url ~out =
   let code = out ^ ".code" and err = out ^ ".err" in
   let q = Filename.quote in
@@ -120,8 +114,8 @@ let curl ~url ~out =
 let download ar n f =
   Pac_common.Cache.mkdir_p ar.cache;
   (* one scratch file per process: processes sharing a cache fetch the
-     same name at once, and a shared one is renamed away under the other;
-     the rename stays within the directory, so it is atomic *)
+     same name at once, and a shared one would be renamed away under the
+     other.  The rename stays within the directory, so it is atomic. *)
   let tmp = Printf.sprintf "%s.%d.tmp" f (Unix.getpid ()) in
   let url = "https://registry.npmjs.org/" ^ escape n in
   ar.n_fetched <- ar.n_fetched + 1;
@@ -183,10 +177,10 @@ let ver_rank ar (v : Npm_parse.ver) : bool * bool * bool =
   (nd && eng, eng, nd)
 
 (* node-semver compares versions differing only in build metadata equal,
-   and satisfies ignores the metadata, so a range admits both or neither,
-   and npm-pick-manifest tells them apart only by the latest tag
-   (index.js:119-132) or, its sort being stable, packument order: that one
-   is all npm installs, so the only one kept.  A spec that is itself a
+   and satisfies ignores the metadata, so a range admits both or neither.
+   npm-pick-manifest tells them apart only by the latest tag
+   (index.js:119-132) or, its sort being stable, packument order.  That one
+   is all npm installs, so it is the only one kept.  A spec that is itself a
    version npm looks up by semver.clean's key, metadata stripped
    (index.js:108-111); here it is a range like any other. *)
 let one_per_precedence ar (latest : string option) (vs : Npm_parse.ver list) =
@@ -236,13 +230,12 @@ let read_packument ar n f =
            (fun v -> { v with Npm_parse.v_name = n })
            pk.Npm_parse.pk_vers)
 
-(* There is no cone pass: the transitive closure over every version of
-   every dependency is most of the registry, so a packument is fetched
-   only when a sub-instance actually reads that name.  That is sound
-   because a name only ever reaches one through a declaration of a
-   package already loaded -- an exit edge names the key its own
-   intermediate carries, and a peer edge names a directory its own
-   declarer asked for. *)
+(* No cone pass: the transitive closure over every version of every
+   dependency is most of the registry, so a packument is fetched only when
+   a sub-instance reads that name.  Sound because a name is only reached
+   through a declaration of a package already loaded: an exit edge names
+   the key its own intermediate carries, and a peer edge a directory its
+   own declarer asked for. *)
 let load_name ar (n : string) : Npm_parse.ver list =
   match Hashtbl.find_opt ar.pkgs n with
   | Some vs -> vs

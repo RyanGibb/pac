@@ -52,9 +52,8 @@ module Make (Place_encoding : Place_encoding.S) = struct
   let archive st = st.ar
   let depth st = st.depth
 
-  (* The project, which only the root holds, is not the registry's package
-     of its name even at its version: arborist loads devDependencies for the
-     top node alone. *)
+  (* the project is not the registry's package of its name even at its
+     version: arborist loads devDependencies for the top node alone *)
   let meta st (x : NpmPlacement.Occupant.t) =
     match x with
     | NpmPlacement.Occupant.Proj -> Archive.root_meta st.ar
@@ -70,8 +69,8 @@ module Make (Place_encoding : Place_encoding.S) = struct
     Tbl.memo st.repo_of ns (fun () ->
         NpmPlacement.RealPackageSet.unions (List.map (repo_at st) ns))
 
-  (* Dist-tags and npm's reading of "*" shape the range handed to the
-     calculus, as in the npm reading. *)
+  (* dist-tags and npm's reading of "*" shape the range, as in the npm
+     reading *)
   let xdep ar (d : Npm_parse.dep) : NpmPlacement.coq_Dependency =
     {
       NpmPlacement.d_dir = d.Npm_parse.d_dir;
@@ -103,9 +102,8 @@ module Make (Place_encoding : Place_encoding.S) = struct
       inst_rootPeers = [];
     }
 
-  (* The occupant's sub-instance for its edges: its package's manifest.  The
-     versions that decide whether each optional dependency can be met are
-     real_at's, at the package it names once overridden. *)
+  (* the versions deciding whether each optional dependency can be met are
+     real_at's, at the package it names once overridden *)
   let occ_inst st (x : NpmPlacement.Occupant.t) : NpmPlacement.coq_Inst =
     let ds, rs =
       match meta st x with
@@ -127,9 +125,9 @@ module Make (Place_encoding : Place_encoding.S) = struct
           ~deps:(List.map (fun d -> ((m, v), d)) ds)
           ~peers:(List.map (fun r -> ((m, v), r)) rs)
 
-  (* An edge's accepted occupants read only the repository at the package it
-     names, so they are computed once per package and range: acceptsIn over
-     the name's versions, which are computed once per name. *)
+  (* an edge's accepted occupants read only the repository at the package it
+     names, so they are memoized per package and range, over versions
+     memoized per name *)
   let real_at st (n : string) : NpmPlacement.VSet.t =
     Tbl.memo st.real_tbl n (fun () ->
         NpmPlacement.realVersions (repo_at st n) n)
@@ -161,12 +159,11 @@ module Make (Place_encoding : Place_encoding.S) = struct
 
   let key_names st k = Tbl.find_list st.key_names k
 
-  (* A key's placement sub-instance: every package the manifests loaded so
-     far alias to the key, and their versions.  A manifest aliasing another
-     package there grows it, so it is rebuilt then; this is the one place
-     the driver's instance is the explored part of npm's rather than the
-     whole.  A location's and a walk's versions then only grow, which the
-     resolver contract allows. *)
+  (* Every package the manifests loaded so far alias to the key, and their
+     versions.  A manifest aliasing another package there grows it, so it is
+     rebuilt then: the one place the driver's instance is the explored part
+     of npm's rather than the whole.  A location's and a walk's versions
+     then only grow, which the resolver contract allows. *)
   let key_inst st (a : string) : Placement.coq_Inst =
     let ns = key_names st a in
     let g = List.length ns in
@@ -218,11 +215,11 @@ module Make (Place_encoding : Place_encoding.S) = struct
             Hashtbl.replace st.vcache k (g, vs);
             vs)
 
-  (* A name's dependees split by what each part reads, so that the parts are
+  (* A name's dependees split by what each part reads, so that parts are
      shared: an edge's atom reads the location, the edge's kind and key, and
-     its accepted set.  PubGrub asks for the dependees of every version of a
-     location while it widens a decision, and there these differ only in
-     some edges. *)
+     its accepted set.  PubGrub asks the dependees of every version of a
+     location while it widens a decision, and these differ only in some
+     edges. *)
   type part = Atom of string list * string * int * bool * bool
 
   let atom_parts st (lam : string list) (x : NpmPlacement.Occupant.t) =

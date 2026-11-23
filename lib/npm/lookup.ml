@@ -3,8 +3,8 @@ module Tbl = Pac_common.Tbl
 (* npm-pick-manifest takes dist-tags.latest for the range "*" (or an empty
    one) even when it is a prerelease, if it is neither deprecated nor
    refused by the host's engines (lib/index.js, range === '*'), where
-   semver admits no prerelease under "*"; so such a range is read as
-   "* || =latest".  The dependee name's packument decides it, so it is made
+   semver admits no prerelease under "*".  So such a range is read as
+   "* || =latest".  The dependee name's packument decides it, so it is done
    here rather than in the parser, which sees one manifest at a time. *)
 let star_range ar (t : string) (rg : Npm_version.range) : Npm_version.range =
   (* Berry reads * as semver does, so the shared reading admits no
@@ -36,9 +36,10 @@ let own_range ar (d : Npm_parse.dep) =
 module Make (Encoding : Encoding.S) = struct
   open Encoding
 
-  (* The descriptor is the spec as written under the shared reading, where every
-     dependency with it resolves to one version as in Yarn Berry's lockfile;
-     npm resolves each dependency apart, so otherwise there is none. *)
+  (* Under the shared reading the descriptor is the spec as written, and
+     every dependency with it resolves to one version, as in Yarn Berry's
+     lockfile.  npm resolves each dependency apart, so otherwise there is
+     none. *)
   let xdep ar (d : Npm_parse.dep) : Npm.coq_Dependency =
     {
       Npm.d_dir = d.Npm_parse.d_dir;
@@ -73,17 +74,13 @@ module Make (Encoding : Encoding.S) = struct
        packages that read the same names share one set *)
     repo_of : (string list, Npm.RealPackageSet.t) Hashtbl.t;
     vcache : (Npm.Name.name, Npm.Version.version list) Hashtbl.t;
-    (* the optional-dependency verdict, keyed by what decides it *)
     opt_keep : (string * string, bool) Hashtbl.t;
-    (* each package's directories, as far as the solver has looked: the
+    (* each package's directories as far as the solver has looked: the
        intermediates its granular node and its directories point to, and the
        directory each of its links resolves into *)
     dirs : ((string * string) * string, Npm.Name.name list) Hashtbl.t;
-    (* the links resolving into each directory *)
     links_into : (Npm.Name.name, Npm.Name.name) Hashtbl.t;
     raw_tbl : (string * string, Npm_parse.dep list) Hashtbl.t;
-    (* the directories reading each descriptor, as far as the solver has
-       looked *)
     desc_dirs : (Npm.Name.name, Npm.Name.name) Hashtbl.t;
   }
 
@@ -143,8 +140,6 @@ module Make (Encoding : Encoding.S) = struct
       Npm.inst_root = st.root;
     }
 
-  (* the dependency the calculus reads, the root's flat override on its
-     directory applied *)
   let effective_dep st (d : Npm.coq_Dependency) : Npm.coq_Dependency =
     Npm.ovrDep (mk_inst st ~repo:Npm.RealPackageSet.empty ~deps:[] ~peers:[]) d
 
@@ -155,11 +150,11 @@ module Make (Encoding : Encoding.S) = struct
     else d.Npm_parse.d_name
 
   (* Whether some published version of the dependee name matches the range,
-     as the calculus reads both: via the extracted rgHolds, and under the
-     override on the dependency's directory, as effective_dep reads it.  Only
-     the "*" rewrite's engines test (star_range) evaluates in OCaml.  The
-     repository read is the dependee name's alone, memoized per name in
-     repo_at, so the check reuses whatever the sub-instances built. *)
+     as the calculus reads both: through the extracted rgHolds, under the
+     override on the dependency's directory.  Only the "*" rewrite's engines
+     test (star_range) evaluates in OCaml.  The repository read is the
+     dependee name's alone, so the check reuses what the sub-instances
+     built in repo_at. *)
   let matches_published st (d : Npm_parse.dep) : bool =
     let n = effective_name st d in
     let rg =
@@ -175,13 +170,13 @@ module Make (Encoding : Encoding.S) = struct
           (Npm.realVersions (repo_at st n) n))
 
   (* An optional dependency is abandoned only when no published version of
-     its dependee name matches the range (ENOTARGET); npm's other grounds
-     (#pruneFailedOptional, #checkEngineAndPlatform) are not modelled.  An
+     its dependee name matches the range (ENOTARGET).  npm's other grounds
+     (#pruneFailedOptional, #checkEngineAndPlatform) are not modelled: an
      optional package the host cannot run stays in the answer, as npm only
-     marks it inert and still locks it (fsevents on linux).  It is
-     tested where a dependency is read, since testing at load time would
-     resolve every optional dependee name eagerly.  The shared reading keeps
-     it, as Yarn Berry fails on one no version matches (YN0082). *)
+     marks it inert and still locks it (fsevents on linux).  Tested where a
+     dependency is read, since testing at load time would resolve every
+     optional dependee name eagerly.  The shared reading keeps it, as Yarn
+     Berry fails on one no version matches (YN0082). *)
   let dep_keep st (d : Npm_parse.dep) : bool =
     (not d.Npm_parse.d_optional)
     || Archive.shared st.ar || matches_published st d
@@ -192,7 +187,6 @@ module Make (Encoding : Encoding.S) = struct
     in
     (Hashtbl.length st.opt_keep, dropped)
 
-  (* p's dependencies as the manifest writes them, those the calculus reads *)
   let raw_deps st p =
     Tbl.memo st.raw_tbl p (fun () ->
         match Archive.meta st.ar p with
@@ -239,55 +233,38 @@ module Make (Encoding : Encoding.S) = struct
   let peer_dependencies_named st (n : string) =
     List.map (fun (p, r) -> (p, xpeer st.ar r)) (Archive.peers_naming st.ar n)
 
-  (* the granular versions lookup's sub-instance: the lookup reads no
-     instance at a granular name *)
   let gran_sub_inst st =
     mk_inst st ~repo:Npm.RealPackageSet.empty ~deps:[] ~peers:[]
 
-  (* the intermediate versions lookup's sub-instance: p's own dependencies,
-     the peer dependencies naming the key's directory (p's own among them,
-     which empty the directory when p peers on it), and the repository at
-     the key's registry name together with p's slot names. *)
+  (* the peer dependencies naming the key's directory include p's own,
+     which empty the directory when p peers on it *)
   let int_sub_inst st (p : string * string) (m : string * string) =
     let ns = snd m :: slot_names st p in
     mk_inst st ~repo:(repo_of st ns) ~deps:(own_dependencies st p)
       ~peers:(peer_dependencies_named st (fst m))
 
-  (* the granular dependees lookup's sub-instance: p's own dependencies, its
-     own peer dependencies, and the repository at their dependee names.  The
-     peer dependencies are there for the root, whose granular node carries
-     the edges that install its own peers; for any other package they emit no
-     edge, so they are inert. *)
+  (* the peer dependencies are there for the root, whose granular node
+     carries the edges that install its own peers; for any other package
+     they emit no edge *)
   let pkg_sub_inst st (p : string * string) =
     let ns = slot_names st p @ peer_names_at st p in
     mk_inst st ~repo:(repo_of st ns) ~deps:(own_dependencies st p)
       ~peers:(own_peer_dependencies st p)
 
-  (* the peer dependencies of a holder p, which decide where it offers a
-     name, and of its dependee q, which ask for one *)
   let two_peers st p q =
     own_peer_dependencies st p
     @ if q = p then [] else own_peer_dependencies st q
 
-  (* A copy's own dependencies and slot names, which only a peer with
-     default reads: the copy's sight admits its own copy, and a link to it
-     decides whether it holds one.  A peer with default is a peer beside a
-     dependency of its name, which only the shared reading keeps, the parser
-     otherwise dropping the peer (npm's _loadDeps), so outside it they are
-     left out: no lookup reads them, and reading them would load packuments
-     npm does not. *)
+  (* A copy's own dependencies and slot names are read only by a peer with
+     default, a peer beside a dependency of its name.  Only the shared
+     reading keeps such a peer (npm's _loadDeps drops it), so outside it
+     they are left out: reading them would load packuments npm does not. *)
   let dp_deps st q = if Archive.shared st.ar then own_dependencies st q else []
   let dp_names st q = if Archive.shared st.ar then slot_names st q else []
 
-  (* the dependencies of a holder p and of its dependee q, whose peer with
-     default reads its own *)
   let two_deps st p q =
     own_dependencies st p @ if q = p then [] else dp_deps st q
 
-  (* the intermediate dependees lookup's sub-instance: p's own dependencies
-     and peer dependencies and those of the dependee that was selected, and
-     the repository at both slot names and at the directories the
-     dependee's peers name *)
   let peer_sub_inst st (p : string * string) (m : string * string) (u : string)
       =
     let q = (snd m, u) in
@@ -295,44 +272,32 @@ module Make (Encoding : Encoding.S) = struct
     mk_inst st ~repo:(repo_of st ns) ~deps:(two_deps st p q)
       ~peers:(two_peers st p q)
 
-  (* the sight lookup's sub-instance: the copy's own peer dependencies and
-     dependencies, whose ranges bound the sight, and the repository at the
-     name and at its slot names *)
   let sight_sub_inst st (c : string * string) (a : string) =
     mk_inst st
       ~repo:(repo_of st (a :: dp_names st c))
       ~deps:(dp_deps st c)
       ~peers:(own_peer_dependencies st c)
 
-  (* the link versions lookup's sub-instance: the holder's and the dependee's
-     dependencies and peer dependencies, and the repository at the peer's
-     name and both slot names *)
   let link_sub_inst st (p : string * string) (q : string * string) (a : string)
       =
     mk_inst st
       ~repo:(repo_of st ((a :: slot_names st p) @ dp_names st q))
       ~deps:(two_deps st p q) ~peers:(two_peers st p q)
 
-  (* the link dependees lookup's sub-instance: the holder's and the
-     dependee's dependencies and peer dependencies, which decide where the
-     holder shows the name and whether the dependee holds its own, and the
-     repository at the dependee's slot names *)
   let holder_sub_inst st (p : string * string) (q : string * string) =
     mk_inst st
       ~repo:(repo_of st (dp_names st q))
       ~deps:(two_deps st p q) ~peers:(two_peers st p q)
 
-  (* the descriptor lookup's sub-instance: the repository at its dependee
-     name *)
   let desc_sub_inst st (t : string) =
     mk_inst st ~repo:(repo_at st t) ~deps:[] ~peers:[]
 
   (* The root's intermediates read the peer dependencies naming their
-     directory that the manifests loaded so far declare, so a root-installable
-     peer loaded later can fill a directory that answered empty.  Their
-     versions only grow (versions_intermediate_mono), which the resolver
-     contract allows, so they are asked afresh each time rather than held;
-     every other name's versions are fixed once asked. *)
+     directory that the manifests loaded so far declare, so a
+     root-installable peer loaded later can fill a directory that answered
+     empty.  Their versions only grow (versions_intermediate_mono), which
+     the resolver contract allows, so they are asked afresh rather than
+     memoized.  Every other name's versions are fixed once asked. *)
   let grows st (n : Npm.Name.name) =
     match n with
     | Npm.Name.Intermediate (k, _, _) -> k = (fst st.root, fst st.root)

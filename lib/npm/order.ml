@@ -61,7 +61,7 @@ struct
     k = (fst r, fst r) && v = snd r
 
   (* what p (key k at v) holds, by key: its dependencies, and for the root
-     the mandatory peers those, and its own, install beside them *)
+     the mandatory peers those and its own install beside them *)
   let held st ~assigned k v =
     let deps = by_dir st (snd k, v) in
     let dirs = List.map (fun (d : Npm.coq_Dependency) -> d.Npm.d_dir) deps in
@@ -115,12 +115,11 @@ struct
     go start
 
   (* The peer ranges npm resolves into p's peer-only directory a from below
-     the copies p holds, in the order npm meets them: on behalf of a package
-     q that p holds and that peers on a, so that q's own peer is what fills
-     the directory, the peers on a of q's dependencies, and of theirs while
-     each peers on a too.  They reach the directory through q's sight, but
-     only once the copies below q are decided, so choosing a version all of
-     them accept here spares the solver a backtrack. *)
+     the copies p holds, in the order npm meets them: for a package q that
+     p holds and that peers on a, the peers on a of q's dependencies, and of
+     theirs while each peers on a too.  They reach the directory through q's
+     sight only once the copies below q are decided, so choosing a version
+     all of them accept here spares the solver a backtrack. *)
   let peer_ranges_into st ~assigned (k : string * string) (v : string)
       (a : string) : Npm.coq_Range list =
     let seen = Hashtbl.create 16 in
@@ -143,10 +142,10 @@ struct
          (L.active_dependencies st p))
 
   (* npm's Node.canReplace: a peer range the version in the directory fails
-     brings in npm's pick for that range, which takes the directory over when
-     every range into it accepts it -- the calculus's own, which [cands]
-     reflects, and each such range met before.  Preference only: the result
-     is one of [cands]. *)
+     brings in npm's pick for that range, which takes the directory over
+     when every range into it accepts it, the calculus's own ([cands]) and
+     each such range met before.  Preference only: the result is one of
+     [cands]. *)
   let replace st ~assigned k v (m : string * string) cands c =
     let t = snd m in
     let holds rg = function
@@ -172,9 +171,9 @@ struct
     snd
       (List.fold_left step ([], c) (peer_ranges_into st ~assigned k v (fst m)))
 
-  (* npm's own tree as the replay has built it: where each copy sits in
-     node_modules, which is what npm's queue is ordered by and what a
-     package's lookup of a name finds *)
+  (* npm's tree as the replay has built it: where each copy sits in
+     node_modules orders npm's queue and decides what a package's lookup of
+     a name finds *)
   type copy = {
     id : int;
     key : string * string;
@@ -258,8 +257,6 @@ struct
     | Some c -> Some c
     | None -> Option.bind x.up (fun u -> resolve u a)
 
-  (* the edge a copy's package has on directory a, as npm reads it: the
-     dependee name and the range *)
   let edge_at st (x : copy) (a : string) =
     List.find_map
       (fun (d : Npm.coq_Dependency) ->
@@ -330,13 +327,11 @@ struct
     if not (Hashtbl.mem o.first (m, u)) then Hashtbl.replace o.first (m, u) c;
     o.queue <- DepsQueue.add c o.queue
 
-  (* whether x or a copy above it is the copy u at m *)
   let rec within_copy (x : copy) (m : string * string) (u : string) =
     (x.key = m && x.ver = u)
     || match x.up with Some p -> within_copy p m u | None -> false
 
-  (* npm resolving x's edge on directory m, which the solver has decided at
-     u: nothing happens if x's lookup already finds that copy, nor where the
+  (* nothing is placed if x's lookup already finds the copy, nor where the
      copy is x itself or above it, which npm closes with a link rather than
      unroll a cycle through one name forever *)
   let settle o (x : copy) (m : string * string) (u : string) =
@@ -357,12 +352,10 @@ struct
   let is_open (assigned : assigned) n =
     match assigned n with Resolver.Entailed _ -> true | _ -> false
 
-  (* the first link not yet decided that resolves into directory h *)
   let open_link o ~(assigned : assigned) h =
     List.find_opt (is_open assigned) (L.links_into o.st h)
 
-  (* x's directories the solver has opened and npm has not yet resolved at
-     x, in the order npm meets them; a directory only a peer asks for is
+  (* in the order npm meets them; a directory only a peer asks for is
      opened by the link that resolves into it *)
   let open_dirs o ~(assigned : assigned) (x : copy) =
     List.filter
@@ -408,8 +401,8 @@ struct
                 advance o ~assigned
             | _ -> Some (n, x)))
 
-  (* A backtrack that undid a decision the tree was built from starts the
-     replay again from the root, over the decisions that stand. *)
+  (* a backtrack that undid a decision the tree was built from starts the
+     replay again from the root, over the decisions that stand *)
   let rec sync o ~(assigned : assigned) =
     match o.decided with
     | (n, v) :: rest
@@ -458,7 +451,6 @@ struct
                 | Some (n, _) -> n
                 | None -> fst (List.hd open_names))))
 
-  (* the copy whose lookup resolves directory m of p (key k at v) *)
   let resolved_at o (n : PName.t) k v =
     match o.pending with
     | Some (n', x) when PName.compare n n' = 0 -> Some x
@@ -484,8 +476,6 @@ struct
   let greatest = Pac_common.Order.greatest PVersion.compare
   let is_orig = Viable.is_orig
 
-  (* what npm puts in directory m of p (key k at v), resolved at the copy
-     the replay holds for the name n that decides it *)
   let fill o ~assigned n k v (m : string * string) cands =
     let st = o.st in
     let c =

@@ -1,7 +1,7 @@
-(* the answer: each occupied location, as its key path, deepest key first,
-   and the registry package there *)
 type result = {
   layout : (string list * (string * string)) list;
+      (** each occupied location, as its key path deepest key first, and the
+          registry package there *)
   nodes : int;
   lookups : int;
 }
@@ -18,6 +18,6 @@ module Make () : sig
     string * string ->
     (result, Pac_common.Report.explanation) Stdlib.result * (unit -> unit)
 
-  (* a lock's packages key, then the package there *)
   val print_layout : result -> string list
+  (** a lock's packages key, then the package there *)
 end

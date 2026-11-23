@@ -20,12 +20,11 @@ let parse_spec = Semver.Loose.parse_partial
 let num_or = Semver.num_or
 
 (* caret keeps the leftmost non-zero component: ^0.2.3 is <0.3.0 and
-   ^0.0.3 is <0.0.4, which is why it cannot be written as a tilde.  [z]
-   and [u], here and in the bounds below, are the prerelease semver gives
-   a bound it derives, lower and upper: "0" under includePrerelease, where
-   a prerelease is ordered rather than refused and -0 then decides it at
-   the bound, and "" otherwise, which admits the same versions as semver's
-   -0 would *)
+   ^0.0.3 is <0.0.4, so it is not a tilde.  [z] and [u], here and below,
+   are the prerelease semver gives a derived bound, lower and upper: "0"
+   under includePrerelease, where a prerelease is ordered rather than
+   refused and -0 decides it at the bound, and "" otherwise, which admits
+   the same versions as semver's -0 *)
 let caret ~z ~u (ma, mi, pa, pre) =
   match ma with
   | Star | Absent -> [ Any ]
@@ -125,8 +124,8 @@ let is_ident c =
 let rec skip_while f s i =
   if i < String.length s && f s.[i] then skip_while f s (i + 1) else i
 
-(* dot-separated runs of [is_ident] from i, as semver's prerelease and
-   build identifiers are: where they end, or None if there is none *)
+(* semver's prerelease and build identifiers: dot-separated runs of
+   [is_ident] *)
 let idents s i =
   let rec go i =
     let j = skip_while is_ident s i in
@@ -220,8 +219,8 @@ let rec glue = function
   | a :: rest -> a :: glue rest
   | [] -> []
 
-(* A set whose every comparator is thrown out is thrown out itself; an
-   empty one is "*". *)
+(* a set whose every comparator is thrown out is thrown out itself; an
+   empty one is "*" *)
 let parse_set ~z ~u (s : string) : comp_set option =
   match glue (split_ws s) with
   | [] -> Some [ Any ]

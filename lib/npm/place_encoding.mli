@@ -1,8 +1,8 @@
 module type S = sig
   module Ot = Pac_common.Ot
 
-  (* A version with its parse, made once per distinct string, ordered as
-     the npm reading orders versions. *)
+  (** a version with its parse, made once per distinct string, ordered as the
+      npm reading orders versions *)
   module IVer : sig
     type t = { s : string; p : Version.Semver.t }
 
@@ -17,7 +17,7 @@ module type S = sig
     val eq_dec : t -> t -> bool
   end
 
-  (* SemverMatch over the parsed versions *)
+  (** SemverMatch over the parsed versions *)
   module IPM : sig
     val isPre : IVer.t -> bool
     val sameCore : IVer.t -> IVer.t -> bool
@@ -33,12 +33,13 @@ module type S = sig
 
   val xrange : Npm_version.range -> NpmPlacement.coq_Range
 
-  (* a location, stored deepest key first, as a lock's packages key *)
   val lock_path : string list -> string
+  (** a location, stored deepest key first, as a lock's packages key *)
+
   val occ_compare : NpmPlacement.Occupant.t -> NpmPlacement.Occupant.t -> int
 
-  (* The orders of the extracted Name and Version, restated in OCaml;
-     PAC_NPM_CHECKCMP compares every comparison against the extracted one. *)
+  (** the extracted Name and Version orders restated in OCaml; PAC_NPM_CHECKCMP
+      compares every comparison against the extracted one *)
   module PName : sig
     type t = Reduction.Name.t
 
@@ -57,6 +58,6 @@ module type S = sig
   module Resolver : module type of Pubgrub.Make (PName) (PVersion)
 end
 
-(* generative, and applied by the placement reading alone, so that no
-   other command pays for applying the extracted functor *)
 module Make () : S
+(** generative, and applied by the placement reading alone, so that no other
+    command pays for applying the extracted functor *)

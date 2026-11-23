@@ -9,10 +9,8 @@ struct
   let decided (assigned : assigned) n =
     match assigned n with Resolver.Decided v -> Some v | _ -> None
 
-  (* the location itself and each one above it, deepest first *)
   let rec ups l = l :: (match l with [] -> [] | _ :: t -> ups t)
 
-  (* the occupant the partial layout holds at location l, if decided *)
   let occupant ~assigned (l : string list) =
     match l with
     | [] -> None
@@ -21,8 +19,8 @@ struct
         | Some (Reduction.Version.Occupant x) -> Some x
         | _ -> None)
 
-  (* where the walk from l for a lands in the partial layout, reading an
-     undecided location as absent: the first decided occupant going up *)
+  (* where the walk from l for a lands, reading an undecided location as
+     absent *)
   let visible ~assigned l a =
     List.find_map
       (fun l' ->
@@ -76,9 +74,9 @@ struct
 
   (* npm resolves a peer together with its peer set: the packages the copy
      at l brings in that peer on a too, and theirs while each does
-     (build-ideal-tree.js #loadPeerSet), each at the version already decided
-     for it or else npm's pick for its range.  Their accepted sets on a,
-     which a pick for the walk from l should meet. *)
+     (build-ideal-tree.js #loadPeerSet), each at the version decided for it
+     or else npm's pick for its range.  A pick for the walk from l should
+     meet their accepted sets on a. *)
   let peer_set st ~assigned l a : NpmPlacement.Occupant.t list list =
     let seen = Hashtbl.create 16 in
     let rec go at (y : NpmPlacement.Occupant.t) =
@@ -235,12 +233,12 @@ struct
              (fun b (m, _) -> if before tbl m b then m else b)
              n rest)
 
-  (* A name the constraints have narrowed to one version, or to none, first:
-     deciding it places nothing, and a dead end is found at once.  Then the
-     walk npm's queue resolves next: npm pops the copy first in its queue and
-     resolves all its edges before popping another, so the copy whose edges
-     are being resolved stays current while any is open, however early in
-     the queue the copies it places sit. *)
+  (* A name narrowed to one version, or to none, first: deciding it places
+     nothing, and a dead end is found at once.  Then the walk npm's queue
+     resolves next.  npm pops the copy first in its queue and resolves all
+     its edges before popping another, so the copy whose edges are being
+     resolved stays current while any is open, however early in the queue
+     the copies it places sit. *)
   let next tbl current ~assigned:_ (open_names : (PName.t * int) list) : PName.t
       =
     match List.find_opt (fun (_, c) -> c <= 1) open_names with

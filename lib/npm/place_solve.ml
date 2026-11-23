@@ -25,11 +25,10 @@ module Make () = struct
         String.equal m m' && l = l'
     | _ -> false
 
-  (* A dependee's versions as runs of the name's own sorted versions rather
-     than as one point per version, as the npm reading's runs, found from
-     each version's place in the name's list.  A run stays inside one
-     stretch and is closed at its last version, since the next one in the
-     list may be another stretch's. *)
+  (* A dependee's versions as runs of the name's own sorted versions, as
+     the npm reading's runs, found from each version's place in the name's
+     list.  A run stays inside one stretch and is closed at its last
+     version, since the next one in the list may be another stretch's. *)
   type index = {
     list : PVersion.t list;
     arr : PVersion.t array;
@@ -74,10 +73,10 @@ module Make () = struct
       | p :: rest -> go Resolver.Ranges.empty p p rest
     end
 
-  (* PubGrub widens each dependency's depender range by asking for the
+  (* PubGrub widens each dependency's depender range by asking the
      dependencies of the depender's neighbouring versions, and at a location
-     every version of the key is a neighbour.  A location's dependees are
-     therefore built from parts each converted once. *)
+     every version of the key is a neighbour, so a location's dependees are
+     built from parts each converted once *)
   let dependencies st cache =
     let part_cache = Hashtbl.create 65536 in
     let indices = Hashtbl.create 65536 in
@@ -108,12 +107,10 @@ module Make () = struct
                 ps
           | None -> conv (Place_lookup.dependees st (n, u)))
 
-  (* Each occupant's edges as the lookups read them, the ones the check read
-     the answer against.  npm resolves dev and optional dependencies whatever
-     --omit says, and leaves out of what it installs only the packages that
-     every path from the root reaches through an omitted edge
-     (calc-dep-flags.js, and Node.shouldOmit), so an omitted edge is not
-     followed. *)
+  (* npm resolves dev and optional dependencies whatever --omit says, and
+     leaves out of what it installs only the packages that every path from
+     the root reaches through an omitted edge (calc-dep-flags.js, and
+     Node.shouldOmit), so an omitted edge is not followed *)
   let edges ~dev ~optional st (x : NpmPlacement.Occupant.t) :
       NpmPlacement.coq_Edge list =
     let omitted (e : NpmPlacement.coq_Edge) =
@@ -134,8 +131,8 @@ module Make () = struct
         if omitted ed.Place_lookup.e then None else Some ed.Place_lookup.e)
       (Place_lookup.edges st x)
 
-  (* The occupants the root reaches: the decoded layout restricted so is a
-     placement resolution, while the whole of it need not be. *)
+  (* restricted to the occupants the root reaches: so restricted the layout
+     is a placement resolution, while the whole of it need not be *)
   let decode ~dev ~optional ~lookups st root sol =
     {
       layout =
@@ -181,7 +178,6 @@ module Make () = struct
     Pubgrub.set_debug debug;
     let st = Place_lookup.create ~depth ar root in
     let h = Place_order.hooks order st in
-    (* each node whose dependencies the solve looked up *)
     let asked = Hashtbl.create 65536 in
     let r =
       Resolver.solve ?next:h.Pac_common.Order.next

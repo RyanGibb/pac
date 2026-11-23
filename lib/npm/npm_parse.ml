@@ -123,10 +123,10 @@ let dep_of ~reject ~dev ~optional (key, spec) : dep option =
       reject ();
       None
 
-(* A peer names a directory and the npm and shared readings read its range
-   against the package of that name, so there an alias, which puts another
-   package there, is dropped and counted like a spec no registry lookup
-   resolves.  The placement reading keeps it, as a dependency's. *)
+(* The npm and shared readings read a peer's range against the package of
+   the directory's name, so there an alias, which puts another package
+   there, is dropped and counted like a spec no registry lookup resolves.
+   The placement reading keeps it, as a dependency's. *)
 let peer_of ~reject ?(berry_only = []) ~aliases
     (meta : (string * Yojson.Safe.t) list) (key, spec) : peer option =
   let optional =
@@ -211,13 +211,12 @@ let extend (name : string) (vers : string) (j : Yojson.Safe.t) :
       (fun (k, _) -> if List.mem_assoc k own then None else Some k)
       !peers )
 
-(* npm reads overrides from the root project's package.json; only the
-   flat "name": "range" form is a static override, so a nested object --
-   which is keyed by the parent chain -- is counted and dropped, and so is
-   a tag or an alias, which replaces the spec rather than the range.  A
-   value of * overrides nothing: an edge takes its range from an override
-   only when the value is not * (arborist edge.js, spec), and OverrideSet
-   reads an empty value as *. *)
+(* Only the flat "name": "range" form is a static override.  A nested
+   object, keyed by the parent chain, is counted and dropped, and so is a
+   tag or an alias, which replaces the spec rather than the range.  A value
+   of * overrides nothing: an edge takes its range from an override only
+   when the value is not * (arborist edge.js, spec), and OverrideSet reads
+   an empty value as *. *)
 let overrides_of ~reject (j : Yojson.Safe.t) : (string * Npm_version.range) list
     =
   List.filter_map
@@ -267,7 +266,7 @@ let deps_of ~reject ~root (j : Yojson.Safe.t) : dep list =
   @ without devs
       (opts @ without opts (read ~dev:false ~optional:false "dependencies"))
 
-(* The peers, or None where the shared reading leaves the version out *)
+(* None where the shared reading leaves the version out *)
 let peers_of ~shared ~aliases ~reject ~root ~berry_only (j : Yojson.Safe.t) :
     peer list option =
   let meta = assoc_of (member "peerDependenciesMeta" j) in
@@ -291,10 +290,10 @@ let peers_of ~shared ~aliases ~reject ~root ~berry_only (j : Yojson.Safe.t) :
     List.filter_map (peer_of ~reject ~berry_only ~aliases meta) decls
   in
   (* under the shared reading a version with a peer this parser drops is
-     left out, as no answer holding it is one both tools are known to
-     accept: npm fails on a spec it cannot read (EINVALIDTAGNAME), which
-     Berry reads as *, and an alias, a git, file or URL spec, or a value
-     that is no string names nothing either reads off the registry *)
+     left out, as no answer holding it is one both tools accept: npm fails
+     on a spec it cannot read (EINVALIDTAGNAME), which Berry reads as *, and
+     an alias, a git, file or URL spec, or a non-string names nothing either
+     reads off the registry *)
   if shared && (not root) && List.length peers < List.length decls then None
   else Some peers
 
@@ -349,12 +348,11 @@ let of_json ~reading ~reject (j : Yojson.Safe.t) : packument =
   in
   { pk_latest = latest; pk_tags = tags; pk_vers = vers }
 
-(* Most of a packument is what no reading uses (readmes, the time table,
-   each version's dist and scripts), so it is checked in place against the
+(* Most of a packument no reading uses (readmes, the time table, each
+   version's dist and scripts), so it is checked in place against the
    grammar Yojson reads (read.mll: comments, NaN and Infinity, unquoted
    keys, a high surrogate escape only with its low one), and only what
-   of_json and ver_of read of a registry version is built: Yojson's tree
-   with every other member removed. *)
+   of_json and ver_of read of a registry version is built. *)
 let fail () = raise (Yojson.Json_error "not JSON")
 let digit c = c >= '0' && c <= '9'
 
@@ -390,7 +388,6 @@ let hex4 s i =
     lor (hex s.[i + 2] lsl 4)
     lor hex s.[i + 3]
 
-(* the end of the string whose opening quote is at i - 1 *)
 let rec str s i =
   if i >= String.length s then fail ()
   else
@@ -449,8 +446,8 @@ let rec lit s i w j =
   j = String.length w
   || (i + j < String.length s && s.[i + j] = w.[j] && lit s i w (j + 1))
 
-(* the members from the key at a: [f s a k j] takes the key at [a, k) and
-   the value at j and returns the value's end *)
+(* [f s a k j] takes the key at [a, k) and the value at j and returns the
+   value's end *)
 let rec member_at s f a =
   let n = String.length s in
   let k =
@@ -471,7 +468,6 @@ let rec member_at s f a =
     | '}' -> e + 1
     | _ -> fail ()
 
-(* the object whose brace is at i - 1 *)
 let members s i f =
   let i = space s i in
   if i < String.length s && s.[i] = '}' then i + 1 else member_at s f i

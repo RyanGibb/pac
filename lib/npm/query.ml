@@ -68,10 +68,9 @@ let name_ok n =
          && Npm_parse.uri_safe pkg
      | _ -> false)
 
-(* The key and the raw spec: the name ends at the first @ past a scope's
-   own, and a bare name or a trailing @ asks for *.  Whether a registry
-   spec is a range or a tag is left to [classify], which has the
-   packument's dist-tags. *)
+(* The name ends at the first @ past a scope's own, and a bare name or a
+   trailing @ asks for *.  Whether a registry spec is a range or a tag is
+   left to [classify], which has the packument's dist-tags. *)
 let spec_of (arg : string) : (string * string) option =
   let n = String.length arg in
   let at = if n > 1 then String.index_from_opt arg 1 '@' else None in
@@ -218,8 +217,8 @@ let check_published ar specs =
            (if Archive.offline ar then " (offline)" else ""))
 
 (* Under the shared reading a root the two tools read apart is refused, as
-   no answer is one both accept: npm installs the root's mandatory
-   peerDependencies and Yarn Berry never asks them of anyone, npm alone
+   no answer is one both accept.  npm installs the root's mandatory
+   peerDependencies and Yarn Berry never asks them of anyone; npm alone
    reads overrides and Berry alone resolutions.  Any entry refuses, whether
    or not it would change an answer. *)
 let shared_root ar pkg : (unit, string) result =
