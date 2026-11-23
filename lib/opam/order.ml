@@ -6,12 +6,10 @@ module NameSet = Set.Make (struct
   let compare = FormulaLookups.Name.compare
 end)
 
-(* The reduction hands a package's dependees back as a set, so the order
-   its dependencies were written in is gone by the time the core graph holds
-   them.  Read it back off the parsed formula: opam's CUDF depends list
-   is the conjunctive spine in source order (opamSolver.ml,
-   [preresolve_deps] then [ands_to_list]), and that is the order
-   0install walks. *)
+(* The reduction hands a package's dependees back as a set, so the written
+   order is read back off the parsed formula: opam's CUDF depends list is
+   the conjunctive spine in source order (opamSolver.ml, [preresolve_deps]
+   then [ands_to_list]), and that is the order 0install walks. *)
 let spine_positions ar (n : string) (v : string) : (string, int) Hashtbl.t =
   let tbl = Hashtbl.create 16 in
   let rec spine acc : Opam_parse.off -> Opam_parse.off list = function
@@ -37,13 +35,11 @@ let rec form_names acc (f : PackageFormula.coq_Formula) =
       form_names (form_names acc a) b
   | PackageFormula.FNeg a -> form_names acc a
 
-(* where a dependee sits on the depender's spine, or None for the
-   dependees 0install's decider never reaches: a conflict is a
-   `Restricts dependency it skips outright -- here an edge on a name the
-   depends formula does not mention, so unranked -- and a conflict class
-   is no role either: opam compiles it into CUDF conflicts
-   (opamSwitchState.ml:835-878), which 0install skips as it does any
-   other. *)
+(* None for the dependees 0install's decider never reaches.  A conflict is
+   a `Restricts dependency it skips outright, here an edge on a name the
+   depends formula does not mention.  A conflict class is no role either:
+   opam compiles it into CUDF conflicts (opamSwitchState.ml:835-878),
+   which 0install skips as it does any other. *)
 let spine_rank tbl (m : PackageFormulaReduction.Name.t) : int option =
   let best acc s =
     match (Hashtbl.find_opt tbl s, acc) with
@@ -66,10 +62,10 @@ let walkable (m : PackageFormulaReduction.Name.t) =
   | _ -> true
 
 (* 0install's [decider] (solver_core.ml): walk the roles already selected
-   depth-first from the root, each one's dependencies in the order they
-   are written, and take the first role still undecided.  PubGrub's
-   [Entailed] is that "undecided" -- forced into the solution but not yet
-   decided -- and [Decided] is its "selected". *)
+   depth-first from the root, each one's dependencies in written order,
+   and take the first role still undecided.  PubGrub's [Entailed] is that
+   "undecided", forced into the solution but not yet decided, and
+   [Decided] is its "selected". *)
 let zero_install ar query st ~touch =
   let order_cache = Hashtbl.create 4096 in
   (* opam's create_spec conses each atom onto the list 0install walks

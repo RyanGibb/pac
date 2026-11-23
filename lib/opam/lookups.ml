@@ -12,21 +12,18 @@ end)
 type archive = {
   root : string;
   pkgs : (string, (string * Opam_parse.pkg_meta) list) Hashtbl.t;
-  (* a loaded package's declarations; a table because repo_and_avail asks
-     for every version's *)
+  (* a table because repo_and_avail asks for every version's *)
   metas : (string * string, Opam_parse.pkg_meta) Hashtbl.t;
   (* class -> its members among the names loaded so far.  Unlike every
      other table here this one is a preimage and so grows as names load;
      see [class_inst]. *)
   class_table : (string, (string * string) list) Hashtbl.t;
-  (* the versions a name flags avoid-version or deprecated; a table
-     because every version handed to PubGrub is tagged with it, and
-     because all but a hundred or so names answer no *)
+  (* a table because every version handed to PubGrub is tagged with it,
+     and all but a hundred or so names answer no *)
   avoid_table : (string, string list) Hashtbl.t;
   mutable n_names : int;
   mutable n_vers : int;
   mutable n_dropped : int;
-  (* wall time inside the parser, which the solve interleaves with *)
   mutable t_parse : float;
 }
 
@@ -61,9 +58,9 @@ let class_members ar k = Pac_common.Tbl.find_list ar.class_table k
    whose versions compare equal (5.5.0+introcaml and 5.5.0+introcaml0) are
    one package to it, name and opam file both the directory its loader
    reads last (OpamRepositoryState.load_opams_from_dir, whose Map.add
-   replaces the key too).  opam 2.6 sorts the listing, so the later name in
-   byte order wins; 2.5 takes it unsorted, in whatever order the filesystem
-   lists it.  Of each class this keeps the one 2.6 keeps. *)
+   replaces the key too).  opam 2.6 sorts the listing, so the later name
+   in byte order wins.  2.5 takes it in filesystem order.  Of each class
+   this keeps the one 2.6 keeps. *)
 let one_per_version (vs : (string * Opam_parse.pkg_meta) list) =
   let rec last_of_each = function
     | (v, _) :: ((w, _) :: _ as rest) when compare_version v w = 0 ->
@@ -77,15 +74,13 @@ let one_per_version (vs : (string * Opam_parse.pkg_meta) list) =
          match compare_version v w with 0 -> String.compare v w | c -> c)
        vs)
 
-(* A name's versions are one directory listing -- packages/<n>/<n>.<v>/opam
-   -- so a name is parsed whole, the first time a sub-instance reads it,
-   and a run touches the names the solver asks about and no others.
-   There is no cone pass, so each lookup's sub-instance must be complete
-   at the moment it answers.  That holds by construction for all but one
-   lookup: versions and root_inst read names that load_name takes whole;
-   pkg_inst reads (n, v)'s own declarations, and its dependees read the
-   names they mention through versions; depexts_of reads the selected
-   packages' own declarations.  class_inst is the exception. *)
+(* A name's versions are one directory listing (packages/<n>/<n>.<v>/opam),
+   so a name is parsed whole the first time a sub-instance reads it, and a
+   run touches only the names the solver asks about.  There is no cone
+   pass, so each lookup's sub-instance must be complete when it answers.
+   That holds by construction for every lookup but class_inst: versions
+   and root_inst read names load_name takes whole, pkg_inst reads (n, v)'s
+   own declarations, and depexts_of the selected packages' own. *)
 let load_name ar (name : string) : (string * Opam_parse.pkg_meta) list =
   match Hashtbl.find_opt ar.pkgs name with
   | Some vs -> vs
@@ -130,8 +125,6 @@ let load_name ar (name : string) : (string * Opam_parse.pkg_meta) list =
 
 let versions_of ar n = List.map fst (load_name ar n)
 
-(* a package's declarations are read only through its name's load, so
-   they are never taken from a name parsed in part *)
 let meta_of ar n v =
   ignore (load_name ar n);
   Option.value (Hashtbl.find_opt ar.metas (n, v)) ~default:Opam_parse.empty_meta
@@ -297,11 +290,9 @@ let pkg_inst ar (p : string * string) : Opam.coq_Inst =
     inst_pind = pind_fibre;
   }
 
-(* Lookup.rootSubInst.  A query is realised as the synthetic root's
-   dependencies: one atom per requested name, admitting the versions that
-   name's constraint admits.  The root's other conjunct is the switch
-   invariant, which is empty here: nothing is installed and nothing is
-   pinned. *)
+(* Lookup.rootSubInst: one atom per requested name, admitting the versions
+   its constraint admits.  The root's other conjunct, the switch invariant,
+   is empty: nothing is installed and nothing is pinned. *)
 let root_inst ar (query : (string * Opam_parse.vc) list) : Opam.coq_Inst =
   let repo, avl = repo_and_avail ar (List.map fst query) in
   let gamma =
@@ -315,10 +306,10 @@ let root_inst ar (query : (string * Opam_parse.vc) list) : Opam.coq_Inst =
 
 (* Lookup.classSubInst: a class package's versions are every declarer of
    the class, which no one package's declarations name, so this is built
-   from class_table at every ask and never held.  The resolver contract
-   allows this: its versions only grow (versions_class_mono), a class
-   package has no dependees, and every range onto it is the claimant's own
-   singleton, whose name has loaded since the claim is its edge. *)
+   from class_table at every ask and never memoized.  The resolver
+   contract allows this: its versions only grow (versions_class_mono), a
+   class package has no dependees, and every range onto it is the
+   claimant's own singleton, loaded since the claim is its edge. *)
 let class_inst ar (k : string) : Opam.coq_Inst =
   {
     empty_inst with
@@ -330,10 +321,9 @@ let name_inst ar (n : string) : Opam.coq_Inst =
   let repo, avl = repo_and_avail ar [ n ] in
   { empty_inst with Opam.inst_real = repo; inst_av = avl }
 
-(* The system packages a solution needs.  Depexts never reach the
-   solver, so this runs once the resolution is fixed, on an instance
-   carrying exactly the selected packages' depext entries; Opam.depexts, not
-   a traversal here, decides which filters fire. *)
+(* Depexts never reach the solver, so this runs once the resolution is
+   fixed, on an instance carrying exactly the selected packages' depext
+   entries.  Opam.depexts decides which filters fire. *)
 let depexts_of rho ar (reals : (string * string) list) : string list =
   let dxt_entries =
     List.concat_map
@@ -359,15 +349,15 @@ let pp_name fmt (n : PackageFormulaReduction.Name.t) =
       Format.fprintf fmt "conflict-class:%s" k
   | PackageFormulaReduction.Name.Disjunct _ -> Format.fprintf fmt "<disj>"
 
-(* PubGrub decides the greatest candidate, so preference lives here: a
+(* PubGrub decides the greatest candidate, so preference lives here.  A
    version flagged avoid-version or deprecated ranks below every unflagged
    one of its name, then opam's order, as builtin-0install sorts
    (opam_0install_cudf.ml:15-23; opam flags deprecated versions
    avoid-version, opamSwitchState.ml:886-895).  [avoid] rides on the
    version, as a comparator sees no name.  [tag] sets it from the (name,
-   version) pair for the versions lookup and every range alike, so the order
-   stays total and agrees with any range's tags.  [bot] is greatest, so a
-   name only a conflict reaches is left out. *)
+   version) pair for the versions lookup and every range alike, so the
+   order stays total.  [bot] is greatest, so a name only a conflict reaches
+   is left out. *)
 module PVersion = struct
   type t = { avoid : bool; v : PackageFormulaReduction.Version.t }
 

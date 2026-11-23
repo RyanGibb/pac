@@ -58,11 +58,10 @@ let local_vars =
 
 (* opam reads a conflict's filter in the switch's environment
    (get_conflicts, through OpamPackageVar.resolve_switch), where only name
-   and version are the package's own and any other variable is looked up as
-   a switch or global one.  No such variable is called with-test or build,
-   so in a conflict they are undefined, as the manual has it: with-test is
-   limited to depends, depopts and the commands, build and post to depends
-   and depopts. *)
+   and version are the package's own.  Any other variable is a switch or
+   global one, and none is called with-test or build, so in a conflict they
+   are undefined, as the manual has it: with-test is limited to depends,
+   depopts and the commands, build and post to depends and depopts. *)
 let switch_local_vars = [ "name"; "version" ]
 let qualify ~locals ~owner x = if List.mem x locals then owner ^ ":" ^ x else x
 
@@ -86,9 +85,9 @@ let version_ok s =
        s
 
 (* The operators as opam's command line spells them, the one its printer
-   uses (relop_kind) first.  An atom also spells "=" as ".", and they are
-   tried longest first because a shorter one is what atom_of_string's
-   regexp backtracks to when the version would otherwise be empty. *)
+   uses (relop_kind) first.  An atom also spells "=" as ".".  Longest
+   first, because a shorter one is what atom_of_string's regexp backtracks
+   to when the version would otherwise be empty. *)
 let spellings =
   [
     ("<=", Le);
@@ -102,13 +101,12 @@ let spellings =
 
 let string_of_op o = fst (List.find (fun (_, p) -> p = o) spellings)
 
-(* The atom syntax opam's command line takes, one element of a query:
-   [OpamFormula.atom_of_string] (opamFormula.ml) matches a name -- the run
-   before the first character an operator can begin with -- then an
+(* [OpamFormula.atom_of_string] (opamFormula.ml) matches a name (the run
+   before the first character an operator can begin with), then an
    operator, then a non-empty version, and falls back to reading the whole
-   string as a bare name when that fails.  opam install reads an argument
-   with a '/' or a leading '.' as a local directory or file to pin, which
-   is no query about the repository. *)
+   string as a bare name.  opam install reads an argument with a '/' or a
+   leading '.' as a local directory or file to pin, which is no query
+   about the repository. *)
 let atom_of_string (s : string) : (string * vc, string) result =
   let n = String.length s in
   let rec cut i =
@@ -210,8 +208,8 @@ let rec brace_of ?(locals = local_vars) ~reject ~owner ~selfv (v : value) :
   | Ident x -> BF (FCmp (Eq, qualify ~owner x, "true"))
   | Prefix_relop (r, { pelem = String s; _ }) -> BC (rel_of r.pelem, s)
   | Prefix_relop (r, { pelem = Ident x; _ }) when selfv_var x ->
-      (* {= version}: the owner's own version, which we are parsing and so
-         know -- a genuine version constraint on the dependency, not a filter *)
+      (* {= version}: the owner's own version, known while parsing, so a
+         genuine version constraint on the dependency, not a filter *)
       BC (rel_of r.pelem, selfv)
   | Prefix_relop (r, { pelem = Ident x; _ }) ->
       (* another package's variable (ocaml:version, coq-native:installed):
@@ -282,12 +280,12 @@ let conj_c = function
    stands for the empty set of versions *)
 let disj_c c cs = List.fold_left (fun a b -> VOr (a, b)) c cs
 
-(* An atom with a brace formula distributes over the DNF branches, but only
-   as far as their filters differ: opam evaluates a brace's filters and
-   keeps one version formula for the atom, so the branches sharing a filter
-   are one atom at the union of their versions.  Distributing those too
-   would make {(>= "4.12" & < "5.0") | >= "5.3"} alternatives, the range
-   written first preferred over the newest version. *)
+(* An atom with a brace formula distributes over the DNF branches only as
+   far as their filters differ: opam evaluates a brace's filters and keeps
+   one version formula for the atom, so the branches sharing a filter are
+   one atom at the union of their versions.  Distributing those too would
+   make {(>= "4.12" & < "5.0") | >= "5.3"} alternatives, the range written
+   first preferred over the newest version. *)
 let atom_of ~reject ~owner ~selfv (n : string) (braces : value list) : off =
   match braces with
   | [] -> OAtom (n, FT, VTop)

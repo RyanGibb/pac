@@ -7,9 +7,9 @@ end
 
 type archive
 
-(* [parse] is the wall time inside the parser, which the solve interleaves
-   with *)
 type stats = { names : int; versions : int; dropped : int; parse : float }
+(** [parse] is the wall time inside the parser, which the solve interleaves with
+*)
 
 val stats : archive -> stats
 val repository : archive -> string
@@ -17,13 +17,13 @@ val empty_archive : string -> archive
 val versions_of : archive -> string -> string list
 val meta_of : archive -> string -> string -> Opam_parse.pkg_meta
 
-(* opam answers opam-version with its own version unless
-   OPAMVAR_opam_version or a global or switch variable overrides it
-   (opamPackageVar.ml resolve_switch_raw); the harness leaves opam's own
-   and pins us to it instead.  Unasked, the value is the opam
-   nix/flake.lock fixes, so that a run outside the harness answers about
-   the same opam the recorded baselines did *)
 val default_opam_version : string
+(** opam answers opam-version with its own version unless OPAMVAR_opam_version
+    or a global or switch variable overrides it (opamPackageVar.ml
+    resolve_switch_raw); the harness leaves opam's own and pins us to it.
+    Unasked, the value is the opam nix/flake.lock fixes, so that a run outside
+    the harness answers about the same opam the recorded baselines did. *)
+
 val default_platform : (string * string) list
 
 module Opam :
@@ -38,8 +38,8 @@ module PackageFormulaReduction = PackageFormula.Reduction
 module Reduced = PackageFormulaReduction.Reduced
 
 type request = {
-  (* the valuation reads only the query's names, not their versions *)
   names : string list;
+      (** the valuation reads only the query's names, not their versions *)
   with_test : bool;
   with_doc : bool;
   with_dev_setup : bool;
