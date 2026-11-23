@@ -43,41 +43,46 @@ module type S = sig
     nimp : bool;
     nprio : int;
     nsrc : string * string;
-    (* npkg files an arch:all stanza at the native architecture.  apt keeps
-       it apart from its native twin (Version::All). *)
     nall : bool;
-    (* the stanza's own string, where npkg's version is the canonical form *)
+        (** [npkg] files an arch:all stanza at the native architecture. apt
+            keeps it apart from its native twin (Version::All). *)
     nver : string;
+        (** the stanza's own string, where [npkg]'s version is the canonical
+            form *)
   }
 
   type tables
 
-  (* all a cache need keep: the rest is rebuilt from it on demand *)
   type eager
+  (** all a cache need keep: the rest is rebuilt from it on demand *)
 
   val eager : tables -> eager
   val of_eager : eager -> tables
   val stats : tables -> stats
   val stanza : tables -> MultiarchDebian.Package.t -> nstanza option
 
-  (* the versions of the package [(name, arch)] *)
   val versions_of : tables -> string * string -> string list
+  (** [versions_of t (name, arch)] is the versions of package [name] on [arch].
+  *)
 
-  (* every [(arch, version)] of every member of the group [name] *)
   val group_members : tables -> string -> (string * string) list
+  (** [group_members t name] is every [(arch, version)] of package name [name].
+  *)
 
   val providers :
     tables ->
     string ->
     (MultiarchDebian.Package.t * MultiarchDebian.Debian.coq_DTop) list
 
-  (* keyed by the bare name as the field writes it *)
   val dependers : tables -> string -> MultiarchDebian.Package.t list
+  (** [dependers t name] and [conflicters t name] take the bare name as the
+      field writes it. *)
+
   val conflicters : tables -> string -> MultiarchDebian.Package.t list
 
-  (* max_int for an atom the clause does not list *)
   val atom_pos :
     MultiarchDebian.Debian.Clause.t -> MultiarchDebian.Debian.Atom.t -> int
+  (** [atom_pos clause a] is [max_int] for an [a] the [clause] does not list. *)
 
   val build_tables : recommends:bool -> Deb_packages.stanza list -> tables
   val obsolete : tables -> nstanza -> bool

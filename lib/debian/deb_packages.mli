@@ -3,10 +3,6 @@ type arch_qual = Unqual | AnyArch | NativeArch | ExplicitArch of string
 type atom = { name : string; aqual : arch_qual; constr : (cmp * string) option }
 type provide = { pname : string; pversion : string option }
 
-(* Depends and Recommends are field text, Pre-Depends then Depends: a lookup
-   reads a few dozen of an archive's stanzas, and every stanza's parsed
-   clauses cost more than reading the file.  Provides are parsed, since
-   their reverse table is a preimage no stanza's clauses reach. *)
 type stanza = {
   package : string;
   version : string;
@@ -15,17 +11,20 @@ type stanza = {
   depends_raw : string list;
   recommends_raw : string list;
   provides : provide list;
-  (* and Breaks: to apt's solver both only exclude *)
-  conflicts : atom list;
+  conflicts : atom list;  (** and Breaks: to apt's solver both only exclude *)
   essential : bool;
-  (* or Protected: apt folds both into one flag (deblistparser.cc
-     UsePackage) *)
   important : bool;
+      (** or Protected: apt folds both into one flag (deblistparser.cc
+          UsePackage) *)
   priority : int;
-  (* apt's SourcePkgName and SourceVerStr: the binary's own name and version
-     where the Source field gives none *)
   source : string * string;
+      (** apt's SourcePkgName and SourceVerStr: the binary's own name and
+          version where the Source field gives none *)
 }
+(** Depends and Recommends are field text, Pre-Depends then Depends: a lookup
+    reads a few dozen of an archive's stanzas, and every stanza's parsed clauses
+    cost more than reading the file. Provides are parsed, since their reverse
+    table is a preimage no stanza's clauses reach. *)
 
 val priority_lowest : int
 val parse_depends : string -> atom list list
