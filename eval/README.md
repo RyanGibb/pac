@@ -293,6 +293,45 @@ python3 eval/bench/stratify.py debian /tmp/scale/debian-ma-sample 20260927 > /tm
 Rows land in `$RUN/res/<step>/<set>/<query>.csv`; `summary.py` gathers them into `bench.csv` and prints, per step and set, each query's median wall and IQR, parse and solve, RSS, and pac's time over the tool's, with the geometric mean of those ratios, its 95% bootstrap interval (the queries resampled 10,000 times, seeded, so a table regenerates alike), and how many queries pac was faster on; for opam, against mccs too; and last, those means for every step in one table, the cold modes beside the warm rounds.
 `bench.csv` holds that mean and interval too, a row per step, set and pac variant with `rep=gm` and `ratio_gm`, `ci_lo` and `ci_hi`; against mccs, the row's variant is `pac-tool/opam-mccs` or `pac-pubgrub/opam-mccs`.
 
+## Reproducing the thesis's numbers
+
+From a checkout of the commit to evaluate:
+
+```sh
+eval/paper/run/all.sh <base-dir>
+```
+
+It needs:
+
+- the snapshots `eval/SNAPSHOTS` records: `repos/`, the held-out crates.io index and the i386 index;
+- the fuzz samples and the multi-arch query files the runs ask;
+- nix, for `nix develop ./nix`, which each step enters itself, and `./nix#paper` for figures.py;
+- an opam switch to build pac in;
+- the sudo rule for `drop_caches` (Benchmarks, above);
+- an otherwise idle machine for the benchmark.
+
+`eval/paper/run/env.sh` sets every path and parameter: `P`, ports, seeds, `FUZZ`, timeouts, `REPS` and `PIN`.
+Each path defaults to iphito's; set it in the environment to run elsewhere.
+
+The steps, in order, each a script beside `all.sh`:
+
+1. `<base-dir>/tree`, the commit's files (`git archive`), with `repos` linked to the snapshots.
+2. `build.sh`: pac built, `@runtest` in a fresh copy of the tree with dune's cache disabled, a cram test made wrong that must then fail, and `@axioms`.
+3. `prep.sh`: the queries files.
+4. `regress.sh`: each `controls.sh`, and each regression set under `--regress`.
+5. `laneA.sh` to `laneD.sh` at once: the runs at scale and the fuzz runs, Debian; Alpine and Cargo; npm in its three readings; opam. Each pac timeout of a run at scale is asked again at 3600 s.
+6. `post.sh`: mccs over the opam run again, with the machine otherwise idle.
+7. `bench.sh`: the stratified draws and every `bench.sh` step.
+8. `triage.sh`: each `triage.py`, the index totals, and the in-text numbers in `tables/exhibits.txt`.
+9. figures.py `--thesis`, over a conf `all.sh` writes from the base directory and the commit.
+
+A step that finished leaves `<step>.done` in the base directory, and is skipped when the line is rerun; a killed `scale.sh` run resumes.
+Each command's output is in `runs/<name>.log`, and its wall time and exit status in `times.tsv`.
+`DRY_RUN=1` prints each command instead of running it.
+
+The last run took about 16 hours on iphito, 8 h 45 min of it step 5 and 6 h 47 min the benchmark.
+figures.py's output is in `<base-dir>/figs`.
+
 ## Ecosystem notes
 
 - Debian: `FOREIGN=<dir>/Packages.i386 eval/debian/scale.sh ...` adds i386 as a foreign architecture, amd64 staying native, with an index `eval/SNAPSHOTS` records as `foreign/debian/Packages.i386`. apt's root holds it as a second flat repository, and `APT::Architectures` lists i386 after amd64, as `dpkg --add-architecture i386` would. pac and the check read the two indexes as one file, `<run-dir>/Packages`, amd64's first: pac takes one Packages file, and reads several as their stanzas in turn. Both answers name a foreign package `name:i386`; the check installs rows at either architecture. `eval/debian/multiarch.py` draws the queries, seeded: `targeted`, pools whose answers turn on a choice across architectures (a Multi-Arch: same library at one or both, a Multi-Arch: foreign tool, an `:any` dependency, an Architecture: all one, an explicit qualifier), and `sample`, i386 packages as `pkg:i386`:
