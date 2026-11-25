@@ -383,7 +383,7 @@ one refutes both.
     sb 2.4.1
     zj 1.2.0
   $ ../../../bin/main.exe cargo --check index manifests/dv.toml --debug | grep -c '^deciding on'
-  75
+  53
 
 A root Cargo.toml of its own.  app takes s under [dependencies], e under
 the key x through package = "e", the optional i with its default
