@@ -30,8 +30,7 @@ Module VariableFormula :=
   VariableFormula Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT.
 Module ConcurrentFeature :=
   ConcurrentFeature Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT.
-Module NatTrivialGroup := TrivialGroup Nat_as_OT.
-Module Debian := Debian Nat_as_OT Nat_as_OT NatTrivialGroup.
+Module Debian := Debian Nat_as_OT Nat_as_OT.
 
 Module BoolArchitectureParameter <: ArchitectureParameter.
   Module Architecture := BoolFinite.
@@ -317,8 +316,8 @@ Proof. reflexivity. Qed.
 
 Example multiarch_reduceConf_computes :
   MultiarchDebian.Debian.ConflictRel.cardinal
-    (MultiarchDebian.Reduction.reduceConf maR MultiarchDebian.ConflictRel.empty
-      MultiarchDebian.ClassRel.empty) = 2.
+    (MultiarchDebian.Reduction.reduceConf maR MultiarchDebian.ClassRel.empty)
+  = 2.
 Proof. reflexivity. Qed.
 
 Definition visR : Visibility.PackageSet.t :=
