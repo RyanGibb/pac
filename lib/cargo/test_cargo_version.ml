@@ -155,7 +155,7 @@ let () =
   req ">=1.0.0, <2.0.0-rc.1" "2.0.0-rc.0" true;
   req ">=1.0.0, <2.0.0-rc.1" "2.0.0-rc.1" false;
 
-  (* the root manifest's requirements, each verdict cargo 1.97's own *)
+  (* the root manifest's requirements, each verdict cargo 1.99's own *)
   List.iter
     (fun (r, exp) ->
       if Cargo_version.req_ok r <> exp then (

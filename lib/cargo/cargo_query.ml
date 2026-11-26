@@ -211,13 +211,13 @@ let resolver_of_edition = function
   | "2015" | "2018" -> 1
   | "2021" -> 2
   | "2024" -> 3
-  | e -> refuse "edition %S is not one cargo 1.97 knows" e
+  | e -> refuse "edition %S is not one cargo 1.99 knows" e
 
 let resolver_of = function
   | "1" -> 1
   | "2" -> 2
   | "3" -> 3
-  | r -> refuse "resolver %S is not one cargo 1.97 knows" r
+  | r -> refuse "resolver %S is not one cargo 1.99 knows" r
 
 let crates_io = [ "crates-io"; "https://github.com/rust-lang/crates.io-index" ]
 

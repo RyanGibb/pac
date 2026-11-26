@@ -20,11 +20,11 @@ type root = {
 type features = All | Named of { feats : string list; default : bool }
 
 val of_manifest : string -> root
-(** as cargo 1.97's util/toml/mod.rs reads a manifest. The root becomes one more
-    crate version, so a field with no place in the index form (a path or git
-    source, another registry, a [patch] other than the root's own, workspace
-    inheritance) would change the question cargo is asked without changing ours,
-    and is refused. *)
+(** as cargo 1.99's workspace/parser/mod.rs reads a manifest. The root becomes
+    one more crate version, so a field with no place in the index form (a path
+    or git source, another registry, a [patch] other than the root's own,
+    workspace inheritance) would change the question cargo is asked without
+    changing ours, and is refused. *)
 
 val crate : root -> string * string
 

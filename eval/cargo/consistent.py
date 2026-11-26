@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Whether pac's answer to a Cargo query is consistent, judged from the
-crates.io index rows and the query's manifest alone, as cargo 0.98's
+crates.io index rows and the query's manifest alone, as cargo 0.100's
 resolver would judge a graph it had built.  Nothing of pac's is read but
 its answer, and nothing of cargo's is run: which lock cargo would write
 for the same graph is check.py's other question.
 
-The rules, each with the cargo 0.98 source it follows:
+The rules, each with the cargo 0.100 source it follows:
 
   rows       A package of the answer other than the root must be on an
              index row cargo can read.  cargo drops a row whose version
@@ -16,10 +16,10 @@ The rules, each with the cargo 0.98 source it follows:
              (IndexSummary::parse): a row serde_json cannot read as an
              IndexPackage (cargo-util-schemas' index.rs), a requirement the
              semver crate refuses (Dependency::parse in
-             core/dependency.rs), a target cargo-platform refuses, a
+             workspace/dependency.rs), a target cargo-platform refuses, a
              registry that is not a URL or an artifact Artifact::parse
              refuses (registry_dependency_into_dep), an optional
-             dev-dependency (Summary::new in core/summary.rs), or a feature
+             dev-dependency (Summary::new in workspace/summary.rs), or a feature
              table build_feature_map refuses.  Neither is ever a candidate,
              locked or not (sources/registry/mod.rs, query).  A row whose
              reading turns on a Unicode class Python and Rust may not
@@ -31,7 +31,7 @@ The rules, each with the cargo 0.98 source it follows:
              generate-lockfile resolves with CliFeatures::new_all(true)
              (ops/resolve.rs, resolve_with_registry), and
              build_requirements then requires each key of the feature map
-             (core/resolver/dep_cache.rs).  Any other package has the
+             (resolver/dep_cache.rs).  Any other package has the
              features every dependency on it asks for, with its default
              where one asks for default features, closed under its feature
              table (Requirements::require_feature, require_value).  A
@@ -45,7 +45,7 @@ The rules, each with the cargo 0.98 source it follows:
              enable x too ("Weak features are always activated in the
              dependency resolver", require_value).  An optional dependency
              not named in `dep:` syntax anywhere has an implicit feature of
-             its name (core/summary.rs, build_feature_map), and features2
+             its name (workspace/summary.rs, build_feature_map), and features2
              rows are merged into features (index_package_to_summary).  A
              package's features are the union over everything that asks,
              as the resolver unifies them per package id.  pac's answer
@@ -69,20 +69,20 @@ The rules, each with the cargo 0.98 source it follows:
 
   cycles     No cycle through the edges of active declarations other than
              dev-dependencies: resolve ends in check_cycles
-             (core/resolver/mod.rs), which walks transitive_deps_not_replaced
-             (core/resolver/resolve.rs).  It checks the graph built, so
+             (resolver/mod.rs), which walks transitive_deps_not_replaced
+             (resolver/resolve.rs).  It checks the graph built, so
              cargo refuses a cycle even where other versions would avoid
              it.  An answer failing this rule alone is cyclic, not invalid,
              as cargo refuses it only after resolving.
 
   semver     At most one version of a package in each semver compatibility
-             class, the left-most non-zero component (core/resolver/
-             types.rs, SemverCompatibility and ActivationsKey;
-             RemainingCandidates::next in core/resolver/mod.rs).  The key
+             class, the left-most non-zero component (resolver/types.rs,
+             SemverCompatibility and ActivationsKey;
+             RemainingCandidates::next in resolver/mod.rs).  The key
              carries the source, so the root, a path package, is apart.
 
   links      No two packages with one `links` value (ResolverContext::
-             flag_activated in core/resolver/context.rs, and
+             flag_activated in resolver/context.rs, and
              RemainingCandidates::next).
 
 A package the answer lists that nothing active reaches is judged on the

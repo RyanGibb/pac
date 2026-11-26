@@ -28,7 +28,7 @@ val string_of_req : req -> string
 (** for test_cargo_version's failure messages *)
 
 val req_ok : string -> bool
-(** VersionReq::from_str of the semver crate cargo 1.97 links. The index is
+(** VersionReq::from_str of the semver crate cargo 1.99 links. The index is
     cargo-validated, so this runs on the root alone; without it parse_req reads
     a malformed requirement as "*". Stricter than parse_req: no "==", a wildcard
     only in trailing components or as the whole requirement, no leading zeros,

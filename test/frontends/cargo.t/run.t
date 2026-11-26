@@ -243,7 +243,7 @@ and i3 is resolved with net alone:
   loaded: 3 names, 3 versions
 
 Which of two crates keeps its newest version, when one pins the other, is
-settled by the order cargo activates them in (core/resolver/mod.rs,
+settled by the order cargo activates them in (resolver/mod.rs,
 activate_deps_loop).  cp 0.1.7 pins ga to =0.14.7 where 0.1.6 takes ^0.14.4.
 pa declares ga before cp, both with two candidates, and cargo takes a
 crate's dependencies fewest candidates first and in declaration order
@@ -555,7 +555,7 @@ requirement matches on precedence alone.  So =1.0.0 and <=1.0.0 admit both
 of bm's and bp's, and each name takes the greater: 1.0.0+b over 1.0.0+a,
 1.0.0+1 over 1.0.0, 1.0.0+x over the numeric 1.0.0+10, and 1.0.0+10 over
 1.0.0+9.  bf's 1.0.0+b needs a crate the index lacks, so bf falls back to
-1.0.0+a.  cargo 1.97 locks the same six:
+1.0.0+a.  cargo 1.99 locks the same six:
 
   $ untimed ../../../bin/main.exe cargo --check index manifests/bmeta.toml
   root bmeta 1.0.0
@@ -675,11 +675,11 @@ another seed may give another, a resolution all the same:
   loaded: 4 names, 6 versions
 
 cargo resolves each of a crate's declarations apart (resolve_features,
-core/resolver/dep_cache.rs), so stk's two declarations of wsy, under two
+resolver/dep_cache.rs), so stk's two declarations of wsy, under two
 cfgs with one requirement, are two slots, and as wsy 0.61.0 lacks the
 feature a one of them asks for, they get two versions, as in cargo's own
 fresh lock.  Reading that lock back re-locks both to 0.60.0
-(core/registry.rs, lock), so cargo --locked refuses even its own:
+(workspace/registry.rs, lock), so cargo --locked refuses even its own:
 
   $ untimed ../../../bin/main.exe cargo --check index manifests/st.toml --print-parents
   root st 1.0.0
@@ -772,7 +772,7 @@ the whitespace around it:
 The whitespace cargo trims is Rust's (str::trim, which strips Unicode
 White_Space): a vertical tab, a no-break space and an ideographic space go
 with it, while a zero-width space, which is no White_Space, stays and makes
-the version one cargo refuses, as cargo 1.97 does:
+the version one cargo refuses, as cargo 1.99 does:
 
   $ for v in '\u000B1.0.0' ' 1.0.0　' '​1.0.0'; do
   >   printf '[package]\nname = "vt"\nversion = "%s"\n' "$v" > v.toml
@@ -831,7 +831,7 @@ non-ASCII name, which no crates.io crate has, is refused unread:
 
 A dependency of the root on a crate the index does not have is cargo's
 error before any version is chosen, whatever its kind, so pac refuses it
-with cargo 1.97's words.  One further down the graph fails only the version
+with cargo 1.99's words.  One further down the graph fails only the version
 declaring it, as bf's 1.0.0+b above does:
 
   $ printf '[package]\nname = "vt"\nversion = "1.0.0"\n[dependencies]\na = "1"\n[dev-dependencies]\nnx = "1"\n' > d.toml

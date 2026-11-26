@@ -176,10 +176,10 @@ module Make () = struct
     List.map (fun k -> merge (List.rev (Hashtbl.find tbl k))) (List.rev !order)
 
   (* cargo resolves each declaration apart (resolve_features,
-     core/resolver/dep_cache.rs), so two sites of one alias may take two
+     resolver/dep_cache.rs), so two sites of one alias may take two
      versions.  Two active sites asking the same of the same crate see the
      same candidates, and the second finds the first's version active with
-     nothing new to enable (activate, core/resolver/mod.rs).  So they get
+     nothing new to enable (activate, resolver/mod.rs).  So they get
      one version, and are one slot here, at the first site.  A
      dev-dependency is active from the root alone. *)
   let same_ask ~root (d : Cargo_parse.dep) =

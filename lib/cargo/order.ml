@@ -33,8 +33,8 @@ let requirements (m : Cargo_parse.ver) ~all feats default =
   (!on, deps)
 
 (* the order to_real_manifest gathers a path package's dependencies in
-   (util/toml/mod.rs): dependencies, dev- and build-dependencies, then each
-   platform's normal, build and dev tables, the platforms and the keys of
+   (workspace/parser/mod.rs): dependencies, dev- and build-dependencies, then
+   each platform's normal, build and dev tables, the platforms and the keys of
    every table being BTreeMaps *)
 let manifest_order (ds : Cargo_parse.dep list) =
   let rank (d : Cargo_parse.dep) =
@@ -84,7 +84,7 @@ module type DRIVER = sig
   val choose : assigned:assigned -> name -> version list -> version
 end
 
-(* activate_deps_loop (core/resolver/mod.rs): pending dependencies are
+(* activate_deps_loop (resolver/mod.rs): pending dependencies are
    ordered by (candidates, frame age, place in the frame), as build_deps
    sorts a frame stably by candidate count (dep_cache.rs) and
    pop_most_constrained (types.rs) takes the oldest frame among equals.  A

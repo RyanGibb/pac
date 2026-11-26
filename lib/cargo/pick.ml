@@ -57,7 +57,7 @@ struct
   let lookahead_depth = 1
   let forced_chain = 3
 
-  (* RemainingCandidates::next (core/resolver/mod.rs): a candidate is valid
+  (* RemainingCandidates::next (resolver/mod.rs): a candidate is valid
      unless its granularity class is activated at another version or
      another crate holds its links key.  The partial solution stands still
      for the length of one lookahead, so the memos are the lookahead's
