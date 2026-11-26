@@ -31,13 +31,15 @@ def prepare(d, port, args):
     with open(os.path.join(d, "package.json"), "w") as f:
         json.dump({"name": ROOT, "version": "0.0.0", "private": True,
                    "dependencies": deps}, f, indent=2)
+    # Yarn 4.18 quarantines a version under a day old, or one whose packument
+    # gives no publish time, as the controls' do
     with open(os.path.join(d, ".yarnrc.yml"), "w") as f:
         f.write('npmRegistryServer: "http://127.0.0.1:%s"\n'
                 'unsafeHttpWhitelist: ["127.0.0.1"]\n'
                 "nodeLinker: pnp\nenableTelemetry: false\nenableGlobalCache: false\n"
                 "cacheFolder: ./.yarn/cache\nenableScripts: false\n"
                 "enableImmutableInstalls: false\nenableProgressBars: false\n"
-                "httpTimeout: 600000\n" % port)
+                "httpTimeout: 600000\nnpmMinimalAgeGate: 0m\n" % port)
     open(os.path.join(d, "yarn.lock"), "w").close()
 
 

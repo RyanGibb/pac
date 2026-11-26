@@ -23,7 +23,7 @@ bad=0
 # dependency without req; rvok's rust_version and pubtime, which cargo
 # reads; and rows turning on a Unicode class Python and cargo may disagree
 # on: tg1's and tg2's targets, alphanumeric to Rust and not to Python, and
-# fo2's feature, U+1C89 being newer than Python's tables
+# fo2's feature, U+10940 being newer than Python's tables
 rm -rf "$T/index"
 python3 - "$T/index" <<'EOF'
 import hashlib, json, os, sys
@@ -74,7 +74,7 @@ ROWS = {"alpha": [("1.0.0", []), ("1.1.0", []), ("2.0.0", [])],
         "rvok": [("1.0.0", [], {}, None, {"rust_version": "1.70", "pubtime": "2025-11-12T19:30:12Z"})],
         "tg1": [("1.0.0", [{"name": "beta", "req": "^1", "target": "Ⓐ"}])],
         "tg2": [("1.0.0", [{"name": "beta", "req": "^1", "target": "xः"}])],
-        "fo2": [("1.0.0", [], {"aᲉ": []})]}
+        "fo2": [("1.0.0", [], {"a𐥀": []})]}
 for n, vs in ROWS.items():
     d = (os.path.join(T, n[:2], n[2:4]) if len(n) > 3 else
          os.path.join(T, "3", n[0]) if len(n) == 3 else os.path.join(T, str(len(n))))
