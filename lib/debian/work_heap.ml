@@ -175,14 +175,14 @@ module Make (D : DRIVER) = struct
     stats : stats;
   }
 
-  (* Work::operator< (solver3.cc:60): a is less important than b *)
+  (* Solver::workLess (solver.cc:99): a is less important than b *)
   let wless a b =
     let ua = (not a.wopt) && a.wsize < 2 and ub = (not b.wopt) && b.wsize < 2 in
     if ua <> ub then ub
     else if a.wopt <> b.wopt then a.wopt (* eager = not optional *)
     else if a.wobs <> b.wobs then a.wobs
     else if a.wsize < 2 <> (b.wsize < 2) then b.wsize < 2
-    else if a.wsize = 1 && b.wsize = 1 then a.wnsol < b.wnsol
+    else if a.wsize < 2 && b.wsize < 2 then a.wnsol < b.wnsol
     else false
 
   let create d =
@@ -253,7 +253,7 @@ module Make (D : DRIVER) = struct
         k
 
   let live_size t ~assigned atoms =
-    (* only < 2 and = 1 matter to the comparator, so cap the count *)
+    (* only < 2 matters to the comparator, so cap the count *)
     let rec go acc = function
       | [] -> acc
       | _ when acc >= 2 -> acc
