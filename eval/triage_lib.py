@@ -37,8 +37,9 @@ def classify(r):
         return tool
     if tool in ("timeout", "error"):
         return "tool-" + tool
-    # a resolution the tool cannot then install, for a cycle in its install
-    # order, is not an error of the resolution
+    # a resolution the tool refuses only after resolving, for a cycle in its
+    # install order or (cargo) its dependency graph, is not an error of the
+    # resolution
     if pac == "ok" and valid == "CYCLIC":
         return "post-resolution"
     # nor is one the tool's resolver gives, its platform check skipped, and

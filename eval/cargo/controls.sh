@@ -216,10 +216,13 @@ ctl extra-range INVALID/-/- 'root_1.0.0 alpha_1.1.0 hold_1.0.0 wsys_1.0.0 wsys_2
 ctl extra-undeclared INVALID/-/- 'root_1.0.0 alpha_1.1.0 zed_1.0.0 beta_1.0.0' \
   'root_1.0.0_alpha_1.1.0 zed_1.0.0_beta_1.0.0'
 # a cycle through normal or build edges, which cargo refuses whatever else
-# it could pick; a dev-dependency of a dependency is no edge
-ctl cycle INVALID/-/- 'root_1.0.0 cya_1.0.0 cyb_1.0.0' \
+# it could pick, and only after resolving; a cycle beside an unmet
+# dependency is invalid; a dev-dependency of a dependency is no edge
+ctl cycle CYCLIC/-/- 'root_1.0.0 cya_1.0.0 cyb_1.0.0' \
   'root_1.0.0_cya_1.0.0 cya_1.0.0_cyb_1.0.0 cyb_1.0.0_cya_1.0.0' root-cya
-ctl cycle-build INVALID/-/- 'root_1.0.0 cyc_1.0.0 cyd_1.0.0' \
+ctl cycle-unmet INVALID/-/- 'root_1.0.0 cya_1.0.0 cyb_1.0.0 zeta_1.0.0' \
+  'root_1.0.0_cya_1.0.0 cya_1.0.0_cyb_1.0.0 cyb_1.0.0_cya_1.0.0' root-cya
+ctl cycle-build CYCLIC/-/- 'root_1.0.0 cyc_1.0.0 cyd_1.0.0' \
   'root_1.0.0_cyc_1.0.0 cyc_1.0.0_cyd_1.0.0 cyd_1.0.0_cyc_1.0.0' root-cyc
 ctl cycle-dev VALID/no/no 'root_1.0.0 cye_1.0.0 cyf_1.0.0' \
   'root_1.0.0_cye_1.0.0 cye_1.0.0_cyf_1.0.0 cyf_1.0.0_cye_1.0.0' root-cye

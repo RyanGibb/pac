@@ -102,7 +102,7 @@ def main():
     except (Unchecked, OSError, RuntimeError, ValueError) as e:
         res["kept"], res["identical"], res["cargo"] = None, None, str(e)
     yn = {True: "yes", False: "no", None: "-"}
-    v = {True: "VALID", False: "INVALID", None: "ERR"}[res["valid"]]
+    v = "CYCLIC" if res.get("cyclic") else {True: "VALID", False: "INVALID", None: "ERR"}[res["valid"]]
     m, r = (yn[res["minimal"]], yn[res["kept"]]) if v == "VALID" else ("-", "-")
     res.update(verdict=v, reproduced=r)
     with open(out + "/valid.json", "w") as f:

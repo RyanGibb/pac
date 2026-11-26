@@ -72,7 +72,8 @@ The rules, each with the cargo 0.98 source it follows:
              (core/resolver/mod.rs), which walks transitive_deps_not_replaced
              (core/resolver/resolve.rs).  It checks the graph built, so
              cargo refuses a cycle even where other versions would avoid
-             it.
+             it.  An answer failing this rule alone is cyclic, not invalid,
+             as cargo refuses it only after resolving.
 
   semver     At most one version of a package in each semver compatibility
              class, the left-most non-zero component (core/resolver/
@@ -90,7 +91,7 @@ no active declaration uses.
 
 usage: consistent.py <pac's answer> <Cargo.toml pac was asked>
 env: CARGO_INDEX, the index when not repos/crates.io-index
-Prints the verdict as JSON: valid (a bool), minimal, and the misses.
+Prints the verdict as JSON: valid (a bool), cyclic, minimal, and the misses.
 """
 import datetime
 import itertools
@@ -760,7 +761,7 @@ def check(answer, manifest):
             if not any(d[0] == alias and d[1] == c[0] and matches(requirement(d[2]), c[1])
                        for d in summaries[p].deps):
                 miss.append(f"{p[0]} {p[1]} -> {c[0]} {c[1]} as {alias} is no declaration of it")
-    miss += cycles(graph)
+    cyc = cycles(graph)
     classes = {}
     for c in crates:
         if c != root:
@@ -774,7 +775,8 @@ def check(answer, manifest):
     miss += [f"{' and '.join(f'{c[0]} {c[1]}' for c in cs)} all link {l}"
              for l, cs in sorted(owners.items()) if len(cs) > 1]
     minimal = set(crates) <= set(asked) and all((p, a, c) in used for p, a, c in edges)
-    return {"valid": not miss, "minimal": minimal, "miss": sorted(set(miss))}
+    return {"valid": not miss and not cyc, "cyclic": not miss and bool(cyc), "minimal": minimal,
+            "miss": sorted(set(miss + cyc))}
 
 
 def main():
