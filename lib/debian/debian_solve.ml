@@ -685,8 +685,8 @@ let solve_files ~debug ~check ~order ~recommends ~strict_pinning ~native ~cache
     in
     Parsed (index, !dropped, digests)
   in
-  (* every real package's architecture, as multiarch_debian_core_soundness
-     asks of enum; a qualifier may name another *)
+  (* every real package's architecture, as multiarch_debian_soundness asks
+     of enum; a qualifier may name another *)
   let arches_of index =
     List.sort_uniq String.compare
       (native
