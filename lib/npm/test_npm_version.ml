@@ -169,7 +169,7 @@ let () =
   (* a component of ten or more digits is still a number *)
   check "1.0.10000000000" "1.0.10000000001" (-1);
   check "20230101120000.0.0" "20230101120001.0.0" (-1);
-  (* semver 7.8.4 under includePrerelease, as checkEngine calls it *)
+  (* semver 7.8.5 under includePrerelease, as checkEngine calls it *)
   let incl r v exp =
     let got =
       Npm_version.holds_pre v
@@ -191,7 +191,17 @@ let () =
   incl "<=20" "21.0.0-rc.1" false;
   incl "20" "20.1.0-rc.1" true;
   incl "^1" "1.0.0-rc.1" true;
-  incl "~1" "1.0.0-rc.1" false;
+  incl "~1" "1.0.0-rc.1" true;
+  incl "~1" "0.9.9-rc.1" false;
+  incl "~1.x" "1.0.0-rc.1" true;
+  incl "~1.2" "1.2.0-rc.1" true;
+  incl "~>1.2" "1.2.0-rc.1" true;
+  incl "~1.2.x" "1.2.0-rc.1" true;
+  incl "~1.2.x-beta" "1.2.0-alpha" true;
+  incl "~1.2.3-beta" "1.2.3-alpha" false;
+  incl "~1.2.3-beta" "1.2.3-beta.1" true;
+  incl "~1.2" "1.3.0-rc.1" false;
+  incl "~0" "0.0.0-rc.1" true;
   incl "<0" "0.0.0-0" false;
 
   if !fail = 0 then print_endline "ok"

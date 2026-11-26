@@ -42,14 +42,17 @@ let caret ~z ~u (ma, mi, pa, pre) =
       let pre = match pa with Num _ -> pre | Star | Absent -> z in
       [ Cmp (Ge, vstr ~pre m (num_or 0 mi) (num_or 0 pa)); Cmp (Lt, hi) ]
 
-let tilde ~u (ma, mi, pa, pre) =
+let tilde ~z ~u (ma, mi, pa, pre) =
   match ma with
   | Star | Absent -> [ Any ]
   | Num m -> (
       match mi with
       | Star | Absent ->
-          [ Cmp (Ge, vstr m 0 0); Cmp (Lt, vstr ~pre:u (m + 1) 0 0) ]
+          [ Cmp (Ge, vstr ~pre:z m 0 0); Cmp (Lt, vstr ~pre:u (m + 1) 0 0) ]
       | Num n ->
+          let pre =
+            match pa with (Star | Absent) when z <> "" -> z | _ -> pre
+          in
           [
             Cmp (Ge, vstr ~pre m n (num_or 0 pa));
             Cmp (Lt, vstr ~pre:u m (n + 1) 0);
@@ -196,8 +199,8 @@ let comparators_of ~z ~u (tok : string) : comparator list =
   in
   let starts p = String.starts_with ~prefix:p tok in
   if starts "^" then caret ~z ~u (spec 1)
-  else if starts "~>" then tilde ~u (spec 2)
-  else if starts "~" then tilde ~u (spec 1)
+  else if starts "~>" then tilde ~z ~u (spec 2)
+  else if starts "~" then tilde ~z ~u (spec 1)
   else if starts ">=" then ineq ~z ~u Ge (spec 2)
   else if starts "<=" then ineq ~z ~u Le (spec 2)
   else if starts ">" then ineq ~z ~u Gt (spec 1)
