@@ -132,9 +132,6 @@ module Make (AP : Tables.ARCH) = struct
         let p = ((n, b), v) in
         let m = atom_names_of tables p @ conflict_names tables p in
         let r_ma = ma_group_of_names tables m in
-        (* p joins the reduceProv carrier so its implicit provides are
-           visible to matchb *)
-        let r_pi = MultiarchDebian.PackageSet.add p r_ma in
         let pi_decl =
           MultiarchDebian.ProvidesRel.union
             (ma_prov_of_names tables m)
@@ -142,24 +139,19 @@ module Make (AP : Tables.ARCH) = struct
         in
         let pi_cls =
           classes_of tables
-            (MultiarchDebian.PackageSet.elements r_pi
+            (MultiarchDebian.PackageSet.elements r_ma
             @ List.map fst (MultiarchDebian.ProvidesRel.elements pi_decl))
         in
-        MultiarchDebian.Debian.Reduction.dependees
+        MultiarchDebian.Reduction.dependees
           {
-            MultiarchDebian.Debian.inst_real =
-              MultiarchDebian.Reduction.reduceReal r_ma;
-            inst_deps =
-              MultiarchDebian.Reduction.reduceDeps (ma_deps_of_pkg tables p);
-            inst_rec =
-              MultiarchDebian.Reduction.reduceRec (ma_recs_of_pkg tables p);
-            inst_prov = MultiarchDebian.Reduction.reduceProv r_pi pi_decl pi_cls;
-            inst_conf =
-              MultiarchDebian.Reduction.reduceConf
-                (MultiarchDebian.PackageSet.singleton p)
-                (ma_conf_of_pkg tables p) pi_cls;
+            MultiarchDebian.inst_real = r_ma;
+            inst_deps = ma_deps_of_pkg tables p;
+            inst_rec = ma_recs_of_pkg tables p;
+            inst_prov = pi_decl;
+            inst_conf = ma_conf_of_pkg tables p;
+            inst_cls = pi_cls;
             (* dependees never reads the root, so any package fills it *)
-            inst_root = MultiarchDebian.Reduction.embedPkg p;
+            inst_root = p;
           }
           s
     | ( ( MultiarchDebian.Debian.Reduction.Name.Disjunct _
@@ -693,8 +685,8 @@ let solve_files ~debug ~check ~order ~recommends ~strict_pinning ~native ~cache
     in
     Parsed (index, !dropped, digests)
   in
-  (* every real package's architecture, as multiarch_debian_soundness asks
-     of enum; a qualifier may name another *)
+  (* every real package's architecture, as multiarch_debian_core_soundness
+     asks of enum; a qualifier may name another *)
   let arches_of index =
     List.sort_uniq String.compare
       (native

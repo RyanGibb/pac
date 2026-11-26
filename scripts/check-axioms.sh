@@ -259,14 +259,16 @@ MultiarchDebian.Reduction.Lookup.versions_lookupOrig
 MultiarchDebian.Reduction.Lookup.versions_lookupOrig_pseudo
 MultiarchDebian.Reduction.Lookup.versions_lookupSelector
 MultiarchDebian.Reduction.Lookup.versions_lookupSoft
+MultiarchDebian.Reduction.coreDeps
 MultiarchDebian.Reduction.declConf
+MultiarchDebian.Reduction.declConfEdges
 MultiarchDebian.Reduction.declProv
+MultiarchDebian.Reduction.dependees
 MultiarchDebian.Reduction.multiarch_debian_completeness
 MultiarchDebian.Reduction.multiarch_debian_core_completeness
 MultiarchDebian.Reduction.multiarch_debian_core_retraction
 MultiarchDebian.Reduction.multiarch_debian_core_soundness
 MultiarchDebian.Reduction.multiarch_debian_retraction
-MultiarchDebian.Reduction.multiarch_debian_soundness
 MultiarchDebian.Reduction.reduceAtom
 MultiarchDebian.Reduction.reduceClause
 MultiarchDebian.Reduction.reduceConf
@@ -275,6 +277,7 @@ MultiarchDebian.Reduction.reduceInst
 MultiarchDebian.Reduction.reduceProv
 MultiarchDebian.Reduction.reduceReal
 MultiarchDebian.Reduction.reduceRec
+MultiarchDebian.Reduction.versions
 
 Opam.Reduction.Lookup.clsVersions_reduceReal
 Opam.Reduction.Lookup.declarers

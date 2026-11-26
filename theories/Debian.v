@@ -4,46 +4,7 @@ From PackageCalculus Require Import Prelude Core VersionFormula.
 Create HintDb cmp_deb.
 Create Rewrite HintDb cmp_deb.
 
-Module Type NameGroup (N : UsualOrderedType).
-  Parameter groupEq : N.t -> N.t -> bool.
-  Axiom groupEq_refl : forall n, groupEq n n = true.
-  Axiom groupEq_sym : forall m n, groupEq m n = groupEq n m.
-  Axiom groupEq_trans : forall m n o,
-      groupEq m n = true -> groupEq n o = true -> groupEq m o = true.
-End NameGroup.
-
-Module TrivialGroup (N : UsualOrderedType) <: NameGroup N.
-  Definition groupEq (m n : N.t) : bool :=
-    match N.compare m n with Eq => true | _ => false end.
-  Module NFacts := UOTCompareFacts N.
-
-  Lemma groupEq_refl : forall n, groupEq n n = true.
-  Proof.
-    intro n; unfold groupEq.
-    assert (H : N.compare n n = Eq) by
-      (apply NFacts.compare_eq_iff; reflexivity).
-    rewrite H; reflexivity.
-  Qed.
-  Lemma groupEq_sym : forall m n, groupEq m n = groupEq n m.
-  Proof.
-    intros m n; unfold groupEq.
-    rewrite (NFacts.compare_antisym n m).
-    destruct (N.compare n m); reflexivity.
-  Qed.
-  Lemma groupEq_trans : forall m n o,
-      groupEq m n = true -> groupEq n o = true -> groupEq m o = true.
-  Proof.
-    intros m n o H1 H2; unfold groupEq in *.
-    destruct (N.compare m n) eqn:E1; try discriminate.
-    destruct (N.compare n o) eqn:E2; try discriminate.
-    apply NFacts.compare_eq_iff in E1; apply NFacts.compare_eq_iff in E2; subst.
-    assert (H : N.compare o o = Eq) by
-      (apply NFacts.compare_eq_iff; reflexivity).
-    rewrite H; reflexivity.
-  Qed.
-End TrivialGroup.
-
-Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
+Module Debian (N V : UsualOrderedType).
   Module VersionFormula := VersionFormula N V.
   Module Source := VersionFormula.Source.
   Module Package := Source.Package.
@@ -105,8 +66,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
   Module ProvidesElt := PairUOT Package Provided.
   Module ProvidesRel := FSetUOT ProvidesElt.
 
-  Module Conflictees := PairUOT Atom BoolOT.
-  Module ConflictElt := PairUOT Package Conflictees.
+  Module ConflictElt := PairUOT Package Atom.
   Module ConflictRel := FSetUOT ConflictElt.
 
   Definition Match (Pi : ProvidesRel.t) '((m, u) : Package.t)
@@ -167,9 +127,8 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
           exists q, PackageSet.In q S /\ Match (inst_prov I) q a
     ; res_conflict_avoidance :
         forall n v, PackageSet.In (n, v) S ->
-        forall a e, ConflictRel.In ((n, v), (a, e)) (inst_conf I) ->
+        forall a, ConflictRel.In ((n, v), a) (inst_conf I) ->
         ~ exists m u, PackageSet.In (m, u) S /\ (m, u) <> (n, v) /\
-            (e = true -> NameGroup.groupEq m n = false) /\
             Match (inst_prov I) (m, u) a
     ; res_version_unique : Source.VersionUnique S }.
 
@@ -325,9 +284,6 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
     Definition allClauses (D Dopt : DependencyRel.t) : DependencyRel.t :=
         DependencyRel.union D Dopt.
 
-    Definition exemptb (e : bool) (m n : N.t) : bool :=
-      andb e (NameGroup.groupEq m n).
-
     Definition complementVS (R : PackageSet.t) (Pi : ProvidesRel.t)
         (a : Atom.t) (m : N.t)
       : Reduced.VSet.t :=
@@ -343,12 +299,11 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
       FibredLabelledRel Package N ProvidedVersionOT ProvidesElt ProvidesRel.
     Module SOnd := SetOps N Reduced.Dependee NSet Reduced.DependeeSet.
     Definition confEdges (R : PackageSet.t) (Pi : ProvidesRel.t) (p : Package.t)
-        (a : Atom.t)
-        (e : bool) : Reduced.DependeeSet.t :=
+        (a : Atom.t) : Reduced.DependeeSet.t :=
       let Pi := ProvidesRelFibred.nodeFibre Pi (aname a) in
       SOnd.filterMap
         (fun m =>
-           if orb (NEqb.eqb m (fst p)) (exemptb e m (fst p)) then None
+           if NEqb.eqb m (fst p) then None
            else Some (Name.Orig m, complementVS R Pi a m))
         (confNames R Pi a).
 
@@ -391,8 +346,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
                   (inst_rec I))
                (SOge.unionMap (fun e =>
                     if Package.eq_dec (fst e) (n, v)
-                    then confEdges (inst_real I) (inst_prov I) (n, v)
-                           (fst (snd e)) (snd (snd e))
+                    then confEdges (inst_real I) (inst_prov I) (n, v) (snd e)
                     else Reduced.DependeeSet.empty)
                   (inst_conf I)))
       | (Name.Disjunct _, Version.Atom a) =>
@@ -606,13 +560,12 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
     Qed.
 
     Lemma mem_confEdges :
-      forall R Pi (n : N.t) (v : V.t) a e (h : Reduced.Dependee.t),
-        Reduced.DependeeSet.In h (confEdges R Pi (n, v) a e) <->
+      forall R Pi (n : N.t) (v : V.t) a (h : Reduced.Dependee.t),
+        Reduced.DependeeSet.In h (confEdges R Pi (n, v) a) <->
         exists m, NSet.In m (confNames R Pi a) /\ m <> n /\
-                   exemptb e m n = false /\
                    h = (Name.Orig m, complementVS R Pi a m).
     Proof.
-      intros R Pi n v a e h; unfold confEdges; cbv zeta; cbn [fst].
+      intros R Pi n v a h; unfold confEdges; cbv zeta; cbn [fst].
       assert (HN : confNames R (ProvidesRelFibred.nodeFibre Pi (aname a)) a =
                    confNames R Pi a).
       { destruct a as [n' phi]; cbn [aname fst].
@@ -630,17 +583,14 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
       rewrite HN, SOnd.mem_filterMap.
       split.
       - intros [m [Hqn Hf]].
-        destruct (orb (NEqb.eqb m n) (exemptb e m n)) eqn:Ho;
-          [discriminate |].
+        destruct (NEqb.eqb m n) eqn:Hn; [discriminate |].
         injection Hf as <-.
-        apply Bool.orb_false_iff in Ho; destruct Ho as [Hn He].
         exists m; split; [exact Hqn |].
-        split; [apply NEqb.eqb_false_iff; exact Hn |].
-        split; [exact He | rewrite HC; reflexivity].
-      - intros [m [Hqn [Hn [He ->]]]]; exists m; split; [exact Hqn |].
+        split; [apply NEqb.eqb_false_iff; exact Hn | rewrite HC; reflexivity].
+      - intros [m [Hqn [Hn ->]]]; exists m; split; [exact Hqn |].
         replace (NEqb.eqb m n) with false
           by (symmetry; apply NEqb.eqb_false_iff; exact Hn).
-        rewrite He, HC; reflexivity.
+        rewrite HC; reflexivity.
     Qed.
 
     Lemma mem_realOrig : forall R p,
@@ -847,9 +797,8 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
              h = (Name.Disjunct A, versionsDisj A)))) \/
         (exists A, DependencyRel.In ((n, v), A) (inst_rec I) /\
            h = (Name.Soft A, versionsSoft A)) \/
-        (exists a e m, ConflictRel.In ((n, v), (a, e)) (inst_conf I) /\
+        (exists a m, ConflictRel.In ((n, v), a) (inst_conf I) /\
            NSet.In m (confNames (inst_real I) (inst_prov I) a) /\ m <> n /\
-           (e = true -> NameGroup.groupEq m n = false) /\
            h = (Name.Orig m, complementVS (inst_real I) (inst_prov I) a m)).
     Proof.
       intros I n v h; cbn [dependees].
@@ -858,7 +807,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
       split.
       - intros [[[p A] [Hc Hh]] |
                 [[[p A] [Hr Hh]] |
-                 [[p [a e]] [He Hh]]]];
+                 [[p a] [He Hh]]]];
           cbn [fst snd] in Hh.
         + destruct (Package.eq_dec p (n, v)) as [-> | NE]; [| discriminate].
           destruct (AtomSet.cardinal (clauseAtoms A) =? 1) eqn:Hcard.
@@ -876,25 +825,23 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
           right; left; exists A; split; [exact Hr | reflexivity].
         + destruct (Package.eq_dec p (n, v)) as [-> | NE];
             [| exfalso; exact (SOde.empty_in _ Hh)].
-          apply mem_confEdges in Hh; destruct Hh as [m [Hqn [Hne [He' ->]]]].
-          right; right; exists a, e, m.
+          apply mem_confEdges in Hh; destruct Hh as [m [Hqn [Hne ->]]].
+          right; right; exists a, m.
           split; [exact He | split; [exact Hqn | split; [exact Hne |]]].
-          split; [| reflexivity].
-          intros ->; exact He'.
+          reflexivity.
       - intros [[A [HA Hcase]] |
                 [[A [HA ->]] |
-                 [a0 [e [m [Ha0 [Hqn [Hne [He ->]]]]]]]]].
+                 [a0 [m [Ha0 [Hqn [Hne ->]]]]]]].
         + left; exists ((n, v), A); split; [exact HA |].
           cbn [fst snd]; rewrite dec_refl.
           destruct Hcase as [[Hcard [a0 [Hmin ->]]] | [Hcard ->]];
             rewrite Hcard; [rewrite Hmin |]; reflexivity.
         + right; left; exists ((n, v), A); split; [exact HA |].
           cbn [fst snd]; rewrite dec_refl; reflexivity.
-        + right; right; exists ((n, v), (a0, e)); split; [exact Ha0 |].
+        + right; right; exists ((n, v), a0); split; [exact Ha0 |].
           cbn [fst snd]; rewrite dec_refl.
           apply mem_confEdges; exists m.
-          split; [exact Hqn | split; [exact Hne | split; [| reflexivity]]].
-          unfold exemptb; destruct e; [exact (He eq_refl) | reflexivity].
+          split; [exact Hqn | split; [exact Hne | reflexivity]].
     Qed.
 
     Lemma dependees_disjunct_spec : forall I A a h,
@@ -1072,7 +1019,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
             as [q [HqS HqM]].
           exists a; split; [apply mem_clauseAtoms; exact HaA |].
           exists q; split; assumption.
-      - intros n v Hp a e HaG [m [u [HqS [Hqp [He HqM]]]]].
+      - intros n v Hp a HaG [m [u [HqS [Hqp HqM]]]].
         apply mem_debianResolution in Hp.
         apply mem_debianResolution in HqS.
         destruct (N.eq_dec m n) as [-> | Hne].
@@ -1093,7 +1040,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
                            complementVS (inst_real I) (inst_prov I) a m)
                           (dependees I (embedPkg (n, v)))).
         { apply (dependees_orig_spec I n v).
-          right; right; exists a, e, m; auto 6. }
+          right; right; exists a, m; auto 6. }
         assert (Hd : Reduced.DependencyRel.In
                        (embedPkg (n, v),
                         (Name.Orig m,
@@ -1436,7 +1383,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         + apply (dependees_orig_spec I n v) in Hout.
           destruct Hout as [[A [HA Hcase]] |
                             [[A [HA Heq]] |
-                             [a0 [e [m [Ha0 [Hqn [Hne [He Heq]]]]]]]]].
+                             [a0 [m [Ha0 [Hqn [Hne Heq]]]]]]].
           * assert (HpA : DependencyRel.In ((n, v), A) (inst_deps I))
               by exact HA.
             destruct (Hclo (n, v) HpS A HpA) as [a [HaA [q [HqS HqM]]]].
@@ -1482,10 +1429,10 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
               - apply mem_complementVS; right; exists u.
                 split; [apply Hsub; exact Hu |]; split; [| reflexivity].
                 destruct (matchb (inst_prov I) (m, u) a0) eqn:Hm; [| exact Hm].
-                exfalso; apply (Hconf n v HpS a0 e Ha0).
+                exfalso; apply (Hconf n v HpS a0 Ha0).
                 exists m, u; split; [exact Hu |].
                 split; [intro E; injection E as E _; exact (Hne E) |].
-                split; [exact He | apply matchb_iff; exact Hm].
+                apply matchb_iff; exact Hm.
               - apply mem_coreResolution, CoreReal; exact Hu. }
             { assert (Hnone := proj1 (Source.hasNameb_false S m) Hh).
               exists Version.Bot; split; [apply mem_complementVS; left; reflexivity |].
@@ -1710,7 +1657,7 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
       Module DependencyRelFibred :=
         FibredRel Package Clause DependencyElt DependencyRel.
       Module ConflictRelFibred :=
-        FibredRel Package Conflictees ConflictElt ConflictRel.
+        FibredRel Package Atom ConflictElt ConflictRel.
       Theorem versions_lookupOrig : forall I (n : N.t),
           versions I (Name.Orig n) =
           versions
@@ -1749,21 +1696,20 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         SOgn.unionMap
           (fun e =>
              if Package.eq_dec (fst e) p
-             then NSet.add (aname (fst (snd e)))
-                    (providerNames Pi (aname (fst (snd e))))
+             then NSet.add (aname (snd e)) (providerNames Pi (aname (snd e)))
              else NSet.empty)
           G.
 
       Lemma mem_confRead : forall Pi G (p : Package.t) (m : N.t),
           NSet.In m (confRead Pi G p) <->
-          exists a e, ConflictRel.In (p, (a, e)) G /\
-                      (m = aname a \/ NSet.In m (providerNames Pi (aname a))).
+          exists a, ConflictRel.In (p, a) G /\
+                    (m = aname a \/ NSet.In m (providerNames Pi (aname a))).
       Proof.
         intros Pi G p m; unfold confRead; rewrite SOgn.mem_unionMap_dec.
         split.
-        - intros [[q [a e]] [Hg [Hq Hm]]]; cbn [fst snd] in Hq, Hm; subst q.
+        - intros [[q a] [Hg [Hq Hm]]]; cbn [fst snd] in Hq, Hm; subst q.
           apply NSet.add_spec in Hm; eauto.
-        - intros [a [e [Hg Hm]]]; exists (p, (a, e)); cbn [fst snd].
+        - intros [a [Hg Hm]]; exists (p, a); cbn [fst snd].
           rewrite NSet.add_spec; auto.
       Qed.
 
@@ -1818,11 +1764,11 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
           - intros [HA _]; exact HA.
           - intro HA; split; [exact HA |].
             apply dec_refl. }
-        assert (Hcfib : forall a e,
-                   ConflictRel.In ((n, v), (a, e))
+        assert (Hcfib : forall a,
+                   ConflictRel.In ((n, v), a)
                      (ConflictRelFibred.tailFibre (inst_conf I) (n, v)) <->
-                   ConflictRel.In ((n, v), (a, e)) (inst_conf I)).
-        { intros a e; unfold ConflictRelFibred.tailFibre.
+                   ConflictRel.In ((n, v), a) (inst_conf I)).
+        { intros a; unfold ConflictRelFibred.tailFibre.
           rewrite ConflictRel.filter_spec'; cbn [ConflictRelFibred.tail fst].
           split.
           - intros [H _]; exact H.
@@ -1831,67 +1777,66 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
         assert (Hatom : forall m,
                    NSet.In m (atomNames (inst_deps I) (n, v)) -> NSet.In m ms)
           by (intros m H; apply NSet.union_spec; left; exact H).
-        assert (Hcn : forall a e,
-          ConflictRel.In ((n, v), (a, e)) (inst_conf I) ->
-                                NSet.In (aname a) ms).
-        { intros a e Hg; apply NSet.union_spec; right; apply mem_confRead.
-          exists a, e; split; [exact Hg | left; reflexivity]. }
-        assert (Hcp : forall a e (m : N.t) w v',
-                   ConflictRel.In ((n, v), (a, e)) (inst_conf I) ->
+        assert (Hcn : forall a,
+          ConflictRel.In ((n, v), a) (inst_conf I) -> NSet.In (aname a) ms).
+        { intros a Hg; apply NSet.union_spec; right; apply mem_confRead.
+          exists a; split; [exact Hg | left; reflexivity]. }
+        assert (Hcp : forall a (m : N.t) w v',
+                   ConflictRel.In ((n, v), a) (inst_conf I) ->
                    ProvidesRel.In ((m, w), (aname a, v')) (inst_prov I) ->
                    NSet.In m ms).
-        { intros a e m w v' Hg Hin; apply NSet.union_spec; right.
-          apply mem_confRead; exists a, e; split; [exact Hg | right].
+        { intros a m w v' Hg Hin; apply NSet.union_spec; right.
+          apply mem_confRead; exists a; split; [exact Hg | right].
           apply mem_providerNames; exists w, v'; auto. }
-        assert (Hmatch : forall a e (m : N.t) u,
-                   ConflictRel.In ((n, v), (a, e)) (inst_conf I) ->
+        assert (Hmatch : forall a (m : N.t) u,
+                   ConflictRel.In ((n, v), a) (inst_conf I) ->
                    matchb (inst_prov I) (m, u) a = true -> NSet.In m ms).
-        { intros [n' phi] e m u Hg Hm; apply matchb_iff in Hm.
+        { intros [n' phi] m u Hg Hm; apply matchb_iff in Hm.
           destruct Hm as [[Hn _] | [v' [Hin _]]].
-          - rewrite Hn; exact (Hcn (n', phi) e Hg).
-          - exact (Hcp (n', phi) e m u v' Hg Hin). }
-        assert (HconfN : forall a e,
-          ConflictRel.In ((n, v), (a, e)) (inst_conf I) ->
+          - rewrite Hn; exact (Hcn (n', phi) Hg).
+          - exact (Hcp (n', phi) m u v' Hg Hin). }
+        assert (HconfN : forall a,
+          ConflictRel.In ((n, v), a) (inst_conf I) ->
                    confNames (Source.namePreimage (inst_real I) ms)
                      (ProvidesRel.union (provPreimage (inst_prov I) ms)
                         (ProvidesRelFibred.tailFibre (inst_prov I) (n, v))) a
                    = confNames (inst_real I) (inst_prov I) a).
-        { intros a e Hg; apply NSet.ext; intro m; rewrite !mem_confNames.
+        { intros a Hg; apply NSet.ext; intro m; rewrite !mem_confNames.
           split; intros [u [HR Hm]]; exists u.
           - apply Source.mem_namePreimage in HR.
             destruct HR as [HR _].
-            rewrite matchb_provPreimage in Hm by exact (Hcn a e Hg).
+            rewrite matchb_provPreimage in Hm by exact (Hcn a Hg).
             auto.
           - split;
-              [| rewrite matchb_provPreimage by exact (Hcn a e Hg); exact Hm].
+              [| rewrite matchb_provPreimage by exact (Hcn a Hg); exact Hm].
             apply Source.mem_namePreimage; split;
-              [exact HR | cbn [fst]; exact (Hmatch a e m u Hg Hm)]. }
-        assert (Hadm : forall a e (m : N.t),
-                   ConflictRel.In ((n, v), (a, e)) (inst_conf I) ->
+              [exact HR | cbn [fst]; exact (Hmatch a m u Hg Hm)]. }
+        assert (Hadm : forall a (m : N.t),
+                   ConflictRel.In ((n, v), a) (inst_conf I) ->
                    NSet.In m (confNames (inst_real I) (inst_prov I) a) ->
                    complementVS (Source.namePreimage (inst_real I) ms)
                      (ProvidesRel.union (provPreimage (inst_prov I) ms)
                         (ProvidesRelFibred.tailFibre (inst_prov I) (n, v))) a m
                    = complementVS (inst_real I) (inst_prov I) a m).
-        { intros a e m Hg Hqn.
+        { intros a m Hg Hqn.
           assert (Hqn' : NSet.In m ms).
           { apply mem_confNames in Hqn; destruct Hqn as [u [_ Hm]].
-            exact (Hmatch a e m u Hg Hm). }
+            exact (Hmatch a m u Hg Hm). }
           apply Reduced.VSet.ext; intro w; rewrite !mem_complementVS.
           apply or_iff_compat_l.
           split; intros [u [HR [Hm Hw]]]; exists u.
           - apply Source.mem_namePreimage in HR.
             destruct HR as [HR _].
-            rewrite matchb_provPreimage in Hm by exact (Hcn a e Hg).
+            rewrite matchb_provPreimage in Hm by exact (Hcn a Hg).
             auto.
           - split; [| split; [| exact Hw]].
             + apply Source.mem_namePreimage; split;
                 [exact HR | exact Hqn'].
-            + rewrite matchb_provPreimage by exact (Hcn a e Hg); exact Hm. }
+            + rewrite matchb_provPreimage by exact (Hcn a Hg); exact Hm. }
         split.
         - intros [[A [HA Hcase]] |
                   [[A [HA Hh]] |
-                   [a [e [m [Hg [Hqn [Hne [He Hh]]]]]]]]].
+                   [a [m [Hg [Hqn [Hne Hh]]]]]]].
           + left; exists A; split;
               [apply (proj2 (Hfib (inst_deps I) A)); exact HA |].
             destruct Hcase as [[Hcard [a0 [Hmin Hh]]] | [Hcard Hh]].
@@ -1906,15 +1851,14 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
             * right; split; [exact Hcard | exact Hh].
           + right; left; exists A; split;
               [apply (proj2 (Hfib (inst_rec I) A)); exact HA | exact Hh].
-          + right; right; exists a, e, m.
+          + right; right; exists a, m.
             split; [apply Hcfib; exact Hg |].
-            split; [rewrite (HconfN a e Hg); exact Hqn |].
+            split; [rewrite (HconfN a Hg); exact Hqn |].
             split; [exact Hne |].
-            split; [exact He |].
-            rewrite (Hadm a e m Hg Hqn); exact Hh.
+            rewrite (Hadm a m Hg Hqn); exact Hh.
         - intros [[A [HA Hcase]] |
                   [[A [HA Hh]] |
-                   [a [e [m [Hg [Hqn [Hne [He Hh]]]]]]]]].
+                   [a [m [Hg [Hqn [Hne Hh]]]]]]].
           + apply (proj1 (Hfib (inst_deps I) A)) in HA.
             left; exists A; split; [exact HA |].
             destruct Hcase as [[Hcard [a0 [Hmin Hh]]] | [Hcard Hh]].
@@ -1930,13 +1874,12 @@ Module Debian (N V : UsualOrderedType) (NameGroup : NameGroup N).
           + right; left; exists A; split;
               [apply (proj1 (Hfib (inst_rec I) A)); exact HA | exact Hh].
           + apply Hcfib in Hg.
-            rewrite (HconfN a e Hg) in Hqn.
-            right; right; exists a, e, m.
+            rewrite (HconfN a Hg) in Hqn.
+            right; right; exists a, m.
             split; [exact Hg |].
             split; [exact Hqn |].
             split; [exact Hne |].
-            split; [exact He |].
-            rewrite (Hadm a e m Hg Hqn) in Hh; exact Hh.
+            rewrite (Hadm a m Hg Hqn) in Hh; exact Hh.
       Qed.
 
       Theorem versions_lookupDisjunct : forall I (A : Clause.t),
