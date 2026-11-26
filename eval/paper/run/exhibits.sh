@@ -32,13 +32,13 @@ awk -v RS= '{k = 0; o = ""; n = split($0, L, "\n"); for (i = 1; i <= n; i++) {
          for (x in nk) printf " [%s]", x; print ""}' repos/alpine/APKINDEX
 echo "# opam: ocamlfind in each order, and 0install's"
 for m in tool pubgrub; do
-  $X opam --check --opam-version 2.5.2 --order=$m repos/opam-repository ocamlfind > "$E/opam-ocamlfind.$m.out" 2>&1
+  $X opam --check --opam-version 2.6.1 --order=$m repos/opam-repository ocamlfind > "$E/opam-ocamlfind.$m.out" 2>&1
   echo "opam ocamlfind $m: $(grep -E '^  (ocamlfind|ocaml|ocaml-variants|ocaml-base-compiler) ' "$E/opam-ocamlfind.$m.out" | tr -s ' ' | tr '\n' ';')"
 done
 echo "opam ocamlfind 0install (full-opam): $(grep -E '^(ocamlfind|ocaml|ocaml-variants|ocaml-base-compiler)\.' "$R/full-opam/out/ocamlfind.theirs" 2> /dev/null | tr '\n' ';')"
 v=$(sed -n 's/^ocamlfind\.\(.*\)$/\1/p' "$R/full-opam/out/ocamlfind.theirs" 2> /dev/null | head -n 1)
 if [ -n "$v" ]; then
-  $X opam --check --opam-version 2.5.2 --order=pubgrub repos/opam-repository "ocamlfind.$v" > "$E/opam-ocamlfind.pinned.out" 2>&1
+  $X opam --check --opam-version 2.6.1 --order=pubgrub repos/opam-repository "ocamlfind.$v" > "$E/opam-ocamlfind.pinned.out" 2>&1
   sort "$R/full-opam/out/ocamlfind.theirs" > "$E/0i.sorted"
   rows() { sed -n 's/^  \([^ ]*\) \([^ ]*\)$/\1 \2/p' "$1" | sort; }
   echo "opam ocamlfind.$v pubgrub order: $(cnt "$E/opam-ocamlfind.pinned.out") packages; equal to 0install's: $(cmp -s <(rows "$E/opam-ocamlfind.pinned.out") <(sed 's/\./ /' "$E/0i.sorted" | sort) && echo yes || echo 'no (see exhibits/)')"

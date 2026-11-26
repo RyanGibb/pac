@@ -58,9 +58,9 @@ let class_members ar k = Pac_common.Tbl.find_list ar.class_table k
    whose versions compare equal (5.5.0+introcaml and 5.5.0+introcaml0) are
    one package to it, name and opam file both the directory its loader
    reads last (OpamRepositoryState.load_opams_from_dir, whose Map.add
-   replaces the key too).  opam 2.6 sorts the listing, so the later name
-   in byte order wins.  2.5 takes it in filesystem order.  Of each class
-   this keeps the one 2.6 keeps. *)
+   replaces the key too).  opam sorts the listing since 2.6 (2.5 took it
+   in filesystem order), so the later name in byte order wins, and of each
+   class this keeps that one. *)
 let one_per_version (vs : (string * Opam_parse.pkg_meta) list) =
   let rec last_of_each = function
     | (v, _) :: ((w, _) :: _ as rest) when compare_version v w = 0 ->
@@ -138,7 +138,7 @@ let avoided ar n v =
   | None -> false
   | Some vs -> List.exists (fun w -> compare_version w v = 0) vs
 
-let default_opam_version = "2.5.2"
+let default_opam_version = "2.6.1"
 
 module Opam =
   Pac.Opam (Ot.Str) (OpamVersionOT) (Ot.Str) (OpamVersionOT) (Ot.Str)

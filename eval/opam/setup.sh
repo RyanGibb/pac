@@ -22,9 +22,9 @@ REPO="$(cd "${REPO:-$S/../../repos/opam-repository}" && pwd)"
 export OPAMROOT="${1:-${TMPDIR:-/tmp}/pac-opam-root}"
 
 v=$(opam --version 2>/dev/null || true)
-if [ "$v" != 2.5.2 ]; then
+if [ "$v" != 2.6.1 ]; then
   echo "setup.sh: opam reports '$v', but the baselines were taken with opam" \
-       "2.5.2; run inside nix develop ./nix, where nix/flake.lock pins it" >&2
+       "2.6.1; run inside nix develop ./nix, where nix/flake.lock pins it" >&2
   exit 1
 fi
 
