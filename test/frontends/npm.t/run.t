@@ -1040,7 +1040,7 @@ are live, and one already met from above moves to a copy placed nearer it
 later.  live-app installs buf 5.2.1 at the top, and listy's buf ^5.1.1
 finds it.  listy's rstream 2.0.0, nested under listy, wants buf ~5.1.1,
 which the top refuses, so npm places 5.1.2 in listy's node_modules, the
-highest level whose packages accept it (arborist can-place-dep.js:313-333),
+highest level whose packages accept it (arborist can-place-dep.js:325-345),
 and listy's edge now resolves there: npm has listy on buf 5.1.2.  Here
 listy keeps 5.2.1 and only rstream takes 5.1.2.  Both answers meet every
 range, so the difference is one of preference, not validity.

@@ -210,7 +210,7 @@ struct
 
   (* npm's queue (#buildDepStep): the depender shallowest in node_modules,
      then first by path under the collation, and its edges in name order
-     (build-ideal-tree.js:60-85, 997) *)
+     (build-ideal-tree.js:60-85, 1012) *)
   let name_rank tbl (n : PName.t) =
     Pac_common.Tbl.memo tbl n (fun () ->
         match n with

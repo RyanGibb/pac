@@ -43,7 +43,7 @@ struct
     | _ -> None
 
   (* a package's edges in the order npm meets them, by name in its
-     collation (build-ideal-tree.js:997, 1428) *)
+     collation (build-ideal-tree.js:1012, 1455) *)
   let by_dir st q =
     List.sort
       (fun (x : Npm.coq_Dependency) (y : Npm.coq_Dependency) ->
@@ -457,7 +457,7 @@ struct
     | _ -> Hashtbl.find_opt o.first (k, v)
 
   (* npm leaves an edge on a copy its node_modules lookup already finds and
-     the range admits (#problemEdges; build-ideal-tree.js:1427, 1438 for
+     the range admits (#problemEdges; build-ideal-tree.js:1454, 1465 for
      peers), so that copy outranks the dist-tag and the newest; a copy out
      of the lookup's sight is not reused.  Preference only: with no such
      copy the whole candidate list stands, so nothing satisfiable stops

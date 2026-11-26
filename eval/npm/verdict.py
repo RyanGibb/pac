@@ -5,7 +5,7 @@ version meets the range the requirer declares, or the root's flat
 override, read by npm's own semver; gate: the version is in the snapshot,
 and its os, cpu and libc admit this host.  Both pass: a preference gap,
 marked (engines) where the version's engines exclude npm-version's node
-or npm, which both sides rank by (npm-pick-manifest lib/index.js:165-179).
+or npm, which both sides rank by (npm-pick-manifest lib/index.js:167-181).
 A failed range is a row read differently; a failed gate, a regression or
 a version the snapshot lacks.  An edge with an end inBundle was never
 resolved, and is out of scope.
