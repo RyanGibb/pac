@@ -171,7 +171,7 @@ type request = {
    [pinned] do not, as nothing is pinned.  with-test, with-doc and
    with-dev-setup hold for every version of exactly the names the query
    lists (OpamSwitchState.universe and package_env_t,
-   opamSwitchState.ml:908-921, 971-974), so each package's is its own. *)
+   opamSwitchState.ml:948-961, 1011-1014), so each package's is its own. *)
 let rho (rq : request) : string -> string option =
   let globals = ("opam-version", rq.opam_version) :: rq.platform in
   fun x ->
@@ -353,7 +353,7 @@ let pp_name fmt (n : PackageFormulaReduction.Name.t) =
    version flagged avoid-version or deprecated ranks below every unflagged
    one of its name, then opam's order, as builtin-0install sorts
    (opam_0install_cudf.ml:15-23; opam flags deprecated versions
-   avoid-version, opamSwitchState.ml:886-895).  [avoid] rides on the
+   avoid-version, opamSwitchState.ml:926-935).  [avoid] rides on the
    version, as a comparator sees no name.  [tag] sets it from the (name,
    version) pair for the versions lookup and every range alike, so the
    order stays total.  [bot] is greatest, so a name only a conflict reaches

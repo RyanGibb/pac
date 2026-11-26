@@ -52,7 +52,7 @@ and numeric s1 i1 e1 s2 i2 e2 =
 let sign c = if c < 0 then -1 else if c > 0 then 1 else 0
 
 (* the revision is everything after the last '-' (deb-version(7)), which
-   opam splits the same way (OpamVersionCompare.extract_revision) *)
+   opam splits the same way (OpamVersionCompare.compare) *)
 let last_dash s i =
   let rec go j =
     if j < i then String.length s else if s.[j] = '-' then j else go (j - 1)

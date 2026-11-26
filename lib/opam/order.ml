@@ -38,7 +38,7 @@ let rec form_names acc (f : PackageFormula.coq_Formula) =
 (* None for the dependees 0install's decider never reaches.  A conflict is
    a `Restricts dependency it skips outright, here an edge on a name the
    depends formula does not mention.  A conflict class is no role either:
-   opam compiles it into CUDF conflicts (opamSwitchState.ml:835-878),
+   opam compiles it into CUDF conflicts (opamSwitchState.ml:875-918),
    which 0install skips as it does any other. *)
 let spine_rank tbl (m : PackageFormulaReduction.Name.t) : int option =
   let best acc s =

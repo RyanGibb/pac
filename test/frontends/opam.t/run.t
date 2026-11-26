@@ -325,7 +325,7 @@ linux holds:
 
 opam-version is the one global variable opam answers with its own version
 (unless OPAMVAR_opam_version or a variable overrides it), so the valuation
-carries the version of the opam whose answers are being matched, 2.5.2
+carries the version of the opam whose answers are being matched, 2.6.1
 unless told otherwise.  ov.1 is available
 below 2.3 and ov.2 from 2.3 on:
 
