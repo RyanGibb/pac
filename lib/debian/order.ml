@@ -167,10 +167,10 @@ module Make (S : Apt_reject.SEARCH) = struct
   let create () = Heap.create (create_state ())
 
   (* An alternative nothing satisfies is not among apt's solutions
-     (AllTargets skips it) or is one it has rejected (Solve takes the first
-     undecided), and so is a rejected provider or version of a selector's
-     name.  Trying either would burn a backtrack and permute the shadow
-     heap where apt's never moves, so it is ranked out whenever a live
+     (TranslateOrGroup skips it) or is one it has rejected (Solve takes the
+     first undecided), and so is a rejected provider or version of a
+     selector's name.  Trying either would burn a backtrack and permute the
+     shadow heap where apt's never moves, so it is ranked out whenever a live
      alternative, or the escape, remains.  A decision apt kept across a Pop
      that PubGrub undid is made again, to the same version.  A folded clause
      takes the first undecided solution of the intersection. *)

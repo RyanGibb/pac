@@ -58,7 +58,7 @@ module Make (S : SEARCH) : sig
   type assigned = name -> Resolver.selection
 
   type state
-  (** apt's Reject propagation (Solver::Propagate, solver3.cc), which PubGrub
+  (** apt's Reject propagation (Solver::Propagate, solver.cc), which PubGrub
       learns only on deciding the package. A package is rejected once a hard
       clause of its loses its last solution or a package it conflicts with is
       installed. The rejection cascades one queue entry at a time, as apt

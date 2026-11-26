@@ -135,11 +135,11 @@ module Make (S : SEARCH) = struct
 
   (* An alternative's solutions are its dependee's versions that satisfy it
      and, one per entry, the dependee's ProvidesList entries that do
-     (AllTargets, pkgcache.cc), so a package providing its own name is two
-     solutions.  A selector's Ref candidates are keyed by provider package.
-     The entries apt holds for one are its declared Provides of the name,
-     the foo:any of a Multi-Arch: allowed package, the foo:b pseudo-package's
-     entry for each version of b's own foo (ParseProvides,
+     (TranslateOrGroup, depsolver.cc), so a package providing its own name
+     is two solutions.  A selector's Ref candidates are keyed by provider
+     package.  The entries apt holds for one are its declared Provides of
+     the name, the foo:any of a Multi-Arch: allowed package, the foo:b
+     pseudo-package's entry for each version of b's own foo (ParseProvides,
      deblistparser.cc), and a sibling's (sibling_provides). *)
   let provides_count ((m, y) : string * MultiarchDebian.coq_ReducedQualifier) w
       (a : MultiarchDebian.Debian.Atom.t) =
@@ -328,8 +328,8 @@ module Make (S : SEARCH) = struct
      the versions its negatives exclude.  The model's [ConflictMatch]
      follows dpkg, so a :any atom gives the entries an unqualified one does.
      apt's m:any is the pseudo-package of that name (ParseDepends,
-     deblistparser.cc:831), which only a Multi-Arch: allowed m provides
-     (:920-922, :945-947).  So the qualifier is read back from p's stanza,
+     deblistparser.cc:797), which only a Multi-Arch: allowed m provides
+     (:886-888, :911-913).  So the qualifier is read back from p's stanza,
      and a version of m only a :any atom reaches is rejected only if it is
      allowed, as [reaches] reads it. *)
   let conflicts st ~assigned
@@ -402,9 +402,9 @@ module Make (S : SEARCH) = struct
      as an empty pseudo-package.  Its version formula holds of p's version,
      or of the version p provides the name at (IsSatisfied over a
      PrvIterator: an unversioned Provides never meets a versioned negative).
-     A :any atom names the pseudo-package n:any (deblistparser.cc:831),
-     which only a Multi-Arch: allowed p provides (ParseProvides, :920-922,
-     :945-947): apt's reading, as in [conflicts]. *)
+     A :any atom names the pseudo-package n:any (deblistparser.cc:797),
+     which only a Multi-Arch: allowed p provides (ParseProvides, :886-888,
+     :911-913): apt's reading, as in [conflicts]. *)
   let reaches (((pkgname, pb), v) as p : MultiarchDebian.Package.t)
       (a : MultiarchDebian.Atom.t) n =
     String.equal (MultiarchDebian.aname a) n
@@ -423,7 +423,7 @@ module Make (S : SEARCH) = struct
      lose their package var.  A declarer in p's own group is skipped: apt
      ignores a conflict on the declarer itself, on a provider in its group,
      and on its group from an MA:same declarer (IsIgnorable,
-     apt-pkg/pkgcache.cc:757-790).  A declarer that is not MA:same already
+     apt-pkg/pkgcache.cc:763-796).  A declarer that is not MA:same already
      conflicts with its whole group implicitly, which is group_reaches. *)
   let conflicted_by st ~assigned
       (((pkgname, pb), v) as p : MultiarchDebian.Package.t) =
@@ -524,7 +524,7 @@ module Make (S : SEARCH) = struct
         cascade st ~assigned ~pkgvar:true [ n ] out units);
     (List.rev !out, List.rev !units)
 
-  (* RegisterClause's merge (solver3.cc): a single-atom clause on a name an
+  (* RegisterClause's merge (depsolver.cc): a single-atom clause on a name an
      earlier one of the same optionality names, with a solution in common,
      is folded into it, keeping the intersection.  A Recommends on a
      Depends' name keeps the Depends' solutions.  Discover registers the

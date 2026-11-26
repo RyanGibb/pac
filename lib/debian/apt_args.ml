@@ -1,6 +1,6 @@
 type accepts = Any | Only of string
 
-(* apt's Strict-Pinning (on by default: FromDepCache, solver3.cc) rejects
+(* apt's Strict-Pinning (on by default: FromDepCache, depsolver.cc) rejects
    every version but the candidate, so the index is cut to candidates
    before any table is built.  With no pin or Release file, priorities tie,
    so the candidate is the newest (pkgPolicy::GetCandidateVer) unless the

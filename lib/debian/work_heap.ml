@@ -63,10 +63,10 @@ module type DRIVER = sig
 end
 
 module Make (D : DRIVER) = struct
-  (* apt's Solver::Work (solver3.cc): wsize is the live solution count
+  (* apt's Solver::Work (solver.cc): wsize is the live solution count
      frozen at push, wnsol the clause's static solution count, wlevel the
-     wide-decision depth at push.  eager is [not wopt]: the Clause
-     constructor (solver3.h) sets eager(not optional), so every hard clause
+     wide-decision depth at push.  eager is [not wopt]: the ClauseHeader
+     constructor (solver.h) sets eager(not optional), so every hard clause
      outranks every Recommends. *)
   type witem = {
     wname : D.name;
@@ -75,7 +75,7 @@ module Make (D : DRIVER) = struct
     wnsol : int;
     wlevel : int;
     (* the clause's group is SatisfyObsolete rather than SatisfyNew, as from
-       an empty system every other clause's is (solver3.cc:1103-1107) *)
+       an empty system every other clause's is (depsolver.cc:656-660) *)
     wobs : bool;
     (* the alternatives the item's solutions are counted over, narrower
        than the name's own where apt folded a second clause on the same
@@ -128,7 +128,7 @@ module Make (D : DRIVER) = struct
 
   type t = {
     d : D.state;
-    (* apt's propagation queue (propQ, solver3.cc) as the slot each name
+    (* apt's propagation queue (propQ, solver.cc) as the slot each name
        was enqueued at.  A wave's unit clauses append their solution in
        field order, behind everything queued before, and the tier-0 drain
        takes the smallest slot.  A name is queued only when apt would
@@ -540,7 +540,7 @@ module Make (D : DRIVER) = struct
     unwind_level t ~assigned m.tlevel;
     t.wide_count <- t.wide_count - 1;
     (* Solver::Pop enqueues the negation of its choice at the level below
-       (solver3.cc:517-519) *)
+       (solver.cc:544-546) *)
     let rs = D.negation t.d ~assigned (fst choice) (snd choice) in
     t.negations <- (t.wide_count, rs) :: t.negations;
     queue_rejections t (D.assign t.d ~assigned rs)
@@ -556,7 +556,7 @@ module Make (D : DRIVER) = struct
     replay t ~assigned
 
   (* A fallen suffix of the trail is a PubGrub backjump.  apt's Pop undoes
-     exactly one level and asserts the negation of its choice (solver3.cc).
+     exactly one level and asserts the negation of its choice (solver.cc).
      PubGrub's conflict resolution jumps to the previous satisfier's level,
      which may be lower.  The levels apt keeps are kept here too: their
      entries stay on the trail as decisions to make again, first and to the

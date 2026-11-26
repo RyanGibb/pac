@@ -53,8 +53,8 @@ module type DRIVER = sig
 
   val obsolete : atom -> bool
   (** some package the alternative can be discharged by is obsolete to apt
-      (Obsolete, solver3.cc:890-925): a binary of its source comes from a newer
-      source version *)
+      (Obsolete, depsolver.cc:438-473): a binary of its source comes from a
+      newer source version *)
 
   val decided : assigned -> name -> version option
 

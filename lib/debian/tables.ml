@@ -336,7 +336,7 @@ module Make (AP : ARCH) : S = struct
       index;
     of_eager { versions_table; stanza_table; group_table; providers_table }
 
-  (* apt's ObsoletedByNewerSourceVersion (solver3.cc:863-888): another
+  (* apt's ObsoletedByNewerSourceVersion (depsolver.cc:411-436): another
      binary of the same source, on the same architecture and equally arch:all
      or not, comes from a newer source version.  apt also asks that its pin
      priority be no lower, which with no pins every version meets. *)

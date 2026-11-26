@@ -315,9 +315,9 @@ and the rejection still reaches jquick-gles:
   loaded: 176 names, 176 versions
 
 apt counts a clause's solutions as the entries of its target's provides
-list and versions (AllTargets, pkgcache.cc).  Its cache drops a Provides of
-the package's own name, except through the every-architecture path a
-Multi-Arch: foreign package's Provides take, so mself, foreign, is two
+list and versions (TranslateOrGroup, depsolver.cc).  Its cache drops a
+Provides of the package's own name, except through the every-architecture
+path a Multi-Arch: foreign package's Provides take, so mself, foreign, is two
 solutions of ma's Recommends mself | mnone, and nself, not foreign, one.
 A two-solution item ranks behind mb's one-solution mc, which pops first and
 brings in my, and mself's mx | my then finds my installed; the one-solution
@@ -362,7 +362,7 @@ leftmost:
 
 apt folds a second single-target dependency into an earlier one on the
 same target when they share a solution, and takes the first undecided of
-the intersection (RegisterClause, solver3.cc): dfoo (<< 3) has the real
+the intersection (RegisterClause, depsolver.cc): dfoo (<< 3) has the real
 dfoo and dbar's dfoo (= 2), dfoo (>= 2) has dbar's and dbaz's dfoo (= 3),
 so the merged clause is unit at dbar, and the real dfoo, which each half
 alone would have let a leftmost-first choice install, is never installed:
@@ -405,7 +405,7 @@ its conflict with fw leaves fq's Recommends with nothing:
   loaded: 176 names, 176 versions
 
 apt takes the first solution of an item that is still undecided (Solve,
-solver3.cc), so a rejected one is never tried: gb's gv is queued as a
+solver.cc), so a rejected one is never tried: gb's gv is queued as a
 two-solution item, then ga's conflict rejects gq, whose loss rejects gr and
 gv, and the item pops with gw its one solution left.  The answer is the
 same either way; what trying the rejected gv first would cost is a
@@ -423,7 +423,7 @@ backjump, which the shadow heap's counters count:
 
 apt's Pop rejects the choice it undoes, and the rejection stands as long as
 the level below does, through any later Pop above it (Solver::Pop,
-solver3.cc).  vgoal tries wa, which fails, then vb's vp, which fails too; by
+solver.cc).  vgoal tries wa, which fails, then vb's vp, which fails too; by
 the time vq's Recommends are counted, wa | wxc has one solution left, so it
 pops ahead of wyd | wxc and wxc meets both:
 
@@ -445,7 +445,7 @@ pops ahead of wyd | wxc and wxc meets both:
   loaded: 176 names, 176 versions
 
 A clause with an obsolete solution is worked on after every other clause of
-its eagerness that is not unit (Work::operator<, the SatisfyObsolete group): obsp's source obssrc also
+its eagerness that is not unit (Solver::workLess, the SatisfyObsolete group): obsp's source obssrc also
 builds obsnew at the newer source version 2, so obsgoal's obsp | obsq waits
 behind its obsq | obsr, which takes obsq, and obsp | obsq then finds obsq
 installed.  obsgoal2 is the same with obsx, which nothing makes obsolete, and
@@ -945,7 +945,7 @@ effect on Breaks, Conflicts and Replaces" (Policy 5.6.34.1), and refuses
 to unpack a package whose conflicts are present.  So acgoal's Conflicts:
 acm:any keeps out acm:i386, which has no Multi-Arch field, though apt's
 acm:any is a pseudo-package only a Multi-Arch: allowed acm provides
-(deblistparser.cc:945-947):
+(deblistparser.cc:911-913):
 
   $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.anyconflicts acgoal acm:i386
   unsatisfiable:
@@ -956,8 +956,8 @@ acm:any is a pseudo-package only a Multi-Arch: allowed acm provides
 
 The tool order's replay of apt's propagation reads m:any as apt does: a
 Conflicts on m:any is a negative on the pseudo-package m:any (ParseDepends,
-deblistparser.cc:831), which only a Multi-Arch: allowed m provides
-(ParseProvides, deblistparser.cc:920-922, :945-947).  The model keeps
+deblistparser.cc:797), which only a Multi-Arch: allowed m provides
+(ParseProvides, deblistparser.cc:886-888, :911-913).  The model keeps
 aagoal's aac from aam:i386, which has no Multi-Arch field:
 
   $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.anyapt aagoal aam:i386
@@ -1112,7 +1112,7 @@ dropped:
 
 Nor does Provides take an architecture qualifier (Policy 7.5).  dpkg parses
 one (lib/dpkg/fields.c:534), but apt and dpkg read it differently: apt
-lands m:b at b whatever the provider's class (deblistparser.cc:902-910),
+lands m:b at b whatever the provider's class (deblistparser.cc:868-876),
 dpkg keeps the provider's class (lib/dpkg/depcon.c:55-81).  pac refuses
 a qualified entry as out of scope, dropping it as it does a non-"="
 Provides, so neither qpvirt:amd64 nor qpvirt:any provides qpgoal's qpvirt:
@@ -1213,7 +1213,7 @@ conflicts with neither barx nor bary and provides no barv:
 
 Policy defines no :all qualifier.  dpkg reads foo:all as foo at the native
 architecture (lib/dpkg/depcon.c:73-75), and apt as a dependency on the
-architecture all (apt-pkg/deb/deblistparser.cc:853), under which it files
+architecture all (apt-pkg/deb/deblistparser.cc:819), under which it files
 no package (apt-pkg/pkgcachegen.cc:674).  pac reads it as neither, and
 refuses a stanza with one in a relationship field as out of scope, as it
 does a qualified Provides; dropping the atom alone would lose aqconf's

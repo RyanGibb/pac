@@ -163,7 +163,7 @@ let parse_depends_fields fields = List.concat_map parse_depends fields
 (* Policy defines no :all qualifier, and deb-control(5) allows only an
    architecture name or any.  dpkg reads foo:all as foo at the native
    architecture (lib/dpkg/depcon.c:73-75).  apt keeps it as a dependency on
-   the architecture all (deblistparser.cc:853), where no package is filed,
+   the architecture all (deblistparser.cc:819), where no package is filed,
    since arch:all is filed at the native architecture (pkgcachegen.cc:674).
    A stanza with one is refused: dropping the atom alone would lose a
    Conflicts entry or a one-alternative clause.  Checked as the stanza is
@@ -215,7 +215,7 @@ let parse_conflicts ~reject field =
 (* Policy 7.5 gives a Provides no architecture qualifier.  dpkg parses one
    anyway (lib/dpkg/fields.c:534), and apt and dpkg then differ: apt lands
    m:b at b whatever the provider's class (ParseProvides,
-   deblistparser.cc:902-910), dpkg keeps the provider's class
+   deblistparser.cc:868-876), dpkg keeps the provider's class
    (deparchsatisfied, lib/dpkg/depcon.c:55-81).  So a qualified entry is
    dropped.  Only "=" provides exist (Policy 7.5): apt drops any other with
    a warning and keeps the rest of the stanza. *)

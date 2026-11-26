@@ -186,7 +186,7 @@ module Make (AP : Tables.ARCH) = struct
            reduced clause hangs there *)
         MultiarchDebian.Debian.Reduction.Reduced.DependeeSet.empty
 
-  (* apt's CompareProviders3 (apt-pkg/solver3.cc) sorts the candidates of
+  (* apt's CompareProviders3 (apt-pkg/depsolver.cc) sorts the candidates of
      one alternative and takes the first undecided.  From an empty system
      with no pins its live keys are, in order: the Essential flag, the
      Important flag (which Protected also sets), the native architecture,
@@ -299,7 +299,7 @@ module Make (AP : Tables.ARCH) = struct
       (* PubGrub decides the greatest candidate, so preference lives here.
          Real versions in dpkg order.  The leftmost alternative first, as apt
          sorts solutions within an alternative and keeps the field's order
-         between them (TranslateOrGroup, apt-pkg/solver3.cc).  A selector's
+         between them (TranslateOrGroup, apt-pkg/depsolver.cc).  A selector's
          candidates in apt's provider order.  The escape below every
          alternative, so a soft disjunct tries them all.  Absence greatest,
          so a name nothing requires is decided absent.  The escape's rank
@@ -542,7 +542,7 @@ module Make (AP : Tables.ARCH) = struct
               (MultiarchDebian.Debian.Reduction.debianResolution s')))
 
     (* apt enqueues the requested packages as it walks its package table
-       (FromDepCache, apt-pkg/solver3.cc): bucket by bucket of sHash, the
+       (FromDepCache, apt-pkg/depsolver.cc): bucket by bucket of sHash, the
        djb2 hash of the lower-cased name modulo APT::Cache-HashTableSize,
        196613 by default; a bucket's groups by name length, then name
        (StringViewCompareFast); and a group's packages as they were
