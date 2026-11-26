@@ -1,10 +1,10 @@
 """The shared reading of a manifest, where npm and Yarn Berry must both
 accept an answer (READING=shared, as pac's --reading=shared reads it).
 
-normalize() is Berry's normalizePackage (Configuration.ts:1915-2011): the
+normalize() is Berry's normalizePackage (Configuration.ts:1919-2015): the
 built-in packageExtensions matching the version add the dependencies and
 peers the manifest lacks and set peer meta (lib/npm/berry-extensions.json,
-the list @yarnpkg/extensions 2.0.6 ships, which pac reads too); and a
+the list @yarnpkg/extensions 2.0.7 ships, which pac reads too); and a
 peerDependenciesMeta name with no peer is a peer on *.
 The optional peer on its @types package Berry gives every other peer is
 left out, as pac leaves it out: optional and on *, it never makes Berry

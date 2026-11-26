@@ -160,7 +160,7 @@ let peer_of ~reject ?(berry_only = []) ~aliases
       reject ();
       None
 
-(* Berry's normalizePackage (Configuration.ts:1915-2011), for the shared
+(* Berry's normalizePackage (Configuration.ts:1919-2015), for the shared
    reading: the built-in packageExtensions matching the version add
    dependencies and peers the manifest lacks and set peer meta, and a
    peerDependenciesMeta name with no peer is a peer on *.  The optional
