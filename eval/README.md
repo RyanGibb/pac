@@ -131,7 +131,7 @@ eval/npm/berryownall.sh <run-dir> <port>
 - `ERR`: an install failed, or a step reached no verdict.
 
 `berryownall.sh` asks Yarn Berry its own answer to each query (`berryown.py`) and writes `berryown.txt`, a line per answer: packages and dependency edges ours and Berry's hold, and `exact=yes` where they agree on all of them (peers aside, which Berry's lock does not record).
-Both refuse a run that was not made with `READING=shared`, and a Yarn other than the 4.14.1 `nix/flake.lock` pins, whose packageExtensions the list is.
+Both refuse a run that was not made with `READING=shared`, and a Yarn other than the 4.18.1 `nix/flake.lock` pins, whose packageExtensions the list is.
 
 ### npm's placement reading
 

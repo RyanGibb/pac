@@ -15,9 +15,9 @@ FOREIGN="${FOREIGN:-}"
 
 v=$("$APT" --version 2>/dev/null | head -n 1)
 case $v in
-  "apt 3.3.0 "*) ;;
+  "apt 3.3.7 "*) ;;
   *) echo "setup.sh: $APT reports '$v', but the baselines were taken with" \
-          "apt 3.3.0; run inside nix develop ./nix, where nix/flake.lock pins it" >&2
+          "apt 3.3.7; run inside nix develop ./nix, where nix/flake.lock pins it" >&2
      exit 1 ;;
 esac
 

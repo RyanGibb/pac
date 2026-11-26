@@ -13,8 +13,8 @@ import json, os, re, shutil, subprocess, sys, time, tomllib
 # The toolchain the recorded results were taken with, pinned by nix/flake.lock.
 # A query declaring no rust-version resolves for the installed rustc, so
 # under any other the sweep measures a different question.
-RUSTC_VERSION = "1.97.1"
-CARGO_VERSION = "1.97.0"
+RUSTC_VERSION = "1.99.1"
+CARGO_VERSION = "1.99.0"
 # write_cargo_config hands cargo this rustc explicitly, so a build.rustc in
 # some config file cannot pick another than the one checked here.
 RUSTC = os.environ.get("RUSTC") or shutil.which("rustc") or "rustc"

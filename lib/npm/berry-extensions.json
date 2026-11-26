@@ -1605,5 +1605,94 @@
     "fastify": "^4.0.0"
    }
   }
+ ],
+ [
+  "vite-plugin-vue-devtools@>=7.4.3",
+  {
+   "peerDependencies": {
+    "vue": "*"
+   }
+  }
+ ],
+ [
+  "@parcel/resolver-default@>=2",
+  {
+   "peerDependencies": {
+    "@parcel/core": "*"
+   }
+  }
+ ],
+ [
+  "@parcel/node-resolver-core@>=2",
+  {
+   "peerDependencies": {
+    "@parcel/core": "*"
+   }
+  }
+ ],
+ [
+  "@volar/typescript@*",
+  {
+   "peerDependencies": {
+    "typescript": "*"
+   },
+   "peerDependenciesMeta": {
+    "typescript": {
+     "optional": true
+    }
+   }
+  }
+ ],
+ [
+  "@volar/language-server@*",
+  {
+   "peerDependencies": {
+    "typescript": "*"
+   },
+   "peerDependenciesMeta": {
+    "typescript": {
+     "optional": true
+    }
+   }
+  }
+ ],
+ [
+  "@volar/language-service@*",
+  {
+   "peerDependencies": {
+    "typescript": "*"
+   },
+   "peerDependenciesMeta": {
+    "typescript": {
+     "optional": true
+    }
+   }
+  }
+ ],
+ [
+  "volar-service-typescript@*",
+  {
+   "peerDependencies": {
+    "typescript": "*"
+   },
+   "peerDependenciesMeta": {
+    "typescript": {
+     "optional": true
+    }
+   }
+  }
+ ],
+ [
+  "volar-service-typescript-twoslash-queries@*",
+  {
+   "peerDependencies": {
+    "typescript": "*"
+   },
+   "peerDependenciesMeta": {
+    "typescript": {
+     "optional": true
+    }
+   }
+  }
  ]
 ]

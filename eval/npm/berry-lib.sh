@@ -1,7 +1,7 @@
 # Sourced by berry.sh, berryall.sh and berryownall.sh.  The Yarn Berry
 # whose packageExtensions lib/npm/berry-extensions.json lists, as
 # nix/flake.lock pins it.
-YARN_VERSION=4.14.1
+YARN_VERSION=4.18.1
 
 yarn_check() {
   local v

@@ -24,8 +24,8 @@ let field f = function
   | `Assoc l -> Option.value (List.assoc_opt f l) ~default:`Null
   | _ -> `Null
 
-(* Yarn Berry's built-in packageExtensions, @yarnpkg/extensions 2.0.6 as
-   Yarn 4.14.1 bundles it (packages/yarnpkg-extensions/sources/index.ts),
+(* Yarn Berry's built-in packageExtensions, @yarnpkg/extensions 2.0.7 as
+   Yarn 4.18.1 bundles it (packages/yarnpkg-extensions/sources/index.ts),
    from berry-extensions.json, which the npm check reads too.  A key is a
    name and a range, split at the last @ as the range holds none; each
    name's entries are kept in the list's order, since the first to add a

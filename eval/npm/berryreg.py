@@ -36,7 +36,7 @@ PORT = None
 DROP = ("bin", "scripts", "directories", "dist", "_id", "_resolved", "_integrity",
         "_from", "_npmUser", "_npmOperationalInternal", "_hasShrinkwrap", "gitHead")
 # the files Berry's built-in compat patches edit (plugin-compat's
-# sources/patches, 4.14.1), which a tarball here holds empty: the patches
+# sources/patches, 4.18.1), which a tarball here holds empty: the patches
 # are optional, so a hunk that does not match is skipped with a warning,
 # where a file that is not there fails the install
 PATCHED = {
