@@ -310,7 +310,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
 
     Definition declConf (x : ArchitectureQualifier) : list ReducedQualifier :=
       match x with
-      | QUnq | QAny => QAGroup :: QAAny :: List.map QAArch Architecture.enum
+      | QUnq | QAny => List.map QAArch Architecture.enum
       | QExplicit alpha => QAExplicit alpha :: nil
       end.
 
@@ -680,29 +680,16 @@ Module MultiarchDebian (N V : UsualOrderedType)
       split.
       - intros [y [Hy HM]].
         split; [| exact I].
-        destruct Hy as [<- | [<- | Hy]].
-        + destruct (proj1 (debMatch_char R Pi mu q n QAGroup
-                             phi HqR I) HM) as [Hn Hv].
-          left; split; assumption.
-        + exact (proj1 (proj1 (debMatch_char R Pi mu q n QAAny
-                                 phi HqR I) HM)).
-        + apply in_map_iff in Hy; destruct Hy as [alpha [<- Halpha]].
-          exact (proj1 (proj1 (debMatch_char R Pi mu q n (QAArch alpha)
-                                 phi HqR Halpha) HM)).
+        apply in_map_iff in Hy; destruct Hy as [alpha [<- Halpha]].
+        exact (proj1 (proj1 (debMatch_char R Pi mu q n (QAArch alpha)
+                               phi HqR Halpha) HM)).
       - intros [HB _].
-        destruct HB as [[Hn Hv] | [v [HPi Hvt]]].
-        + exists QAGroup.
-          split; [left; reflexivity |].
-          apply (proj2 (debMatch_char R Pi mu q n QAGroup
-                          phi HqR I)).
-          split; assumption.
-        + exists (QAArch (parch q)).
-          split.
-          * right; right; apply in_map_iff.
-            exists (parch q); split; [reflexivity | exact Hq].
-          * apply (proj2 (debMatch_char R Pi mu q n
-                            (QAArch (parch q)) phi HqR Hq)).
-            split; [right; exists v; split; assumption | left; reflexivity].
+        exists (QAArch (parch q)).
+        split.
+        + apply in_map_iff; exists (parch q); split; [reflexivity | exact Hq].
+        + apply (proj2 (debMatch_char R Pi mu q n
+                          (QAArch (parch q)) phi HqR Hq)).
+          split; [exact HB | left; reflexivity].
     Qed.
 
     Lemma impl_conf_transfer : forall R Pi mu (p q : Package.t),
