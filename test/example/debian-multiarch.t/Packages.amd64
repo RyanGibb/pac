@@ -1,0 +1,33 @@
+Package: libasound2-plugins
+Version: 1.2.12
+Architecture: amd64
+Multi-Arch: same
+Depends: libasound2t64 (>= 1.2.5), libjack-jackd2-0 (>= 1.9.10) | libjack-0.125
+Provides: libasound2-plugins-extra
+Conflicts: libasound2-plugins-extra
+
+Package: libasound2t64
+Version: 1.2.14
+Architecture: amd64
+Multi-Arch: same
+Depends: libasound2-data (>= 1.2.14)
+
+Package: libasound2-data
+Version: 1.2.14
+Architecture: all
+Multi-Arch: foreign
+
+Package: libjack-jackd2-0
+Version: 1.9.22
+Architecture: amd64
+Multi-Arch: same
+Provides: libjack-0.125
+Conflicts: libjack-0.125
+
+Package: libjack0
+Version: 0.126.0
+Architecture: amd64
+Multi-Arch: same
+Provides: libjack-0.125
+Conflicts: libjack-0.125
+
