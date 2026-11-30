@@ -1471,16 +1471,16 @@ Module MultiarchDebian (N V : UsualOrderedType)
           apply (reduceProv_node I ns I' q m y v Hsl Hm); exact Hin.
       Qed.
 
-      Lemma us_restrict : forall I ns Rr I' (m : N.t) (y : ReducedQualifier)
-          phi,
+      Lemma selectorVersions_restrict :
+          forall I ns Rr I' (m : N.t) (y : ReducedQualifier) phi,
           PackageSet.Subset Rr (inst_real I) ->
           (forall q, PackageSet.In q (inst_real I) -> NSet.In (pname q) ns ->
              PackageSet.In q Rr) ->
           ProvSubInst I ns I' -> NSet.In m ns ->
-          Debian.Reduction.us (reduceReal Rr)
+          Debian.Reduction.selectorVersions (reduceReal Rr)
             (reduceProv (inst_real I') (inst_prov I') (inst_cls I))
             ((m, y), phi) =
-          Debian.Reduction.us (reduceReal (inst_real I))
+          Debian.Reduction.selectorVersions (reduceReal (inst_real I))
             (reduceProv (inst_real I) (inst_prov I) (inst_cls I))
             ((m, y), phi).
       Proof.
@@ -1497,7 +1497,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
           assert (Hq2 : pname q = m) by exact (f_equal fst Hq).
           apply (Hcr q HqR); rewrite Hq2; exact Hm. }
         apply Debian.Reduction.Reduced.VSet.ext; intro u';
-          unfold Debian.Reduction.us.
+          unfold Debian.Reduction.selectorVersions.
         rewrite !Debian.Reduction.Reduced.VSet.union_spec, Hev.
         apply or_iff_compat_l.
         apply Debian.Reduction.SOew.filterMap_restrict.
@@ -1526,7 +1526,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         intros I ns Rr I' m y phi Hrr Hcr Hsl Hm;
           unfold Debian.Reduction.dependee.
         rewrite (provb_restrict I ns I' m y phi Hsl Hm),
-          (us_restrict I ns Rr I' m y phi Hrr Hcr Hsl Hm).
+          (selectorVersions_restrict I ns Rr I' m y phi Hrr Hcr Hsl Hm).
         destruct (Debian.Reduction.provb
                     (reduceProv (inst_real I) (inst_prov I) (inst_cls I))
                     ((m, y), phi)); [reflexivity |].
@@ -2212,7 +2212,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         { apply NSet.singleton_spec; unfold reduceAtom in Ea;
             cbn [aname fst] in Ea.
           injection Ea as Em _ _; exact Em. }
-        assert (Hus := us_restrict I (NSet.singleton m)
+        assert (Hus := selectorVersions_restrict I (NSet.singleton m)
                          (realPreimage (inst_real I) (NSet.singleton m))
                          _ m' y phi'
                          (realPreimage_sub _ _)

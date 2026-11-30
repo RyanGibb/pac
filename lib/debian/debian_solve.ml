@@ -122,7 +122,7 @@ module Make (AP : Tables.ARCH) = struct
         MultiarchDebian.Debian.Reduction.versionsSoft aset
     | MultiarchDebian.Debian.Reduction.Name.Selector a ->
         let r, pi = sel_preimages sel_cache tables (fst a) in
-        MultiarchDebian.Debian.Reduction.us r pi a
+        MultiarchDebian.Debian.Reduction.selectorVersions r pi a
 
   let dependees sel_cache tables
       (s : MultiarchDebian.Debian.Reduction.Reduced.Package.t) =

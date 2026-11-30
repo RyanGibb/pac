@@ -246,7 +246,8 @@ Module Debian (N V : UsualOrderedType).
         Pi.
 
     Module SOew := SetOps ProvidesElt VersionOT ProvidesRel Reduced.VSet.
-    Definition us (R : PackageSet.t) (Pi : ProvidesRel.t) (a : Atom.t) :
+    Definition selectorVersions (R : PackageSet.t) (Pi : ProvidesRel.t)
+        (a : Atom.t) :
         Reduced.VSet.t :=
       Reduced.VSet.union
         (SOvw.map (fun u => Version.RefReal u) (evalAt R a))
@@ -260,7 +261,7 @@ Module Debian (N V : UsualOrderedType).
     Definition dependee (R : PackageSet.t) (Pi : ProvidesRel.t) (a : Atom.t) :
         Name.t * Reduced.VSet.t :=
       if provb Pi a
-      then (Name.Selector a, us R Pi a)
+      then (Name.Selector a, selectorVersions R Pi a)
       else (Name.Orig (aname a), embedVS (evalAt R a)).
 
     Module NSet := Source.NSet.
@@ -315,7 +316,7 @@ Module Debian (N V : UsualOrderedType).
           else Reduced.VSet.add Version.Bot (embedVS vs)
       | Name.Disjunct A => versionsDisj A
       | Name.Soft A => versionsSoft A
-      | Name.Selector a => us (inst_real I) (inst_prov I) a
+      | Name.Selector a => selectorVersions (inst_real I) (inst_prov I) a
       end.
 
     Module SOde :=
@@ -401,7 +402,7 @@ Module Debian (N V : UsualOrderedType).
         Reduced.PackageSet.t :=
       SOap.unionMap (fun a =>
           if provb Pi a
-          then selectorVers a (us R Pi a)
+          then selectorVers a (selectorVersions R Pi a)
           else Reduced.PackageSet.empty)
         (clauseAtoms A).
 
@@ -453,13 +454,14 @@ Module Debian (N V : UsualOrderedType).
         rewrite NEqb.eqb_refl; cbn [andb]; exact Hm.
     Qed.
 
-    Lemma mem_us : forall R Pi (n : N.t) (phi : VersionFormula.Formula) u',
-        Reduced.VSet.In u' (us R Pi (n, phi)) <->
+    Lemma mem_selectorVersions :
+        forall R Pi (n : N.t) (phi : VersionFormula.Formula) u',
+        Reduced.VSet.In u' (selectorVersions R Pi (n, phi)) <->
         (exists u, VSet.In u (evalAt R (n, phi)) /\ u' = Version.RefReal u) \/
         (exists m w v, ProvidesRel.In ((m, w), (n, v)) Pi /\
            vtMatchb v phi = true /\ u' = Version.Ref m w).
     Proof.
-      intros R Pi n phi u'; unfold us; cbn [aname aform fst snd].
+      intros R Pi n phi u'; unfold selectorVersions; cbn [aname aform fst snd].
       rewrite Reduced.VSet.union_spec, SOvw.mem_map, SOew.mem_filterMap.
       split.
       - intros [[u [Hu Hy]] | [[[m w] [n' v]] [He Hy]]].
@@ -672,7 +674,8 @@ Module Debian (N V : UsualOrderedType).
     Lemma mem_selectorAtoms : forall R Pi A p,
         Reduced.PackageSet.In p (selectorAtoms R Pi A) <->
         exists a, AtomSet.In a (clauseAtoms A) /\ provb Pi a = true /\
-          exists v, Reduced.VSet.In v (us R Pi a) /\ p = (Name.Selector a, v).
+          exists v, Reduced.VSet.In v (selectorVersions R Pi a) /\
+            p = (Name.Selector a, v).
     Proof.
       intros R Pi A p; unfold selectorAtoms; rewrite SOap.mem_unionMap_if.
       split; intros [a [Ha [Hp Hy]]]; exists a; rewrite mem_selectorVers in *;
@@ -683,7 +686,8 @@ Module Debian (N V : UsualOrderedType).
         Reduced.PackageSet.In q (realSelector R D Pi) <->
         exists p A, DependencyRel.In (p, A) D /\
           exists a, AtomSet.In a (clauseAtoms A) /\ provb Pi a = true /\
-            exists v, Reduced.VSet.In v (us R Pi a) /\ q = (Name.Selector a, v).
+            exists v, Reduced.VSet.In v (selectorVersions R Pi a) /\
+              q = (Name.Selector a, v).
     Proof.
       intros R D Pi q; unfold realSelector; rewrite SOcp.mem_unionMap.
       split; [intros [[p A] [Hc Hy]] | intros [p [A [Hc Hy]]];
@@ -902,11 +906,11 @@ Module Debian (N V : UsualOrderedType).
         destruct (provb (inst_prov I) (n, phi)) eqn:Hpb; rewrite ?Hpb in Hedge.
         - assert (Hd : Reduced.DependencyRel.In
               (p, (Name.Selector (n, phi),
-                   us (inst_real I) (inst_prov I) (n, phi)))
+                   selectorVersions (inst_real I) (inst_prov I) (n, phi)))
               (reduceDeps I))
             by (apply mem_reduceDeps; split; [exact HpReal | exact Hedge]).
           destruct (Hdep _ HpS _ _ Hd) as [v [Hv HvS]].
-          apply mem_us in Hv.
+          apply mem_selectorVersions in Hv.
           destruct Hv as [[u [Hu ->]] | [m0 [u0 [v' [Hin [Hv' ->]]]]]].
           + assert (Hedge2 : Reduced.DependeeSet.In
                 (Name.Orig n, Reduced.VSet.singleton (Version.Orig u))
@@ -1290,12 +1294,12 @@ Module Debian (N V : UsualOrderedType).
       assert (Hus : forall (q : Package.t) (a : Atom.t),
           PackageSet.In q S -> Match (inst_prov I) q a ->
           Reduced.VSet.In (chosenVersion q a)
-            (us (inst_real I) (inst_prov I) a)).
+            (selectorVersions (inst_real I) (inst_prov I) a)).
       { intros [m w] [n phi] HqS HM.
         unfold chosenVersion, rmatchb; cbn [aname aform fst snd].
         destruct (andb (NEqb.eqb m n)
           (VersionFormula.satisfiesb w phi)) eqn:Hr;
-          apply mem_us.
+          apply mem_selectorVersions.
         - apply andb_prop in Hr; destruct Hr as [Hn Hh].
           apply NEqb.eqb_true_iff in Hn as ->.
           left; exists w; split; [| reflexivity].
@@ -1532,12 +1536,14 @@ Module Debian (N V : UsualOrderedType).
           [exact Hin | apply NEqb.eqb_true_iff; exact Hn].
       Qed.
 
-      Lemma us_filter : forall R Pi (n : N.t) (phi : VersionFormula.Formula),
-          us (PackageSetFibred.tailFibre R n)
+      Lemma selectorVersions_filter :
+          forall R Pi (n : N.t) (phi : VersionFormula.Formula),
+          selectorVersions (PackageSetFibred.tailFibre R n)
             (ProvidesRelFibred.nodeFibre Pi n) (n, phi) =
-          us R Pi (n, phi).
+          selectorVersions R Pi (n, phi).
       Proof.
-        intros R Pi n phi; apply Reduced.VSet.ext; intro u'; unfold us.
+        intros R Pi n phi; apply Reduced.VSet.ext; intro u';
+          unfold selectorVersions.
         rewrite !Reduced.VSet.union_spec, evalAt_tailFibre.
         apply or_iff_compat_l.
         apply SOew.filterMap_restrict;
@@ -1556,7 +1562,8 @@ Module Debian (N V : UsualOrderedType).
           dependee R Pi (n, phi).
       Proof.
         intros R Pi n phi; unfold dependee.
-        rewrite provb_nodeFibre, us_filter, evalAt_tailFibre; reflexivity.
+        rewrite provb_nodeFibre, selectorVersions_filter, evalAt_tailFibre;
+          reflexivity.
       Qed.
 
       Lemma mem_atomNames : forall D (p : Package.t) (n : N.t),
@@ -1622,13 +1629,14 @@ Module Debian (N V : UsualOrderedType).
       Lemma us_union_restrict :
         forall R Pi ns (p : Package.t) (n : N.t) (phi : VersionFormula.Formula),
           NSet.In n ns ->
-          us (Source.namePreimage R ns)
+          selectorVersions (Source.namePreimage R ns)
             (ProvidesRel.union (provPreimage Pi ns)
               (ProvidesRelFibred.tailFibre Pi p))
             (n, phi)
-          = us R Pi (n, phi).
+          = selectorVersions R Pi (n, phi).
       Proof.
-        intros R Pi ns p n phi Hm; apply Reduced.VSet.ext; intro u'; unfold us.
+        intros R Pi ns p n phi Hm; apply Reduced.VSet.ext; intro u';
+          unfold selectorVersions.
         rewrite !Reduced.VSet.union_spec, evalAt_namePreimage by exact Hm.
         apply or_iff_compat_l.
         apply SOew.filterMap_restrict; [apply provRestrict_sub |].
@@ -1929,7 +1937,7 @@ Module Debian (N V : UsualOrderedType).
             (Name.Selector (n, phi)).
       Proof.
         intros I n phi; cbn [versions inst_real inst_prov].
-        symmetry; apply us_filter.
+        symmetry; apply selectorVersions_filter.
       Qed.
 
       Theorem dependees_lookupSelector :
