@@ -251,10 +251,12 @@ Debian.Reduction.versionsDisj
 Debian.Reduction.versionsSoft
 Debian.matchb
 
+MultiarchDebian.Reduction.Lookup.dependees_lookupAbsent
 MultiarchDebian.Reduction.Lookup.dependees_lookupDisjunct
 MultiarchDebian.Reduction.Lookup.dependees_lookupOrig
 MultiarchDebian.Reduction.Lookup.dependees_lookupSelector
 MultiarchDebian.Reduction.Lookup.dependees_lookupSoft
+MultiarchDebian.Reduction.Lookup.versions_lookupDisjunct
 MultiarchDebian.Reduction.Lookup.versions_lookupOrig
 MultiarchDebian.Reduction.Lookup.versions_lookupOrig_pseudo
 MultiarchDebian.Reduction.Lookup.versions_lookupSelector

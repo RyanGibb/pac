@@ -1902,6 +1902,13 @@ Module MultiarchDebian (N V : UsualOrderedType)
           congruence.
       Qed.
 
+      Theorem dependees_lookupAbsent :
+        forall I (n : N.t) (y : ReducedQualifier),
+          dependees I
+            (Debian.Reduction.Name.Orig (n, y), Debian.Reduction.Version.Bot) =
+          Debian.Reduction.Reduced.DependeeSet.empty.
+      Proof. intros I n y; destruct y; reflexivity. Qed.
+
       Theorem dependees_lookupOrig : forall I (p : Package.t),
           PackageSet.In p (inst_real I) ->
           dependees I (Debian.Reduction.embedPkg (embedPkg p)) =
@@ -2125,6 +2132,13 @@ Module MultiarchDebian (N V : UsualOrderedType)
           | exact (proj2 HDeb H) | exact (proj2 HDecl H) ].
       Qed.
 
+      Theorem versions_lookupDisjunct :
+        forall I (alpha : Architecture.t) A,
+          versions I
+            (Debian.Reduction.Name.Disjunct (reduceClause alpha A)) =
+          Debian.Reduction.versionsDisj (reduceClause alpha A).
+      Proof. intros; reflexivity. Qed.
+
       Theorem dependees_lookupDisjunct :
         forall I (alpha : Architecture.t) A (m : N.t) (y : ReducedQualifier)
                (phi : Debian.VersionFormula.Formula),
@@ -2225,20 +2239,25 @@ Module MultiarchDebian (N V : UsualOrderedType)
 
       Theorem dependees_lookupSelector :
         forall I (alpha : Architecture.t) (m : N.t) (x : ArchitectureQualifier)
-          (phi : Debian.VersionFormula.Formula)
+               (phi : Debian.VersionFormula.Formula)
                (w : Debian.Reduction.Version.t),
           dependees I
             (Debian.Reduction.Name.Selector
               (reduceAtom alpha (m, (x, phi))), w) =
-          let R_m := realPreimage (inst_real I) (NSet.singleton m) in
-          let Pis := provPreimage (inst_prov I) (NSet.singleton m) in
-          Debian.Reduction.dependees
-            (Debian.MkInst (reduceReal R_m) Debian.DependencyRel.empty
-              Debian.DependencyRel.empty
-               (reduceProv R_m Pis (provClsPreimage (inst_cls I) R_m Pis))
-               Debian.ConflictRel.empty (embedPkg (inst_root I)))
-            (Debian.Reduction.Name.Selector
-              (reduceAtom alpha (m, (x, phi))), w).
+          match w with
+          | Debian.Reduction.Version.Ref m' u =>
+              Debian.Reduction.Reduced.DependeeSet.singleton
+                (Debian.Reduction.Name.Orig m',
+                 Debian.Reduction.Reduced.VSet.singleton
+                   (Debian.Reduction.Version.Orig u))
+          | Debian.Reduction.Version.RefReal u =>
+              Debian.Reduction.Reduced.DependeeSet.singleton
+                (Debian.Reduction.Name.Orig
+                   (Debian.aname (reduceAtom alpha (m, (x, phi)))),
+                 Debian.Reduction.Reduced.VSet.singleton
+                   (Debian.Reduction.Version.Orig u))
+          | _ => Debian.Reduction.Reduced.DependeeSet.empty
+          end.
       Proof. intros I alpha m x phi w; destruct w; reflexivity. Qed.
 
     End Lookup.
