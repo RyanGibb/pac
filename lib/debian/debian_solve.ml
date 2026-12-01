@@ -178,15 +178,15 @@ module Make (AP : Tables.ARCH) = struct
            reduced clause hangs there *)
         MultiarchDebian.Debian.Reduction.Reduced.DependeeSet.empty
 
-  (* apt's CompareProviders3 (apt-pkg/depsolver.cc) sorts the candidates of
-     one alternative and takes the first undecided.  From an empty system
-     with no pins its live keys are, in order: the Essential flag, the
-     Important flag (which Protected also sets), the native architecture,
-     the Priority field, and the package name.  Its earlier keys (a pin, the
-     upgrade candidate, the installed version, obsoleteness, a
-     Multi-Arch:same package with another arch installed) an empty system
-     cannot distinguish, except "same group as the target", which
-     provider_compare reads. *)
+  (* apt 3.3.7's CompareProviders3 (apt-pkg/depsolver.cc; solver3.cc before
+     3.3.5) sorts the candidates of one alternative and takes the first
+     undecided.  From an empty system with no pins its live keys are, in order:
+     the Essential flag, the Important flag (which the Protected field also
+     sets, in deblistparser.cc), the native architecture, the Priority field,
+     and the package name.  Its earlier keys (a pin, the upgrade candidate, the
+     installed version, obsoleteness, a Multi-Arch:same package with another
+     arch installed) an empty system cannot distinguish, except "same group as
+     the target", which provider_compare reads. *)
   type pref = {
     pess : bool;
     pimp : bool;
