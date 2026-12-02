@@ -768,7 +768,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
                ((aname a, y), aform a)) /\
           fst m <> pname p /\
           h = (Debian.Reduction.Name.Orig m,
-               Debian.Reduction.complementVS (reduceReal (inst_real I))
+               Debian.Reduction.complement (reduceReal (inst_real I))
                  (reduceProv (inst_real I) (inst_prov I) (inst_cls I))
                  ((aname a, y), aform a) m).
     Proof.
@@ -920,7 +920,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         { apply Debian.Reduction.mem_confNames; exists u; split; [| exact Hmb].
           exact (proj2 (SOmr.mem_map_inj _ _ q embedPkg_injective) HqR). }
         set (h := (Debian.Reduction.Name.Orig (m, QAArch alpha'),
-                   Debian.Reduction.complementVS (reduceReal R) Pr a'
+                   Debian.Reduction.complement (reduceReal R) Pr a'
                      (m, QAArch alpha'))).
         assert (Hedge : Debian.Reduction.Reduced.DependeeSet.In h
                           (dependees (MkInst R D Dopt Pi G mu r)
@@ -936,7 +936,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         destruct (HCdep _ HpS _ _ Hd) as [w [Hw HwS]].
         assert (E := HCuniq (Debian.Reduction.Name.Orig (m, QAArch alpha')) w
                        (Debian.Reduction.Version.Orig u) HwS HqS); subst w.
-        apply Debian.Reduction.mem_complementVS in Hw.
+        apply Debian.Reduction.mem_complement in Hw.
         destruct Hw as [Hw | [u' [_ [Hmu' E]]]]; [discriminate Hw |].
         injection E as <-.
         assert (Hf : false = true) by (rewrite <- Hmu'; exact Hmb).
@@ -1133,7 +1133,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         exists (Debian.Reduction.Version.Orig u); split.
         + unfold S', coreResolution, reduceReal in Hu; apply SOmr.mem_map in Hu.
           destruct Hu as [q [HqS Hq]].
-          apply Debian.Reduction.mem_complementVS; right; exists u.
+          apply Debian.Reduction.mem_complement; right; exists u.
           split; [rewrite Hq; exact (proj2 (SOmr.mem_map_inj _ _ q
                                           embedPkg_injective) (HSsub q HqS)) |].
           split; [| reflexivity].
@@ -1152,7 +1152,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
             exact Hu.
       - assert (Hnone := proj1 (Debian.Source.hasNameb_false S' m') Hhas).
         exists Debian.Reduction.Version.Bot; split;
-          [apply Debian.Reduction.mem_complementVS; left; reflexivity |].
+          [apply Debian.Reduction.mem_complement; left; reflexivity |].
         apply Debian.Reduction.mem_confNames in Hm';
           destruct Hm' as [u [HuR _]].
         apply Debian.Reduction.mem_coreResolution.
@@ -1790,23 +1790,23 @@ Module MultiarchDebian (N V : UsualOrderedType)
           [exact Hm | exact (Hpn q v Hin)].
       Qed.
 
-      Lemma complementVS_restrict : forall I ns Rr I' (m : N.t)
+      Lemma complement_restrict : forall I ns Rr I' (m : N.t)
           (y : ReducedQualifier) phi (n : N.t) (y' : ReducedQualifier),
           PackageSet.Subset Rr (inst_real I) ->
           (forall q, PackageSet.In q (inst_real I) -> NSet.In (pname q) ns ->
              PackageSet.In q Rr) ->
           ProvSubInst I ns I' -> NSet.In m ns ->
           NSet.In n ns ->
-          Debian.Reduction.complementVS (reduceReal Rr)
+          Debian.Reduction.complement (reduceReal Rr)
             (reduceProv (inst_real I') (inst_prov I') (inst_cls I))
             ((m, y), phi) (n, y') =
-          Debian.Reduction.complementVS (reduceReal (inst_real I))
+          Debian.Reduction.complement (reduceReal (inst_real I))
             (reduceProv (inst_real I) (inst_prov I) (inst_cls I))
             ((m, y), phi) (n, y').
       Proof.
         intros I ns Rr I' m y phi n y' Hrr Hcr Hsl Hm Hn.
         apply Debian.Reduction.Reduced.VSet.ext; intro w;
-          rewrite !Debian.Reduction.mem_complementVS.
+          rewrite !Debian.Reduction.mem_complement.
         apply or_iff_compat_l.
         split; intros [u [HR [Hmb Hw]]]; exists u;
           rewrite mem_reduceReal in HR |- *; destruct HR as [q [Hq Hqe]].
@@ -1916,10 +1916,11 @@ Module MultiarchDebian (N V : UsualOrderedType)
           let R' := realPreimage (inst_real I) ms in
           let Pi' := ProvidesRel.union (provPreimage (inst_prov I) ms)
                        (provFibre (inst_prov I) p) in
+          let ps := PackageSet.union R' (provOwners Pi') in
           dependees
             (MkInst R' (depsFibre (inst_deps I) p) (depsFibre (inst_rec I) p)
                Pi' (confFibre (inst_conf I) p)
-               (provClsPreimage (inst_cls I) R' Pi') (inst_root I))
+               (clsPreimage (inst_cls I) ps) (inst_root I))
             (Debian.Reduction.embedPkg (embedPkg p)).
       Proof.
         intros I p HpR; cbv zeta.
@@ -2028,7 +2029,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
               exact (eq_ind_r
                        (fun s => h = (Debian.Reduction.Name.Orig (n, y''), s))
                        Hh
-                       (complementVS_restrict I ms R' Ip m y' phi n y'' HR'
+                       (complement_restrict I ms R' Ip m y' phi n y'' HR'
                           HcovR' Hsl (Hcn _ Hca)
                           (confNames_inNs _ _ _ ms m y' phi n y'' (Hcn _ Hca)
                              (Hcp _ Hca) Hm'))).
@@ -2062,7 +2063,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
               apply (fun H => eq_ind _
                         (fun s => h = (Debian.Reduction.Name.Orig (n, y''), s))
                         H _
-                        (complementVS_restrict I ms R' Ip m y' phi n y'' HR'
+                        (complement_restrict I ms R' Ip m y' phi n y'' HR'
                            HcovR' Hsl (Hcn _ Hca)
                            (confNames_inNs _ _ _ ms m y' phi n y'' (Hcn _ Hca)
                               (Hcp _ Hca) Hm'))) in Hh.
@@ -2085,9 +2086,9 @@ Module MultiarchDebian (N V : UsualOrderedType)
                 (Debian.Reduction.confNames (reduceReal (inst_real I))
                    (reduceProv (inst_real I) (inst_prov I) (inst_cls I))
                    ((aname a, y), aform a)) ->
-              Debian.Reduction.complementVS (reduceReal R')
+              Debian.Reduction.complement (reduceReal R')
                 (reduceProv R' Pi' Mp) ((aname a, y), aform a) m' =
-              Debian.Reduction.complementVS (reduceReal (inst_real I))
+              Debian.Reduction.complement (reduceReal (inst_real I))
                 (reduceProv (inst_real I) (inst_prov I) (inst_cls I))
                 ((aname a, y), aform a) m').
           { intros a y Hg; rewrite Hrp.
@@ -2098,7 +2099,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
             - exact (confNames_restrict I ms R' Ip (aname a) y (aform a) HR'
                        HcovR' Hsl (Hcn _ Ha) (Hcp _ Ha)).
             - intros [n' y'] Hn'.
-              exact (complementVS_restrict I ms R' Ip (aname a) y (aform a) n'
+              exact (complement_restrict I ms R' Ip (aname a) y (aform a) n'
                        y' HR' HcovR' Hsl (Hcn _ Ha)
                        (confNames_inNs _ _ _ ms (aname a) y (aform a) n' y'
                           (Hcn _ Ha) (Hcp _ Ha) Hn')). }
@@ -2145,17 +2146,21 @@ Module MultiarchDebian (N V : UsualOrderedType)
           dependees I
             (Debian.Reduction.Name.Disjunct (reduceClause alpha A),
              Debian.Reduction.Version.Atom ((m, y), phi)) =
-          let R_m := realPreimage (inst_real I) (NSet.singleton m) in
-          let Pis := provPreimage (inst_prov I) (NSet.singleton m) in
+          let R'' := realPreimage (inst_real I) (NSet.singleton m) in
+          let Pi'' := provPreimage (inst_prov I) (NSet.singleton m) in
+          let qs := PackageSet.union R'' (provOwners Pi'') in
           Debian.Reduction.dependees
-            (Debian.MkInst (reduceReal R_m) Debian.DependencyRel.empty
+            (Debian.MkInst (reduceReal R'') Debian.DependencyRel.empty
               Debian.DependencyRel.empty
-               (reduceProv R_m Pis (provClsPreimage (inst_cls I) R_m Pis))
+               (reduceProv R'' Pi'' (clsPreimage (inst_cls I) qs))
                Debian.ConflictRel.empty (embedPkg (inst_root I)))
             (Debian.Reduction.Name.Disjunct (reduceClause alpha A),
              Debian.Reduction.Version.Atom ((m, y), phi)).
       Proof.
         intros I alpha A m y phi; cbv zeta.
+        fold (provClsPreimage (inst_cls I)
+                (realPreimage (inst_real I) (NSet.singleton m))
+                (provPreimage (inst_prov I) (NSet.singleton m))).
         rewrite reduceProv_provClsPreimage.
         assert (Hm : NSet.In m (NSet.singleton m))
           by (apply NSet.singleton_spec; reflexivity).
@@ -2181,17 +2186,21 @@ Module MultiarchDebian (N V : UsualOrderedType)
           dependees I
             (Debian.Reduction.Name.Soft (reduceClause alpha A),
              Debian.Reduction.Version.Atom ((m, y), phi)) =
-          let R_m := realPreimage (inst_real I) (NSet.singleton m) in
-          let Pis := provPreimage (inst_prov I) (NSet.singleton m) in
+          let R'' := realPreimage (inst_real I) (NSet.singleton m) in
+          let Pi'' := provPreimage (inst_prov I) (NSet.singleton m) in
+          let qs := PackageSet.union R'' (provOwners Pi'') in
           Debian.Reduction.dependees
-            (Debian.MkInst (reduceReal R_m) Debian.DependencyRel.empty
+            (Debian.MkInst (reduceReal R'') Debian.DependencyRel.empty
               Debian.DependencyRel.empty
-               (reduceProv R_m Pis (provClsPreimage (inst_cls I) R_m Pis))
+               (reduceProv R'' Pi'' (clsPreimage (inst_cls I) qs))
                Debian.ConflictRel.empty (embedPkg (inst_root I)))
             (Debian.Reduction.Name.Soft (reduceClause alpha A),
              Debian.Reduction.Version.Atom ((m, y), phi)).
       Proof.
         intros I alpha A m y phi; cbv zeta.
+        fold (provClsPreimage (inst_cls I)
+                (realPreimage (inst_real I) (NSet.singleton m))
+                (provPreimage (inst_prov I) (NSet.singleton m))).
         rewrite reduceProv_provClsPreimage.
         assert (Hm : NSet.In m (NSet.singleton m))
           by (apply NSet.singleton_spec; reflexivity).
@@ -2209,16 +2218,20 @@ Module MultiarchDebian (N V : UsualOrderedType)
           (phi : Debian.VersionFormula.Formula),
           versions I
             (Debian.Reduction.Name.Selector (reduceAtom alpha (m, (x, phi)))) =
-          let R_m := realPreimage (inst_real I) (NSet.singleton m) in
-          let Pis := provPreimage (inst_prov I) (NSet.singleton m) in
+          let R'' := realPreimage (inst_real I) (NSet.singleton m) in
+          let Pi'' := provPreimage (inst_prov I) (NSet.singleton m) in
+          let qs := PackageSet.union R'' (provOwners Pi'') in
           Debian.Reduction.versions
-            (Debian.MkInst (reduceReal R_m) Debian.DependencyRel.empty
+            (Debian.MkInst (reduceReal R'') Debian.DependencyRel.empty
               Debian.DependencyRel.empty
-               (reduceProv R_m Pis (provClsPreimage (inst_cls I) R_m Pis))
+               (reduceProv R'' Pi'' (clsPreimage (inst_cls I) qs))
                Debian.ConflictRel.empty (embedPkg (inst_root I)))
             (Debian.Reduction.Name.Selector (reduceAtom alpha (m, (x, phi)))).
       Proof.
         intros I alpha m x phi; cbv zeta.
+        fold (provClsPreimage (inst_cls I)
+                (realPreimage (inst_real I) (NSet.singleton m))
+                (provPreimage (inst_prov I) (NSet.singleton m))).
         rewrite reduceProv_provClsPreimage.
         remember (reduceAtom alpha (m, (x, phi))) as a' eqn:Ea.
         destruct a' as [[m' y] phi'].
