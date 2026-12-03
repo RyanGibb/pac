@@ -101,12 +101,14 @@ Module Opam (N V X Y E : UsualOrderedType).
     | Some d1, Some d2 => Some (mk d1 d2)
     end.
 
-  Fixpoint redOF (sigma : Valuation) (d : OFormula) : option RFormula :=
+  Fixpoint reduceFormula (sigma : Valuation) (d : OFormula) : option RFormula :=
     match d with
     | OFAtom n c phi =>
         if defTrue sigma c then Some (RAtom n phi) else None
-    | OFAnd d1 d2 => rMerge RAnd (redOF sigma d1) (redOF sigma d2)
-    | OFOr d1 d2 => rMerge ROr (redOF sigma d1) (redOF sigma d2)
+    | OFAnd d1 d2 =>
+        rMerge RAnd (reduceFormula sigma d1) (reduceFormula sigma d2)
+    | OFOr d1 d2 =>
+        rMerge ROr (reduceFormula sigma d1) (reduceFormula sigma d2)
     end.
 
   Fixpoint rSat (S : PackageSet.t) (d : RFormula) : Prop :=
@@ -118,7 +120,7 @@ Module Opam (N V X Y E : UsualOrderedType).
 
   Definition oSat (sigma : Valuation) (S : PackageSet.t)
       (d : OFormula) : Prop :=
-    forall d', redOF sigma d = Some d' -> rSat S d'.
+    forall d', reduceFormula sigma d = Some d' -> rSat S d'.
 
   Module ConflictClassElt := ConflictClass.ConflictClassElt.
   Module ConflictClassRel := ConflictClass.ConflictClassRel.
@@ -335,7 +337,7 @@ Module Opam (N V X Y E : UsualOrderedType).
 
     Definition encodeOF (sigma : Valuation) (Vq : N.t -> VSet.t)
         (d : OFormula) : PackageFormula.Formula :=
-      match redOF sigma d with
+      match reduceFormula sigma d with
       | Some d' => encR Vq d'
       | None => PTrue
       end.
@@ -725,7 +727,7 @@ Module Opam (N V X Y E : UsualOrderedType).
           oSat sigma (opamResolution S') d.
     Proof.
       intros sigma Vq S' HV Hr d; unfold encodeOF, oSat.
-      destruct (redOF sigma d) as [d' |] eqn:Hred.
+      destruct (reduceFormula sigma d) as [d' |] eqn:Hred.
       - rewrite (encR_correct Vq S' HV d'); split.
         + intros H d'' Hd''; injection Hd'' as <-; exact H.
         + intro H; apply H; reflexivity.
@@ -1197,7 +1199,8 @@ Module Opam (N V X Y E : UsualOrderedType).
 
       Lemma encR_agree : forall sigma Vq Vq' d,
           (forall n, NSet.In n (ofNames d) -> Vq n = Vq' n) ->
-          forall d', redOF sigma d = Some d' -> encR Vq d' = encR Vq' d'.
+          forall d', reduceFormula sigma d = Some d' ->
+          encR Vq d' = encR Vq' d'.
       Proof.
         intros sigma Vq Vq'.
         induction d as [n c phi | d1 IHd1 d2 IHd2 | d1 IHd1 d2 IHd2];
@@ -1206,7 +1209,8 @@ Module Opam (N V X Y E : UsualOrderedType).
                by (intros m Hm; apply H; simpl; apply NSet.union_spec; auto);
           assert (Hd2 : forall m, NSet.In m (ofNames d2) -> Vq m = Vq' m)
             by (intros m Hm; apply H; simpl; apply NSet.union_spec; auto);
-          destruct (redOF sigma d1) eqn:Ed1; destruct (redOF sigma d2) eqn:Ed2;
+          destruct (reduceFormula sigma d1) eqn:Ed1;
+            destruct (reduceFormula sigma d2) eqn:Ed2;
             simpl in Hred; try discriminate; injection Hred as <-; simpl;
             [rewrite (IHd1 Hd1 _ eq_refl), (IHd2 Hd2 _ eq_refl); reflexivity
             | exact (IHd1 Hd1 _ eq_refl) | exact (IHd2 Hd2 _ eq_refl)].
@@ -1221,7 +1225,7 @@ Module Opam (N V X Y E : UsualOrderedType).
           encodeOF sigma Vq d = encodeOF sigma Vq' d.
       Proof.
         intros sigma Vq Vq' d H; unfold encodeOF.
-        destruct (redOF sigma d) as [d' |] eqn:Hred;
+        destruct (reduceFormula sigma d) as [d' |] eqn:Hred;
           [exact (encR_agree sigma Vq Vq' d H d' Hred) | reflexivity].
       Qed.
 
@@ -1469,7 +1473,7 @@ Module Opam (N V X Y E : UsualOrderedType).
                        (PackageFormula.Reduction.Lookup.negNames
                          (encodeOF sigma Vq d))).
         { intro d; unfold encodeOF.
-          destruct (redOF sigma d); [apply negNames_encR | exact HT]. }
+          destruct (reduceFormula sigma d); [apply negNames_encR | exact HT]. }
         destruct o as [| n' | k]; destruct u as [v | | n];
           try (cbn [dependeesBy] in Hf;
             destruct (PackageFormulaSet.empty_spec Hf)).
