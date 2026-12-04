@@ -995,6 +995,113 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           (liftPeer_reduceDeps D Th g Hground).
         reflexivity.
       Qed.
+
+      Definition restrictGrounded (D : Source.DependencyRel.t)
+          (Th : PeerDependencyRel.t) : PeerDependencyRel.t :=
+        PeerDependencyRel.filter (fun '((o, u), (m, _)) =>
+            Source.DependencyRel.exists_ (fun '(q, (o', us)) =>
+                andb (NEqb.eqb o' o) (andb (VSet.mem u us) (hasDepOnb D q m)))
+              D)
+          Th.
+
+      Lemma mem_restrictGrounded : forall D Th o u m ws,
+          PeerDependencyRel.In ((o, u), (m, ws)) (restrictGrounded D Th) <->
+          PeerDependencyRel.In ((o, u), (m, ws)) Th /\
+          exists n v us, Source.DependencyRel.In ((n, v), (o, us)) D /\
+            VSet.In u us /\
+            exists ws', Source.DependencyRel.In ((n, v), (m, ws')) D.
+      Proof.
+        intros D Th o u m ws; unfold restrictGrounded.
+        rewrite PeerDependencyRel.filter_spec'; cbn beta iota.
+        rewrite Source.DependencyRel.exists_spec'.
+        apply and_iff_compat_l; split.
+        - intros [[[n v] [o' us]] [HD Hb]]; cbn beta iota in Hb.
+          rewrite !Bool.andb_true_iff, NEqb.eqb_true_iff, VSet.mem_spec,
+            hasDepOnb_iff in Hb.
+          destruct Hb as [-> [Hu Hm]]; exists n, v, us; auto.
+        - intros (n & v & us & HD & Hu & Hm).
+          exists ((n, v), (o, us)); split; [exact HD | cbn beta iota].
+          rewrite !Bool.andb_true_iff, NEqb.eqb_true_iff, VSet.mem_spec,
+            hasDepOnb_iff; auto.
+      Qed.
+
+      Lemma restrictGrounded_entry : forall D Th n v m vs o us u ws,
+          Source.DependencyRel.In ((n, v), (m, vs)) D ->
+          Source.DependencyRel.In ((n, v), (o, us)) D -> VSet.In u us ->
+          PeerDependencyRel.In ((o, u), (m, ws)) Th ->
+          PeerDependencyRel.In ((o, u), (m, ws)) (restrictGrounded D Th).
+      Proof.
+        intros D Th n v m vs o us u ws HDm HD Hu HTh.
+        apply mem_restrictGrounded; split; [exact HTh |].
+        exists n, v, us; split; [exact HD | split; [exact Hu |]].
+        exists vs; exact HDm.
+      Qed.
+
+      Theorem peer_reduce_lift_reduce : forall R D Th g,
+          reduceReal R D (restrictGrounded D Th) g = reduceReal R D Th g /\
+          reduceDeps D (restrictGrounded D Th) g = reduceDeps D Th g.
+      Proof.
+        intros R D Th g; split.
+        - apply Reduced.PackageSet.ext; intro q; rewrite !mem_reduceReal.
+          split; destruct 1 as [n v Hp | n v m vs u HD Hu
+                               | n v m vs o us u ws w HDm HD Hu HTh Hw];
+            try (apply PkgEmbed; exact Hp);
+            try (eapply PkgIntermediate; eassumption).
+          + apply mem_restrictGrounded in HTh.
+            exact (PkgPeer _ _ _ _ n v m vs o us u ws w HDm HD Hu
+                     (proj1 HTh) Hw).
+          + exact (PkgPeer _ _ _ _ n v m vs o us u ws w HDm HD Hu
+                     (restrictGrounded_entry D Th n v m vs o us u ws
+                        HDm HD Hu HTh) Hw).
+        - apply Reduced.DependencyRel.ext; intro y; rewrite !mem_reduceDeps.
+          split; destruct 1 as [n v m vs HD | n v m vs u HD Hu
+                               | n v m vs o us u ws HDm HD Hu HTh];
+            try (eapply EdgeDepToIntermediate; eassumption);
+            try (eapply EdgeIntermediateToDep; eassumption).
+          + apply mem_restrictGrounded in HTh.
+            exact (EdgePeer _ _ _ n v m vs o us u ws HDm HD Hu (proj1 HTh)).
+          + exact (EdgePeer _ _ _ n v m vs o us u ws HDm HD Hu
+                     (restrictGrounded_entry D Th n v m vs o us u ws
+                        HDm HD Hu HTh)).
+      Qed.
+
+      Theorem peer_lift_reduce_nf : forall R D Th g,
+          lift g (reduceReal R D Th g) (reduceDeps D Th g) =
+          (R, D, restrictGrounded D Th).
+      Proof.
+        intros R D Th g.
+        destruct (peer_reduce_lift_reduce R D Th g) as [<- <-].
+        apply peer_lift_reduce; intros o u m ws HTh.
+        apply mem_restrictGrounded in HTh; exact (proj2 HTh).
+      Qed.
+
+      Theorem peer_lift_reduce_idem : forall R D Th g,
+          lift g (reduceReal R D (restrictGrounded D Th) g)
+            (reduceDeps D (restrictGrounded D Th) g) =
+          (R, D, restrictGrounded D Th).
+      Proof.
+        intros R D Th g.
+        destruct (peer_reduce_lift_reduce R D Th g) as [-> ->].
+        apply peer_lift_reduce_nf.
+      Qed.
+
+      Theorem peer_lift_reduce_resolution_iff : forall R D Th g r S pi,
+          Concurrent.ParentDependency D pi ->
+          IsResolution R D (restrictGrounded D Th) g r S pi <->
+          IsResolution R D Th g r S pi.
+      Proof.
+        intros R D Th g r S pi Hdep; split; intros [Hconc Hpsat];
+          constructor; try exact Hconc.
+        - intros [o u] Hp n vs HTh [n' v'] Hq us HD v Hv Hpi.
+          destruct (Hdep _ _ _ _ Hq) as (us' & HDo & Hu).
+          refine (Hpsat (o, u) Hp n vs _ (n', v') Hq us HD v Hv Hpi).
+          apply mem_restrictGrounded; split; [exact HTh |].
+          exists n', v', us'; split; [exact HDo | split; [exact Hu |]].
+          exists us; exact HD.
+        - intros [o u] Hp n vs HTh q Hq us HD v Hv Hpi.
+          apply mem_restrictGrounded in HTh.
+          exact (Hpsat (o, u) Hp n vs (proj1 HTh) q Hq us HD v Hv Hpi).
+      Qed.
     End Lifting.
   End Reduction.
 
