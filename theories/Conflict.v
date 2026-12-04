@@ -738,6 +738,55 @@ Module Conflict (N V : UsualOrderedType).
           apply VSet.inter_spec in Hv; destruct Hv as [Hv _].
           exact (Havoid p Hp n vs HG (ex_intro _ v (conj Hv HvS))).
       Qed.
+
+      Lemma complementVS_inter : forall R n vs,
+          complementVS R n (VSet.inter vs (Source.versions R n)) =
+          complementVS R n vs.
+      Proof.
+        intros R n vs; unfold complementVS; do 2 f_equal.
+        apply VSet.ext; intro v.
+        rewrite !VSet.diff_spec, VSet.inter_spec; tauto.
+      Qed.
+
+      Theorem conflict_reduce_lift_reduce : forall R D G,
+          reduceReal R D (restrictReal R G) = reduceReal R D G /\
+          reduceDeps R D (restrictReal R G) = reduceDeps R D G.
+      Proof.
+        intros R D G; split.
+        - assert (Hn : forall n, NSet.In n (instNames R D (restrictReal R G))
+                                 <-> NSet.In n (instNames R D G)).
+          { intro n; rewrite !mem_instNames; unfold restrictReal.
+            split; (intros [H | [H | (p & vs & H)]];
+                    [left; exact H | right; left; exact H | right; right]).
+            - apply SOcc.mem_map in H.
+              destruct H as [[q [m us]] [HG E]]; cbn beta iota in E.
+              injection E as E1 E2 E3; subst; eauto.
+            - exists p, (VSet.inter vs (Source.versions R n)).
+              apply SOcc.mem_map; exists (p, (n, vs)); auto. }
+          apply Reduced.PackageSet.ext; intro q; rewrite !mem_reduceReal.
+          split; (intros [H | (n & H & E)];
+                  [left; exact H | right; exists n; split; [| exact E]]);
+            apply Hn; exact H.
+        - apply Reduced.DependencyRel.ext; intro y; rewrite !mem_reduceDeps.
+          split; (intros [H | (p & n & vs & HG & ->)]; [left; exact H | right]).
+          + unfold restrictReal in HG; apply SOcc.mem_map in HG.
+            destruct HG as [[q [m us]] [HG E]]; cbn beta iota in E.
+            injection E as E1 E2 E3; subst.
+            do 3 eexists; split; [exact HG |].
+            rewrite complementVS_inter; reflexivity.
+          + exists p, n, (VSet.inter vs (Source.versions R n)).
+            rewrite complementVS_inter; split; [| reflexivity].
+            unfold restrictReal; apply SOcc.mem_map.
+            exists (p, (n, vs)); auto.
+      Qed.
+
+      Theorem conflict_lift_reduce_idem : forall R D G,
+          lift (reduceReal R D (restrictReal R G))
+            (reduceDeps R D (restrictReal R G)) = (R, D, restrictReal R G).
+      Proof.
+        intros R D G; destruct (conflict_reduce_lift_reduce R D G) as [-> ->].
+        apply conflict_lift_reduce.
+      Qed.
     End Lifting.
   End Reduction.
 End Conflict.

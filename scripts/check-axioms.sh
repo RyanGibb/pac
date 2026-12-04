@@ -56,6 +56,8 @@ VersionFormula.Reduction.reduce
 VersionFormula.Reduction.version_formula_correct
 
 Conflict.Reduction.Lifting.conflict_lift_reduce
+Conflict.Reduction.Lifting.conflict_lift_reduce_idem
+Conflict.Reduction.Lifting.conflict_reduce_lift_reduce
 Conflict.Reduction.Lifting.lift
 Conflict.Reduction.Lifting.liftConf_reduceDeps
 Conflict.Reduction.Lifting.liftDeps_reduceDeps
