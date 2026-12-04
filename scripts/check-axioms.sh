@@ -133,6 +133,13 @@ PeerDependency.Reduction.reduceReal
 PeerDependency.Reduction.reduceRealIntermediate
 PeerDependency.Reduction.reduceRealPeer
 
+Visibility.Reduction.Lifting.lift
+Visibility.Reduction.Lifting.liftDeps_reduceDeps
+Visibility.Reduction.Lifting.liftPub_reduceDeps
+Visibility.Reduction.Lifting.liftReal_reduceReal
+Visibility.Reduction.Lifting.normal_idempotent
+Visibility.Reduction.Lifting.normal_resolution_iff
+Visibility.Reduction.Lifting.visibility_lift_reduce
 Visibility.Reduction.Locality.dependees_lookupAgreement
 Visibility.Reduction.Locality.dependees_lookupIntermediate
 Visibility.Reduction.Locality.dependees_lookupOccurrence

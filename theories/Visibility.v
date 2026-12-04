@@ -1646,5 +1646,730 @@ Module Visibility (N V : UsualOrderedType).
       Qed.
 
     End Locality.
+
+    Module Lifting.
+      Module NEqb := UOTEqb N.
+
+      Definition exactb (R : PackageSet.t) (pub : PublicDependencyRel.t)
+          (r p : Package.t) (m : N.t) : bool :=
+        orb (orb (PackageSet.mem p R) (PackageEqb.eqb p r))
+          (PublicDependencyRel.mem (p, m) pub).
+
+      Lemma exactb_iff : forall R pub r p m,
+          exactb R pub r p m = true <->
+          PackageSet.In p R \/ p = r \/ PublicDependencyRel.In (p, m) pub.
+      Proof.
+        intros; unfold exactb.
+        rewrite !Bool.orb_true_iff, PackageSet.mem_spec,
+          PackageEqb.eqb_true_iff, PublicDependencyRel.mem_spec; tauto.
+      Qed.
+
+      (* A private dependency of a package that is neither real nor the root
+         is carried at no origin, so the image keeps only the union of its
+         version sets, per name, in the Intermediate and Agreement
+         packages. *)
+      Module SOddd :=
+        SetOps Source.DependencyElt Source.DependencyElt Source.DependencyRel
+          Source.DependencyRel.
+      Definition normalDeps (R : PackageSet.t) (D : Source.DependencyRel.t)
+          (pub : PublicDependencyRel.t) (r : Package.t) :
+          Source.DependencyRel.t :=
+        Source.DependencyRel.union
+          (Source.DependencyRel.filter
+             (fun '(p, (m, _)) => exactb R pub r p m) D)
+          (SOddd.filterMap (fun '(p, (m, _)) =>
+              if exactb R pub r p m then None
+              else if VSet.is_empty (Locality.depRange D p m) then None
+              else Some (p, (m, Locality.depRange D p m)))
+             D).
+
+      Lemma mem_normalDeps : forall R D pub r p m vs,
+          Source.DependencyRel.In (p, (m, vs)) (normalDeps R D pub r) <->
+          (Source.DependencyRel.In (p, (m, vs)) D /\
+             exactb R pub r p m = true) \/
+          ((exists us, Source.DependencyRel.In (p, (m, us)) D) /\
+             exactb R pub r p m = false /\
+             VSet.is_empty (Locality.depRange D p m) = false /\
+             vs = Locality.depRange D p m).
+      Proof.
+        intros R D pub r p m vs; unfold normalDeps.
+        rewrite Source.DependencyRel.union_spec,
+          Source.DependencyRel.filter_spec', SOddd.mem_filterMap.
+        apply or_iff_compat_l; split.
+        - intros [[p' [m' us]] [HD Hf]]; cbn beta iota in Hf.
+          destruct (exactb R pub r p' m') eqn:He; [discriminate Hf |].
+          destruct (VSet.is_empty (Locality.depRange D p' m')) eqn:Hz;
+            [discriminate Hf |].
+          injection Hf as E1 E2 E3; subst.
+          split; [exists us; exact HD | auto].
+        - intros [[us HD] [He [Hz ->]]].
+          exists (p, (m, us)); split; [exact HD | cbn beta iota].
+          rewrite He, Hz; reflexivity.
+      Qed.
+
+      Definition soleOriginb (R : PackageSet.t) (D : Source.DependencyRel.t)
+          (pub : PublicDependencyRel.t) (r : Package.t) : bool :=
+        negb (PackageSet.exists_
+                (fun p => andb (privb D pub p) (negb (PackageEqb.eqb p r)))
+                R).
+
+      Lemma soleOriginb_true : forall R D pub r,
+          soleOriginb R D pub r = true ->
+          forall p, PackageSet.In p R -> Priv D pub p -> p = r.
+      Proof.
+        unfold soleOriginb; intros R D pub r H p HR Hpriv.
+        apply Bool.negb_true_iff in H.
+        destruct (PackageEqb.eqb p r) eqn:E;
+          [apply PackageEqb.eqb_true_iff; exact E | exfalso].
+        rewrite <- Bool.not_true_iff_false, PackageSet.exists_spec' in H.
+        apply H; exists p; split; [exact HR |].
+        apply privb_iff in Hpriv; rewrite Hpriv, E; reflexivity.
+      Qed.
+
+      Lemma soleOriginb_false : forall R D pub r,
+          soleOriginb R D pub r = false ->
+          exists p, PackageSet.In p R /\ Priv D pub p /\ p <> r.
+      Proof.
+        unfold soleOriginb; intros R D pub r H.
+        apply Bool.negb_false_iff, PackageSet.exists_spec' in H.
+        destruct H as [p [HR Hb]].
+        rewrite Bool.andb_true_iff, Bool.negb_true_iff,
+          PackageEqb.eqb_false_iff, privb_iff in Hb.
+        exists p; tauto.
+      Qed.
+
+      Definition publicb (R : PackageSet.t) (D : Source.DependencyRel.t)
+          (pub : PublicDependencyRel.t) (r p : Package.t) (m : N.t) : bool :=
+        orb (PublicDependencyRel.mem (p, m) pub)
+          (andb (soleOriginb R D pub r) (PackageEqb.eqb p r)).
+
+      Lemma publicb_iff : forall R D pub r p m,
+          publicb R D pub r p m = true <->
+          PublicDependencyRel.In (p, m) pub \/
+          (soleOriginb R D pub r = true /\ p = r).
+      Proof.
+        intros; unfold publicb.
+        rewrite Bool.orb_true_iff, Bool.andb_true_iff,
+          PublicDependencyRel.mem_spec, PackageEqb.eqb_true_iff; reflexivity.
+      Qed.
+
+      (* r's dependencies are carried at r whatever their publicity, so
+         the image reads pub at r only through a second origin; and pub off
+         the dependency relation is read nowhere. *)
+      Module SOddu :=
+        SetOps Source.DependencyElt PublicDependencyElt Source.DependencyRel
+          PublicDependencyRel.
+      Definition normalPub (R : PackageSet.t) (D : Source.DependencyRel.t)
+          (pub : PublicDependencyRel.t) (r : Package.t) :
+          PublicDependencyRel.t :=
+        SOddu.filterMap (fun '(p, (m, _)) =>
+            if publicb R D pub r p m then Some (p, m) else None)
+          D.
+
+      Lemma mem_normalPub : forall R D pub r p m,
+          PublicDependencyRel.In (p, m) (normalPub R D pub r) <->
+          (exists vs, Source.DependencyRel.In (p, (m, vs)) D) /\
+          (PublicDependencyRel.In (p, m) pub \/
+           (soleOriginb R D pub r = true /\ p = r)).
+      Proof.
+        intros R D pub r p m; unfold normalPub; rewrite SOddu.mem_filterMap.
+        split.
+        - intros [[p' [m' vs]] [HD Hf]]; cbn beta iota in Hf.
+          destruct (publicb R D pub r p' m') eqn:Hb; [| discriminate Hf].
+          injection Hf as E1 E2; subst.
+          split; [exists vs; exact HD | apply publicb_iff; exact Hb].
+        - intros [[vs HD] Hb]; exists (p, (m, vs)); split; [exact HD |].
+          cbn beta iota; apply publicb_iff in Hb; rewrite Hb; reflexivity.
+      Qed.
+
+      Definition tryInvRoot (r' : Reduced.Package.t) : option Package.t :=
+        match r' with
+        | (Name.Occurrence _ q, _) => Some q
+        | _ => None
+        end.
+
+      Module SOtp :=
+        SetOps Reduced.Package Package Reduced.PackageSet PackageSet.
+      Definition liftReal (R' : Reduced.PackageSet.t) : PackageSet.t :=
+        SOtp.filterMap (fun '(x, v) =>
+            match x with
+            | Name.Occurrence n _ => Some (n, v)
+            | _ => None
+            end) R'.
+
+      Module SOwv := SetOps V V Reduced.VSet VSet.
+      Definition decodeVS (ws : Reduced.VSet.t) : VSet.t :=
+        SOwv.map (fun v => v) ws.
+
+      Lemma mem_decodeVS : forall ws v,
+          VSet.In v (decodeVS ws) <-> Reduced.VSet.In v ws.
+      Proof.
+        intros ws v; unfold decodeVS; rewrite SOwv.mem_map.
+        split; [intros [u [Hu ->]]; exact Hu |].
+        intro H; exists v; split; [exact H | reflexivity].
+      Qed.
+
+      Lemma decodeVS_embedVS : forall vs, decodeVS (embedVS vs) = vs.
+      Proof.
+        intro vs; apply VSet.ext; intro v.
+        rewrite mem_decodeVS, mem_embedVS; reflexivity.
+      Qed.
+
+      Definition tryInvDep (e : Reduced.DependencyElt.t) :
+          option Source.DependencyElt.t :=
+        match e with
+        | ((Name.Occurrence n _, v), (Name.Intermediate _ _ m _, ws)) =>
+            Some ((n, v), (m, decodeVS ws))
+        | _ => None
+        end.
+
+      Module SOtdd :=
+        SetOps Reduced.DependencyElt Source.DependencyElt
+          Reduced.DependencyRel Source.DependencyRel.
+      Definition carriedDeps (D' : Reduced.DependencyRel.t) :
+          Source.DependencyRel.t :=
+        SOtdd.filterMap tryInvDep D'.
+
+      Definition carriesb (C : Source.DependencyRel.t) (p : Package.t)
+          (m : N.t) : bool :=
+        Source.DependencyRel.exists_ (fun '(p', (m', _)) =>
+            andb (PackageEqb.eqb p' p) (NEqb.eqb m' m)) C.
+
+      Module SOtpd :=
+        SetOps Reduced.Package Source.DependencyElt Reduced.PackageSet
+          Source.DependencyRel.
+      Definition mergedDeps (R' : Reduced.PackageSet.t)
+          (C : Source.DependencyRel.t) : Source.DependencyRel.t :=
+        SOtpd.filterMap (fun '(x, _) =>
+            match x with
+            | Name.Agreement n v m =>
+                if carriesb C (n, v) m then None
+                else Some ((n, v), (m, decodeVS (Reduced.versions R' x)))
+            | _ => None
+            end) R'.
+
+      Definition liftDeps (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) : Source.DependencyRel.t :=
+        Source.DependencyRel.union (carriedDeps D')
+          (mergedDeps R' (carriedDeps D')).
+
+      Definition soleb (r : Package.t) (R' : Reduced.PackageSet.t) : bool :=
+        negb (Reduced.PackageSet.exists_ (fun '(x, _) =>
+            match x with
+            | Name.Occurrence _ q => negb (PackageEqb.eqb q r)
+            | _ => false
+            end) R').
+
+      Definition tryInvPub (r : Package.t) (sole : bool)
+          (e : Reduced.DependencyElt.t) : option PublicDependencyElt.t :=
+        match e with
+        | ((Name.Occurrence n q, v), (Name.Intermediate _ _ m _, _)) =>
+            if orb (negb (PackageEqb.eqb q (n, v)))
+                   (andb sole (PackageEqb.eqb q r))
+            then Some ((n, v), m) else None
+        | _ => None
+        end.
+
+      Module SOtdu :=
+        SetOps Reduced.DependencyElt PublicDependencyElt
+          Reduced.DependencyRel PublicDependencyRel.
+      Definition liftPub (r : Package.t) (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) : PublicDependencyRel.t :=
+        SOtdu.filterMap (tryInvPub r (soleb r R')) D'.
+
+      (* Two private origins see each other alike, so the image does not
+         say which origin is r: the core root does. *)
+      Definition lift (r' : Reduced.Package.t) (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) :
+          option (PackageSet.t * Source.DependencyRel.t *
+                  PublicDependencyRel.t * Package.t) :=
+        match tryInvRoot r' with
+        | Some r => Some (liftReal R', liftDeps R' D', liftPub r R' D', r)
+        | None => None
+        end.
+
+      Lemma root_origin : forall R D pub r,
+          PackageSet.In r (origins R D pub r).
+      Proof. intros; apply mem_origins; left; reflexivity. Qed.
+
+      Lemma carried_exact : forall R D pub r p m vs,
+          Source.DependencyRel.In (p, (m, vs)) D ->
+          (exists q, PackageSet.In q (origins R D pub r) /\
+             Carried pub q p m) <->
+          exactb R pub r p m = true.
+      Proof.
+        intros R D pub r p m vs HD; rewrite exactb_iff; split.
+        - intros [q [Hq [Hpub | <-]]]; [right; right; exact Hpub |].
+          apply mem_origins in Hq.
+          destruct Hq as [-> | [HR _]]; [right; left; reflexivity | auto].
+        - intros [HR | [-> | Hpub]].
+          + destruct (privb D pub p) eqn:Hpv.
+            * apply privb_iff in Hpv.
+              exists p; split; [apply mem_origins; auto | right; reflexivity].
+            * exists r; split; [apply root_origin | left].
+              apply (not_priv_pub D pub p m vs); [| exact HD].
+              intro Hp; apply privb_iff in Hp; congruence.
+          + exists r; split; [apply root_origin | right; reflexivity].
+          + exists r; split; [apply root_origin | left; exact Hpub].
+      Qed.
+
+      Lemma mem_carriedDeps : forall R D pub r p m vs,
+          Source.DependencyRel.In (p, (m, vs))
+            (carriedDeps (reduceDeps R D pub r)) <->
+          Source.DependencyRel.In (p, (m, vs)) D /\
+            exactb R pub r p m = true.
+      Proof.
+        intros R D pub r p m vs; unfold carriedDeps.
+        rewrite SOtdd.mem_filterMap; split.
+        - intros [e [He Hf]]; apply mem_reduceDeps in He; revert Hf.
+          destruct He as [n v q | n v m' vs' q HD Hq Hc
+                         | n v m' vs' q u | n v m' vs' q u];
+            unfold tryInvDep; cbn beta iota; intro Hf; try discriminate Hf.
+          rewrite decodeVS_embedVS in Hf; injection Hf as E1 E2 E3; subst.
+          split; [exact HD |].
+          apply (carried_exact R D pub r _ _ vs HD); exists q; auto.
+        - intros [HD He].
+          apply (carried_exact R D pub r p m vs HD) in He.
+          destruct He as [q [Hq Hc]]; destruct p as [n v].
+          exists ((Name.Occurrence n q, v),
+                  (Name.Intermediate n v m q, embedVS vs)); split.
+          + apply mem_reduceDeps; constructor; assumption.
+          + unfold tryInvDep; cbn beta iota; rewrite decodeVS_embedVS;
+              reflexivity.
+      Qed.
+
+      Lemma carriesb_reduce : forall R D pub r p m,
+          carriesb (carriedDeps (reduceDeps R D pub r)) p m = true <->
+          exists vs, Source.DependencyRel.In (p, (m, vs)) D /\
+            exactb R pub r p m = true.
+      Proof.
+        intros R D pub r p m; unfold carriesb.
+        rewrite Source.DependencyRel.exists_spec'; split.
+        - intros [[p' [m' vs]] [Hin Hb]]; cbn beta iota in Hb.
+          rewrite Bool.andb_true_iff, PackageEqb.eqb_true_iff,
+            NEqb.eqb_true_iff in Hb.
+          destruct Hb as [-> ->].
+          apply mem_carriedDeps in Hin; exists vs; exact Hin.
+        - intros [vs H]; exists (p, (m, vs)); split;
+            [apply mem_carriedDeps; exact H |].
+          cbn beta iota; rewrite PackageEqb.eqb_refl, NEqb.eqb_refl;
+            reflexivity.
+      Qed.
+
+      Lemma agreement_versions : forall R D pub r n v m,
+          decodeVS (Reduced.versions (reduceReal R D pub r)
+                      (Name.Agreement n v m)) =
+          Locality.depRange D (n, v) m.
+      Proof.
+        intros R D pub r n v m; apply VSet.ext; intro u.
+        rewrite mem_decodeVS, Reduced.mem_versions, mem_reduceReal,
+          Locality.mem_depRange.
+        split.
+        - intro H; inversion H as [| | n1 v1 m1 vs u1 HD Hu]; subst.
+          exists vs; auto.
+        - intros [vs [HD Hu]]; econstructor; eassumption.
+      Qed.
+
+      Lemma mem_mergedDeps : forall R' C n v m vs,
+          Source.DependencyRel.In ((n, v), (m, vs)) (mergedDeps R' C) <->
+          (exists u, Reduced.PackageSet.In (Name.Agreement n v m, u) R') /\
+          carriesb C (n, v) m = false /\
+          vs = decodeVS (Reduced.versions R' (Name.Agreement n v m)).
+      Proof.
+        intros R' C n v m vs; unfold mergedDeps.
+        rewrite SOtpd.mem_filterMap; split.
+        - intros [[x u] [Hx Hf]]; cbn beta iota in Hf.
+          destruct x as [n' q | n' v' m' q | n' v' m']; try discriminate Hf.
+          destruct (carriesb C (n', v') m') eqn:Hc; [discriminate Hf |].
+          injection Hf as E1 E2 E3 E4; subst.
+          split; [exists u; exact Hx | auto].
+        - intros [[u Hu] [Hc ->]].
+          exists (Name.Agreement n v m, u); split; [exact Hu | cbn beta iota].
+          rewrite Hc; reflexivity.
+      Qed.
+
+      Lemma soleb_reduce : forall R D pub r,
+          soleb r (reduceReal R D pub r) = soleOriginb R D pub r.
+      Proof.
+        intros R D pub r; unfold soleb, soleOriginb; f_equal.
+        apply Bool.eq_true_iff_eq.
+        rewrite Reduced.PackageSet.exists_spec', PackageSet.exists_spec'.
+        split.
+        - intros [[x w] [Hx Hb]]; cbn beta iota in Hb.
+          destruct x as [n q | | ]; try discriminate Hb.
+          apply Bool.negb_true_iff, PackageEqb.eqb_false_iff in Hb.
+          apply mem_reduceReal in Hx; inversion Hx as [n1 v1 q1 HR Hq | |];
+            subst.
+          apply mem_origins in Hq.
+          destruct Hq as [-> | [HqR Hpriv]]; [congruence |].
+          exists q; split; [exact HqR |].
+          rewrite Bool.andb_true_iff, Bool.negb_true_iff,
+            PackageEqb.eqb_false_iff, privb_iff; auto.
+        - intros [p [HR Hb]].
+          rewrite Bool.andb_true_iff, Bool.negb_true_iff,
+            PackageEqb.eqb_false_iff, privb_iff in Hb.
+          destruct Hb as [Hpriv Hne]; destruct p as [n v].
+          exists (Name.Occurrence n (n, v), v); split.
+          + apply mem_reduceReal; constructor;
+              [exact HR | apply mem_origins; auto].
+          + cbn beta iota.
+            apply Bool.negb_true_iff, PackageEqb.eqb_false_iff; exact Hne.
+      Qed.
+
+      Theorem liftReal_reduceReal : forall R D pub r,
+          liftReal (reduceReal R D pub r) = R.
+      Proof.
+        intros R D pub r; apply PackageSet.ext; intros [n v].
+        unfold liftReal; rewrite SOtp.mem_filterMap; split.
+        - intros [[x w] [Hx Hf]]; cbn beta iota in Hf.
+          destruct x as [n' q | | ]; try discriminate Hf.
+          injection Hf as E1 E2; subst.
+          exact (proj1 (occurrence_mem_reduceReal R D pub r _ _ _ Hx)).
+        - intro HR; exists (Name.Occurrence n r, v); split; [| reflexivity].
+          apply mem_reduceReal; constructor; [exact HR | apply root_origin].
+      Qed.
+
+      Theorem liftDeps_reduceDeps : forall R D pub r,
+          liftDeps (reduceReal R D pub r) (reduceDeps R D pub r) =
+          normalDeps R D pub r.
+      Proof.
+        intros R D pub r; apply Source.DependencyRel.ext;
+          intros [[n v] [m vs]].
+        unfold liftDeps.
+        rewrite Source.DependencyRel.union_spec, mem_carriedDeps,
+          mem_mergedDeps, mem_normalDeps, agreement_versions.
+        apply or_iff_compat_l; split.
+        - intros [[u Hu] [Hc ->]].
+          apply mem_reduceReal in Hu.
+          inversion Hu as [| | n1 v1 m1 us u1 HD Hu1]; subst.
+          assert (He : exactb R pub r (n, v) m = false).
+          { destruct (exactb R pub r (n, v) m) eqn:E; [| reflexivity].
+            assert (C : carriesb (carriedDeps (reduceDeps R D pub r))
+                          (n, v) m = true)
+              by (apply carriesb_reduce; exists us; auto).
+            congruence. }
+          split; [exists us; exact HD |].
+          split; [exact He | split; [| reflexivity]].
+          apply Bool.not_true_iff_false; rewrite VSet.is_empty_spec.
+          intro Hemp; apply (Hemp u), Locality.mem_depRange.
+          exists us; auto.
+        - intros [[us HD] [He [Hz ->]]].
+          split; [| split; [| reflexivity]].
+          + destruct (VSet.choose_nonempty _ Hz) as [u Hu].
+            apply Locality.mem_depRange in Hu.
+            destruct Hu as [us' [HD' Hu']].
+            exists u; apply mem_reduceReal; econstructor; eassumption.
+          + apply Bool.not_true_iff_false; intro Hc.
+            apply carriesb_reduce in Hc; destruct Hc as [us' [_ He']].
+            congruence.
+      Qed.
+
+      Lemma pub_witness : forall R D pub r n v m,
+          PublicDependencyRel.In ((n, v), m) pub \/
+            (soleOriginb R D pub r = true /\ (n, v) = r) ->
+          exists q, PackageSet.In q (origins R D pub r) /\
+            Carried pub q (n, v) m /\
+            orb (negb (PackageEqb.eqb q (n, v)))
+              (andb (soleOriginb R D pub r) (PackageEqb.eqb q r)) = true.
+      Proof.
+        intros R D pub r n v m [Hpub | [Hs Er]].
+        - destruct (PackageEqb.eqb (n, v) r) eqn:Er.
+          + apply PackageEqb.eqb_true_iff in Er.
+            destruct (soleOriginb R D pub r) eqn:Hs.
+            * exists r; split; [apply root_origin |].
+              split; [left; exact Hpub |].
+              rewrite PackageEqb.eqb_refl; apply Bool.orb_true_iff; right;
+                reflexivity.
+            * destruct (soleOriginb_false R D pub r Hs)
+                as [q [HqR [Hpriv Hne]]].
+              exists q; split; [apply mem_origins; auto |].
+              split; [left; exact Hpub |].
+              apply Bool.orb_true_iff; left.
+              apply Bool.negb_true_iff, PackageEqb.eqb_false_iff.
+              congruence.
+          + apply PackageEqb.eqb_false_iff in Er.
+            exists r; split; [apply root_origin |].
+            split; [left; exact Hpub |].
+            apply Bool.orb_true_iff; left.
+            apply Bool.negb_true_iff, PackageEqb.eqb_false_iff; congruence.
+        - exists r; split; [apply root_origin |].
+          split; [right; exact Er |].
+          rewrite Hs, PackageEqb.eqb_refl; apply Bool.orb_true_iff; right;
+            reflexivity.
+      Qed.
+
+      Theorem liftPub_reduceDeps : forall R D pub r,
+          liftPub r (reduceReal R D pub r) (reduceDeps R D pub r) =
+          normalPub R D pub r.
+      Proof.
+        intros R D pub r; apply PublicDependencyRel.ext; intros [[n v] m].
+        unfold liftPub; rewrite soleb_reduce, SOtdu.mem_filterMap,
+          mem_normalPub.
+        split.
+        - intros [e [He Hf]]; apply mem_reduceDeps in He; revert Hf.
+          destruct He as [n1 v1 q | n1 v1 m1 vs q HD Hq Hc
+                         | n1 v1 m1 vs q u | n1 v1 m1 vs q u];
+            unfold tryInvPub; cbn beta iota; intro Hf; try discriminate Hf.
+          destruct (orb (negb (PackageEqb.eqb q (n1, v1)))
+                      (andb (soleOriginb R D pub r) (PackageEqb.eqb q r)))
+            eqn:Hb; [| discriminate Hf].
+          injection Hf as E1 E2 E3; subst.
+          split; [exists vs; exact HD |].
+          rewrite Bool.orb_true_iff, Bool.negb_true_iff,
+            PackageEqb.eqb_false_iff, Bool.andb_true_iff,
+            PackageEqb.eqb_true_iff in Hb.
+          destruct Hc as [Hpub | Eq]; [left; exact Hpub | subst q].
+          destruct Hb as [Hne | [Hs Er]]; [congruence | right; auto].
+        - intros [[vs HD] Hb].
+          destruct (pub_witness R D pub r n v m Hb) as [q [Hq [Hc Hb']]].
+          exists ((Name.Occurrence n q, v),
+                  (Name.Intermediate n v m q, embedVS vs)); split.
+          + apply mem_reduceDeps; constructor; assumption.
+          + unfold tryInvPub; cbn beta iota; rewrite Hb'; reflexivity.
+      Qed.
+
+      Theorem visibility_lift_reduce : forall R D pub r,
+          lift (embedRoot r) (reduceReal R D pub r) (reduceDeps R D pub r) =
+          Some (R, normalDeps R D pub r, normalPub R D pub r, r).
+      Proof.
+        intros R D pub r; unfold lift, embedRoot, tryInvRoot; cbn beta iota.
+        rewrite liftReal_reduceReal, liftDeps_reduceDeps, liftPub_reduceDeps;
+          reflexivity.
+      Qed.
+
+      Lemma normalDeps_real : forall R D pub r p m vs,
+          PackageSet.In p R ->
+          Source.DependencyRel.In (p, (m, vs)) (normalDeps R D pub r) <->
+          Source.DependencyRel.In (p, (m, vs)) D.
+      Proof.
+        intros R D pub r p m vs HR; rewrite mem_normalDeps.
+        assert (He : exactb R pub r p m = true)
+          by (apply exactb_iff; left; exact HR).
+        rewrite He; split; [| intro HD; left; auto].
+        intros [[HD _] | [_ [E _]]]; [exact HD | discriminate E].
+      Qed.
+
+      Lemma normal_concurrent_iff : forall R D pub r (g : V.t -> V.t) S pi,
+          Concurrent.IsResolution R (normalDeps R D pub r) g r S pi <->
+          Concurrent.IsResolution R D g r S pi.
+      Proof.
+        intros R D pub r g S pi; split;
+          intros [Hsub Hroot Hpc Hpif Hvg Hps]; constructor; try assumption;
+          intros p Hp n vs HD; apply (Hpc p Hp n vs);
+          apply (normalDeps_real R D pub r p n vs (Hsub _ Hp)); exact HD.
+      Qed.
+
+      Lemma inSub_mono : forall pub1 pub2 pi p x,
+          (forall q n v, ParentRel.In ((n, v), q) pi ->
+             PublicDependencyRel.In (q, n) pub1 ->
+             PublicDependencyRel.In (q, n) pub2) ->
+          InSub pub1 pi p x -> InSub pub2 pi p x.
+      Proof.
+        intros pub1 pub2 pi p x Hpub H.
+        induction H as [| n v He | q n v H IH He Hm];
+          [apply Self | apply Children; exact He |].
+        exact (PublicPropagation pub2 pi p q n v IH He (Hpub _ _ _ He Hm)).
+      Qed.
+
+      Lemma inSub_within : forall pub pi r,
+          (forall y x, InSub pub pi r y -> ParentRel.In (x, y) pi ->
+             InSub pub pi r x) ->
+          forall p, InSub pub pi r p ->
+          forall pub' x, InSub pub' pi p x -> InSub pub pi r x.
+      Proof.
+        intros pub pi r Hcl p Hp pub' x H.
+        induction H as [| n v He | q n v H IH He Hm];
+          [exact Hp | exact (Hcl _ _ Hp He) | exact (Hcl _ _ IH He)].
+      Qed.
+
+      Lemma inSub_closed : forall R D pub r S pi,
+          Concurrent.IsResolution R D (fun v => v) r S pi ->
+          Concurrent.ParentDependency D pi ->
+          soleOriginb R D pub r = true ->
+          forall y x, InSub pub pi r y -> ParentRel.In (x, y) pi ->
+            InSub pub pi r x.
+      Proof.
+        intros R D pub r S pi Hconc Hdep Hs y [n v] Hy He.
+        destruct (Package.eq_dec y r) as [-> | Hne];
+          [apply Children; exact He |].
+        destruct y as [m u].
+        destruct (Hdep _ _ _ _ He) as [vs [HD _]].
+        apply (PublicPropagation pub pi r (m, u) n v Hy He).
+        apply (not_priv_pub D pub (m, u) n vs); [| exact HD].
+        intro Hpriv; apply Hne.
+        apply (soleOriginb_true R D pub r Hs); [| exact Hpriv].
+        apply (Concurrent.res_subset _ _ _ _ _ _ Hconc).
+        exact (proj2 (Concurrent.res_parent_subset _ _ _ _ _ _ Hconc _ _ He)).
+      Qed.
+
+      (* Outside Origin Visibility a package's subgraph can reach r and,
+         through r, the children that r's private dependencies hide; and
+         outside Parent Dependency a parent edge reads pub where no
+         dependency is. The normal form loses both readings. *)
+      Theorem normal_resolution_iff : forall R D pub r S pi,
+          OriginVisibility D pub r S pi -> Concurrent.ParentDependency D pi ->
+          IsResolution R (normalDeps R D pub r) (normalPub R D pub r) r S pi
+          <-> IsResolution R D pub r S pi.
+      Proof.
+        intros R D pub r S pi Hov Hdep; split.
+        - intros [Hconc Hvv].
+          constructor;
+            [exact (proj1 (normal_concurrent_iff _ _ _ _ _ _ _) Hconc) |].
+          assert (Hf : forall q n v, ParentRel.In ((n, v), q) pi ->
+                    PublicDependencyRel.In (q, n) pub ->
+                    PublicDependencyRel.In (q, n) (normalPub R D pub r)).
+          { intros [m u] n v He Hm.
+            destruct (Hdep _ _ _ _ He) as [vs [HD _]].
+            apply mem_normalPub; split; [exists vs; exact HD | left; exact Hm].
+          }
+          intros p Hp n v v' H1 H2.
+          exact (Hvv p Hp n v v' (inSub_mono _ _ _ _ _ Hf H1)
+                   (inSub_mono _ _ _ _ _ Hf H2)).
+        - intros [Hconc Hvv].
+          constructor;
+            [exact (proj2 (normal_concurrent_iff _ _ _ _ _ _ _) Hconc) |].
+          intros p Hp n v v' H1 H2.
+          destruct (soleOriginb R D pub r) eqn:Hs.
+          + assert (Hrp : InSub pub pi r p).
+            { destruct (Hov p Hp) as [q [[-> | [HqS Hpriv]] Hq]]; [exact Hq |].
+              rewrite (soleOriginb_true R D pub r Hs q
+                         (Concurrent.res_subset _ _ _ _ _ _ Hconc _ HqS)
+                         Hpriv) in Hq.
+              exact Hq. }
+            pose proof (inSub_closed R D pub r S pi Hconc Hdep Hs) as Hcl.
+            exact (Hvv r (Concurrent.res_root_mem _ _ _ _ _ _ Hconc) n v v'
+                     (inSub_within _ _ _ Hcl p Hrp _ _ H1)
+                     (inSub_within _ _ _ Hcl p Hrp _ _ H2)).
+          + assert (Hb : forall q n v, ParentRel.In ((n, v), q) pi ->
+                      PublicDependencyRel.In (q, n) (normalPub R D pub r) ->
+                      PublicDependencyRel.In (q, n) pub).
+            { intros q m u _ H; apply mem_normalPub in H.
+              destruct H as [_ [H | [E _]]]; [exact H | congruence]. }
+            exact (Hvv p Hp n v v' (inSub_mono _ _ _ _ _ Hb H1)
+                     (inSub_mono _ _ _ _ _ Hb H2)).
+      Qed.
+
+      Lemma normalDeps_entry : forall R D pub r p m vs,
+          Source.DependencyRel.In (p, (m, vs)) (normalDeps R D pub r) ->
+          exists us, Source.DependencyRel.In (p, (m, us)) D.
+      Proof.
+        intros R D pub r p m vs H; apply mem_normalDeps in H.
+        destruct H as [[HD _] | [H _]]; [exists vs; exact HD | exact H].
+      Qed.
+
+      Lemma exactb_normalPub : forall R D pub r p m,
+          (exists us, Source.DependencyRel.In (p, (m, us)) D) ->
+          exactb R (normalPub R D pub r) r p m = exactb R pub r p m.
+      Proof.
+        intros R D pub r p m HD; apply Bool.eq_true_iff_eq.
+        rewrite !exactb_iff, mem_normalPub; split.
+        - intros [H | [H | [_ [H | [_ H]]]]]; auto.
+        - intros [H | [H | H]]; auto.
+      Qed.
+
+      Lemma depRange_normalDeps : forall R D pub r p m,
+          exactb R pub r p m = false ->
+          Locality.depRange (normalDeps R D pub r) p m =
+          Locality.depRange D p m.
+      Proof.
+        intros R D pub r p m He; apply VSet.ext; intro u.
+        rewrite !Locality.mem_depRange; split.
+        - intros [vs [H Hu]]; apply mem_normalDeps in H.
+          destruct H as [[_ E] | [_ [_ [_ ->]]]]; [congruence |].
+          apply Locality.mem_depRange; exact Hu.
+        - intros [vs [HD Hu]].
+          exists (Locality.depRange D p m); split;
+            [| apply Locality.mem_depRange; exists vs; auto].
+          apply mem_normalDeps; right.
+          split; [exists vs; exact HD | split; [exact He | split]];
+            [| reflexivity].
+          apply Bool.not_true_iff_false; rewrite VSet.is_empty_spec.
+          intro Hemp; apply (Hemp u), Locality.mem_depRange.
+          exists vs; auto.
+      Qed.
+
+      Lemma priv_normal : forall R D pub r p,
+          PackageSet.In p R -> p <> r ->
+          Priv (normalDeps R D pub r) (normalPub R D pub r) p <->
+          Priv D pub p.
+      Proof.
+        intros R D pub r p HR Hne; unfold Priv.
+        setoid_rewrite (normalDeps_real R D pub r p _ _ HR).
+        setoid_rewrite mem_normalPub; split.
+        - intros [m [vs [HD Hn]]]; exists m, vs; split; [exact HD |].
+          intro Hp; apply Hn; split; [exists vs; exact HD | left; exact Hp].
+        - intros [m [vs [HD Hn]]]; exists m, vs; split; [exact HD |].
+          intros [_ [Hp | [_ E]]]; [exact (Hn Hp) | exact (Hne E)].
+      Qed.
+
+      Lemma soleOriginb_normal : forall R D pub r,
+          soleOriginb R (normalDeps R D pub r) (normalPub R D pub r) r =
+          soleOriginb R D pub r.
+      Proof.
+        intros R D pub r; unfold soleOriginb; f_equal.
+        apply Bool.eq_true_iff_eq; rewrite !PackageSet.exists_spec'.
+        split; intros [p [HR Hb]]; exists p; split; try exact HR;
+          rewrite Bool.andb_true_iff, Bool.negb_true_iff,
+            PackageEqb.eqb_false_iff, privb_iff in Hb |- *;
+          destruct Hb as [Hpriv Hne]; split; try exact Hne;
+          [apply (priv_normal R D pub r p HR Hne) |
+           apply (priv_normal R D pub r p HR Hne)]; exact Hpriv.
+      Qed.
+
+      Theorem normal_idempotent : forall R D pub r,
+          normalDeps R (normalDeps R D pub r) (normalPub R D pub r) r =
+            normalDeps R D pub r /\
+          normalPub R (normalDeps R D pub r) (normalPub R D pub r) r =
+            normalPub R D pub r.
+      Proof.
+        intros R D pub r.
+        set (Dn := normalDeps R D pub r); set (Pn := normalPub R D pub r).
+        split.
+        - apply Source.DependencyRel.ext; intros [p [m vs]].
+          rewrite (mem_normalDeps R Dn Pn r p m vs).
+          destruct (exactb R pub r p m) eqn:He.
+          + split.
+            * intros [[H _] | [[us H] [E _]]]; [exact H |].
+              pose proof (exactb_normalPub R D pub r p m
+                   (normalDeps_entry _ _ _ _ _ _ _ H)) as Ex;
+                fold Pn in Ex; congruence.
+            * intro H; left; split; [exact H |].
+              pose proof (exactb_normalPub R D pub r p m
+                   (normalDeps_entry _ _ _ _ _ _ _ H)) as Ex;
+                fold Pn in Ex; congruence.
+          + assert (Hr : Locality.depRange Dn p m = Locality.depRange D p m)
+              by exact (depRange_normalDeps R D pub r p m He).
+            rewrite Hr; split.
+            * intros [[H E] | [[us H] [_ [Hz ->]]]].
+              -- pose proof (exactb_normalPub R D pub r p m
+                      (normalDeps_entry _ _ _ _ _ _ _ H)) as Ex;
+                   fold Pn in Ex; congruence.
+              -- apply mem_normalDeps; right.
+                 split; [exact (normalDeps_entry _ _ _ _ _ _ _ H) |].
+                 split; [exact He | split; [exact Hz | reflexivity]].
+            * intro H; apply mem_normalDeps in H.
+              destruct H as [[_ E] | [Hex [_ [Hz ->]]]]; [congruence |].
+              right; split.
+              -- exists (Locality.depRange D p m); apply mem_normalDeps.
+                 right; split; [exact Hex |].
+                 split; [exact He | split; [exact Hz | reflexivity]].
+              -- split; [| split; [exact Hz | reflexivity]].
+                 pose proof (exactb_normalPub R D pub r p m Hex) as Ex.
+                 fold Pn in Ex; congruence.
+        - assert (Hs0 : soleOriginb R Dn Pn r = soleOriginb R D pub r)
+            by exact (soleOriginb_normal R D pub r).
+          apply PublicDependencyRel.ext; intros [p m].
+          rewrite (mem_normalPub R Dn Pn r p m), Hs0; split.
+          + intros [[vs H] [Hp | Hs]]; [exact Hp |].
+            apply mem_normalPub; split;
+              [exact (normalDeps_entry _ _ _ _ _ _ _ H) | right; exact Hs].
+          + intro H; split; [| left; exact H].
+            apply mem_normalPub in H; destruct H as [[vs HD] Hb].
+            exists vs; apply mem_normalDeps; left; split; [exact HD |].
+            apply exactb_iff.
+            destruct Hb as [Hp | [_ ->]];
+              [right; right; exact Hp | right; left; reflexivity].
+      Qed.
+    End Lifting.
   End Reduction.
 End Visibility.
