@@ -3217,6 +3217,428 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
     End Locality.
+
+    Module Lifting.
+      Definition liftReal (R' : Reduced.PackageSet.t) : PackageSet.t :=
+        SOtp.filterMap tryInvPkg R'.
+
+      Lemma mem_liftReal : forall R' (p : Package.t),
+          PackageSet.In p (liftReal R') <->
+          Reduced.PackageSet.In (embedPkg p) R'.
+      Proof.
+        unfold liftReal.
+        exact (SOtp.mem_filterMap_inv tryInvPkg embedPkg tryInvPkg_embed
+                 tryInvPkg_some).
+      Qed.
+
+      Fixpoint unspine (chi : Formula) (chis : list Formula) : Formula :=
+        match chis with
+        | nil => chi
+        | chi' :: chis' => FDisj chi (unspine chi' chis')
+        end.
+
+      Module SOvr := SetOps VersionOT V Reduced.VSet VSet.
+      Definition decodeVS (ws : Reduced.VSet.t) : VSet.t :=
+        SOvr.filterMap (fun w =>
+          match w with Version.Orig v => Some v | _ => None end) ws.
+
+      Definition liftDependee (Vq : N.t -> VSet.t) (h : Reduced.Dependee.t) :
+          option Formula :=
+        match h with
+        | (Name.Orig m, ws) =>
+            Some (if Reduced.VSet.mem Version.Bot ws
+                  then FNeg (FAtom m (VSet.diff (Vq m) (decodeVS ws)))
+                  else FAtom m (decodeVS ws))
+        | (Name.Disjunct (chi :: chis), _) => Some (unspine chi chis)
+        | (Name.Disjunct nil, _) => None
+        end.
+
+      Module SOdl :=
+        SetOps Reduced.DependencyElt DependencyElt Reduced.DependencyRel
+        DependencyRel.
+      Definition liftAtoms (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) : DependencyRel.t :=
+        let Vq := Source.versions (liftReal R') in
+        SOdl.filterMap (fun '(q', h) =>
+            match tryInvPkg q', liftDependee Vq h with
+            | Some q, Some a => Some (q, a)
+            | _, _ => None
+            end) D'.
+
+      Fixpoint atoms (Vq : N.t -> VSet.t) (psi : Formula) :
+          PackageFormulaSet.t :=
+        match psi with
+        | FAtom m vs => PackageFormulaSet.singleton (FAtom m vs)
+        | FConj psiL psiR =>
+            PackageFormulaSet.union (atoms Vq psiL) (atoms Vq psiR)
+        | FDisj psiL psiR => PackageFormulaSet.singleton (FDisj psiL psiR)
+        | FNeg psi' => atomsNeg Vq psi'
+        end
+      with atomsNeg (Vq : N.t -> VSet.t) (psi : Formula) :
+          PackageFormulaSet.t :=
+        match psi with
+        | FAtom m vs =>
+            PackageFormulaSet.singleton
+              (if AbsentNames.hasAbsent m
+               then FNeg (FAtom m (VSet.inter (Vq m) vs))
+               else FAtom m (VSet.diff (Vq m) vs))
+        | FConj psiL psiR =>
+            PackageFormulaSet.singleton (unspine (FNeg psiL) (negSpine psiR))
+        | FDisj psiL psiR =>
+            PackageFormulaSet.union (atomsNeg Vq psiL) (atomsNeg Vq psiR)
+        | FNeg psi' => atoms Vq psi'
+        end.
+
+      Module SOda := SetOps DependencyElt DependencyElt DependencyRel
+        DependencyRel.
+
+      Theorem liftReal_reduceReal : forall R D, liftReal (reduceReal R D) = R.
+      Proof.
+        intros R D; apply PackageSet.ext; intro p; rewrite mem_liftReal.
+        split; [apply embedPkg_mem_reduceReal |].
+        intro Hp; apply mem_reduceReal; left; exists p; auto.
+      Qed.
+
+      Lemma unspine_spine : forall psiR psiL,
+          unspine psiL (spine psiR) = FDisj psiL psiR.
+      Proof.
+        intro psiR; induction psiR as [m vs | a _ b _ | a _ b IHb | a _];
+          intro psiL; cbn [spine unspine]; try reflexivity.
+        rewrite IHb; reflexivity.
+      Qed.
+
+      Lemma mem_decodeVS : forall ws u,
+          VSet.In u (decodeVS ws) <-> Reduced.VSet.In (Version.Orig u) ws.
+      Proof.
+        intros ws u; unfold decodeVS; rewrite SOvr.mem_filterMap; split.
+        - intros [w [Hw E]]; destruct w; try discriminate E.
+          injection E as ->; exact Hw.
+        - intro H; exists (Version.Orig u); split; [exact H | reflexivity].
+      Qed.
+
+      Lemma liftDependee_embedVS : forall Vq m vs,
+          liftDependee Vq (Name.Orig m, embedVS vs) = Some (FAtom m vs).
+      Proof.
+        intros Vq m vs; cbn [liftDependee].
+        replace (Reduced.VSet.mem Version.Bot (embedVS vs)) with false.
+        - f_equal; f_equal; apply VSet.ext; intro u.
+          rewrite mem_decodeVS; unfold embedVS; rewrite SOvv.mem_map; split.
+          + intros [x [Hx E]]; injection E as ->; exact Hx.
+          + intro Hu; exists u; auto.
+        - symmetry; apply Bool.not_true_iff_false; intro H.
+          apply Reduced.VSet.mem_spec in H; unfold embedVS in H.
+          apply SOvv.mem_map in H; destruct H as [x [_ E]]; discriminate E.
+      Qed.
+
+      Lemma liftDependee_complementVS : forall Vq m vs,
+          liftDependee Vq (Name.Orig m, complementVS Vq m vs) =
+          Some (if AbsentNames.hasAbsent m
+                then FNeg (FAtom m (VSet.inter (Vq m) vs))
+                else FAtom m (VSet.diff (Vq m) vs)).
+      Proof.
+        intros Vq m vs; cbn [liftDependee].
+        assert (Hd : decodeVS (complementVS Vq m vs) = VSet.diff (Vq m) vs).
+        { apply VSet.ext; intro u; rewrite mem_decodeVS, mem_complementVS,
+            VSet.diff_spec; split.
+          - intros [[E _] | [u' [Hu [Hn E]]]]; [discriminate E |].
+            injection E as ->; auto.
+          - intros [Hu Hn]; right; exists u; auto. }
+        replace (Reduced.VSet.mem Version.Bot (complementVS Vq m vs))
+          with (AbsentNames.hasAbsent m).
+        - rewrite Hd; destruct (AbsentNames.hasAbsent m); [| reflexivity].
+          f_equal; f_equal; f_equal; apply VSet.ext; intro u.
+          rewrite VSet.diff_spec, VSet.diff_spec, VSet.inter_spec.
+          destruct (VSet.mem u vs) eqn:Hm;
+            [apply VSet.mem_spec in Hm | apply Bool.not_true_iff_false in Hm;
+                                         rewrite VSet.mem_spec in Hm];
+            tauto.
+        - destruct (AbsentNames.hasAbsent m) eqn:Ha; symmetry.
+          + apply Reduced.VSet.mem_spec, mem_complementVS; left; auto.
+          + apply Bool.not_true_iff_false; intro H.
+            apply Reduced.VSet.mem_spec, mem_complementVS in H.
+            destruct H as [[_ E] | [u [_ [_ E]]]]; congruence.
+      Qed.
+
+      Lemma liftDependee_atoms_aux : forall Vq psi,
+          (forall m v h,
+              Reduced.DependencyRel.In ((Name.Orig m, Version.Orig v), h)
+                (encode Vq (Name.Orig m, Version.Orig v) psi) ->
+              exists a, liftDependee Vq h = Some a /\
+                        PackageFormulaSet.In a (atoms Vq psi)) /\
+          (forall m v h,
+              Reduced.DependencyRel.In ((Name.Orig m, Version.Orig v), h)
+                (encodeNNFneg Vq (Name.Orig m, Version.Orig v) psi) ->
+              exists a, liftDependee Vq h = Some a /\
+                        PackageFormulaSet.In a (atomsNeg Vq psi)) /\
+          (forall m v a, PackageFormulaSet.In a (atoms Vq psi) ->
+              exists h, Reduced.DependencyRel.In
+                          ((Name.Orig m, Version.Orig v), h)
+                          (encode Vq (Name.Orig m, Version.Orig v) psi) /\
+                        liftDependee Vq h = Some a) /\
+          (forall m v a, PackageFormulaSet.In a (atomsNeg Vq psi) ->
+              exists h, Reduced.DependencyRel.In
+                          ((Name.Orig m, Version.Orig v), h)
+                          (encodeNNFneg Vq (Name.Orig m, Version.Orig v) psi) /\
+                        liftDependee Vq h = Some a).
+      Proof.
+        intros Vq psi.
+        induction psi
+          as [o vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
+        - split4.
+          + intros m v h H; apply SOed.singleton_in in H; injection H as ->.
+            exists (FAtom o vs); split; [apply liftDependee_embedVS |].
+            apply PackageFormulaSet.singleton_spec; reflexivity.
+          + intros m v h H; apply SOed.singleton_in in H; injection H as ->.
+            eexists; split; [apply liftDependee_complementVS |].
+            apply PackageFormulaSet.singleton_spec; reflexivity.
+          + intros m v a Ha; apply PackageFormulaSet.singleton_spec in Ha.
+            subst a; exists (Name.Orig o, embedVS vs); split;
+              [apply SOed.singleton_in; reflexivity
+              | apply liftDependee_embedVS].
+          + intros m v a Ha; apply PackageFormulaSet.singleton_spec in Ha.
+            subst a; exists (Name.Orig o, complementVS Vq o vs); split;
+              [apply SOed.singleton_in; reflexivity
+              | apply liftDependee_complementVS].
+        - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
+            destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
+          + intros m v h H; cbn [encode] in H.
+            apply Reduced.DependencyRel.union_spec in H; destruct H as [H | H];
+              [destruct (IHa1 _ _ _ H) as [a [Ha Hin]]
+              | destruct (IHb1 _ _ _ H) as [a [Ha Hin]]];
+              exists a; split; try exact Ha; cbn [atoms];
+              apply PackageFormulaSet.union_spec; auto.
+          + intros m v h H; cbn [encodeNNFneg] in H.
+            apply SOed.add_in in H; destruct H as [E | H].
+            * injection E as ->; eexists; split; [reflexivity |].
+              apply PackageFormulaSet.singleton_spec; reflexivity.
+            * exfalso; apply Reduced.DependencyRel.union_spec in H.
+              destruct H as [H | H];
+                [assert (E := proj1 (proj2
+                   (Locality.encode_depender_orig_aux Vq psiL)) _ _ _ _ H)
+                | assert (E := proj2 (proj2 (proj2
+                   (Locality.encode_depender_orig_aux Vq psiR))) _ _ _ _ _ H)];
+                discriminate E.
+          + intros m v a Ha; cbn [atoms] in Ha.
+            apply PackageFormulaSet.union_spec in Ha; destruct Ha as [Ha | Ha];
+              [destruct (IHa3 m v a Ha) as [h [H Hh]]
+              | destruct (IHb3 m v a Ha) as [h [H Hh]]];
+              exists h; split; try exact Hh; cbn [encode];
+              apply Reduced.DependencyRel.union_spec; auto.
+          + intros m v a Ha; cbn [atomsNeg] in Ha.
+            apply PackageFormulaSet.singleton_spec in Ha; subst a.
+            eexists; split; [cbn [encodeNNFneg]; apply SOed.add_in; left;
+                             reflexivity | reflexivity].
+        - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
+            destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
+          + intros m v h H; cbn [encode] in H.
+            apply SOed.add_in in H; destruct H as [E | H].
+            * injection E as ->; eexists; split;
+                [cbn [liftDependee]; rewrite unspine_spine; reflexivity |].
+              apply PackageFormulaSet.singleton_spec; reflexivity.
+            * exfalso; apply Reduced.DependencyRel.union_spec in H.
+              destruct H as [H | H];
+                [assert (E := proj1
+                   (Locality.encode_depender_orig_aux Vq psiL) _ _ _ _ H)
+                | assert (E := proj1 (proj2 (proj2
+                   (Locality.encode_depender_orig_aux Vq psiR))) _ _ _ _ _ H)];
+                discriminate E.
+          + intros m v h H; cbn [encodeNNFneg] in H.
+            apply Reduced.DependencyRel.union_spec in H; destruct H as [H | H];
+              [destruct (IHa2 _ _ _ H) as [a [Ha Hin]]
+              | destruct (IHb2 _ _ _ H) as [a [Ha Hin]]];
+              exists a; split; try exact Ha; cbn [atomsNeg];
+              apply PackageFormulaSet.union_spec; auto.
+          + intros m v a Ha; cbn [atoms] in Ha.
+            apply PackageFormulaSet.singleton_spec in Ha; subst a.
+            eexists; split; [cbn [encode]; apply SOed.add_in; left; reflexivity
+                            |].
+            cbn [liftDependee]; rewrite unspine_spine; reflexivity.
+          + intros m v a Ha; cbn [atomsNeg] in Ha.
+            apply PackageFormulaSet.union_spec in Ha; destruct Ha as [Ha | Ha];
+              [destruct (IHa4 m v a Ha) as [h [H Hh]]
+              | destruct (IHb4 m v a Ha) as [h [H Hh]]];
+              exists h; split; try exact Hh; cbn [encodeNNFneg];
+              apply Reduced.DependencyRel.union_spec; auto.
+        - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4); split4.
+          + exact IHa2.
+          + exact IHa1.
+          + exact IHa4.
+          + exact IHa3.
+      Qed.
+
+      Theorem liftAtoms_reduceDeps : forall R D,
+          liftAtoms (reduceReal R D) (reduceDeps R D) =
+          SOda.unionMap (fun '(p, psi) =>
+              depEdges p (atoms (Source.versions R) psi)) D.
+      Proof.
+        intros R D; apply DependencyRel.ext; intros [p a].
+        unfold liftAtoms; rewrite liftReal_reduceReal; cbv zeta.
+        rewrite SOdl.mem_filterMap, SOda.mem_unionMap.
+        split.
+        - intros [[q' h] [He Hf]].
+          destruct (tryInvPkg q') as [q |] eqn:Hq; [| discriminate Hf].
+          destruct (liftDependee (Source.versions R) h) as [a' |] eqn:Hh;
+            [| discriminate Hf].
+          injection Hf as -> ->; apply tryInvPkg_some in Hq; subst q'.
+          apply mem_reduceDeps in He; destruct He as [p0 [psi [Hd He]]].
+          destruct p as [m v]; cbn [embedPkg] in He.
+          assert (E := proj1 (Locality.encode_depender_orig_aux _ psi)
+                         _ _ _ _ He).
+          destruct p0 as [m0 v0]; cbn [embedPkg] in E; injection E as -> ->.
+          destruct (proj1 (liftDependee_atoms_aux _ psi) _ _ _ He)
+            as [b [Hb Hin]].
+          rewrite Hh in Hb; injection Hb as <-.
+          exists ((m, v), psi); split; [exact Hd |].
+          unfold depEdges; apply SOfd.mem_map; exists a; auto.
+        - intros [[p0 psi] [Hd Hin]]; unfold depEdges in Hin.
+          apply SOfd.mem_map in Hin; destruct Hin as [a' [Ha E]].
+          injection E as <- <-; destruct p as [m v].
+          destruct (proj1 (proj2 (proj2 (liftDependee_atoms_aux _ psi)))
+                      m v a Ha) as [h [He Hh]].
+          exists (embedPkg (m, v), h); split.
+          + apply mem_reduceDeps; exists (m, v), psi; split; [exact Hd |].
+            exact He.
+          + cbn beta iota; rewrite tryInvPkg_embed, Hh; reflexivity.
+      Qed.
+
+      Theorem package_formula_lift_reduce : forall R D,
+          liftReal (reduceReal R D) = R /\
+          liftAtoms (reduceReal R D) (reduceDeps R D) =
+          SOda.unionMap (fun '(p, psi) =>
+              depEdges p (atoms (Source.versions R) psi)) D.
+      Proof.
+        intros R D; split;
+          [apply liftReal_reduceReal | apply liftAtoms_reduceDeps].
+      Qed.
+
+      Lemma sat_unspine_negSpine : forall S psiR chi,
+          Satisfies S (unspine chi (negSpine psiR)) <->
+          Satisfies S chi \/ ~ Satisfies S psiR.
+      Proof.
+        intros S psiR; induction psiR as [m vs | a _ b IHb | a _ b _ | a _];
+          intro chi; cbn [negSpine unspine Satisfies]; try reflexivity.
+        rewrite IHb; cbn [Satisfies].
+        destruct (satisfiesb S a) eqn:Ea;
+          [apply satisfiesb_iff in Ea | apply satisfiesb_false_iff in Ea];
+          tauto.
+      Qed.
+
+      Lemma atoms_ext : forall Vq Vq' psi,
+          (forall n, Vq n = Vq' n) ->
+          atoms Vq psi = atoms Vq' psi /\ atomsNeg Vq psi = atomsNeg Vq' psi.
+      Proof.
+        intros Vq Vq' psi E;
+          induction psi as [m vs | a IHa b IHb | a IHa b IHb | a IHa];
+          cbn [atoms atomsNeg].
+        - rewrite E; split; reflexivity.
+        - rewrite (proj1 IHa), (proj1 IHb); split; reflexivity.
+        - rewrite (proj2 IHa), (proj2 IHb); split; reflexivity.
+        - split; [exact (proj2 IHa) | exact (proj1 IHa)].
+      Qed.
+
+      Lemma forall_singleton : forall (P : Formula -> Prop) b,
+          (forall a, PackageFormulaSet.In a (PackageFormulaSet.singleton b) ->
+             P a) <-> P b.
+      Proof.
+        intros P b; split.
+        - intro H; apply H, PackageFormulaSet.singleton_spec; reflexivity.
+        - intros H a Ha; apply PackageFormulaSet.singleton_spec in Ha; subst a;
+            exact H.
+      Qed.
+
+      Theorem satisfies_iff_atoms : forall R S psi,
+          PackageSet.Subset S R ->
+          (forall m, NSet.In m (fnames psi) ->
+             AbsentNames.hasAbsent m = false ->
+             exists u, forall u', PackageSet.In (m, u') S <-> u' = u) ->
+          Satisfies S psi <->
+          (forall a, PackageFormulaSet.In a (atoms (Source.versions R) psi) ->
+             Satisfies S a).
+      Proof.
+        intros R S psi Hsub.
+        cut ((forall m, NSet.In m (fnames psi) ->
+                AbsentNames.hasAbsent m = false ->
+                exists u, forall u', PackageSet.In (m, u') S <-> u' = u) ->
+             (Satisfies S psi <->
+              (forall a, PackageFormulaSet.In a
+                           (atoms (Source.versions R) psi) -> Satisfies S a)) /\
+             (~ Satisfies S psi <->
+              (forall a, PackageFormulaSet.In a
+                           (atomsNeg (Source.versions R) psi) ->
+                         Satisfies S a)));
+          [intros H Ht; exact (proj1 (H Ht)) |].
+        induction psi
+          as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa];
+          intro Ht; cbn [atoms atomsNeg Satisfies].
+        - rewrite !(forall_singleton (Satisfies S)); split; [reflexivity |].
+          destruct (AbsentNames.hasAbsent m) eqn:Ha; cbn [Satisfies].
+          + split; intros Hn [v [Hv HS]]; apply Hn; exists v;
+              [rewrite VSet.inter_spec in Hv; tauto |].
+            split; [| exact HS]; apply VSet.inter_spec; split; [| exact Hv].
+            apply Source.mem_versions, Hsub; exact HS.
+          + destruct (Ht m (proj2 (NSet.singleton_spec m m) eq_refl) Ha)
+              as [u Hu].
+            assert (HuS := proj2 (Hu u) eq_refl).
+            split.
+            * intro Hn; exists u; split; [| exact HuS].
+              apply VSet.diff_spec; split;
+                [apply Source.mem_versions, Hsub; exact HuS |].
+              intro Hv; apply Hn; exists u; auto.
+            * intros [w [Hw HwS]] [v [Hv HvS]].
+              apply VSet.diff_spec in Hw; destruct Hw as [_ Hw]; apply Hw.
+              rewrite (proj1 (Hu w) HwS), <- (proj1 (Hu v) HvS); exact Hv.
+        - assert (Hta : forall m, NSet.In m (fnames psiL) ->
+                    AbsentNames.hasAbsent m = false ->
+                    exists u, forall u', PackageSet.In (m, u') S <-> u' = u)
+            by (intros m Hm; apply Ht; cbn [fnames];
+                apply NSet.union_spec; auto).
+          assert (Htb : forall m, NSet.In m (fnames psiR) ->
+                    AbsentNames.hasAbsent m = false ->
+                    exists u, forall u', PackageSet.In (m, u') S <-> u' = u)
+            by (intros m Hm; apply Ht; cbn [fnames];
+                apply NSet.union_spec; auto).
+          destruct (IHa Hta) as [IHa1 _]; destruct (IHb Htb) as [IHb1 _].
+          rewrite IHa1, IHb1; split.
+          + split.
+            * intros [HL HR] a Ha; apply PackageFormulaSet.union_spec in Ha;
+                destruct Ha as [Ha | Ha]; auto.
+            * intro H; split; intros a Ha;
+                apply H, PackageFormulaSet.union_spec; auto.
+          + rewrite <- IHa1, <- IHb1; split.
+            * intros Hn a Ha; apply PackageFormulaSet.singleton_spec in Ha;
+                subst a; apply sat_unspine_negSpine; cbn [Satisfies].
+              destruct (satisfiesb S psiL) eqn:Ea;
+                [apply satisfiesb_iff in Ea | apply satisfiesb_false_iff in Ea];
+                tauto.
+            * intros H [HL HR].
+              assert (Hu := H _ (proj2 (PackageFormulaSet.singleton_spec _ _)
+                                  eq_refl)).
+              apply sat_unspine_negSpine in Hu; cbn [Satisfies] in Hu; tauto.
+        - assert (Hta : forall m, NSet.In m (fnames psiL) ->
+                    AbsentNames.hasAbsent m = false ->
+                    exists u, forall u', PackageSet.In (m, u') S <-> u' = u)
+            by (intros m Hm; apply Ht; cbn [fnames];
+                apply NSet.union_spec; auto).
+          assert (Htb : forall m, NSet.In m (fnames psiR) ->
+                    AbsentNames.hasAbsent m = false ->
+                    exists u, forall u', PackageSet.In (m, u') S <-> u' = u)
+            by (intros m Hm; apply Ht; cbn [fnames];
+                apply NSet.union_spec; auto).
+          destruct (IHa Hta) as [_ IHa2]; destruct (IHb Htb) as [_ IHb2].
+          split.
+          + rewrite (forall_singleton (Satisfies S)); reflexivity.
+          + split.
+            * intros Hn a Ha; apply PackageFormulaSet.union_spec in Ha;
+                destruct Ha as [Ha | Ha];
+                [apply (proj1 IHa2) | apply (proj1 IHb2)]; auto.
+            * intros H [HL | HR];
+                [revert HL; apply (proj2 IHa2) | revert HR; apply (proj2 IHb2)];
+                intros a Ha; apply H, PackageFormulaSet.union_spec; auto.
+        - destruct (IHa Ht) as [IHa1 IHa2]; split; [exact IHa2 |].
+          rewrite <- IHa1; split; [apply satisfies_double_neg |].
+          intros H Hn; exact (Hn H).
+      Qed.
+    End Lifting.
   End Reduction.
 End FormulaCalculus.
 
