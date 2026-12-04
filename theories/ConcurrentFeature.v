@@ -2093,7 +2093,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         reflexivity.
       Qed.
 
-      Theorem restrictReal_mergeDeps_resolution_iff :
+      Theorem concurrent_feature_lift_reduce_resolution_iff :
         forall R support Df Da g r S pi,
           IsResolution R (restrictReal R support) (mergeDepsF Df)
             (mergeDepsA Da) g r S pi <->
@@ -2212,7 +2212,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           split; [exact Hex | reflexivity].
       Qed.
 
-      Theorem normalForm_idem : forall R support Df Da,
+      Theorem concurrent_feature_lift_reduce_idem : forall R support Df Da,
           normalForm R (restrictReal R support) (mergeDepsF Df)
             (mergeDepsA Da) =
           normalForm R support Df Da.

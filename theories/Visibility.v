@@ -2206,7 +2206,7 @@ Module Visibility (N V : UsualOrderedType).
          through r, the children that r's private dependencies hide; and
          outside Parent Dependency a parent edge reads pub where no
          dependency is. The normal form loses both readings. *)
-      Theorem normal_resolution_iff : forall R D pub r S pi,
+      Theorem visibility_lift_reduce_resolution_iff : forall R D pub r S pi,
           OriginVisibility D pub r S pi -> Concurrent.ParentDependency D pi ->
           IsResolution R (normalDeps R D pub r) (normalPub R D pub r) r S pi
           <-> IsResolution R D pub r S pi.
@@ -2316,7 +2316,7 @@ Module Visibility (N V : UsualOrderedType).
            apply (priv_normal R D pub r p HR Hne)]; exact Hpriv.
       Qed.
 
-      Theorem normal_idempotent : forall R D pub r,
+      Theorem visibility_lift_reduce_idem : forall R D pub r,
           normalDeps R (normalDeps R D pub r) (normalPub R D pub r) r =
             normalDeps R D pub r /\
           normalPub R (normalDeps R D pub r) (normalPub R D pub r) r =

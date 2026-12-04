@@ -718,7 +718,7 @@ Module Conflict (N V : UsualOrderedType).
         reflexivity.
       Qed.
 
-      Theorem restrictReal_resolution_iff : forall R D G r S,
+      Theorem conflict_lift_reduce_resolution_iff : forall R D G r S,
           IsResolution R D (restrictReal R G) r S <-> IsResolution R D G r S.
       Proof.
         intros R D G r S; split; intros [Hcore Havoid];

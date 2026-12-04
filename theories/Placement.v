@@ -1971,7 +1971,7 @@ Module Placement (N V : UsualOrderedType).
           exact (H peer0 optional n vs Hin).
       Qed.
 
-      Theorem normalForm_resolution_iff : forall I L,
+      Theorem placement_lift_reduce_resolution_iff : forall I L,
           IsResolution (normalForm I) L <-> IsResolution I L.
       Proof.
         intros I L; split; intros [Hsub Hu Ht Hroot Hdep];
@@ -1986,7 +1986,7 @@ Module Placement (N V : UsualOrderedType).
             [left; exact (Hsub _ _ Hin) | exact (Hdep _ _ _ Hin)].
       Qed.
 
-      Theorem normalForm_idempotent : forall I,
+      Theorem placement_lift_reduce_idem : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
         intro I.
