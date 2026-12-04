@@ -1906,7 +1906,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         + injection He1 as -> ->; injection He2 as _ ->; reflexivity.
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Definition disjAlt (chis : list Formula) (i : Version.t) :
           option Formula :=
         match i with
@@ -3216,7 +3216,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         reflexivity.
       Qed.
 
-    End Lookup.
+    End Locality.
   End Reduction.
 End FormulaCalculus.
 

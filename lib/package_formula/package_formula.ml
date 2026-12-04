@@ -139,7 +139,7 @@ struct
     | None -> []
 
   (* Every original name answers its versions and the absent one
-     (PF.Reduction.Lookup.versions_lookupOrig), except the root, whose
+     (PF.Reduction.Locality.versions_lookupOrig), except the root, whose
      absent version the query rules out before the solve starts and whose
      presence in the list would only widen the ranges PubGrub prints for
      it.  A synthetic name answers what its owners' reductions harvested. *)

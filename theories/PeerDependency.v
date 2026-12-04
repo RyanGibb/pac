@@ -707,7 +707,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       split; [intros [H _]; exact H | intro H; exact (conj H (Hdep _ _ _ _ H))].
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Lemma reduceDeps_mono :
           forall D D' Th Th' g (y : Reduced.DependencyElt.t),
           Source.DependencyRel.Subset D' D -> PeerDependencyRel.Subset Th' Th ->
@@ -787,15 +787,15 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         forall R D Th g (n : N.t) (w : G.t),
           Reduced.versions (reduceReal R D Th g) (Name.Granular n w) =
           Reduced.versions
-            (reduceReal (Concurrent.Reduction.Lookup.granFibre g R n w)
+            (reduceReal (Concurrent.Reduction.Locality.granFibre g R n w)
                Source.DependencyRel.empty PeerDependencyRel.empty g)
             (Name.Granular n w).
       Proof.
         intros R D Th g n w; apply Reduced.versions_ext; intro v.
         rewrite !mem_reduceReal.
         split; intro H; inversion H as [m u HR | |]; subst; apply PkgEmbed.
-        - apply Concurrent.Reduction.Lookup.mem_granFibre; auto.
-        - apply Concurrent.Reduction.Lookup.mem_granFibre in HR; tauto.
+        - apply Concurrent.Reduction.Locality.mem_granFibre; auto.
+        - apply Concurrent.Reduction.Locality.mem_granFibre in HR; tauto.
       Qed.
 
       Theorem dependees_lookupGranular : forall D Th g n v,
@@ -884,7 +884,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         apply mem_reduceDeps in H; inversion H.
       Qed.
 
-    End Lookup.
+    End Locality.
   End Reduction.
 
 End PeerDependency.

@@ -396,7 +396,7 @@ Module Conflict (N V : UsualOrderedType).
         [exact H | reflexivity].
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Module PackageSetFibred := FibredRel N V Package PackageSet.
       Module DependencyRelFibred :=
         FibredRel Package Source.Dependee Source.DependencyElt
@@ -529,6 +529,6 @@ Module Conflict (N V : UsualOrderedType).
         destruct H as [[q [n' [vs [_ Hy]]]] | [q [n' [vs [_ Hy]]]]];
           destruct q; unfold embedPkg in Hy; simpl in Hy; congruence.
       Qed.
-    End Lookup.
+    End Locality.
   End Reduction.
 End Conflict.

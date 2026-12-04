@@ -260,7 +260,7 @@ let empty_inst =
     inst_inv = empty_formula;
   }
 
-(* Lookup.declSubInst: (n, v)'s own declarations *)
+(* Locality.declSubInst: (n, v)'s own declarations *)
 let pkg_inst ar (p : string * string) : Opam.coq_Inst =
   let n, v = p in
   let m = meta_of ar n v in
@@ -290,7 +290,7 @@ let pkg_inst ar (p : string * string) : Opam.coq_Inst =
     inst_pind = pind_fibre;
   }
 
-(* Lookup.rootSubInst: one atom per requested name, admitting the versions
+(* Locality.rootSubInst: one atom per requested name, admitting the versions
    its constraint admits.  The root's other conjunct, the switch invariant,
    is empty: nothing is installed and nothing is pinned. *)
 let root_inst ar (query : (string * Opam_parse.vc) list) : Opam.coq_Inst =
@@ -304,7 +304,7 @@ let root_inst ar (query : (string * Opam_parse.vc) list) : Opam.coq_Inst =
   in
   { empty_inst with Opam.inst_real = repo; inst_av = avl; inst_query = gamma }
 
-(* Lookup.classSubInst: a class package's versions are every declarer of
+(* Locality.classSubInst: a class package's versions are every declarer of
    the class, which no one package's declarations name, so this is built
    from class_table at every ask and never memoized.  The resolver
    contract allows this: its versions only grow (versions_class_mono), a
@@ -316,7 +316,7 @@ let class_inst ar (k : string) : Opam.coq_Inst =
     Opam.inst_cls = clsrel_of (List.map (fun q -> (q, k)) (class_members ar k));
   }
 
-(* Lookup.nameSubInst *)
+(* Locality.nameSubInst *)
 let name_inst ar (n : string) : Opam.coq_Inst =
   let repo, avl = repo_and_avail ar [ n ] in
   { empty_inst with Opam.inst_real = repo; inst_av = avl }
@@ -418,7 +418,7 @@ let lookups rho ar : FormulaLookups.t =
     ~volatile:(function Reduction.Name.Class _ -> true | _ -> false)
     ()
 
-(* Lookup.dependeesBy_lookupOrig: a package's dependees read each name
+(* Locality.dependeesBy_lookupOrig: a package's dependees read each name
    its declarations mention through that name's versions, which are held
    for the run *)
 let touch rho ar query st =

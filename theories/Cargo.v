@@ -999,20 +999,20 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                (ConflictClass.Reduction.Name.Class (Name.CClass l))).
     Proof.
       intros I l u.
-      rewrite mem_versions_class, ConflictClass.Reduction.Lookup.versions_cls.
+      rewrite mem_versions_class, ConflictClass.Reduction.Locality.versions_cls.
       split.
       - intros [n [v [-> [Hl Em]]]].
         exists (Name.CGranular n (inst_gran I v)); split; [reflexivity |].
-        apply ConflictClass.Reduction.Lookup.SOpv.mem_map.
+        apply ConflictClass.Reduction.Locality.SOpv.mem_map.
         exists (Name.CGranular n (inst_gran I v), Version.WOrig v);
           split; [| reflexivity].
-        apply ConflictClass.Reduction.Lookup.mem_inClass; split.
+        apply ConflictClass.Reduction.Locality.mem_inClass; split.
         + apply mem_granularReal; exists n, v; split; [exact Em | reflexivity].
         + apply mem_linkRel; exists n, v, l; repeat split; exact Hl.
       - intros [m [-> Hn]];
-          apply ConflictClass.Reduction.Lookup.SOpv.mem_map in Hn.
+          apply ConflictClass.Reduction.Locality.SOpv.mem_map in Hn.
         destruct Hn as [[m' w] [Hq E]]; injection E as ->.
-        apply ConflictClass.Reduction.Lookup.mem_inClass in Hq;
+        apply ConflictClass.Reduction.Locality.mem_inClass in Hq;
           destruct Hq as [Hq Hc].
         apply mem_linkRel in Hc;
           destruct Hc as [n [v [l' [Hl [[= -> ->] Ek]]]]].
@@ -2203,7 +2203,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           injection E as <- <-; reflexivity.
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Theorem versions_reduceRealRoot :
         forall I v,
           Reduced.PackageSet.In (Name.CRoot, v)
@@ -2494,12 +2494,12 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
       Lemma granularReal_claimants : forall g R lambda l,
           granularReal g (claimants R lambda l) =
-          ConflictClass.Reduction.Lookup.inClass (granularReal g R)
+          ConflictClass.Reduction.Locality.inClass (granularReal g R)
             (linkRel g lambda)
             (Name.CClass l).
       Proof.
         intros; apply Reduced.PackageSet.ext; intro p.
-        rewrite ConflictClass.Reduction.Lookup.mem_inClass, !mem_granularReal.
+        rewrite ConflictClass.Reduction.Locality.mem_inClass, !mem_granularReal.
         split.
         - intros [n [v [Hc ->]]]; apply mem_claimants in Hc.
           destruct Hc as [HR Hl]; split.
@@ -2514,11 +2514,11 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
       Lemma linkRel_headFibre : forall g lambda l,
           linkRel g (LinksRelFibred.headFibre lambda l) =
-          ConflictClass.Reduction.Lookup.classRelAt (linkRel g lambda)
+          ConflictClass.Reduction.Locality.classRelAt (linkRel g lambda)
             (Name.CClass l).
       Proof.
         intros; apply ConflictClass.ConflictClassRel.ext; intros [q k].
-        rewrite ConflictClass.Reduction.Lookup.mem_classRelAt, !mem_linkRel.
+        rewrite ConflictClass.Reduction.Locality.mem_classRelAt, !mem_linkRel.
         split.
         - intros [n [v [l' [Hl [-> ->]]]]].
           apply LinksRelFibred.mem_headFibre in Hl; destruct Hl as [Hl ->].
@@ -2544,7 +2544,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           cbn [inst_real inst_links inst_gran].
         rewrite granularReal_claimants,
           linkRel_headFibre,
-            <- ConflictClass.Reduction.Lookup.versions_lookupClass.
+            <- ConflictClass.Reduction.Locality.versions_lookupClass.
         reflexivity.
       Qed.
 
@@ -2778,7 +2778,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         unfold evalReqBy; rewrite HVq; reflexivity.
       Qed.
 
-    End Lookup.
+    End Locality.
 
     Lemma cargoResolution_coreResolution :
       forall I S FS pi,

@@ -2,7 +2,7 @@ An instance of each extension.  Each run prints the whole global
 reduction (reduceReal and reduceDeps), or for visibility and the
 placements, whose reductions reach little of themselves from the root,
 a line giving its size and then the core walked from the root through
-the calculus's lookup theorems; checks that walk against the reduction
+the calculus's locality theorems; checks that walk against the reduction
 restricted to the root's reach, and solves with PubGrub, decoding the
 answer through the soundness decoder.  A reduced name is written <...>,
 and a package (n,v) inside a name as (n,v).

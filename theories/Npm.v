@@ -3388,7 +3388,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       - exact Huniq.
     Qed.
 
-    Module Lookup.
+    Module Locality.
 
       Definition repoPreimage (I : Inst) (ns : NSet.t) : RealPackageSet.t :=
         RealPackageSet.filter (fun p => NSet.mem (fst p) ns) (inst_real I).
@@ -4037,7 +4037,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           dependees I (Name.Desc a m s, v) = Reduced.DependeeSet.empty.
       Proof. intros I a m s v; reflexivity. Qed.
 
-    End Lookup.
+    End Locality.
 
     Lemma npmResolution_coreResolution : forall I S pi sg,
         npmResolution (coreResolution I S pi sg) = S.

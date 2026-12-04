@@ -135,7 +135,7 @@ Proof. reflexivity. Qed.
 
 Example versions_realPreimage_computes :
   VersionFormula.PackageSet.cardinal
-    (VersionFormula.Reduction.Lookup.realPreimage verR verD) = 1.
+    (VersionFormula.Reduction.Locality.realPreimage verR verD) = 1.
 Proof. reflexivity. Qed.
 
 Example packageFormula_reduceDeps_computes :

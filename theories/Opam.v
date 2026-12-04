@@ -1089,7 +1089,7 @@ Module Opam (N V X Y E : UsualOrderedType).
       apply opam_retraction.
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Fixpoint ofNames (d : OFormula) : NSet.t :=
         match d with
         | OFAtom n _ _ => NSet.singleton n
@@ -1144,7 +1144,7 @@ Module Opam (N V X Y E : UsualOrderedType).
 
       Definition classSubInst (I : Inst) (k : N.t) : Inst :=
         MkInst PackageSet.empty nil nil
-          (ConflictClass.Reduction.Lookup.classRelAt (inst_cls I) k)
+          (ConflictClass.Reduction.Locality.classRelAt (inst_cls I) k)
           nil nil PackageSet.empty nil (inst_query I) (inst_inv I).
 
       Definition rootSubInst (I : Inst) : Inst :=
@@ -1291,18 +1291,18 @@ Module Opam (N V X Y E : UsualOrderedType).
                  (ConflictClass.Reduction.Name.Class k)).
       Proof.
         intros cls R k v HR.
-        rewrite mem_clsVersions, ConflictClass.Reduction.Lookup.versions_cls.
+        rewrite mem_clsVersions, ConflictClass.Reduction.Locality.versions_cls.
         split.
         - intros [n [u [Hq ->]]]; exists n; split; [reflexivity |].
-          apply ConflictClass.Reduction.Lookup.SOpv.mem_map;
+          apply ConflictClass.Reduction.Locality.SOpv.mem_map;
             exists (n, u); split;
-            [apply ConflictClass.Reduction.Lookup.mem_inClass; split;
+            [apply ConflictClass.Reduction.Locality.mem_inClass; split;
                [exact (HR _ _ Hq) | exact Hq]
             | reflexivity].
         - intros [n [-> Hn]];
-            apply ConflictClass.Reduction.Lookup.SOpv.mem_map in Hn.
+            apply ConflictClass.Reduction.Locality.SOpv.mem_map in Hn.
           destruct Hn as [[m u] [Hq E]]; injection E as ->.
-          apply ConflictClass.Reduction.Lookup.mem_inClass in Hq.
+          apply ConflictClass.Reduction.Locality.mem_inClass in Hq.
           exists m, u; split; [exact (proj2 Hq) | reflexivity].
       Qed.
 
@@ -1317,12 +1317,12 @@ Module Opam (N V X Y E : UsualOrderedType).
               split; [exact H | reflexivity]).
         apply PackageFormula.VSet.ext; intro v.
         rewrite (clsVersions_reduceReal (inst_cls I) _ _ _ HD),
-          (ConflictClass.Reduction.Lookup.versions_lookupClass
+          (ConflictClass.Reduction.Locality.versions_lookupClass
             (declarers (inst_cls I))).
         apply clsVersions_reduceReal; intros q k' H.
-        apply ConflictClass.Reduction.Lookup.mem_classRelAt in H;
+        apply ConflictClass.Reduction.Locality.mem_classRelAt in H;
           destruct H as [H ->].
-        apply ConflictClass.Reduction.Lookup.mem_inClass; split;
+        apply ConflictClass.Reduction.Locality.mem_inClass; split;
           [exact (HD _ _ H) | exact H].
       Qed.
 
@@ -1432,13 +1432,13 @@ Module Opam (N V X Y E : UsualOrderedType).
 
       Lemma reduceDeps_tailFibre : forall sigma I q,
           PackageFormula.PackageSet.In q (reduceReal sigma I) ->
-          PackageFormula.Reduction.Lookup.DependencyRelFibred.tailFibre
+          PackageFormula.Reduction.Locality.DependencyRelFibred.tailFibre
             (reduceDeps sigma I) q =
           PackageFormula.depEdges q (dependees sigma I q).
       Proof.
         intros sigma I q Hq; apply PackageFormula.DependencyRel.ext;
           intros [q' psi].
-        rewrite PackageFormula.Reduction.Lookup.DependencyRelFibred.mem_tailFibre, mem_reduceDeps.
+        rewrite PackageFormula.Reduction.Locality.DependencyRelFibred.mem_tailFibre, mem_reduceDeps.
         unfold PackageFormula.depEdges; rewrite PackageFormula.SOfd.mem_map.
         split.
         - intros [[_ Hf] ->]; exists psi; split; [exact Hf | reflexivity].
@@ -1448,11 +1448,11 @@ Module Opam (N V X Y E : UsualOrderedType).
 
       Lemma negNames_encR : forall Vq d m,
           ~ PackageFormula.Reduction.NSet.In m
-            (PackageFormula.Reduction.Lookup.negNames (encR Vq d)).
+            (PackageFormula.Reduction.Locality.negNames (encR Vq d)).
       Proof.
         intros Vq d m;
           induction d as [n phi | d1 IHd1 d2 IHd2 | d1 IHd1 d2 IHd2];
-          cbn [encR PackageFormula.Reduction.Lookup.negNames].
+          cbn [encR PackageFormula.Reduction.Locality.negNames].
         - apply PackageFormula.Reduction.NSet.empty_spec.
         - rewrite PackageFormula.Reduction.NSet.union_spec; tauto.
         - rewrite PackageFormula.Reduction.NSet.union_spec; tauto.
@@ -1461,16 +1461,16 @@ Module Opam (N V X Y E : UsualOrderedType).
       Lemma dependees_negNames : forall sigma Vq I q psi m,
           PackageFormulaSet.In psi (dependeesBy sigma Vq I q) ->
           PackageFormula.Reduction.NSet.In m
-            (PackageFormula.Reduction.Lookup.negNames psi) ->
+            (PackageFormula.Reduction.Locality.negNames psi) ->
           exists n, m = Name.Real n.
       Proof.
         intros sigma Vq I [o u] psi m Hf Hm.
         assert (HT : ~ PackageFormula.Reduction.NSet.In m
-                         (PackageFormula.Reduction.Lookup.negNames PTrue))
+                         (PackageFormula.Reduction.Locality.negNames PTrue))
           by apply PackageFormula.Reduction.NSet.empty_spec.
         assert (Henc : forall d,
                    ~ PackageFormula.Reduction.NSet.In m
-                       (PackageFormula.Reduction.Lookup.negNames
+                       (PackageFormula.Reduction.Locality.negNames
                          (encodeOF sigma Vq d))).
         { intro d; unfold encodeOF.
           destruct (reduceFormula sigma d); [apply negNames_encR | exact HT]. }
@@ -1480,7 +1480,7 @@ Module Opam (N V X Y E : UsualOrderedType).
         - cbn [dependeesBy] in Hf;
             apply PackageFormulaSet.singleton_spec in Hf; subst psi.
           unfold rootForm in Hm;
-            cbn [PackageFormula.Reduction.Lookup.negNames] in Hm.
+            cbn [PackageFormula.Reduction.Locality.negNames] in Hm.
           apply PackageFormula.Reduction.NSet.union_spec in Hm.
           destruct Hm as [Hm | Hm]; destruct (Henc _ Hm).
         - apply mem_dependees_real in Hf.
@@ -1489,13 +1489,13 @@ Module Opam (N V X Y E : UsualOrderedType).
           + destruct (Henc d Hm).
           + unfold cflForm in Hm; cbn [fst snd] in Hm.
             destruct (defTrue sigma c); [| destruct (HT Hm)].
-            cbn [PackageFormula.Reduction.Lookup.negNames
+            cbn [PackageFormula.Reduction.Locality.negNames
               PackageFormula.Reduction.fnames] in Hm.
             apply PackageFormula.Reduction.NSet.singleton_spec in Hm;
               exists m'; exact Hm.
           + destruct (PackageFormula.Reduction.NSet.empty_spec Hm).
           + unfold pindForm in Hm;
-              cbn [fst snd PackageFormula.Reduction.Lookup.negNames
+              cbn [fst snd PackageFormula.Reduction.Locality.negNames
                 PackageFormula.Reduction.fnames]
               in Hm.
             apply PackageFormula.Reduction.NSet.singleton_spec in Hm;
@@ -1518,11 +1518,11 @@ Module Opam (N V X Y E : UsualOrderedType).
       Proof.
         intros sigma I Vq o u Hq HVq.
         rewrite
-          (PackageFormula.Reduction.Lookup.dependees_lookupOrigBy _ _
+          (PackageFormula.Reduction.Locality.dependees_lookupOrigBy _ _
             (versions sigma I))
           by (intros n _; symmetry; apply versions_reduceReal).
         rewrite (reduceDeps_tailFibre sigma I (o, u) Hq).
-        f_equal; apply PackageFormula.Reduction.Lookup.reduceDepsBy_agreeNeg.
+        f_equal; apply PackageFormula.Reduction.Locality.reduceDepsBy_agreeNeg.
         intros p psi n Hpf Hn.
         unfold PackageFormula.depEdges in Hpf; apply PackageFormula.SOfd.mem_map in Hpf as [psi0 [Hf0 E]].
         mem_destruct.
@@ -1580,7 +1580,7 @@ Module Opam (N V X Y E : UsualOrderedType).
         apply PackageFormula.Reduction.mem_reduceDeps in H.
         destruct H as [[n' v] [psi [Hd He]]].
         assert (E := proj1
-                       (PackageFormula.Reduction.Lookup.encode_depender_orig_aux _ psi)
+                       (PackageFormula.Reduction.Locality.encode_depender_orig_aux _ psi)
                        _ _ _ _ He).
         unfold PackageFormula.Reduction.embedPkg in E; injection E as -> ->.
         apply mem_reduceDeps in Hd; destruct Hd as [_ Hf].
@@ -1611,8 +1611,8 @@ Module Opam (N V X Y E : UsualOrderedType).
           (PackageFormula.depEdges q (dependees sigma I q))
                          (reduceDeps sigma I)).
         { rewrite <- (reduceDeps_tailFibre sigma I q Hq).
-          apply PackageFormula.Reduction.Lookup.DependencyRelFibred.tailFibre_subset. }
-        apply (PackageFormula.Reduction.Lookup.dependees_lookupDisjunctBy
+          apply PackageFormula.Reduction.Locality.DependencyRelFibred.tailFibre_subset. }
+        apply (PackageFormula.Reduction.Locality.dependees_lookupDisjunctBy
                  _ _ _ _ _ _ _ Hsub Hin).
         intros p psi n Hpf Hn.
         unfold PackageFormula.depEdges in Hpf; apply PackageFormula.SOfd.mem_map in Hpf as [psi0 [Hf0 E]].
@@ -1641,16 +1641,16 @@ Module Opam (N V X Y E : UsualOrderedType).
         assert (Hr : PackageFormula.PackageSet.In rootPkg (reduceReal sigma I))
           by (apply mem_reduceReal; right; left; reflexivity).
         destruct Hreach as [[v Hv] | Hreach];
-          [rewrite (PackageFormula.Reduction.Lookup.versions_lookupOrig
+          [rewrite (PackageFormula.Reduction.Locality.versions_lookupOrig
             _ _ n v n Hv
                       (or_intror eq_refl) eq_refl)
-          | rewrite (PackageFormula.Reduction.Lookup.versions_lookupOrig
+          | rewrite (PackageFormula.Reduction.Locality.versions_lookupOrig
               _ _ _ _ n Hr
                        (or_introl Hreach) eq_refl)];
-          rewrite PackageFormula.Reduction.Lookup.versions_reduceReal_bot;
+          rewrite PackageFormula.Reduction.Locality.versions_reduceReal_bot;
           do 2 f_equal; rewrite <- versions_reduceReal;
           apply PackageFormula.Source.versions_ext; intro u;
-          rewrite PackageFormula.Reduction.Lookup.PackageSetFibred.mem_tailFibre; tauto.
+          rewrite PackageFormula.Reduction.Locality.PackageSetFibred.mem_tailFibre; tauto.
       Qed.
 
       Theorem versions_lookupOrigCore : forall sigma I n,
@@ -1706,7 +1706,7 @@ Module Opam (N V X Y E : UsualOrderedType).
         intros sigma I k H; rewrite <- versions_lookupClass; apply versions_core.
         right; exact H.
       Qed.
-    End Lookup.
+    End Locality.
   End Reduction.
 
 End Opam.

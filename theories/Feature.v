@@ -621,7 +621,7 @@ Module Feature (N V F : UsualOrderedType).
         + rewrite (Hfeats _ _ _ HS); reflexivity.
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Lemma reduceDeps_mono :
         forall R R' support support' Df Df' Da Da'
           (y : Reduced.DependencyElt.t),
@@ -780,7 +780,7 @@ Module Feature (N V F : UsualOrderedType).
         rewrite dependees_lookupFeaturePackage_any, ER, ES; reflexivity.
       Qed.
 
-    End Lookup.
+    End Locality.
   End Reduction.
 
 End Feature.

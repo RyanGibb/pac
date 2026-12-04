@@ -171,7 +171,7 @@ module Make (Place_encoding : Place_encoding.S) = struct
     | Some (g', i) when g' = g -> i
     | _ ->
         let i =
-          ReductionLookup.nameInst
+          ReductionLocality.nameInst
             {
               (mk_inst st ~repo:(repo_of st ns) ~deps:[] ~peers:[]) with
               NpmPlacement.inst_rootDeps =
@@ -232,7 +232,7 @@ module Make (Place_encoding : Place_encoding.S) = struct
               ed.id,
               e.NpmPlacement.e_peer,
               e.NpmPlacement.e_optional ),
-          fun () -> [ ReductionLookup.atomOf lam e ed.acc ] ))
+          fun () -> [ ReductionLocality.atomOf lam e ed.acc ] ))
       (edges st x)
 
   let parts st (n : PName.t) (u : PVersion.t) :

@@ -230,7 +230,7 @@ Module VersionFormula (N V : UsualOrderedType).
         apply Source.mem_versions, Hsub; exact HvS.
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Module DependencyRelFibred :=
         FibredLabelledRel Package N VersionFormulaOT DependencyElt
         DependencyRel.
@@ -338,6 +338,6 @@ Module VersionFormula (N V : UsualOrderedType).
           exists phi; split; [exact HD | reflexivity].
       Qed.
 
-    End Lookup.
+    End Locality.
   End Reduction.
 End VersionFormula.

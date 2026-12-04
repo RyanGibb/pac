@@ -3,7 +3,7 @@
 theories/ does not define.
 
 A comment cites a Rocq name when it writes a qualified path whose head is a
-theories/ module or a driver's alias of one (Lookup.versions_lookupOrig,
+theories/ module or a driver's alias of one (Locality.versions_lookupOrig,
 Reduction.versions, MultiarchDebian.Debian.vtMatchb), a name the Rocq naming
 scheme alone produces (snake prefix, camel suffix: dependees_reduceDepsInert),
 a name after Lemma/Theorem/Definition, or a file X.v.  A trailing * is a

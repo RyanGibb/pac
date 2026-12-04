@@ -274,7 +274,7 @@ module Make () : S = struct
 
   (* repoPreimage and provPreimage, built from the archive's tables rather
      than by filtering a whole-archive instance, which is what makes a
-     per-lookup sub-instance cheap.  Lookup.subInst's inst_prio is the k:
+     per-lookup sub-instance cheap.  Locality.subInst's inst_prio is the k:
      lines of its repository.  Preference lives in PVersion.compare, but
      whether provider_priority is non-zero also decides whether a provides
      without a version is selected automatically, which the calculus reads
@@ -305,7 +305,7 @@ module Make () : S = struct
       Alpine.ProvidesRel.ofList !prov,
       Alpine.PriorityRel.ofList prio )
 
-  (* Lookup.nameSubInst *)
+  (* Locality.nameSubInst *)
   let name_inst ar (n : string) : Alpine.coq_Inst =
     let repo, prov, prio = preimages_at ar [ n ] in
     {
@@ -315,7 +315,7 @@ module Make () : S = struct
       inst_prio = prio;
     }
 
-  (* Lookup.installIfFibre: of the rules designating a name this package
+  (* Locality.installIfFibre: of the rules designating a name this package
      bears or provides, the ones whose designated condition it actually
      satisfies.  attachAt reads the package itself and the provides entries
      it heads and nothing else, so deciding it against an instance carrying
@@ -334,7 +334,7 @@ module Make () : S = struct
     in
     List.filter (fun r -> Reduction.attachAt inst (n, v) r.designation) cands
 
-  (* Lookup.pkgSubInst.  Per install-if rule the package carries, the
+  (* Locality.pkgSubInst.  Per install-if rule the package carries, the
      rule's declaring name and the names of the conditions it did not
      designate are read too, and the world, which names the providers
      without k: it lets be selected. *)
@@ -384,7 +384,7 @@ module Make () : S = struct
           inst_prio = prio;
         }
 
-  (* Lookup.rootSubInst.  Every install-if rule is carried by a package, so
+  (* Locality.rootSubInst.  Every install-if rule is carried by a package, so
      the root reads no part of the rule table.  The world is the query's
      arguments alone: this resolves from an empty root rather than from an
      existing /etc/apk/world. *)
@@ -626,7 +626,7 @@ module Make () : S = struct
 
   module Resolver = FormulaLookups.Resolver
 
-  (* Lookup.versions_lookupOrig, before the tagging PubGrub sees.  The
+  (* Locality.versions_lookupOrig, before the tagging PubGrub sees.  The
      encoder reads this at the names a formula negates: a negated
      requirement's complement ranges over the versions offered at the name,
      provides included. *)
@@ -648,19 +648,19 @@ module Make () : S = struct
     match (tn, tv) with
     | ( PackageFormulaReduction.Name.Orig Reduction.Name.Root,
         PackageFormulaReduction.Version.Orig Reduction.Version.UnitV ) ->
-        (* Lookup.dependees_lookupRoot *)
+        (* Locality.dependees_lookupRoot *)
         FormulaLookups.process st Reduction.rootPkg (fun () ->
             dependees (root_inst ar world) Reduction.rootPkg)
     | ( PackageFormulaReduction.Name.Orig (Reduction.Name.Orig n),
         PackageFormulaReduction.Version.Orig (Reduction.Version.Orig v) ) ->
-        (* Lookup.dependees_lookupOrig *)
+        (* Locality.dependees_lookupOrig *)
         let q = (Reduction.Name.Orig n, Reduction.Version.Orig v) in
         FormulaLookups.process st q (fun () ->
             dependees (pkg_inst ar world (n, v)) q)
     | ( PackageFormulaReduction.Name.Orig (Reduction.Name.Orig m),
         PackageFormulaReduction.Version.Orig (Reduction.Version.Prov (q0, pv)) )
       ->
-        (* Lookup.dependees_lookupProv: a provides reads no instance *)
+        (* Locality.dependees_lookupProv: a provides reads no instance *)
         let q = (Reduction.Name.Orig m, Reduction.Version.Prov (q0, pv)) in
         FormulaLookups.process st q (fun () -> dependees empty_inst q)
     | _ -> ()

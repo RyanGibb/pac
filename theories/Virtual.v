@@ -993,7 +993,7 @@ Module Virtual (N V : UsualOrderedType).
         [intros [H _]; exact H | intro H; exact (conj H (Hdep _ _ _ _ H))].
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Module ProvidesRelFibred :=
         FibredLabelledRel Package N ProvidedVersionOT ProvidesElt ProvidesRel.
       Lemma prov_nodeFibre : forall Pi n vs,
@@ -1206,7 +1206,7 @@ Module Virtual (N V : UsualOrderedType).
             | exact Hu | exact (PackageSetFibred.tailFibre_subset _ _ _ HuR)].
       Qed.
 
-    End Lookup.
+    End Locality.
   End Reduction.
 
 End Virtual.

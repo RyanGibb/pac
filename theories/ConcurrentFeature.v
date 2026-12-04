@@ -1245,7 +1245,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       split; [intros [H _]; exact H | intro H; exact (conj H (Hdep _ _ _ _ H))].
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Module NEqb := UOTEqb N.
       Definition pkgNodeFibre (Da : Feature.AdditionalDependencyRel.t)
           (p : Package.t) (m : N.t) :
@@ -1323,7 +1323,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       Qed.
 
       Module ParameterisedDependencyRelFibred :=
-        Feature.Reduction.Lookup.ParameterisedDependencyRelFibred.
+        Feature.Reduction.Locality.ParameterisedDependencyRelFibred.
       Theorem dependees_lookupGranularOrig : forall R support Df Da g n v,
           Reduced.dependees (reduceDeps R support Df Da g)
             (Name.GranularOrig n (g v), v) =
@@ -1351,17 +1351,17 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             | eassumption].
       Qed.
 
-      Module PackageSetFibred := Feature.Reduction.Lookup.PackageSetFibred.
-      Module SupportRelFibred := Feature.Reduction.Lookup.SupportRelFibred.
+      Module PackageSetFibred := Feature.Reduction.Locality.PackageSetFibred.
+      Module SupportRelFibred := Feature.Reduction.Locality.SupportRelFibred.
       Module AdditionalDependencyRelFibred :=
-        Feature.Reduction.Lookup.AdditionalDependencyRelFibred.
+        Feature.Reduction.Locality.AdditionalDependencyRelFibred.
       Theorem versions_lookupGranularFeaturePackage :
         forall R support Df Da g n f w,
           Reduced.versions (reduceReal R support Df Da g)
             (Name.GranularFeaturePackage n f w) =
           Reduced.versions
             (reduceReal (granFibre g R n w)
-               (Feature.Reduction.Lookup.supportFibre support n f)
+               (Feature.Reduction.Locality.supportFibre support n f)
                Feature.ParameterisedDependencyRel.empty
                  Feature.AdditionalDependencyRel.empty g)
             (Name.GranularFeaturePackage n f w).
@@ -1370,7 +1370,8 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         rewrite !mem_reduceReal.
         split; intro H; inversion H; subst; apply RealFeaturePackage;
           rewrite Feature.Reduction.mem_reduceReal_featurePackage in *;
-          rewrite mem_granFibre, Feature.Reduction.Lookup.mem_supportFibre in *;
+          rewrite mem_granFibre,
+            Feature.Reduction.Locality.mem_supportFibre in *;
           intuition.
       Qed.
 
@@ -1612,6 +1613,6 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             | eassumption | eassumption].
       Qed.
 
-    End Lookup.
+    End Locality.
   End Reduction.
 End ConcurrentFeature.

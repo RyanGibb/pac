@@ -1159,7 +1159,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         exact (Debian.Reduction.CoreAbsent (reduceInst I) S' m' u HuR Hnone).
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Module NSet := FSetUOT N.
       Module PackageSetFibred := FibredRel NArchitecture V Package PackageSet.
       Module PackageSetKeyPreimage := PreimageOfKeys N Package NSet PackageSet.
@@ -2275,7 +2275,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
           end.
       Proof. intros I alpha m x phi w; destruct w; reflexivity. Qed.
 
-    End Lookup.
+    End Locality.
 
     Theorem multiarch_debian_retraction : forall I S,
         multiarchResolution

@@ -148,7 +148,7 @@ module Make (Encoding : Encoding.S) = struct
             | None -> true
             | Some m -> msrv_ok rustc m.Cargo_parse.v_msrv)
 
-  (* Lookup.supportAt n f, which versions_lookupFeaturePackage reads.  Safe
+  (* Locality.supportAt n f, which versions_lookupFeaturePackage reads.  Safe
      to memoize: load_name takes a name whole, so this cannot grow once
      asked. *)
   let support_at st (n : string) (f : string) : Cargo.SupportRel.t =
@@ -169,7 +169,7 @@ module Make (Encoding : Encoding.S) = struct
         in
         Cargo.SupportRel.ofList (Tbl.find_list by_feature f))
 
-  (* every lookup theorem carries the request whole, so its instance
+  (* every locality theorem carries the request whole, so its instance
      differs from this one only in the relations it names *)
   let empty_inst st : Cargo.coq_Inst =
     {
@@ -199,7 +199,7 @@ module Make (Encoding : Encoding.S) = struct
     | Cargo.Reduction.Name.CDecision (_, _, _, d, _) ->
         call { e with inst_real = name_set st (Cargo.sName d) }
     | Cargo.Reduction.Name.CClass l ->
-        (* Lookup.claimants and LinksRelFibred.headFibre at l, over the
+        (* Locality.claimants and LinksRelFibred.headFibre at l, over the
            declarers loaded so far: the answer may only grow
            (versions_class_mono) *)
         let rs = Archive.link_preimage st.ar l in

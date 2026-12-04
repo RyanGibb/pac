@@ -29,7 +29,7 @@ module type S = sig
   module Placement = NpmPlacement.Placement
   module Reduction = Placement.Reduction
   module Reduced = Reduction.Reduced
-  module ReductionLookup = NpmPlacement.Reduction.Lookup
+  module ReductionLocality = NpmPlacement.Reduction.Locality
 
   val xrange : Npm_version.range -> NpmPlacement.coq_Range
 

@@ -1397,7 +1397,7 @@ Module Visibility (N V : UsualOrderedType).
                         (res_concurrent _ _ _ _ _ _ Hres) _ _ H)).
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Module PackageSetFibred := FibredRel N V Package PackageSet.
       Module DependencyRelFibred :=
         FibredLabelledRel Package N VSet.AsUOT Source.DependencyElt
@@ -1645,6 +1645,6 @@ Module Visibility (N V : UsualOrderedType).
         intros [o us] H; apply mem_reduceDeps in H; inversion H.
       Qed.
 
-    End Lookup.
+    End Locality.
   End Reduction.
 End Visibility.

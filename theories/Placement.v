@@ -1701,7 +1701,7 @@ Module Placement (N V : UsualOrderedType).
       - exact Huniq.
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Module PackageSetFibred := FibredRel N V Package PackageSet.
       Module DependencyRelFibred :=
         FibredRel Package Source.Dependee Source.DependencyElt
@@ -1853,7 +1853,7 @@ Module Placement (N V : UsualOrderedType).
         intros I depth l a w H; rewrite (dependees_reduceDeps I depth _ H).
         reflexivity.
       Qed.
-    End Lookup.
+    End Locality.
   End Reduction.
 End Placement.
 

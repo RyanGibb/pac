@@ -1432,7 +1432,7 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
             rewrite (Wf1 _ _ _ _ Hr1 Hr2); reflexivity.
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Lemma or_iff : forall A B C D : Prop,
           (A <-> C) -> (B <-> D) -> (A \/ B <-> C \/ D).
       Proof. tauto. Qed.
@@ -1965,12 +1965,12 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
 
       Lemma reduceDeps_tailFibre : forall I q,
           PackageFormula.PackageSet.In q (reduceReal I) ->
-          PackageFormula.Reduction.Lookup.DependencyRelFibred.tailFibre
+          PackageFormula.Reduction.Locality.DependencyRelFibred.tailFibre
             (reduceDeps I) q =
           PackageFormula.depEdges q (dependees I q).
       Proof.
         intros I q Hq; apply PackageFormula.DependencyRel.ext; intros [q' psi].
-        rewrite PackageFormula.Reduction.Lookup.DependencyRelFibred.mem_tailFibre, mem_reduceDeps.
+        rewrite PackageFormula.Reduction.Locality.DependencyRelFibred.mem_tailFibre, mem_reduceDeps.
         unfold PackageFormula.depEdges; rewrite PackageFormula.SOfd.mem_map.
         split.
         - intros [[_ Hpsi] ->]; exists psi; split; [exact Hpsi | reflexivity].
@@ -1992,7 +1992,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
              PackageFormula.Reduction.Version.Orig v).
       Proof.
         intros I Vq n v Hq HR HO.
-        rewrite (PackageFormula.Reduction.Lookup.dependees_lookupOrigBy _ _ Vq)
+        rewrite (PackageFormula.Reduction.Locality.dependees_lookupOrigBy
+                   _ _ Vq)
           by (intros [| m] _;
               [rewrite HR, versions_reduceReal_root
                | rewrite HO, versions_reduceReal];
@@ -2085,8 +2086,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           (PackageFormula.depEdges q (dependees I q))
                          (reduceDeps I)).
         { rewrite <- (reduceDeps_tailFibre I q Hq).
-          apply PackageFormula.Reduction.Lookup.DependencyRelFibred.tailFibre_subset. }
-        apply (PackageFormula.Reduction.Lookup.dependees_lookupDisjunctBy
+          apply PackageFormula.Reduction.Locality.DependencyRelFibred.tailFibre_subset. }
+        apply (PackageFormula.Reduction.Locality.dependees_lookupDisjunctBy
                  _ _ _ _ _ _ _ Hsub Hin).
         intros p psi [| m] _ _;
           [rewrite HR, versions_reduceReal_root
@@ -2111,14 +2112,14 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
       Proof.
         intros I n Hreach.
         destruct Hreach as [[v Hv] | Hreach];
-          [rewrite (PackageFormula.Reduction.Lookup.versions_lookupOrig
+          [rewrite (PackageFormula.Reduction.Locality.versions_lookupOrig
             _ _ n v n Hv
                       (or_intror eq_refl) eq_refl)
-          | rewrite (PackageFormula.Reduction.Lookup.versions_lookupOrig _ _ _ _ n
+          | rewrite (PackageFormula.Reduction.Locality.versions_lookupOrig _ _ _ _ n
                        (root_reduceReal I) (or_introl Hreach) eq_refl)];
-          rewrite PackageFormula.Reduction.Lookup.versions_reduceReal_bot;
+          rewrite PackageFormula.Reduction.Locality.versions_reduceReal_bot;
           do 2 f_equal; apply PackageFormula.Source.versions_ext; intro u;
-          rewrite PackageFormula.Reduction.Lookup.PackageSetFibred.mem_tailFibre; tauto.
+          rewrite PackageFormula.Reduction.Locality.PackageSetFibred.mem_tailFibre; tauto.
       Qed.
 
       Theorem versions_lookupOrigCore : forall I n,
@@ -2155,7 +2156,7 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
         intro I; rewrite <- (versions_reduceReal_root I); apply versions_core.
         left; exists Version.UnitV; exact (root_reduceReal I).
       Qed.
-    End Lookup.
+    End Locality.
 
     Theorem alpine_retraction : forall I S,
         alpineResolution (coreResolution I S) = S.

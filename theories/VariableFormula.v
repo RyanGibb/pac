@@ -369,7 +369,7 @@ Module VariableFormula (N V : UsualOrderedType)
     Proof.
       intros Y_x R D;
         unfold reduceDeps, reduceDepsBy, FormulaCalculus.Reduction.reduceDeps.
-      apply FormulaCalculus.Reduction.Lookup.reduceDepsBy_agree; intros n _.
+      apply FormulaCalculus.Reduction.Locality.reduceDepsBy_agree; intros n _.
       apply versions_liftReal.
     Qed.
 
@@ -696,7 +696,7 @@ Module VariableFormula (N V : UsualOrderedType)
         exact (E (sigma x) (proj2 (Hc _) eq_refl)).
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Module PackageSetFibred := FibredRel N V Package PackageSet.
       Module DependencyRelFibred :=
         FibredRel Package Dependee DependencyElt DependencyRel.
@@ -728,11 +728,11 @@ Module VariableFormula (N V : UsualOrderedType)
 
       Lemma ownNegNames_liftFormula : forall Y_x psi m,
           (FormulaCalculus.Reduction.NSet.In (inl m)
-             (FormulaCalculus.Reduction.Lookup.ownNegNames
+             (FormulaCalculus.Reduction.Locality.ownNegNames
                (liftFormula Y_x psi)) ->
            NSet.In m (ownNegNames psi)) /\
           (FormulaCalculus.Reduction.NSet.In (inl m)
-             (FormulaCalculus.Reduction.Lookup.ownNegNamesNeg
+             (FormulaCalculus.Reduction.Locality.ownNegNamesNeg
                (liftFormula Y_x psi)) ->
            NSet.In m (ownNegNamesNeg psi)).
       Proof.
@@ -740,8 +740,8 @@ Module VariableFormula (N V : UsualOrderedType)
           induction psi
             as [o vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa
                | x omega y];
-          cbn [liftFormula FormulaCalculus.Reduction.Lookup.ownNegNames
-               FormulaCalculus.Reduction.Lookup.ownNegNamesNeg ownNegNames
+          cbn [liftFormula FormulaCalculus.Reduction.Locality.ownNegNames
+               FormulaCalculus.Reduction.Locality.ownNegNamesNeg ownNegNames
                  ownNegNamesNeg];
           split; intro H;
           try (destruct (FormulaCalculus.Reduction.NSet.empty_spec H)).
@@ -764,12 +764,12 @@ Module VariableFormula (N V : UsualOrderedType)
 
       Lemma ownNegDepNames_liftDeps : forall Y_x D m,
           FormulaCalculus.Reduction.NSet.In (inl m)
-            (FormulaCalculus.Reduction.Lookup.ownNegDepNames
+            (FormulaCalculus.Reduction.Locality.ownNegDepNames
               (liftDeps Y_x D)) ->
           NSet.In m (ownNegDepNames D).
       Proof.
         intros Y_x D m Hn.
-        apply FormulaCalculus.Reduction.Lookup.mem_ownNegDepNames in Hn.
+        apply FormulaCalculus.Reduction.Locality.mem_ownNegDepNames in Hn.
         destruct Hn as [p' [psi' [Hpsi' Hm]]]; apply mem_liftDeps in Hpsi'.
         destruct Hpsi' as [p [psi [Hf E]]]; injection E as _ ->.
         apply SOen.mem_unionMap; exists (p, psi); split; [exact Hf |].
@@ -777,14 +777,14 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
 
       Lemma liftDeps_tailFibre : forall Y_x D (m : N.t) (v : V.t),
-          FormulaCalculus.Reduction.Lookup.DependencyRelFibred.tailFibre
+          FormulaCalculus.Reduction.Locality.DependencyRelFibred.tailFibre
             (liftDeps Y_x D)
             (inl m, inl v) =
           liftDeps Y_x (DependencyRelFibred.tailFibre D (m, v)).
       Proof.
         intros Y_x D m v; apply FormulaCalculus.DependencyRel.ext;
           intros [p' psi'].
-        rewrite FormulaCalculus.Reduction.Lookup.DependencyRelFibred.mem_tailFibre, !mem_liftDeps.
+        rewrite FormulaCalculus.Reduction.Locality.DependencyRelFibred.mem_tailFibre, !mem_liftDeps.
         split.
         - intros [[[m' v'] [psi [Hd E]]] ->].
           unfold liftPkg in E; cbn [fst snd] in E; injection E as <- <- ->.
@@ -819,11 +819,11 @@ Module VariableFormula (N V : UsualOrderedType)
           by (apply mem_liftReal; left; exists m, u;
               split; [exact Hr | reflexivity]).
         unfold reduceReal;
-          rewrite (FormulaCalculus.Reduction.Lookup.versions_lookupOrig
+          rewrite (FormulaCalculus.Reduction.Locality.versions_lookupOrig
                                       _ _ (inl m) (inl u) (inl n) Hr').
-        - rewrite !FormulaCalculus.Reduction.Lookup.versions_reduceReal_bot.
+        - rewrite !FormulaCalculus.Reduction.Locality.versions_reduceReal_bot.
           do 2 f_equal; apply FormulaCalculus.Source.versions_ext; intro w.
-          rewrite FormulaCalculus.Reduction.Lookup.PackageSetFibred.mem_tailFibre, !mem_liftReal.
+          rewrite FormulaCalculus.Reduction.Locality.PackageSetFibred.mem_tailFibre, !mem_liftReal.
           split.
           + intros [[[m' [v [Hp E]]] | [x [y [_ E]]]] _]; [| discriminate E].
             injection E as <- ->; left; exists n, v; split; [| reflexivity].
@@ -846,11 +846,11 @@ Module VariableFormula (N V : UsualOrderedType)
             (Name.Orig (inr x)).
       Proof.
         intros Y_x R D x; unfold reduceReal.
-        rewrite !FormulaCalculus.Reduction.Lookup.versions_lookupOrigPresent
+        rewrite !FormulaCalculus.Reduction.Locality.versions_lookupOrigPresent
           by reflexivity.
         f_equal; apply FormulaCalculus.VSet.ext; intro w.
         rewrite !FormulaCalculus.Source.mem_versions,
-          !FormulaCalculus.Reduction.Lookup.PackageSetFibred.mem_tailFibre,
+          !FormulaCalculus.Reduction.Locality.PackageSetFibred.mem_tailFibre,
             !mem_liftReal.
         split.
         - intros [[[m [v [_ E]]] | [x' [y [Hy E]]]] _]; [discriminate E |].
@@ -878,7 +878,7 @@ Module VariableFormula (N V : UsualOrderedType)
             (Name.Orig (inl n), Version.Orig (inl v)).
       Proof.
         intros Y_x R D Vq n v HVq; unfold reduceDeps, reduceDepsBy.
-        rewrite (FormulaCalculus.Reduction.Lookup.dependees_lookupOrigBy _ _
+        rewrite (FormulaCalculus.Reduction.Locality.dependees_lookupOrigBy _ _
                    (liftOracle Y_x Vq)).
         - rewrite liftDeps_tailFibre; reflexivity.
         - rewrite liftDeps_tailFibre; intros [m' | x] Hn;
@@ -913,7 +913,7 @@ Module VariableFormula (N V : UsualOrderedType)
           Reduced.DependeeSet.empty.
       Proof.
         intros Y_x R D n;
-          apply FormulaCalculus.Reduction.Lookup.dependees_lookupAbsent.
+          apply FormulaCalculus.Reduction.Locality.dependees_lookupAbsent.
       Qed.
 
       Theorem dependees_lookupVar : forall Y_x R D x (y : Version.t),
@@ -924,7 +924,7 @@ Module VariableFormula (N V : UsualOrderedType)
         apply FormulaCalculus.Reduction.mem_reduceDeps in H.
         destruct H as [p' [psi' [Hpsi' He]]].
         assert (E := proj1
-                       (FormulaCalculus.Reduction.Lookup.encode_depender_orig_aux
+                       (FormulaCalculus.Reduction.Locality.encode_depender_orig_aux
                           _ psi')
                        _ _ _ _ He).
         apply mem_liftDeps in Hpsi'; destruct Hpsi' as [[m v] [psi [_ Ep]]].
@@ -941,14 +941,14 @@ Module VariableFormula (N V : UsualOrderedType)
           FormulaCalculus.Reduction.idxSet (List.length chis).
       Proof.
         intros Y_x R D chis H;
-          exact (FormulaCalculus.Reduction.Lookup.versions_lookupDisjunct
+          exact (FormulaCalculus.Reduction.Locality.versions_lookupDisjunct
             _ _ chis H).
       Qed.
 
       Theorem dependees_lookupDisjunct : forall Y_x R D chis (i : Version.t),
           Reduced.PackageSet.In (Name.Disjunct chis, i) (reduceReal Y_x R D) ->
           Reduced.dependees (reduceDeps Y_x R D) (Name.Disjunct chis, i) =
-          match FormulaCalculus.Reduction.Lookup.disjAlt chis i with
+          match FormulaCalculus.Reduction.Locality.disjAlt chis i with
           | Some chi =>
               Reduced.dependees
                 (FormulaCalculus.Reduction.encode
@@ -959,13 +959,13 @@ Module VariableFormula (N V : UsualOrderedType)
           end.
       Proof.
         intros Y_x R D chis i H; unfold reduceDeps.
-        rewrite (FormulaCalculus.Reduction.Lookup.dependees_lookupDisjunct _
+        rewrite (FormulaCalculus.Reduction.Locality.dependees_lookupDisjunct _
           _ chis i H).
-        destruct (FormulaCalculus.Reduction.Lookup.disjAlt chis i) as [chi |];
+        destruct (FormulaCalculus.Reduction.Locality.disjAlt chis i) as [chi |];
           [| reflexivity].
         f_equal.
         refine (proj1
-          (FormulaCalculus.Reduction.Lookup.encode_agree_aux _ _ chi _) _).
+          (FormulaCalculus.Reduction.Locality.encode_agree_aux _ _ chi _) _).
         intros n _; apply versions_liftReal.
       Qed.
 
@@ -975,7 +975,7 @@ Module VariableFormula (N V : UsualOrderedType)
             (reduceReal Y_x R' D') ->
           (forall p psi m, DependencyRel.In (p, psi) D' ->
              FormulaCalculus.Reduction.NSet.In m
-               (FormulaCalculus.Reduction.Lookup.negNames
+               (FormulaCalculus.Reduction.Locality.negNames
                  (liftFormula Y_x psi)) ->
              liftOracle Y_x Vq m = liftOracle Y_x (Source.versions R) m) ->
           Reduced.dependees (reduceDeps Y_x R D) (Name.Disjunct chis, i) =
@@ -983,7 +983,7 @@ Module VariableFormula (N V : UsualOrderedType)
       Proof.
         intros Y_x R D R' D' Vq chis i Hsub Hin HVq.
         unfold reduceDeps, reduceDepsBy.
-        apply (FormulaCalculus.Reduction.Lookup.dependees_lookupDisjunctBy _ _
+        apply (FormulaCalculus.Reduction.Locality.dependees_lookupDisjunctBy _ _
                  (liftReal Y_x R') (liftDeps Y_x D')).
         - intros e He; apply mem_liftDeps in He; apply mem_liftDeps.
           destruct He as [p [psi [Hd ->]]]; exists p, psi.
@@ -993,6 +993,6 @@ Module VariableFormula (N V : UsualOrderedType)
           destruct Hpsi' as [p [psi [Hf E]]]; injection E as _ ->.
           rewrite versions_liftReal; exact (HVq p psi n Hf Hn).
       Qed.
-    End Lookup.
+    End Locality.
   End Reduction.
 End VariableFormula.

@@ -428,7 +428,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         [apply tr_resolution; exact H | exact Hd].
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Definition AgreesAtKey (I' I : Inst) (a : N.t) : Prop :=
         forall m v,
           (SourceNameSet.In (a, m) (keysOf I') /\
@@ -461,7 +461,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
          ; Placement.inst_root := rootOccupant I |}.
 
       Theorem versions_lookupLocation : forall I I' depth l a,
-          Placement.Reduction.Lookup.Reached (tr I) depth
+          Placement.Reduction.Locality.Reached (tr I) depth
             (Placement.Reduction.Name.Location l a) ->
           AgreesAtKey I' I a ->
           Placement.Reduction.Reduced.versions (reduceReal I depth)
@@ -470,17 +470,18 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             (Placement.Reduction.Name.Location l a).
       Proof.
         intros I I' depth l a H Ha; unfold reduceReal.
-        rewrite (Placement.Reduction.Lookup.versions_lookupLocation _ _ _ _ H).
+        rewrite (Placement.Reduction.Locality.versions_lookupLocation
+                   _ _ _ _ H).
         unfold Placement.Reduction.versions,
-          Placement.Reduction.Lookup.nameSubInst, nameInst,
+          Placement.Reduction.Locality.nameSubInst, nameInst,
           tr, rootOccupant; cbn [Placement.inst_real].
-        rewrite Placement.Reduction.Lookup.versions_fibre,
+        rewrite Placement.Reduction.Locality.versions_fibre,
           (keyVersions_agree _ _ _ Ha).
         reflexivity.
       Qed.
 
       Theorem versions_lookupWalk : forall I I' depth l a,
-          Placement.Reduction.Lookup.Reached (tr I) depth
+          Placement.Reduction.Locality.Reached (tr I) depth
             (Placement.Reduction.Name.Walk l a) ->
           AgreesAtKey I' I a ->
           Placement.Reduction.Reduced.versions (reduceReal I depth)
@@ -489,11 +490,11 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             (Placement.Reduction.Name.Walk l a).
       Proof.
         intros I I' depth l a H Ha; unfold reduceReal.
-        rewrite (Placement.Reduction.Lookup.versions_lookupWalk _ _ _ _ H).
+        rewrite (Placement.Reduction.Locality.versions_lookupWalk _ _ _ _ H).
         unfold Placement.Reduction.versions,
-          Placement.Reduction.Lookup.nameSubInst, nameInst,
+          Placement.Reduction.Locality.nameSubInst, nameInst,
           tr, rootOccupant; cbn [Placement.inst_real].
-        rewrite Placement.Reduction.Lookup.versions_fibre,
+        rewrite Placement.Reduction.Locality.versions_fibre,
           (keyVersions_agree _ _ _ Ha).
         reflexivity.
       Qed.
@@ -508,7 +509,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Qed.
 
       Theorem versions_lookupLocation_sub : forall I I' depth l a,
-          Placement.Reduction.Lookup.Reached (tr I) depth
+          Placement.Reduction.Locality.Reached (tr I) depth
             (Placement.Reduction.Name.Location l a) ->
           SubAtKey I' I a ->
           Placement.Reduction.Reduced.VSet.Subset
@@ -527,7 +528,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Qed.
 
       Theorem versions_lookupWalk_sub : forall I I' depth l a,
-          Placement.Reduction.Lookup.Reached (tr I) depth
+          Placement.Reduction.Locality.Reached (tr I) depth
             (Placement.Reduction.Name.Walk l a) ->
           SubAtKey I' I a ->
           Placement.Reduction.Reduced.VSet.Subset
@@ -599,7 +600,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             (Placement.Reduction.Name.Walk l a, w).
       Proof.
         intros I depth l a w H.
-        exact (Placement.Reduction.Lookup.dependees_lookupWalk _ _ _ _ _ H).
+        exact (Placement.Reduction.Locality.dependees_lookupWalk _ _ _ _ _ H).
       Qed.
 
       Theorem dependees_lookupAbsent : forall I depth l a,
@@ -608,7 +609,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
               Placement.Reduction.Version.Bot) =
           Placement.Reduction.Reduced.DependeeSet.empty.
       Proof. intros;
-        apply Placement.Reduction.Lookup.dependees_lookupAbsent. Qed.
+        apply Placement.Reduction.Locality.dependees_lookupAbsent. Qed.
 
       Definition AgreesAtName (I' I : Inst) (m : N.t) : Prop :=
         forall u, RealPackageSet.In (m, u) (inst_real I') <->
@@ -912,6 +913,6 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           intros theta _; cbn beta iota; rewrite RealPackageEqb.eqb_refl;
             reflexivity.
       Qed.
-    End Lookup.
+    End Locality.
   End Reduction.
 End NpmPlacement.

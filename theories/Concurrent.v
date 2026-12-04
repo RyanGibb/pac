@@ -825,7 +825,7 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
       split; [intros [H _]; exact H | intro H; exact (conj H (Hdep _ _ _ _ H))].
     Qed.
 
-    Module Lookup.
+    Module Locality.
       Lemma reduceDeps_mono : forall D D' g (y : Reduced.DependencyElt.t),
           Source.DependencyRel.Subset D' D ->
           Reduced.DependencyRel.In y (reduceDeps D' g) ->
@@ -927,7 +927,7 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
         apply mem_reduceDeps in H; inversion H.
       Qed.
 
-    End Lookup.
+    End Locality.
   End Reduction.
 
 End Concurrent.

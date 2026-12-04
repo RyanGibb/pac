@@ -22,7 +22,7 @@ module type EXAMPLE = sig
   val decode : (name * version) list -> unit
 end
 
-(* The lookup theorems hold only of packages versions answered. *)
+(* The locality theorems hold only of packages versions answered. *)
 let unasked () = invalid_arg "dependees of a version no lookup answers"
 let str = Format.pp_print_string
 let set l = "{" ^ String.concat ", " l ^ "}"
@@ -119,7 +119,7 @@ end
 module Conflict_class = struct
   module M = E.ConflictClass (S) (S)
   module R = M.Reduction
-  module L = R.Lookup
+  module L = R.Locality
 
   type name = R.Name.t
   type version = R.Version.t
@@ -191,7 +191,7 @@ end
 module Conflict = struct
   module M = E.Conflict (S) (S)
   module R = M.Reduction
-  module L = R.Lookup
+  module L = R.Locality
 
   type name = string
   type version = R.Version.t
@@ -241,7 +241,7 @@ end
 module Concurrent = struct
   module M = E.Concurrent (S) (S) (S)
   module R = M.Reduction
-  module L = R.Lookup
+  module L = R.Locality
 
   type name = R.Name.t
   type version = R.Version.t
@@ -324,7 +324,7 @@ end
 module Peer = struct
   module M = E.PeerDependency (S) (S) (S)
   module R = M.Reduction
-  module L = R.Lookup
+  module L = R.Locality
   module CR = M.Concurrent.Reduction
 
   type name = R.Name.t
@@ -354,7 +354,7 @@ module Peer = struct
       | R.Name.Granular (m, w) ->
           R.Reduced.versions
             (R.reduceReal
-               (CR.Lookup.granFibre g r m w)
+               (CR.Locality.granFibre g r m w)
                M.Source.DependencyRel.empty M.PeerDependencyRel.empty g)
             n
       | R.Name.Intermediate (m, v, o) ->
@@ -399,7 +399,7 @@ end
 module Visibility = struct
   module M = E.Visibility (S) (S)
   module R = M.Reduction
-  module L = R.Lookup
+  module L = R.Locality
 
   type name = R.Name.t
   type version = string
@@ -491,7 +491,7 @@ end
 module Features = struct
   module M = E.Feature (S) (S) (S)
   module R = M.Reduction
-  module L = R.Lookup
+  module L = R.Locality
 
   type name = R.Name.t
   type version = string
@@ -582,7 +582,7 @@ let spine form fs = "<" ^ String.concat " ∨ " (List.map form fs) ^ ">"
 module Package_formula = struct
   module M = E.PackageFormula (S) (S)
   module R = M.Reduction
-  module L = R.Lookup
+  module L = R.Locality
 
   type name = R.Name.t
   type version = R.Version.t
@@ -664,7 +664,7 @@ module Variable_formula = struct
   module M = E.VariableFormula (S) (S) (X) (S)
   module PF = M.FormulaCalculus
   module R = M.Reduction
-  module L = R.Lookup
+  module L = R.Locality
 
   type name = R.Name.t
   type version = R.Version.t
@@ -730,7 +730,7 @@ module Variable_formula = struct
       | R.Name.Orig (E.Inl _), R.Version.Bot | R.Name.Orig (E.Inr _), _ ->
           R.Reduced.DependeeSet.empty
       | R.Name.Disjunct fs, i -> (
-          match PF.Reduction.Lookup.disjAlt fs i with
+          match PF.Reduction.Locality.disjAlt fs i with
           | Some g ->
               R.Reduced.dependees
                 (PF.Reduction.encode
@@ -755,7 +755,7 @@ end
 module Virtual = struct
   module M = E.Virtual (S) (S)
   module R = M.Reduction
-  module L = R.Lookup
+  module L = R.Locality
 
   type name = R.Name.t
   type version = R.Version.t
@@ -845,7 +845,7 @@ module Concurrent_features = struct
   module M = E.ConcurrentFeature (S) (S) (S) (S)
   module F = M.Feature
   module R = M.Reduction
-  module L = R.Lookup
+  module L = R.Locality
 
   type name = R.Name.t
   type version = string
@@ -921,7 +921,7 @@ module Concurrent_features = struct
       | R.Name.GranularFeaturePackage (m, x, w) ->
           R.Reduced.versions
             (R.reduceReal (L.granFibre g r m w)
-               (F.Reduction.Lookup.supportFibre sup m x)
+               (F.Reduction.Locality.supportFibre sup m x)
                F.ParameterisedDependencyRel.empty
                F.AdditionalDependencyRel.empty g)
             n
@@ -1004,7 +1004,7 @@ end
 module Placement = struct
   module M = E.Placement (S) (S)
   module R = M.Reduction
-  module L = R.Lookup
+  module L = R.Locality
 
   type name = R.Name.t
   type version = R.Version.t
@@ -1091,7 +1091,7 @@ module Npm_placement = struct
       end)
 
   module R = M.Placement.Reduction
-  module L = M.Reduction.Lookup
+  module L = M.Reduction.Locality
 
   type name = R.Name.t
   type version = R.Version.t

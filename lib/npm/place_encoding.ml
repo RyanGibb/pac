@@ -26,7 +26,7 @@ module type S = sig
   module Placement = NpmPlacement.Placement
   module Reduction = Placement.Reduction
   module Reduced = Reduction.Reduced
-  module ReductionLookup = NpmPlacement.Reduction.Lookup
+  module ReductionLocality = NpmPlacement.Reduction.Locality
 
   val xrange : Npm_version.range -> NpmPlacement.coq_Range
   val lock_path : string list -> string
@@ -87,7 +87,7 @@ module Make () = struct
   module Placement = NpmPlacement.Placement
   module Reduction = Placement.Reduction
   module Reduced = Reduction.Reduced
-  module ReductionLookup = NpmPlacement.Reduction.Lookup
+  module ReductionLocality = NpmPlacement.Reduction.Locality
 
   (* NpmPlacement's ranges are its own type, as each application of Semver
      makes one *)

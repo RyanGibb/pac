@@ -1498,7 +1498,7 @@ Module Debian (N V : UsualOrderedType).
         rewrite (Huniq n1 v1 v2 Hp1 Hp2); reflexivity.
     Qed.
 
-    Module Lookup.
+    Module Locality.
 
       Module SOcn := SetOps DependencyElt N DependencyRel NSet.
       Definition atomNames (D : DependencyRel.t) (p : Package.t) : NSet.t :=
@@ -1957,7 +1957,7 @@ Module Debian (N V : UsualOrderedType).
           end.
       Proof. intros I n phi v; destruct v; reflexivity. Qed.
 
-    End Lookup.
+    End Locality.
 
     Theorem debian_retraction : forall I S,
         debianResolution (coreResolution I S) = S.
