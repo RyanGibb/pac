@@ -1,4 +1,4 @@
-From Stdlib Require Import MSets.
+From Stdlib Require Import MSets List Sorted.
 From PackageCalculus Require Import Prelude Core.
 
 Create HintDb cmp_vers.
@@ -339,5 +339,285 @@ Module VersionFormula (N V : UsualOrderedType).
       Qed.
 
     End Locality.
+
+    Module Lifting.
+      Module VOrd := VFacts.Facts.
+
+      Definition InRange (lo hi v : V.t) : Prop :=
+        ~ V.lt v lo /\ ~ V.lt hi v.
+
+      Definition rangeFormula (lo hi : V.t) : Formula :=
+        if V.eq_dec lo hi then FCmp OpEq lo
+        else FConj (FCmp OpGe lo) (FCmp OpLe hi).
+
+      Fixpoint disjoin (phis : list Formula) : Formula :=
+        match phis with
+        | nil => FBot
+        | phi :: nil => phi
+        | phi :: phis' => FDisj phi (disjoin phis')
+        end.
+
+      Fixpoint ranges (vs : VSet.t) (l : list V.t) (cur : option (V.t * V.t))
+          : list (V.t * V.t) :=
+        match l with
+        | nil => match cur with Some r => r :: nil | None => nil end
+        | v :: l' =>
+            if VSet.mem v vs then
+              ranges vs l'
+                (Some (match cur with Some (lo, _) => (lo, v) | None => (v, v)
+                       end))
+            else
+              match cur with
+              | Some r => r :: ranges vs l' None
+              | None => ranges vs l' None
+              end
+        end.
+
+      Definition rangesFormula (Vn vs : VSet.t) : Formula :=
+        disjoin (List.map (fun '(lo, hi) => rangeFormula lo hi)
+                   (ranges vs (VSet.elements Vn) None)).
+
+      Module SOld :=
+        SetOps Source.DependencyElt DependencyElt Source.DependencyRel
+        DependencyRel.
+      Definition liftDeps (R : PackageSet.t) (D : Source.DependencyRel.t) :
+          DependencyRel.t :=
+        SOld.map (fun '(p, (m, vs)) =>
+          (p, (m, rangesFormula (Source.versions R m) vs))) D.
+
+      Module SOrr :=
+        SetOps Source.DependencyElt Source.DependencyElt Source.DependencyRel
+        Source.DependencyRel.
+      Definition restrictReal (R : PackageSet.t) (D : Source.DependencyRel.t) :
+          Source.DependencyRel.t :=
+        SOrr.map (fun '(p, (m, vs)) =>
+          (p, (m, VSet.inter vs (Source.versions R m)))) D.
+
+      Lemma cmpOpEval_ge : forall v c,
+          cmpOpEval OpGe v c = true <-> ~ V.lt v c.
+      Proof.
+        intros v c; unfold cmpOpEval, cmpOpEvalBy.
+        destruct (V.compare_spec v c) as [E | L | G]; split; intro H;
+          try reflexivity; try discriminate H.
+        - change (v = c) in E; subst c; apply VOrd.lt_irrefl.
+        - contradiction.
+        - intro H'; exact (VOrd.lt_irrefl (VOrd.lt_trans G H')).
+      Qed.
+
+      Lemma cmpOpEval_le : forall v c,
+          cmpOpEval OpLe v c = true <-> ~ V.lt c v.
+      Proof.
+        intros v c; unfold cmpOpEval, cmpOpEvalBy.
+        destruct (V.compare_spec v c) as [E | L | G]; split; intro H;
+          try reflexivity; try discriminate H.
+        - change (v = c) in E; subst c; apply VOrd.lt_irrefl.
+        - intro H'; exact (VOrd.lt_irrefl (VOrd.lt_trans L H')).
+        - contradiction.
+      Qed.
+
+      Lemma cmpOpEval_eq : forall v c,
+          cmpOpEval OpEq v c = true <-> v = c.
+      Proof.
+        intros v c; unfold cmpOpEval, cmpOpEvalBy.
+        destruct (V.compare_spec v c) as [E | L | G]; split; intro H;
+          try reflexivity; try discriminate H.
+        - exact E.
+        - subst c; exfalso; exact (VOrd.lt_irrefl L).
+        - subst c; exfalso; exact (VOrd.lt_irrefl G).
+      Qed.
+
+      Lemma sat_rangeFormula : forall lo hi v,
+          Satisfies v (rangeFormula lo hi) <-> InRange lo hi v.
+      Proof.
+        intros lo hi v; unfold rangeFormula, InRange.
+        destruct (V.eq_dec lo hi) as [<- | _]; cbn [Satisfies].
+        - rewrite cmpOpEval_eq; split;
+            [intros ->; split; apply VOrd.lt_irrefl | intros [H1 H2]].
+          destruct (V.compare_spec v lo) as [E | L | G];
+            [exact E | contradiction | contradiction].
+        - rewrite cmpOpEval_ge, cmpOpEval_le; reflexivity.
+      Qed.
+
+      Lemma sat_disjoin : forall v phis,
+          Satisfies v (disjoin phis) <->
+          exists phi, List.In phi phis /\ Satisfies v phi.
+      Proof.
+        intros v phis; induction phis as [| phi phis IH].
+        - cbn; split; [intros [] | intros [phi [[] _]]].
+        - destruct phis as [| phi' phis'].
+          + cbn [disjoin]; split.
+            * intro Hs; exists phi; split; [left; reflexivity | exact Hs].
+            * intros [psi [Hin Hs]]; destruct Hin as [<- | []]; exact Hs.
+          + cbn [disjoin Satisfies]; rewrite IH; split.
+            * intros [H | [psi [Hin Hs]]];
+                [exists phi; split; [left |]; auto
+                | exists psi; split; [right |]; auto].
+            * intros [psi [Hin H]]; destruct Hin as [<- | Hin];
+                [left; exact H |].
+              right; exists psi; auto.
+      Qed.
+
+      Definition Covered (rs : list (V.t * V.t)) (v : V.t) : Prop :=
+        exists lo hi, List.In (lo, hi) rs /\ InRange lo hi v.
+
+      Lemma sat_rangesFormula : forall Vn vs v,
+          Satisfies v (rangesFormula Vn vs) <->
+          Covered (ranges vs (VSet.elements Vn) None) v.
+      Proof.
+        intros Vn vs v; unfold rangesFormula; rewrite sat_disjoin; split.
+        - intros [phi [Hin Hs]]; apply in_map_iff in Hin.
+          destruct Hin as [[lo hi] [<- Hin]]; apply sat_rangeFormula in Hs.
+          exists lo, hi; auto.
+        - intros [lo [hi [Hin Hr]]]; exists (rangeFormula lo hi); split.
+          + apply in_map_iff; exists (lo, hi); auto.
+          + apply sat_rangeFormula; exact Hr.
+      Qed.
+
+      Lemma sorted_head : forall v l,
+          Sorted V.lt (v :: l) -> forall x, List.In x l -> V.lt v x.
+      Proof.
+        intros v l Hs; apply Sorted_extends in Hs;
+          [| intros a b c; apply VOrd.lt_trans].
+        apply Forall_forall; exact Hs.
+      Qed.
+
+      Lemma ranges_good : forall vs (Rep : V.t -> Prop) l cur,
+          Sorted V.lt l ->
+          (forall w x, Rep w -> List.In x l -> ~ V.lt w x -> List.In w l) ->
+          match cur with
+          | Some (lo, hi) =>
+              (forall w, Rep w -> InRange lo hi w -> VSet.In w vs) /\
+              (forall w, Rep w -> V.lt hi w -> List.In w l)
+          | None => True
+          end ->
+          forall lo hi, List.In (lo, hi) (ranges vs l cur) ->
+          forall w, Rep w -> InRange lo hi w -> VSet.In w vs.
+      Proof.
+        intros vs Rep l; induction l as [| v l IH];
+          intros cur Hs Hup Hcur lo hi Hin.
+        - destruct cur as [[lo' hi'] |]; cbn in Hin; [| destruct Hin].
+          destruct Hin as [E | []]; injection E as <- <-; exact (proj1 Hcur).
+        - assert (Hlt := sorted_head v l Hs).
+          apply Sorted_inv in Hs; destruct Hs as [Hs _].
+          assert (Hup' : forall w x, Rep w -> List.In x l -> ~ V.lt w x ->
+                           List.In w l).
+          { intros w x Hw Hx Hwx.
+            destruct (Hup w x Hw (or_intror Hx) Hwx) as [<- | H]; [| exact H].
+            exfalso; exact (Hwx (Hlt x Hx)). }
+          assert (Habove : forall w, Rep w -> V.lt v w -> List.In w l).
+          { intros w Hw Hvw.
+            assert (Hwv : ~ V.lt w v)
+              by (intro H; exact (VOrd.lt_irrefl (VOrd.lt_trans H Hvw))).
+            destruct (Hup w v Hw (or_introl eq_refl) Hwv) as [<- | H];
+              [exfalso; exact (VOrd.lt_irrefl Hvw) | exact H]. }
+          cbn [ranges] in Hin; destruct (VSet.mem v vs) eqn:Hm.
+          + apply VSet.mem_spec in Hm.
+            refine (IH _ Hs Hup' _ lo hi Hin).
+            destruct cur as [[lo' hi'] |]; (split; [| exact Habove]).
+            * intros w Hw [H1 H2]; destruct Hcur as [Hgood Hab].
+              destruct (VOrd.lt_dec hi' w) as [Hhw | Hhw];
+                [| exact (Hgood w Hw (conj H1 Hhw))].
+              destruct (Hab w Hw Hhw) as [<- | Hwl]; [exact Hm |].
+              exfalso; exact (H2 (Hlt w Hwl)).
+            * intros w Hw [H1 H2].
+              destruct (V.compare_spec w v) as [E | L | G];
+                [subst w; exact Hm | contradiction | contradiction].
+          + destruct cur as [[lo' hi'] |].
+            * destruct Hin as [E | Hin];
+                [injection E as <- <-; exact (proj1 Hcur) |].
+              exact (IH None Hs Hup' I lo hi Hin).
+            * exact (IH None Hs Hup' I lo hi Hin).
+      Qed.
+
+      Lemma ranges_complete : forall vs l cur,
+          Sorted V.lt l ->
+          match cur with
+          | Some (lo, hi) =>
+              ~ V.lt hi lo /\ (forall x, List.In x l -> V.lt hi x)
+          | None => True
+          end ->
+          (forall w, List.In w l -> VSet.In w vs ->
+             Covered (ranges vs l cur) w) /\
+          (forall lo hi, cur = Some (lo, hi) ->
+             exists hi', List.In (lo, hi') (ranges vs l cur) /\ ~ V.lt hi' hi).
+      Proof.
+        intros vs l; induction l as [| v l IH]; intros cur Hs Hcur.
+        - split; [intros w [] |].
+          intros lo hi ->; exists hi; split;
+            [left; reflexivity | apply VOrd.lt_irrefl].
+        - assert (Hlt := sorted_head v l Hs).
+          apply Sorted_inv in Hs; destruct Hs as [Hs _].
+          cbn [ranges]; destruct (VSet.mem v vs) eqn:Hm.
+          + destruct cur as [[lo hi] |].
+            * destruct Hcur as [Hlh Hhx].
+              assert (Hhv := Hhx v (or_introl eq_refl)).
+              assert (Hvl : ~ V.lt v lo)
+                by (intro H; exact (Hlh (VOrd.lt_trans Hhv H))).
+              destruct (IH (Some (lo, v)) Hs (conj Hvl Hlt)) as [IH1 IH2].
+              destruct (IH2 lo v eq_refl) as [hi' [Hin Hle]].
+              split.
+              -- intros w [<- | Hw] Hwv; [| exact (IH1 w Hw Hwv)].
+                 exists lo, hi'; split; [exact Hin | split; assumption].
+              -- intros lo0 hi0 E; injection E as <- <-.
+                 exists hi'; split; [exact Hin |].
+                 intro H; exact (Hle (VOrd.lt_trans H Hhv)).
+            * destruct (IH (Some (v, v)) Hs (conj (@VOrd.lt_irrefl v) Hlt))
+                as [IH1 IH2].
+              destruct (IH2 v v eq_refl) as [hi' [Hin Hle]].
+              split; [| intros lo hi E; discriminate E].
+              intros w [<- | Hw] Hwv; [| exact (IH1 w Hw Hwv)].
+              exists v, hi'; split;
+                [exact Hin | split; [apply VOrd.lt_irrefl | exact Hle]].
+          + destruct (IH None Hs I) as [IH1 _].
+            split.
+            * intros w [<- | Hw] Hwv;
+                [apply VSet.mem_spec in Hwv; congruence |].
+              destruct (IH1 w Hw Hwv) as [lo [hi [Hin Hr]]].
+              exists lo, hi; split; [| exact Hr].
+              destruct cur as [r |]; [right; exact Hin | exact Hin].
+            * intros lo hi ->; exists hi; split;
+                [left; reflexivity | apply VOrd.lt_irrefl].
+      Qed.
+
+      Lemma eval_rangesFormula : forall Vn vs,
+          eval (rangesFormula Vn vs) Vn = VSet.inter vs Vn.
+      Proof.
+        intros Vn vs; apply VSet.ext; intro v.
+        rewrite mem_eval, VSet.inter_spec, sat_rangesFormula.
+        assert (Hs := VSet.elements_spec2 Vn).
+        assert (Hel : forall w, List.In w (VSet.elements Vn) <-> VSet.In w Vn).
+        { intro w; rewrite <- VSet.elements_spec1, SetoidList.InA_alt.
+          split; [intro H; exists w; split; [reflexivity | exact H] |].
+          intros [y [E H]]; assert (w = y) as -> by exact E; exact H. }
+        split.
+        - intros [Hv [lo [hi [Hin Hr]]]]; split; [| exact Hv].
+          refine (ranges_good vs (fun w => List.In w (VSet.elements Vn)) _ None
+                    Hs _ I lo hi Hin v (proj2 (Hel v) Hv) Hr).
+          intros w x Hw _ _; exact Hw.
+        - intros [Hvs Hv]; split; [exact Hv |].
+          exact (proj1 (ranges_complete vs _ None Hs I) v (proj2 (Hel v) Hv)
+                   Hvs).
+      Qed.
+
+      Theorem version_formula_lift_reduce : forall R D,
+          reduce R (liftDeps R D) = restrictReal R D.
+      Proof.
+        intros R D; apply Source.DependencyRel.ext; intros [p [n vs]].
+        rewrite mem_reduce; unfold restrictReal; rewrite SOrr.mem_map.
+        split.
+        - intros [phi [Hphi ->]].
+          unfold liftDeps in Hphi; apply SOld.mem_map in Hphi.
+          destruct Hphi as [[q [m ws]] [Hd E]]; cbn beta iota in E.
+          injection E as -> -> ->.
+          exists (q, (m, ws)); split; [exact Hd |].
+          cbn beta iota; rewrite eval_rangesFormula; reflexivity.
+        - intros [[q [m ws]] [Hd E]]; cbn beta iota in E.
+          injection E as -> -> ->.
+          exists (rangesFormula (Source.versions R m) ws); split.
+          + unfold liftDeps; apply SOld.mem_map.
+            exists (q, (m, ws)); split; [exact Hd | reflexivity].
+          + rewrite eval_rangesFormula; reflexivity.
+      Qed.
+    End Lifting.
   End Reduction.
 End VersionFormula.

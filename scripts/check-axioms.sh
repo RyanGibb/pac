@@ -47,6 +47,8 @@ Complexity.Reduction.three_sat_completeness
 Complexity.Reduction.three_sat_correct
 Complexity.Reduction.three_sat_soundness
 
+VersionFormula.Reduction.Lifting.liftDeps
+VersionFormula.Reduction.Lifting.version_formula_lift_reduce
 VersionFormula.Reduction.Locality.dependees_lookup
 VersionFormula.Reduction.Locality.reduce_glue
 VersionFormula.Reduction.Locality.versions_lookup
