@@ -530,5 +530,214 @@ Module Conflict (N V : UsualOrderedType).
           destruct q; unfold embedPkg in Hy; simpl in Hy; congruence.
       Qed.
     End Locality.
+
+    Module Lifting.
+      Module SOvv := SetOps VersionOT V Reduced.VSet VSet.
+      Definition decodeVS (ws : Reduced.VSet.t) : VSet.t :=
+        SOvv.filterMap (fun w => match w with
+                                 | Version.Orig v => Some v
+                                 | Version.Bot => None
+                                 end) ws.
+
+      Lemma mem_decodeVS : forall ws (v : V.t),
+          VSet.In v (decodeVS ws) <-> Reduced.VSet.In (Version.Orig v) ws.
+      Proof.
+        intros ws v; unfold decodeVS; rewrite SOvv.mem_filterMap; split.
+        - intros [[u | ] [Hw E]]; [injection E as ->; exact Hw | discriminate].
+        - intro H; exists (Version.Orig v); split; [exact H | reflexivity].
+      Qed.
+
+      Definition liftReal (R' : Reduced.PackageSet.t) : PackageSet.t :=
+        conflictResolution R'.
+
+      Definition tryInvDep (e : Reduced.DependencyElt.t) :
+          option Source.DependencyElt.t :=
+        match e with
+        | ((n, Version.Orig v), (m, ws)) =>
+            if Reduced.VSet.mem Version.Bot ws then None
+            else Some ((n, v), (m, decodeVS ws))
+        | _ => None
+        end.
+
+      Definition tryInvConf (R : PackageSet.t) (e : Reduced.DependencyElt.t) :
+          option ConflictElt.t :=
+        match e with
+        | ((n, Version.Orig v), (m, ws)) =>
+            if Reduced.VSet.mem Version.Bot ws
+            then Some ((n, v), (m, VSet.diff (Source.versions R m)
+                                     (decodeVS ws)))
+            else None
+        | _ => None
+        end.
+
+      Module SOtdd :=
+        SetOps Reduced.DependencyElt Source.DependencyElt
+          Reduced.DependencyRel Source.DependencyRel.
+      Definition liftDeps (D' : Reduced.DependencyRel.t) :
+          Source.DependencyRel.t :=
+        SOtdd.filterMap tryInvDep D'.
+
+      Module SOtdc :=
+        SetOps Reduced.DependencyElt ConflictElt Reduced.DependencyRel
+          ConflictRel.
+      Definition liftConf (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) : ConflictRel.t :=
+        SOtdc.filterMap (tryInvConf (liftReal R')) D'.
+
+      Definition lift (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) :
+          PackageSet.t * Source.DependencyRel.t * ConflictRel.t :=
+        (liftReal R', liftDeps D', liftConf R' D').
+
+      Module SOcc := SetOps ConflictElt ConflictElt ConflictRel ConflictRel.
+      Definition restrictReal (R : PackageSet.t) (G : ConflictRel.t) :
+          ConflictRel.t :=
+        SOcc.map (fun '(p, (n, vs)) =>
+            (p, (n, VSet.inter vs (Source.versions R n)))) G.
+
+      Lemma decodeVS_embedVS : forall vs, decodeVS (embedVS vs) = vs.
+      Proof.
+        intro vs; apply VSet.ext; intro v.
+        rewrite mem_decodeVS; unfold embedVS; rewrite SOvt.mem_map; split.
+        - intros [u [Hu E]]; injection E as ->; exact Hu.
+        - intro H; exists v; auto.
+      Qed.
+
+      Lemma decodeVS_complementVS : forall R n vs,
+          decodeVS (complementVS R n vs) =
+          VSet.diff (Source.versions R n) vs.
+      Proof.
+        intros R n vs; apply VSet.ext; intro v.
+        rewrite mem_decodeVS, mem_complementVS, VSet.diff_spec,
+          Source.mem_versions.
+        split.
+        - intros [E | [u [HR [Hu E]]]]; [discriminate E |].
+          injection E as ->; auto.
+        - intros [HR Hv]; right; exists v; auto.
+      Qed.
+
+      Lemma bot_embedVS : forall vs,
+          Reduced.VSet.mem Version.Bot (embedVS vs) = false.
+      Proof.
+        intro vs; apply Bool.not_true_iff_false.
+        rewrite Reduced.VSet.mem_spec; unfold embedVS; rewrite SOvt.mem_map.
+        intros [v [_ E]]; discriminate E.
+      Qed.
+
+      Lemma bot_complementVS : forall R n vs,
+          Reduced.VSet.mem Version.Bot (complementVS R n vs) = true.
+      Proof.
+        intros R n vs; apply Reduced.VSet.mem_spec, mem_complementVS; left;
+          reflexivity.
+      Qed.
+
+      Lemma tryInvDep_origEdge : forall p n vs,
+          tryInvDep (embedPkg p, (n, embedVS vs)) = Some (p, (n, vs)).
+      Proof.
+        intros [m u] n vs; unfold tryInvDep, embedPkg; cbn [fst snd].
+        rewrite bot_embedVS, decodeVS_embedVS; reflexivity.
+      Qed.
+
+      Lemma tryInvDep_conflictEdge : forall R p n vs,
+          tryInvDep (embedPkg p, (n, complementVS R n vs)) = None.
+      Proof.
+        intros R [m u] n vs; unfold tryInvDep, embedPkg; cbn [fst snd].
+        rewrite bot_complementVS; reflexivity.
+      Qed.
+
+      Lemma tryInvConf_origEdge : forall R0 p n vs,
+          tryInvConf R0 (embedPkg p, (n, embedVS vs)) = None.
+      Proof.
+        intros R0 [m u] n vs; unfold tryInvConf, embedPkg; cbn [fst snd].
+        rewrite bot_embedVS; reflexivity.
+      Qed.
+
+      Lemma tryInvConf_conflictEdge : forall R p n vs,
+          tryInvConf R (embedPkg p, (n, complementVS R n vs)) =
+          Some (p, (n, VSet.inter vs (Source.versions R n))).
+      Proof.
+        intros R [m u] n vs; unfold tryInvConf, embedPkg; cbn [fst snd].
+        rewrite bot_complementVS, decodeVS_complementVS; do 3 f_equal.
+        apply VSet.ext; intro v.
+        rewrite VSet.diff_spec, VSet.diff_spec, VSet.inter_spec.
+        destruct (VSet.mem v vs) eqn:E;
+          [apply VSet.mem_spec in E
+          | apply Bool.not_true_iff_false in E; rewrite VSet.mem_spec in E];
+          tauto.
+      Qed.
+
+      Theorem liftReal_reduceReal : forall R D G,
+          liftReal (reduceReal R D G) = R.
+      Proof.
+        intros R D G; apply PackageSet.ext; intro p.
+        unfold liftReal; rewrite mem_conflictResolution.
+        split; [apply embedPkg_mem_real |].
+        intro H; apply mem_reduceReal; left; exists p; auto.
+      Qed.
+
+      Theorem liftDeps_reduceDeps : forall R D G,
+          liftDeps (reduceDeps R D G) = D.
+      Proof.
+        intros R D G; apply Source.DependencyRel.ext; intros [p [n vs]].
+        unfold liftDeps; rewrite SOtdd.mem_filterMap; split.
+        - intros [e [He Hf]]; apply mem_reduceDeps in He.
+          destruct He as [[q [m [us [HD ->]]]] | [q [m [us [HG ->]]]]].
+          + rewrite tryInvDep_origEdge in Hf; injection Hf as -> -> ->.
+            exact HD.
+          + rewrite tryInvDep_conflictEdge in Hf; discriminate Hf.
+        - intro HD; exists (embedPkg p, (n, embedVS vs)); split;
+            [| apply tryInvDep_origEdge].
+          apply mem_reduceDeps; left; exists p, n, vs; auto.
+      Qed.
+
+      Theorem liftConf_reduceDeps : forall R D G,
+          liftConf (reduceReal R D G) (reduceDeps R D G) = restrictReal R G.
+      Proof.
+        intros R D G; unfold liftConf; rewrite liftReal_reduceReal.
+        apply ConflictRel.ext; intros [p [n vs]].
+        rewrite SOtdc.mem_filterMap; unfold restrictReal; rewrite SOcc.mem_map.
+        split.
+        - intros [e [He Hf]]; apply mem_reduceDeps in He.
+          destruct He as [[q [m [us [HD ->]]]] | [q [m [us [HG ->]]]]].
+          + rewrite tryInvConf_origEdge in Hf; discriminate Hf.
+          + rewrite tryInvConf_conflictEdge in Hf; injection Hf as <- <- <-.
+            exists (q, (m, us)); auto.
+        - intros [[q [m us]] [HG E]]; cbn beta iota in E.
+          injection E as -> -> ->.
+          exists (embedPkg q, (m, complementVS R m us)); split;
+            [| apply tryInvConf_conflictEdge].
+          apply mem_reduceDeps; right; exists q, m, us; auto.
+      Qed.
+
+      Theorem conflict_lift_reduce : forall R D G,
+          lift (reduceReal R D G) (reduceDeps R D G) =
+          (R, D, restrictReal R G).
+      Proof.
+        intros R D G; unfold lift.
+        rewrite liftReal_reduceReal, liftDeps_reduceDeps, liftConf_reduceDeps.
+        reflexivity.
+      Qed.
+
+      Theorem restrictReal_resolution_iff : forall R D G r S,
+          IsResolution R D (restrictReal R G) r S <-> IsResolution R D G r S.
+      Proof.
+        intros R D G r S; split; intros [Hcore Havoid];
+          constructor; try exact Hcore.
+        - intros p Hp n vs HG [v [Hv HvS]].
+          apply (Havoid p Hp n (VSet.inter vs (Source.versions R n))).
+          + unfold restrictReal; apply SOcc.mem_map.
+            exists (p, (n, vs)); auto.
+          + exists v; split; [| exact HvS].
+            apply VSet.inter_spec; split; [exact Hv |].
+            apply Source.mem_versions.
+            exact (Source.res_subset _ _ _ _ Hcore _ HvS).
+        - intros p Hp n vs' HG [v [Hv HvS]].
+          unfold restrictReal in HG; apply SOcc.mem_map in HG.
+          destruct HG as [[q [m vs]] [HG E]]; cbn beta iota in E.
+          injection E as <- <- ->.
+          apply VSet.inter_spec in Hv; destruct Hv as [Hv _].
+          exact (Havoid p Hp n vs HG (ex_intro _ v (conj Hv HvS))).
+      Qed.
+    End Lifting.
   End Reduction.
 End Conflict.

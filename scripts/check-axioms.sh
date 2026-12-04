@@ -55,6 +55,12 @@ VersionFormula.Reduction.Locality.versions_lookup
 VersionFormula.Reduction.reduce
 VersionFormula.Reduction.version_formula_correct
 
+Conflict.Reduction.Lifting.conflict_lift_reduce
+Conflict.Reduction.Lifting.lift
+Conflict.Reduction.Lifting.liftConf_reduceDeps
+Conflict.Reduction.Lifting.liftDeps_reduceDeps
+Conflict.Reduction.Lifting.liftReal_reduceReal
+Conflict.Reduction.Lifting.restrictReal_resolution_iff
 Conflict.Reduction.Locality.dependees_lookupAbsent
 Conflict.Reduction.Locality.dependees_lookupOrig
 Conflict.Reduction.Locality.versions_lookupOrig
