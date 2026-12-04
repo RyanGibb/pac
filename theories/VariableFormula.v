@@ -994,5 +994,128 @@ Module VariableFormula (N V : UsualOrderedType)
           rewrite versions_liftReal; exact (HVq p psi n Hf Hn).
       Qed.
     End Locality.
+
+    Module Lifting.
+      Module FCLifting := FormulaCalculus.Reduction.Lifting.
+      Module AtomElt := PairUOT Package FormulaCalculus.PackageFormulaOT.
+      Module AtomRel := FSetUOT AtomElt.
+
+      Definition liftReal (R' : Reduced.PackageSet.t) : PackageSet.t :=
+        SOtp.filterMap tryInvPkg R'.
+
+      Module SOal :=
+        SetOps FormulaCalculus.DependencyElt AtomElt
+        FormulaCalculus.DependencyRel AtomRel.
+      Definition liftAtoms (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) : AtomRel.t :=
+        SOal.filterMap (fun '(q, chi) =>
+            match q with
+            | (inl m, inl v) => Some ((m, v), chi)
+            | _ => None
+            end) (FCLifting.liftAtoms R' D').
+
+      Module SOda := SetOps DependencyElt AtomElt DependencyRel AtomRel.
+      Module SOfa :=
+        SetOps FormulaCalculus.PackageFormulaOT AtomElt
+        FormulaCalculus.PackageFormulaSet AtomRel.
+
+      Lemma mem_liftReal : forall R' (p : Package.t),
+          PackageSet.In p (liftReal R') <->
+          Reduced.PackageSet.In (embedPkg p) R'.
+      Proof.
+        unfold liftReal.
+        exact (SOtp.mem_filterMap_inv tryInvPkg embedPkg tryInvPkg_embed
+                 tryInvPkg_some).
+      Qed.
+
+      Theorem liftReal_reduceReal : forall Y_x R D,
+          liftReal (reduceReal Y_x R D) = R.
+      Proof.
+        intros Y_x R D; apply PackageSet.ext; intros [m v].
+        rewrite mem_liftReal; unfold reduceReal, embedPkg; split.
+        - intro H;
+            apply FormulaCalculus.Reduction.embedPkg_mem_reduceReal in H.
+          apply Reduction.mem_liftReal in H.
+          destruct H as [[n [u [Hp E]]] | [x [y [_ E]]]]; [| discriminate E].
+          injection E as -> ->; exact Hp.
+        - intro Hp; apply FormulaCalculus.Reduction.mem_reduceReal; left.
+          exists (liftPkg (m, v)); split; [| reflexivity].
+          apply Reduction.mem_liftReal; left; exists m, v; auto.
+      Qed.
+
+      Theorem liftAtoms_reduceDeps : forall Y_x R D,
+          liftAtoms (reduceReal Y_x R D) (reduceDeps Y_x R D) =
+          SOda.unionMap (fun '(p, psi) =>
+              SOfa.map (fun chi => (p, chi))
+                (FCLifting.atoms (liftOracle Y_x (Source.versions R))
+                   (liftFormula Y_x psi))) D.
+      Proof.
+        intros Y_x R D; apply AtomRel.ext; intros [[m v] chi].
+        assert (Ea := fun psi => proj1 (FCLifting.atoms_ext _ _ psi
+                                          (versions_liftReal Y_x R))).
+        unfold liftAtoms, reduceReal, reduceDeps.
+        rewrite FCLifting.liftAtoms_reduceDeps, SOal.mem_filterMap,
+          SOda.mem_unionMap.
+        split.
+        - intros [[q chi'] [Hin Hf]].
+          destruct q as [[m' | x] [v' | y]]; cbn beta iota in Hf;
+            try discriminate Hf.
+          injection Hf as -> -> ->.
+          apply FCLifting.SOda.mem_unionMap in Hin.
+          destruct Hin as [[p0 psi0] [Hd Hin]].
+          apply mem_liftDeps in Hd; destruct Hd as [p1 [psi [Hd E]]].
+          injection E as -> ->.
+          unfold FormulaCalculus.depEdges in Hin;
+            apply FormulaCalculus.SOfd.mem_map in Hin.
+          destruct Hin as [a [Ha E]]; destruct p1 as [m1 v1].
+          unfold liftPkg in E; cbn [fst snd] in E; injection E as -> -> ->.
+          exists ((m1, v1), psi); split; [exact Hd |].
+          apply SOfa.mem_map; exists a; split; [| reflexivity].
+          rewrite <- Ea; exact Ha.
+        - intros [[p1 psi] [Hd Hin]]; apply SOfa.mem_map in Hin.
+          destruct Hin as [a [Ha E]]; injection E as <- ->.
+          exists ((inl m, inl v), a); split; [| reflexivity].
+          apply FCLifting.SOda.mem_unionMap.
+          exists (liftPkg (m, v), liftFormula Y_x psi); split.
+          + apply mem_liftDeps; exists (m, v), psi; auto.
+          + unfold FormulaCalculus.depEdges; apply FormulaCalculus.SOfd.mem_map.
+            exists a; split; [rewrite Ea; exact Ha | reflexivity].
+      Qed.
+
+      Theorem variable_formula_lift_reduce : forall Y_x R D,
+          liftReal (reduceReal Y_x R D) = R /\
+          liftAtoms (reduceReal Y_x R D) (reduceDeps Y_x R D) =
+          SOda.unionMap (fun '(p, psi) =>
+              SOfa.map (fun chi => (p, chi))
+                (FCLifting.atoms (liftOracle Y_x (Source.versions R))
+                   (liftFormula Y_x psi))) D.
+      Proof.
+        intros Y_x R D; split;
+          [apply liftReal_reduceReal | apply liftAtoms_reduceDeps].
+      Qed.
+
+      Theorem satisfies_iff_atoms : forall Y_x R S sigma psi,
+          PackageSet.Subset S R -> (forall x, YSet.In (sigma x) (Y_x x)) ->
+          Satisfies S sigma psi <->
+          (forall chi, FormulaCalculus.PackageFormulaSet.In chi
+             (FCLifting.atoms (liftOracle Y_x (Source.versions R))
+                (liftFormula Y_x psi)) ->
+           FormulaCalculus.Satisfies (liftModel S sigma) chi).
+      Proof.
+        intros Y_x R S sigma psi Hsub Hs.
+        rewrite (satisfies_liftFormula Y_x S sigma psi Hs).
+        rewrite <- (proj1 (FCLifting.atoms_ext _ _ (liftFormula Y_x psi)
+                             (versions_liftReal Y_x R))).
+        apply (FCLifting.satisfies_iff_atoms (Reduction.liftReal Y_x R)).
+        - intros [[m | x] w] Hq; apply Reduction.mem_liftReal.
+          + apply mem_liftModel_inl in Hq; destruct Hq as [v [-> Hv]].
+            left; exists m, v; split; [exact (Hsub _ Hv) | reflexivity].
+          + apply mem_liftModel_inr in Hq; subst w.
+            right; exists x, (sigma x); auto.
+        - intros [m | x] _ Ha;
+            [cbv [Absent.hasAbsent] in Ha; discriminate Ha |].
+          exists (inr (sigma x)); intro w; apply mem_liftModel_inr.
+      Qed.
+    End Lifting.
   End Reduction.
 End VariableFormula.
