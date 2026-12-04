@@ -1440,6 +1440,29 @@ Module Virtual (N V : UsualOrderedType).
         rewrite liftReal_reduceReal, liftDeps_reduceDeps, liftProv_reduceDeps.
         reflexivity.
       Qed.
+
+      Lemma restrictReal_idem : forall R D,
+          restrictReal R (restrictReal R D) = restrictReal R D.
+      Proof.
+        intros R D; apply Source.DependencyRel.ext; intros [p [n vs]].
+        rewrite mem_restrictReal; split.
+        - intros (vs1 & H & ->); apply mem_restrictReal in H.
+          destruct H as (vs0 & H & ->); apply mem_restrictReal.
+          exists vs0; split; [exact H |].
+          apply VSet.ext; intro v; rewrite !VSet.inter_spec; tauto.
+        - intro H; exists vs; split; [exact H |].
+          apply mem_restrictReal in H; destruct H as (vs0 & _ & ->).
+          apply VSet.ext; intro v; rewrite !VSet.inter_spec; tauto.
+      Qed.
+
+      Theorem virtual_lift_reduce_idem : forall R D Pi,
+          fst (lift (reduceReal R (restrictReal R D) Pi)
+                 (reduceDeps R (restrictReal R D) Pi)) =
+          (R, restrictReal R D).
+      Proof.
+        intros R D Pi; rewrite virtual_lift_reduce, restrictReal_idem.
+        reflexivity.
+      Qed.
     End Lifting.
   End Reduction.
 

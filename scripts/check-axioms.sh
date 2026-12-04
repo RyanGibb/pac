@@ -223,6 +223,7 @@ Virtual.Reduction.Lifting.liftDeps_reduceDeps
 Virtual.Reduction.Lifting.liftProv_reduceDeps
 Virtual.Reduction.Lifting.liftReal_reduceReal
 Virtual.Reduction.Lifting.virtual_lift_reduce
+Virtual.Reduction.Lifting.virtual_lift_reduce_idem
 Virtual.Reduction.Locality.dependees_lookupOrig
 Virtual.Reduction.Locality.dependees_lookupSelector
 Virtual.Reduction.Locality.versions_lookupOrig
