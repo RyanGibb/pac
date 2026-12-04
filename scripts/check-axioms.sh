@@ -107,6 +107,11 @@ Concurrent.Reduction.reduceDepsSplitEntry
 Concurrent.Reduction.reduceDepsSplitFanout
 Concurrent.Reduction.reduceReal
 
+PeerDependency.Reduction.Lifting.lift
+PeerDependency.Reduction.Lifting.liftDeps_reduceDeps
+PeerDependency.Reduction.Lifting.liftPeer_reduceDeps
+PeerDependency.Reduction.Lifting.liftReal_reduceReal
+PeerDependency.Reduction.Lifting.peer_lift_reduce
 PeerDependency.Reduction.Locality.dependees_lookupGranular
 PeerDependency.Reduction.Locality.dependees_lookupIntermediate
 PeerDependency.Reduction.Locality.dependees_lookupIntermediateGran

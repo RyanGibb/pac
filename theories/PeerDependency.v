@@ -885,6 +885,117 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       Qed.
 
     End Locality.
+
+    Module Lifting.
+      Module CL := Concurrent.Reduction.Lifting.
+
+      (* Without a parent dependency, a peer dependency leaves no edge. *)
+      Definition GroundedIn (Th : PeerDependencyRel.t)
+          (D : Source.DependencyRel.t) : Prop :=
+        forall o u m ws, PeerDependencyRel.In ((o, u), (m, ws)) Th ->
+          exists n v us, Source.DependencyRel.In ((n, v), (o, us)) D /\
+            VSet.In u us /\
+            exists ws', Source.DependencyRel.In ((n, v), (m, ws')) D.
+
+      Definition liftReal (g : V.t -> G.t) (R' : Reduced.PackageSet.t) :
+          PackageSet.t :=
+        CL.liftReal g R'.
+
+      Definition tryInvDep (e : Reduced.DependencyElt.t) :
+          option Source.DependencyElt.t :=
+        match e with
+        | ((Name.Granular _ _, _), (Name.Intermediate n v m, ws)) =>
+            Some ((n, v), (m, CL.decodeVS ws))
+        | _ => None
+        end.
+
+      Definition tryInvPeer (e : Reduced.DependencyElt.t) :
+          option PeerDependencyElt.t :=
+        match e with
+        | ((Name.Intermediate _ _ o, Version.Orig u),
+           (Name.Intermediate _ _ m, ws)) =>
+            Some ((o, u), (m, CL.decodeVS ws))
+        | _ => None
+        end.
+
+      Module SOtdd := CL.SOtdd.
+      Definition liftDeps (D' : Reduced.DependencyRel.t) :
+          Source.DependencyRel.t :=
+        SOtdd.filterMap tryInvDep D'.
+
+      Module SOtde :=
+        SetOps Reduced.DependencyElt PeerDependencyElt Reduced.DependencyRel
+          PeerDependencyRel.
+      Definition liftPeer (D' : Reduced.DependencyRel.t) :
+          PeerDependencyRel.t :=
+        SOtde.filterMap tryInvPeer D'.
+
+      Definition lift (g : V.t -> G.t) (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) :
+          PackageSet.t * Source.DependencyRel.t * PeerDependencyRel.t :=
+        (liftReal g R', liftDeps D', liftPeer D').
+
+      Theorem liftReal_reduceReal : forall R D Th g,
+          liftReal g (reduceReal R D Th g) = R.
+      Proof.
+        intros R D Th g; apply PackageSet.ext; intros [n v].
+        unfold liftReal, CL.liftReal.
+        rewrite Concurrent.Reduction.mem_concurrentResolution.
+        split; [apply embedPkg_mem_reduceReal |].
+        intro H; apply mem_reduceReal; exact (PkgEmbed R D Th g n v H).
+      Qed.
+
+      Theorem liftDeps_reduceDeps : forall D Th g,
+          liftDeps (reduceDeps D Th g) = D.
+      Proof.
+        intros D Th g; apply Source.DependencyRel.ext; intros [[n v] [m vs]].
+        unfold liftDeps; rewrite SOtdd.mem_filterMap; split.
+        - intros [e [He Hf]]; apply mem_reduceDeps in He.
+          destruct He as [n' v' m' vs' HD | n' v' m' vs' u HD Hu
+                         | n' v' m' vs' o us u ws HDm HD Hu HTh];
+            unfold tryInvDep in Hf; cbn beta iota in Hf; try discriminate Hf.
+          rewrite CL.decodeVS_embedVS in Hf; injection Hf as -> -> -> ->.
+          exact HD.
+        - intro HD.
+          exists ((Name.Granular n (g v), Version.Orig v),
+                  (Name.Intermediate n v m, Concurrent.Reduction.embedVS vs)).
+          split; [apply mem_reduceDeps, EdgeDepToIntermediate; exact HD |].
+          unfold tryInvDep; cbn beta iota.
+          rewrite CL.decodeVS_embedVS; reflexivity.
+      Qed.
+
+      Theorem liftPeer_reduceDeps : forall D Th g,
+          GroundedIn Th D -> liftPeer (reduceDeps D Th g) = Th.
+      Proof.
+        intros D Th g Hground; apply PeerDependencyRel.ext;
+          intros [[o u] [m ws]].
+        unfold liftPeer; rewrite SOtde.mem_filterMap; split.
+        - intros [e [He Hf]]; apply mem_reduceDeps in He.
+          destruct He as [n' v' m' vs' HD | n' v' m' vs' u' HD Hu
+                         | n' v' m' vs' o' us u' ws' HDm HD Hu HTh];
+            unfold tryInvPeer in Hf; cbn beta iota in Hf; try discriminate Hf.
+          rewrite CL.decodeVS_embedVS in Hf; injection Hf as -> -> -> ->.
+          exact HTh.
+        - intro HTh.
+          destruct (Hground o u m ws HTh) as (n & v & us & HD & Hu & ws' & HDm).
+          exists ((Name.Intermediate n v o, Version.Orig u),
+                  (Name.Intermediate n v m, Concurrent.Reduction.embedVS ws)).
+          split; [apply mem_reduceDeps; exact (EdgePeer D Th g n v m ws' o us
+                                                  u ws HDm HD Hu HTh) |].
+          unfold tryInvPeer; cbn beta iota.
+          rewrite CL.decodeVS_embedVS; reflexivity.
+      Qed.
+
+      Theorem peer_lift_reduce : forall R D Th g,
+          GroundedIn Th D ->
+          lift g (reduceReal R D Th g) (reduceDeps D Th g) = (R, D, Th).
+      Proof.
+        intros R D Th g Hground; unfold lift.
+        rewrite liftReal_reduceReal, liftDeps_reduceDeps,
+          (liftPeer_reduceDeps D Th g Hground).
+        reflexivity.
+      Qed.
+    End Lifting.
   End Reduction.
 
 End PeerDependency.
