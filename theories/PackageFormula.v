@@ -3638,6 +3638,60 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           rewrite <- IHa1; split; [apply satisfies_double_neg |].
           intros H Hn; exact (Hn H).
       Qed.
+
+      Lemma atoms_atoms : forall Vq psi,
+          (forall a, PackageFormulaSet.In a (atoms Vq psi) ->
+             atoms Vq a = PackageFormulaSet.singleton a) /\
+          (forall a, PackageFormulaSet.In a (atomsNeg Vq psi) ->
+             atoms Vq a = PackageFormulaSet.singleton a).
+      Proof.
+        intros Vq psi.
+        induction psi as [m vs | psiL [IHL1 IHL2] psiR [IHR1 IHR2]
+                         | psiL [IHL1 IHL2] psiR [IHR1 IHR2] | psi [IH1 IH2]];
+          cbn [atoms atomsNeg]; split; intros a Ha;
+          rewrite ?PackageFormulaSet.union_spec,
+            ?PackageFormulaSet.singleton_spec in Ha.
+        - hnf in Ha; subst a; reflexivity.
+        - hnf in Ha; subst a.
+          destruct (AbsentNames.hasAbsent m) eqn:Hm; cbn [atoms atomsNeg];
+            [rewrite Hm | reflexivity].
+          do 3 f_equal; apply VSet.ext; intro v.
+          rewrite !VSet.inter_spec; tauto.
+        - destruct Ha as [Ha | Ha]; [apply IHL1 | apply IHR1]; exact Ha.
+        - hnf in Ha; subst a; destruct psiR; reflexivity.
+        - hnf in Ha; subst a; reflexivity.
+        - destruct Ha as [Ha | Ha]; [apply IHL2 | apply IHR2]; exact Ha.
+        - apply IH2; exact Ha.
+        - apply IH1; exact Ha.
+      Qed.
+
+      Theorem package_formula_lift_reduce_idem : forall R D,
+          let D' := SOda.unionMap (fun '(p, psi) =>
+              depEdges p (atoms (Source.versions R) psi)) D in
+          liftReal (reduceReal R D') = R /\
+          liftAtoms (reduceReal R D') (reduceDeps R D') = D'.
+      Proof.
+        intros R D D'; split; [apply liftReal_reduceReal |].
+        assert (Hfix : forall p a, DependencyRel.In (p, a) D' ->
+                  atoms (Source.versions R) a = PackageFormulaSet.singleton a).
+        { intros p a H; subst D'; apply SOda.mem_unionMap in H.
+          destruct H as [[p1 psi] [_ H]]; cbn beta iota in H.
+          unfold depEdges in H; apply SOfd.mem_map in H.
+          destruct H as [a1 [Ha1 E]]; injection E as _ E; subst a1.
+          exact (proj1 (atoms_atoms _ psi) a Ha1). }
+        rewrite liftAtoms_reduceDeps.
+        apply DependencyRel.ext; intros [p a].
+        rewrite SOda.mem_unionMap; split.
+        - intros [[p0 a0] [H Hin]]; cbn beta iota in Hin.
+          rewrite (Hfix p0 a0 H) in Hin; unfold depEdges in Hin.
+          apply SOfd.mem_map in Hin; destruct Hin as [a1 [Ha1 E]].
+          apply PackageFormulaSet.singleton_spec in Ha1; hnf in Ha1; subst a1.
+          injection E as E1 E2; subst; exact H.
+        - intro H; exists (p, a); split; [exact H | cbn beta iota].
+          rewrite (Hfix p a H); unfold depEdges; apply SOfd.mem_map.
+          exists a; split; [apply PackageFormulaSet.singleton_spec |];
+            reflexivity.
+      Qed.
     End Lifting.
   End Reduction.
 End FormulaCalculus.
