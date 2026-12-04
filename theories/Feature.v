@@ -781,6 +781,401 @@ Module Feature (N V F : UsualOrderedType).
       Qed.
 
     End Locality.
+
+    Module Lifting.
+      (* Support over a package outside R leaves no trace in the reduction. *)
+      Definition GroundedIn (support : SupportRel.t) (R : PackageSet.t)
+          : Prop :=
+        forall p f, SupportRel.In (p, f) support -> PackageSet.In p R.
+
+      (* Entries on one name would pool their required features' edges. *)
+      Definition ParameterisedFunctionalInName
+          (Df : ParameterisedDependencyRel.t) : Prop :=
+        forall p n vs fs vs' fs',
+          ParameterisedDependencyRel.In (p, (n, (vs, fs))) Df ->
+          ParameterisedDependencyRel.In (p, (n, (vs', fs'))) Df ->
+          vs = vs' /\ fs = fs'.
+
+      (* Entries on one name would pool their required features' edges. *)
+      Definition AdditionalFunctionalInName
+          (Da : AdditionalDependencyRel.t) : Prop :=
+        forall pf n vs fs vs' fs',
+          AdditionalDependencyRel.In (pf, (n, (vs, fs))) Da ->
+          AdditionalDependencyRel.In (pf, (n, (vs', fs'))) Da ->
+          vs = vs' /\ fs = fs'.
+
+      (* Such an entry aliases the base requirement the reduction emits. *)
+      Definition BaseIrredundant (Da : AdditionalDependencyRel.t)
+          (R : PackageSet.t) (support : SupportRel.t) : Prop :=
+        forall n v f,
+          SupportRel.In ((n, v), f) support -> PackageSet.In (n, v) R ->
+          ~ AdditionalDependencyRel.In
+              (((n, v), f), (n, (VSet.singleton v, FSet.empty))) Da.
+
+      Definition tryInvPkg (q : Reduced.Package.t) : option Package.t :=
+        match q with
+        | (Name.Orig n, v) => Some (n, v)
+        | _ => None
+        end.
+
+      Lemma tryInvPkg_embed : forall p, tryInvPkg (embedPkg p) = Some p.
+      Proof. intros [n v]; reflexivity. Qed.
+
+      Lemma tryInvPkg_some : forall q p,
+          tryInvPkg q = Some p -> embedPkg p = q.
+      Proof.
+        intros [[n | n f] v] p H; cbn in H; [| discriminate].
+        injection H as <-; reflexivity.
+      Qed.
+
+      Module SOrp :=
+        SetOps Reduced.Package Package Reduced.PackageSet PackageSet.
+      Definition liftReal (R' : Reduced.PackageSet.t) : PackageSet.t :=
+        SOrp.filterMap tryInvPkg R'.
+
+      Lemma mem_liftReal : forall R' p,
+          PackageSet.In p (liftReal R') <->
+          Reduced.PackageSet.In (embedPkg p) R'.
+      Proof.
+        unfold liftReal.
+        exact (SOrp.mem_filterMap_inv tryInvPkg embedPkg tryInvPkg_embed
+                 tryInvPkg_some).
+      Qed.
+
+      Module SOrs :=
+        SetOps Reduced.Package PackageF Reduced.PackageSet SupportRel.
+      Definition liftSupport (R' : Reduced.PackageSet.t) : SupportRel.t :=
+        SOrs.filterMap (fun q =>
+            match q with
+            | (Name.FeaturePackage n f, v) => Some ((n, v), f)
+            | _ => None
+            end)
+          R'.
+
+      Lemma mem_liftSupport : forall R' n v f,
+          SupportRel.In ((n, v), f) (liftSupport R') <->
+          Reduced.PackageSet.In (Name.FeaturePackage n f, v) R'.
+      Proof.
+        intros R' n v f; unfold liftSupport; rewrite SOrs.mem_filterMap.
+        split.
+        - intros [[[n' | n' f'] v'] [H E]]; cbn beta iota in E;
+            [discriminate |].
+          injection E as -> -> ->; exact H.
+        - intro H; exists (Name.FeaturePackage n f, v).
+          split; [exact H | reflexivity].
+      Qed.
+
+      Module SOtv := SetOps V V Reduced.VSet VSet.
+      Definition liftVS (ws : Reduced.VSet.t) : VSet.t :=
+        SOtv.map (fun v => v) ws.
+
+      Lemma liftVS_embedVS : forall vs, liftVS (embedVS vs) = vs.
+      Proof.
+        intro vs; apply VSet.ext; intro v; unfold liftVS.
+        rewrite SOtv.mem_map; split.
+        - intros [w [Hw ->]]; exact (proj1 (mem_embedVS vs w) Hw).
+        - intro Hv; exists v.
+          split; [exact (proj2 (mem_embedVS vs v) Hv) | reflexivity].
+      Qed.
+
+      Lemma liftVS_singleton : forall v,
+          liftVS (Reduced.VSet.singleton v) = VSet.singleton v.
+      Proof.
+        intro v; apply VSet.ext; intro u; unfold liftVS.
+        rewrite SOtv.mem_map, SOtv.singleton_in; split.
+        - intros [w [Hw ->]]; exact (proj1 (SOvt.singleton_in v w) Hw).
+        - intros ->; exists v.
+          split; [apply SOvt.singleton_in | ]; reflexivity.
+      Qed.
+
+      Module DependencyEltFacts := UOTCompareFacts Reduced.DependencyElt.
+      Module SOdf := SetOps Reduced.DependencyElt F Reduced.DependencyRel FSet.
+      Definition gatherFs (D' : Reduced.DependencyRel.t)
+          (q : Reduced.Package.t) (m : N.t) (ws : Reduced.VSet.t) : FSet.t :=
+        SOdf.filterMap (fun y =>
+            match y with
+            | (_, (Name.FeaturePackage _ f, _)) =>
+                match Reduced.DependencyElt.compare y
+                        (q, (Name.FeaturePackage m f, ws)) with
+                | Eq => Some f
+                | _ => None
+                end
+            | _ => None
+            end)
+          D'.
+
+      Lemma mem_gatherFs : forall D' q m ws f,
+          FSet.In f (gatherFs D' q m ws) <->
+          Reduced.DependencyRel.In (q, (Name.FeaturePackage m f, ws)) D'.
+      Proof.
+        intros D' q m ws f; unfold gatherFs; rewrite SOdf.mem_filterMap.
+        split.
+        - intros [[q' [[m' | m' f'] ws']] [Hy E]]; cbn beta iota in E;
+            [discriminate |].
+          destruct (Reduced.DependencyElt.compare _ _) eqn:C;
+            try discriminate.
+          apply DependencyEltFacts.compare_eq_iff in C.
+          injection E as <-; rewrite <- C; exact Hy.
+        - intro H; exists (q, (Name.FeaturePackage m f, ws)).
+          split; [exact H | cbn beta iota].
+          assert (C : Reduced.DependencyElt.compare
+                        (q, (Name.FeaturePackage m f, ws))
+                        (q, (Name.FeaturePackage m f, ws)) = Eq)
+            by (apply DependencyEltFacts.compare_eq_iff; reflexivity).
+          rewrite C; reflexivity.
+      Qed.
+
+      Lemma nonempty_of_mem : forall fs f,
+          FSet.In f fs -> FSet.is_empty fs = false.
+      Proof.
+        intros fs f Hf; destruct (FSet.is_empty fs) eqn:E; [| reflexivity].
+        apply FSet.is_empty_iff in E; subst fs.
+        destruct (FSet.empty_spec Hf).
+      Qed.
+
+      Lemma gatherFs_orig : forall R support Df Da n v m vs fs,
+          ParameterisedFunctionalInName Df ->
+          ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
+          gatherFs (reduceDeps R support Df Da) (Name.Orig n, v) m
+            (embedVS vs) = fs.
+      Proof.
+        intros R support Df Da n v m vs fs Hfn Hd; apply FSet.ext; intro f.
+        rewrite mem_gatherFs, mem_reduceDeps; split.
+        - intro H; inversion H as [| | n0 v0 m0 vs0 fs0 f0 Hd0 _ Hf0 | |];
+            subst.
+          destruct (Hfn _ _ _ _ _ _ Hd0 Hd) as [_ <-]; exact Hf0.
+        - intro Hf; eapply EdgeParameterisedFeaturePackage;
+            [exact Hd | exact (nonempty_of_mem _ _ Hf) | exact Hf].
+      Qed.
+
+      Lemma gatherFs_featurePackage : forall R support Df Da n v f m vs fs,
+          AdditionalFunctionalInName Da ->
+          AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
+          gatherFs (reduceDeps R support Df Da)
+            (Name.FeaturePackage n f, v) m (embedVS vs) = fs.
+      Proof.
+        intros R support Df Da n v f m vs fs Hfn Hd; apply FSet.ext;
+          intro f'.
+        rewrite mem_gatherFs, mem_reduceDeps; split.
+        - intro H;
+            inversion H as [| | | | n0 v0 f0 m0 vs0 fs0 f1 Hd0 _ Hf1];
+            subst.
+          destruct (Hfn _ _ _ _ _ _ Hd0 Hd) as [_ <-]; exact Hf1.
+        - intro Hf; eapply EdgeAdditionalFeaturePackage;
+            [exact Hd | exact (nonempty_of_mem _ _ Hf) | exact Hf].
+      Qed.
+
+      Module SOfl :=
+        SetOps Reduced.DependencyElt ParameterisedDependencyElt
+          Reduced.DependencyRel ParameterisedDependencyRel.
+      Definition liftDepsF (D' : Reduced.DependencyRel.t)
+          : ParameterisedDependencyRel.t :=
+        SOfl.filterMap (fun '(q, (h, ws)) =>
+            match q, h with
+            | (Name.Orig n, v), Name.Orig m =>
+                Some ((n, v), (m, (liftVS ws, FSet.empty)))
+            | (Name.Orig n, v), Name.FeaturePackage m _ =>
+                Some ((n, v), (m, (liftVS ws, gatherFs D' q m ws)))
+            | _, _ => None
+            end)
+          D'.
+
+      Module SOal :=
+        SetOps Reduced.DependencyElt AdditionalDependencyElt
+          Reduced.DependencyRel AdditionalDependencyRel.
+      Definition liftDepsARaw (D' : Reduced.DependencyRel.t)
+          : AdditionalDependencyRel.t :=
+        SOal.filterMap (fun '(q, (h, ws)) =>
+            match q, h with
+            | (Name.FeaturePackage n f, v), Name.Orig m =>
+                Some (((n, v), f), (m, (liftVS ws, FSet.empty)))
+            | (Name.FeaturePackage n f, v), Name.FeaturePackage m _ =>
+                Some (((n, v), f), (m, (liftVS ws, gatherFs D' q m ws)))
+            | _, _ => None
+            end)
+          D'.
+
+      Module SOsa :=
+        SetOps PackageF AdditionalDependencyElt SupportRel
+          AdditionalDependencyRel.
+      Definition baseDeps (R : PackageSet.t) (support : SupportRel.t)
+          : AdditionalDependencyRel.t :=
+        SOsa.filterMap (fun '((n, v), f) =>
+            if PackageSet.mem (n, v) R
+            then Some (((n, v), f), (n, (VSet.singleton v, FSet.empty)))
+            else None)
+          support.
+
+      Lemma mem_baseDeps : forall R support x,
+          AdditionalDependencyRel.In x (baseDeps R support) <->
+          exists n v f, SupportRel.In ((n, v), f) support /\
+            PackageSet.In (n, v) R /\
+            x = (((n, v), f), (n, (VSet.singleton v, FSet.empty))).
+      Proof.
+        intros R support x; unfold baseDeps; rewrite SOsa.mem_filterMap.
+        split.
+        - intros [[[n v] f] [Hs Hx]]; cbn beta iota in Hx.
+          destruct (PackageSet.mem (n, v) R) eqn:Em; [| discriminate].
+          injection Hx as <-; apply PackageSet.mem_spec in Em.
+          exists n, v, f; auto.
+        - intros (n & v & f & Hs & HR & ->); exists ((n, v), f).
+          split; [exact Hs | cbn beta iota].
+          apply PackageSet.mem_spec in HR; rewrite HR; reflexivity.
+      Qed.
+
+      Definition liftDepsA (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) : AdditionalDependencyRel.t :=
+        AdditionalDependencyRel.diff (liftDepsARaw D')
+          (baseDeps (liftReal R') (liftSupport R')).
+
+      Definition lift (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) :
+          PackageSet.t * SupportRel.t * ParameterisedDependencyRel.t *
+            AdditionalDependencyRel.t :=
+        (liftReal R', liftSupport R', liftDepsF D', liftDepsA R' D').
+
+      Theorem liftReal_reduceReal : forall R support,
+          liftReal (reduceReal R support) = R.
+      Proof.
+        intros R support; apply PackageSet.ext; intros [n v].
+        rewrite mem_liftReal; exact (mem_reduceReal_orig R support n v).
+      Qed.
+
+      Theorem liftSupport_reduceReal : forall R support,
+          liftSupport (reduceReal R support) =
+          SupportRel.filter (fun '(p, _) => PackageSet.mem p R) support.
+      Proof.
+        intros R support; apply SupportRel.ext; intros [[n v] f].
+        rewrite mem_liftSupport, mem_reduceReal_featurePackage,
+          SupportRel.filter_spec'; cbn beta iota.
+        rewrite PackageSet.mem_spec; reflexivity.
+      Qed.
+
+      Theorem liftSupport_reduceReal_grounded : forall R support,
+          GroundedIn support R -> liftSupport (reduceReal R support) = support.
+      Proof.
+        intros R support Hg; apply SupportRel.ext; intros [[n v] f].
+        rewrite mem_liftSupport, mem_reduceReal_featurePackage; split;
+          [intros [Hs _]; exact Hs | intro Hs; split; [exact Hs |]].
+        exact (Hg _ _ Hs).
+      Qed.
+
+      Theorem liftDepsF_reduceDeps : forall R support Df Da,
+          ParameterisedFunctionalInName Df ->
+          liftDepsF (reduceDeps R support Df Da) = Df.
+      Proof.
+        intros R support Df Da Hfn; apply ParameterisedDependencyRel.ext.
+        intros [[n v] [m [vs fs]]]; unfold liftDepsF.
+        rewrite SOfl.mem_filterMap; split.
+        - intros [[[[n' | n' f'] v'] [[m' | m' f''] ws]] [Hy E]];
+            cbn beta iota in E; try discriminate;
+            injection E as <- <- <- <- <-; apply mem_reduceDeps in Hy.
+          + inversion Hy as [| n0 v0 m0 vs0 Hd0 | | |]; subst.
+            rewrite liftVS_embedVS; exact Hd0.
+          + inversion Hy as [| | n0 v0 m0 vs0 fs0 f0 Hd0 _ _ | |]; subst.
+            rewrite liftVS_embedVS, (gatherFs_orig _ _ _ _ _ _ _ _ _ Hfn Hd0).
+            exact Hd0.
+        - intro Hd; destruct (FSet.is_empty fs) eqn:E.
+          + apply FSet.is_empty_iff in E; subst fs.
+            exists ((Name.Orig n, v), (Name.Orig m, embedVS vs)); split;
+              [apply mem_reduceDeps, EdgeParameterisedOrig; exact Hd |].
+            cbn beta iota; rewrite liftVS_embedVS; reflexivity.
+          + destruct (FSet.choose_nonempty _ E) as [f Hf].
+            exists ((Name.Orig n, v), (Name.FeaturePackage m f, embedVS vs));
+              split;
+              [apply mem_reduceDeps;
+                 eapply EdgeParameterisedFeaturePackage; eassumption |].
+            cbn beta iota.
+            rewrite liftVS_embedVS, (gatherFs_orig _ _ _ _ _ _ _ _ _ Hfn Hd).
+            reflexivity.
+      Qed.
+
+      Theorem liftDepsARaw_reduceDeps : forall R support Df Da,
+          AdditionalFunctionalInName Da ->
+          liftDepsARaw (reduceDeps R support Df Da) =
+          AdditionalDependencyRel.union Da (baseDeps R support).
+      Proof.
+        intros R support Df Da Hfn; apply AdditionalDependencyRel.ext.
+        intros [[[n v] f] [m [vs fs]]]; unfold liftDepsARaw.
+        rewrite SOal.mem_filterMap, AdditionalDependencyRel.union_spec,
+          mem_baseDeps; split.
+        - intros [[[[n' | n' f'] v'] [[m' | m' f''] ws]] [Hy E]];
+            cbn beta iota in E; try discriminate;
+            injection E as <- <- <- <- <- <-; apply mem_reduceDeps in Hy.
+          + inversion Hy as [n0 v0 f0 Hs HR | | | n0 v0 f0 m0 vs0 Hd0 |];
+              subst.
+            * right; do 3 eexists; split; [exact Hs |].
+              split; [exact HR | rewrite liftVS_singleton; reflexivity].
+            * left; rewrite liftVS_embedVS; exact Hd0.
+          + inversion Hy as [| | | | n0 v0 f0 m0 vs0 fs0 f1 Hd0 _ _]; subst.
+            left; rewrite liftVS_embedVS,
+              (gatherFs_featurePackage _ _ _ _ _ _ _ _ _ _ Hfn Hd0).
+            exact Hd0.
+        - intros [Hd | (n0 & v0 & f0 & Hs & HR & E)].
+          + destruct (FSet.is_empty fs) eqn:E.
+            * apply FSet.is_empty_iff in E; subst fs.
+              exists ((Name.FeaturePackage n f, v),
+                      (Name.Orig m, embedVS vs)); split;
+                [apply mem_reduceDeps, EdgeAdditionalOrig; exact Hd |].
+              cbn beta iota; rewrite liftVS_embedVS; reflexivity.
+            * destruct (FSet.choose_nonempty _ E) as [f' Hf'].
+              exists ((Name.FeaturePackage n f, v),
+                      (Name.FeaturePackage m f', embedVS vs)); split;
+                [apply mem_reduceDeps;
+                   eapply EdgeAdditionalFeaturePackage; eassumption |].
+              cbn beta iota; rewrite liftVS_embedVS,
+                (gatherFs_featurePackage _ _ _ _ _ _ _ _ _ _ Hfn Hd).
+              reflexivity.
+          + injection E as -> -> -> -> -> ->.
+            exists ((Name.FeaturePackage n0 f0, v0),
+                    (Name.Orig n0, Reduced.VSet.singleton v0)); split;
+              [apply mem_reduceDeps, EdgeSupport; assumption |].
+            cbn beta iota; rewrite liftVS_singleton; reflexivity.
+      Qed.
+
+      Lemma baseDeps_liftSupport : forall R support,
+          baseDeps R (liftSupport (reduceReal R support)) =
+          baseDeps R support.
+      Proof.
+        intros R support; apply AdditionalDependencyRel.ext; intro x.
+        rewrite !mem_baseDeps; split;
+          intros (n & v & f & Hs & HR & ->); exists n, v, f;
+          (split; [| split; [exact HR | reflexivity]]).
+        - rewrite mem_liftSupport, mem_reduceReal_featurePackage in Hs.
+          exact (proj1 Hs).
+        - rewrite mem_liftSupport, mem_reduceReal_featurePackage.
+          split; [exact Hs | exact HR].
+      Qed.
+
+      Theorem liftDepsA_reduceDeps : forall R support Df Da,
+          AdditionalFunctionalInName Da -> BaseIrredundant Da R support ->
+          liftDepsA (reduceReal R support) (reduceDeps R support Df Da) = Da.
+      Proof.
+        intros R support Df Da Hfn Hirr; unfold liftDepsA.
+        rewrite (liftDepsARaw_reduceDeps R support Df Da Hfn),
+          liftReal_reduceReal, baseDeps_liftSupport.
+        apply AdditionalDependencyRel.ext; intro x.
+        rewrite AdditionalDependencyRel.diff_spec,
+          AdditionalDependencyRel.union_spec; split.
+        - intros [[H | H] Hn]; [exact H | contradiction].
+        - intro H; split; [left; exact H |].
+          intro Hb; apply mem_baseDeps in Hb.
+          destruct Hb as (n & v & f & Hs & HR & ->).
+          exact (Hirr _ _ _ Hs HR H).
+      Qed.
+
+      Theorem feature_lift_reduce : forall R support Df Da,
+          GroundedIn support R -> ParameterisedFunctionalInName Df ->
+          AdditionalFunctionalInName Da -> BaseIrredundant Da R support ->
+          lift (reduceReal R support) (reduceDeps R support Df Da) =
+          (R, support, Df, Da).
+      Proof.
+        intros R support Df Da Hg Hf Ha Hirr; unfold lift.
+        rewrite liftReal_reduceReal, liftSupport_reduceReal_grounded,
+          liftDepsF_reduceDeps, liftDepsA_reduceDeps by assumption.
+        reflexivity.
+      Qed.
+    End Lifting.
   End Reduction.
 
 End Feature.
