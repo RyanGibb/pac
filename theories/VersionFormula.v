@@ -618,6 +618,44 @@ Module VersionFormula (N V : UsualOrderedType).
             exists (q, (m, ws)); split; [exact Hd | reflexivity].
           + rewrite eval_rangesFormula; reflexivity.
       Qed.
+
+      Lemma inter_eval : forall phi Vn,
+          VSet.inter (eval phi Vn) Vn = eval phi Vn.
+      Proof.
+        intros phi Vn; apply VSet.ext; intro v.
+        rewrite VSet.inter_spec, mem_eval; tauto.
+      Qed.
+
+      Theorem version_formula_reduce_lift_reduce : forall R D,
+          reduce R (liftDeps R (reduce R D)) = reduce R D.
+      Proof.
+        intros R D; rewrite version_formula_lift_reduce.
+        apply Source.DependencyRel.ext; intros [p [n vs]].
+        unfold restrictReal; rewrite SOrr.mem_map, mem_reduce; split.
+        - intros [[q [m ws]] [Hd E]]; cbn beta iota in E.
+          injection E as E1 E2 E3; subst.
+          apply mem_reduce in Hd; destruct Hd as [phi [Hd ->]].
+          exists phi; split; [exact Hd | apply inter_eval].
+        - intros [phi [Hd ->]].
+          exists (p, (n, eval phi (Source.versions R n))); split;
+            [apply mem_reduce; exists phi; auto |].
+          cbn beta iota; rewrite inter_eval; reflexivity.
+      Qed.
+
+      Theorem version_formula_lift_reduce_idem : forall R D,
+          liftDeps R (reduce R (liftDeps R (reduce R D))) =
+          liftDeps R (reduce R D).
+      Proof.
+        intros R D; rewrite version_formula_reduce_lift_reduce; reflexivity.
+      Qed.
+
+      Theorem version_formula_lift_reduce_resolution_iff : forall R D r S,
+          IsResolution R (liftDeps R (reduce R D)) r S <-> IsResolution R D r S.
+      Proof.
+        intros R D r S.
+        rewrite <- !version_formula_correct, version_formula_reduce_lift_reduce.
+        reflexivity.
+      Qed.
     End Lifting.
   End Reduction.
 End VersionFormula.
