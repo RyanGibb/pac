@@ -71,6 +71,11 @@ Conflict.Reduction.conflict_soundness
 Conflict.Reduction.reduceDeps
 Conflict.Reduction.reduceReal
 
+ConflictClass.Reduction.Lifting.conflict_class_lift_reduce
+ConflictClass.Reduction.Lifting.lift
+ConflictClass.Reduction.Lifting.liftClass_reduceDeps
+ConflictClass.Reduction.Lifting.liftDeps_reduceDeps
+ConflictClass.Reduction.Lifting.liftReal_reduceReal
 ConflictClass.Reduction.Locality.classRelAt
 ConflictClass.Reduction.Locality.dependees_lookupClass
 ConflictClass.Reduction.Locality.dependees_lookupOrig

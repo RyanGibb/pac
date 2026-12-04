@@ -480,5 +480,115 @@ Module ConflictClass (N V : UsualOrderedType).
           unfold embedPkg in Hy; congruence.
       Qed.
     End Locality.
+
+    Module Lifting.
+      Module SOvv := SetOps VersionOT V Reduced.VSet VSet.
+      Definition decodeVS (ws : Reduced.VSet.t) : VSet.t :=
+        SOvv.filterMap (fun w => match w with
+                                 | Version.Orig v => Some v
+                                 | Version.Name _ => None
+                                 end) ws.
+
+      Lemma decodeVS_embedVS : forall vs, decodeVS (embedVS vs) = vs.
+      Proof.
+        intro vs; apply VSet.ext; intro v.
+        unfold decodeVS; rewrite SOvv.mem_filterMap; split.
+        - intros [[u | n] [Hw E]]; [| discriminate E].
+          injection E as Eu; subst u.
+          unfold embedVS in Hw; apply SOvt.mem_map in Hw.
+          destruct Hw as [u [Hu Eu]]; injection Eu as Eu; subst u; exact Hu.
+        - intro H; exists (Version.Orig v); split; [| reflexivity].
+          unfold embedVS; apply SOvt.mem_map; exists v; auto.
+      Qed.
+
+      Definition liftReal (R' : Reduced.PackageSet.t) : PackageSet.t :=
+        conflictClassResolution R'.
+
+      Definition tryInvDep (e : Reduced.DependencyElt.t) :
+          option Source.DependencyElt.t :=
+        match e with
+        | ((Name.Orig n, Version.Orig v), (Name.Orig m, ws)) =>
+            Some ((n, v), (m, decodeVS ws))
+        | _ => None
+        end.
+
+      Definition tryInvClass (e : Reduced.DependencyElt.t) :
+          option ConflictClassElt.t :=
+        match e with
+        | ((Name.Orig n, Version.Orig v), (Name.Class k, _)) =>
+            Some ((n, v), k)
+        | _ => None
+        end.
+
+      Module SOtdd :=
+        SetOps Reduced.DependencyElt Source.DependencyElt
+          Reduced.DependencyRel Source.DependencyRel.
+      Definition liftDeps (D' : Reduced.DependencyRel.t) :
+          Source.DependencyRel.t :=
+        SOtdd.filterMap tryInvDep D'.
+
+      Module SOtdi :=
+        SetOps Reduced.DependencyElt ConflictClassElt Reduced.DependencyRel
+          ConflictClassRel.
+      Definition liftClass (D' : Reduced.DependencyRel.t) :
+          ConflictClassRel.t :=
+        SOtdi.filterMap tryInvClass D'.
+
+      Definition lift (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) :
+          PackageSet.t * Source.DependencyRel.t * ConflictClassRel.t :=
+        (liftReal R', liftDeps D', liftClass D').
+
+      Theorem liftReal_reduceReal : forall R Om,
+          liftReal (reduceReal R Om) = R.
+      Proof.
+        intros R Om; apply PackageSet.ext; intro p.
+        unfold liftReal; rewrite mem_conflictClassResolution.
+        split; [apply embedPkg_mem_real |].
+        intro H; apply mem_reduceReal; left; exists p; auto.
+      Qed.
+
+      Theorem liftDeps_reduceDeps : forall D Om,
+          liftDeps (reduceDeps D Om) = D.
+      Proof.
+        intros D Om; apply Source.DependencyRel.ext; intros [p [n vs]].
+        unfold liftDeps; rewrite SOtdd.mem_filterMap; split.
+        - intros [e [He Hf]]; apply mem_reduceDeps in He.
+          destruct He as [[[m u] [m' [us [HD ->]]]] | [m [u [k [_ ->]]]]];
+            unfold tryInvDep, embedPkg in Hf; cbn [fst snd] in Hf;
+            [| discriminate Hf].
+          rewrite decodeVS_embedVS in Hf; injection Hf as Ep En Evs; subst.
+          exact HD.
+        - intro HD; exists (embedPkg p, (Name.Orig n, embedVS vs)); split.
+          + apply mem_reduceDeps; left; exists p, n, vs; auto.
+          + destruct p as [m u]; unfold tryInvDep, embedPkg; cbn [fst snd].
+            rewrite decodeVS_embedVS; reflexivity.
+      Qed.
+
+      Theorem liftClass_reduceDeps : forall D Om,
+          liftClass (reduceDeps D Om) = Om.
+      Proof.
+        intros D Om; apply ConflictClassRel.ext; intros [p k].
+        unfold liftClass; rewrite SOtdi.mem_filterMap; split.
+        - intros [e [He Hf]]; apply mem_reduceDeps in He.
+          destruct He as [[[m u] [m' [us [_ ->]]]] | [m [u [k' [Hc ->]]]]];
+            unfold tryInvClass, embedPkg in Hf; cbn [fst snd] in Hf;
+            [discriminate Hf |].
+          injection Hf as Ep Ek; subst; exact Hc.
+        - intro Hc; destruct p as [m u].
+          exists (embedPkg (m, u),
+                  (Name.Class k, Reduced.VSet.singleton (Version.Name m))).
+          split; [| reflexivity].
+          apply mem_reduceDeps; right; exists m, u, k; auto.
+      Qed.
+
+      Theorem conflict_class_lift_reduce : forall R D Om,
+          lift (reduceReal R Om) (reduceDeps D Om) = (R, D, Om).
+      Proof.
+        intros R D Om; unfold lift.
+        rewrite liftReal_reduceReal, liftDeps_reduceDeps, liftClass_reduceDeps.
+        reflexivity.
+      Qed.
+    End Lifting.
   End Reduction.
 End ConflictClass.
