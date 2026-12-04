@@ -264,6 +264,7 @@ VariableFormula.Reduction.Lifting.liftReal
 VariableFormula.Reduction.Lifting.liftReal_reduceReal
 VariableFormula.Reduction.Lifting.satisfies_iff_atoms
 VariableFormula.Reduction.Lifting.variable_formula_lift_reduce
+VariableFormula.Reduction.Lifting.variable_formula_lift_reduce_idem
 VariableFormula.Reduction.Locality.dependees_lookupAbsent
 VariableFormula.Reduction.Locality.dependees_lookupDisjunct
 VariableFormula.Reduction.Locality.dependees_lookupDisjunctBy

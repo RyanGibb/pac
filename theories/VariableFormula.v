@@ -1116,6 +1116,39 @@ Module VariableFormula (N V : UsualOrderedType)
             [cbv [Absent.hasAbsent] in Ha; discriminate Ha |].
           exists (inr (sigma x)); intro w; apply mem_liftModel_inr.
       Qed.
+
+      Module SOaa := SetOps AtomElt AtomElt AtomRel AtomRel.
+      Theorem variable_formula_lift_reduce_idem : forall Y_x R D,
+          let A := liftAtoms (reduceReal Y_x R D) (reduceDeps Y_x R D) in
+          SOaa.unionMap (fun '(p, chi) =>
+              SOfa.map (fun chi' => (p, chi'))
+                (FCLifting.atoms (liftOracle Y_x (Source.versions R)) chi)) A
+          = A.
+      Proof.
+        intros Y_x R D A.
+        assert (Hfix : forall p chi, AtomRel.In (p, chi) A ->
+                  FCLifting.atoms (liftOracle Y_x (Source.versions R)) chi =
+                  FormulaCalculus.PackageFormulaSet.singleton chi).
+        { intros p chi H; subst A; rewrite liftAtoms_reduceDeps in H.
+          apply SOda.mem_unionMap in H.
+          destruct H as [[p1 psi] [_ H]]; cbn beta iota in H.
+          apply SOfa.mem_map in H.
+          destruct H as [a1 [Ha1 E]]; injection E as E; subst a1.
+          exact (proj1 (FCLifting.atoms_atoms _ _) chi Ha1). }
+        apply AtomRel.ext; intros [p chi].
+        rewrite SOaa.mem_unionMap; split.
+        - intros [[p0 chi0] [H Hin]]; cbn beta iota in Hin.
+          rewrite (Hfix p0 chi0 H) in Hin.
+          apply SOfa.mem_map in Hin; destruct Hin as [a1 [Ha1 E]].
+          apply FormulaCalculus.PackageFormulaSet.singleton_spec in Ha1.
+          hnf in Ha1; subst a1.
+          injection E as E1 E2; subst; exact H.
+        - intro H; exists (p, chi); split; [exact H | cbn beta iota].
+          rewrite (Hfix p chi H); apply SOfa.mem_map.
+          exists chi; split;
+            [apply FormulaCalculus.PackageFormulaSet.singleton_spec |];
+            reflexivity.
+      Qed.
     End Lifting.
   End Reduction.
 End VariableFormula.
