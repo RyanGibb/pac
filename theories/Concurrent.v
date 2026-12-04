@@ -928,6 +928,163 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
       Qed.
 
     End Locality.
+
+    Module Lifting.
+      Module SOvv := SetOps VersionOT V Reduced.VSet VSet.
+      Definition decodeVS (ws : Reduced.VSet.t) : VSet.t :=
+        SOvv.filterMap (fun w => match w with
+                                 | Version.Orig v => Some v
+                                 | Version.Gran _ => None
+                                 end) ws.
+
+      Lemma mem_decodeVS : forall ws (v : V.t),
+          VSet.In v (decodeVS ws) <-> Reduced.VSet.In (Version.Orig v) ws.
+      Proof.
+        intros ws v; unfold decodeVS; rewrite SOvv.mem_filterMap; split.
+        - intros [[u | w] [Hw E]]; [injection E as ->; exact Hw | discriminate].
+        - intro H; exists (Version.Orig v); split; [exact H | reflexivity].
+      Qed.
+
+      Lemma decodeVS_embedVS : forall vs, decodeVS (embedVS vs) = vs.
+      Proof.
+        intro vs; apply VSet.ext; intro v.
+        rewrite mem_decodeVS; unfold embedVS; rewrite SOvcv.mem_map; split.
+        - intros [u [Hu E]]; injection E as ->; exact Hu.
+        - intro H; exists v; auto.
+      Qed.
+
+      Definition liftReal (g : V.t -> G.t) (R' : Reduced.PackageSet.t) :
+          PackageSet.t :=
+        concurrentResolution g R'.
+
+      Module SOtdv := SetOps Reduced.DependencyElt V Reduced.DependencyRel VSet.
+      Definition gatherVs (D' : Reduced.DependencyRel.t) (i : Name.t) :
+          VSet.t :=
+        SOtdv.unionMap (fun '((i', _), (_, ws)) =>
+            if NameOT.eq_dec i' i then decodeVS ws else VSet.empty) D'.
+
+      Definition tryInvDep (D' : Reduced.DependencyRel.t)
+          (e : Reduced.DependencyElt.t) : option Source.DependencyElt.t :=
+        match e with
+        | ((Name.Granular n _, Version.Orig v), (Name.Granular m _, ws)) =>
+            Some ((n, v), (m, decodeVS ws))
+        | (_, (Name.Intermediate n v m, ws)) =>
+            if Reduced.VSet.is_empty ws then Some ((n, v), (m, VSet.empty))
+            else None
+        | ((Name.Intermediate n v m, _), _) =>
+            Some ((n, v), (m, gatherVs D' (Name.Intermediate n v m)))
+        | _ => None
+        end.
+
+      Module SOtdd :=
+        SetOps Reduced.DependencyElt Source.DependencyElt
+          Reduced.DependencyRel Source.DependencyRel.
+      Definition liftDeps (D' : Reduced.DependencyRel.t) :
+          Source.DependencyRel.t :=
+        SOtdd.filterMap (tryInvDep D') D'.
+
+      Definition lift (g : V.t -> G.t) (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) :
+          PackageSet.t * Source.DependencyRel.t :=
+        (liftReal g R', liftDeps D').
+
+      Theorem liftReal_reduceReal : forall R D g,
+          liftReal g (reduceReal R D g) = R.
+      Proof.
+        intros R D g; apply PackageSet.ext; intros [n v].
+        unfold liftReal; rewrite mem_concurrentResolution.
+        split; [apply embedPkg_mem_reduceReal |].
+        intro H; apply mem_reduceReal; exact (PkgEmbed R D g n v H).
+      Qed.
+
+      (* Two dependencies of one package on one name share an intermediate. *)
+      Lemma gatherVs_reduceDeps : forall D g n v m vs,
+          Source.FunctionalInName D ->
+          Source.DependencyRel.In ((n, v), (m, vs)) D -> IsSplit g vs ->
+          gatherVs (reduceDeps D g) (Name.Intermediate n v m) = vs.
+      Proof.
+        intros D g n v m vs Hfunc HD Hs; apply VSet.ext; intro w.
+        unfold gatherVs; rewrite SOtdv.mem_unionMap; split.
+        - intros [[[i x] [y ws]] [He Hw]]; cbn beta iota in Hw.
+          destruct (NameOT.eq_dec i (Name.Intermediate n v m)) as [-> | NE];
+            [| destruct (SOtdv.empty_in _ Hw)].
+          apply mem_reduceDeps in He.
+          inversion He as [| | n' v' m' vs' u HD' Hs' Hu |]; subst.
+          rewrite decodeVS_embedVS, mem_filterGran in Hw.
+          rewrite <- (Hfunc _ _ _ _ HD' HD); tauto.
+        - intro Hw.
+          exists ((Name.Intermediate n v m, Version.Gran (g w)),
+                  (Name.Granular m (g w), embedVS (filterGran g w vs))).
+          split; [apply mem_reduceDeps, EdgeSplitFanout; assumption |].
+          cbn beta iota.
+          destruct (NameOT.eq_dec _ _) as [_ | NE]; [| contradiction NE;
+                                                      reflexivity].
+          rewrite decodeVS_embedVS, mem_filterGran; auto.
+      Qed.
+
+      Lemma is_empty_gransOfVS : forall g vs,
+          IsSplit g vs -> Reduced.VSet.is_empty (gransOfVS g vs) = false.
+      Proof.
+        intros g vs [u [u' [Hu _]]].
+        apply Bool.not_true_iff_false; rewrite Reduced.VSet.is_empty_iff.
+        intro E; apply (SOvcv.empty_in (Version.Gran (g u))); rewrite <- E.
+        unfold gransOfVS; apply SOvcv.mem_map; exists u; auto.
+      Qed.
+
+      Lemma is_empty_empty :
+          Reduced.VSet.is_empty Reduced.VSet.empty = true.
+      Proof. apply Reduced.VSet.is_empty_iff; reflexivity. Qed.
+
+      Theorem liftDeps_reduceDeps : forall D g,
+          Source.FunctionalInName D -> liftDeps (reduceDeps D g) = D.
+      Proof.
+        intros D g Hfunc; apply Source.DependencyRel.ext;
+          intros [[n v] [m vs]].
+        unfold liftDeps; rewrite SOtdd.mem_filterMap; split.
+        - intros [e [He Hf]]; apply mem_reduceDeps in He.
+          destruct He as [n' v' m' vs' u HD Hd Hu | n' v' m' vs' HD Hs
+                         | n' v' m' vs' u HD Hs Hu | n' v' m' HD];
+            unfold tryInvDep in Hf; cbn beta iota in Hf.
+          + rewrite decodeVS_embedVS in Hf; injection Hf as -> -> -> ->.
+            exact HD.
+          + rewrite is_empty_gransOfVS in Hf by exact Hs; discriminate Hf.
+          + rewrite (gatherVs_reduceDeps D g n' v' m' vs' Hfunc HD Hs) in Hf.
+            injection Hf as -> -> -> ->; exact HD.
+          + rewrite is_empty_empty in Hf.
+            injection Hf as -> -> -> <-; exact HD.
+        - intro HD; destruct (VSet.is_empty vs) eqn:Hemp.
+          + apply VSet.is_empty_iff in Hemp; subst vs.
+            exists ((Name.Granular n (g v), Version.Orig v),
+                    (Name.Intermediate n v m, Reduced.VSet.empty)).
+            split; [apply mem_reduceDeps, EdgeEmpty; exact HD |].
+            unfold tryInvDep; cbn beta iota.
+            rewrite is_empty_empty; reflexivity.
+          + destruct (VSet.choose_nonempty _ Hemp) as [u Hu].
+            destruct (isSplitb g vs) eqn:Hs.
+            * apply isSplitb_iff in Hs.
+              exists ((Name.Intermediate n v m, Version.Gran (g u)),
+                      (Name.Granular m (g u), embedVS (filterGran g u vs))).
+              split; [apply mem_reduceDeps, EdgeSplitFanout; assumption |].
+              unfold tryInvDep; cbn beta iota.
+              rewrite (gatherVs_reduceDeps D g n v m vs Hfunc HD Hs).
+              reflexivity.
+            * apply isSplitb_false_iff in Hs.
+              exists ((Name.Granular n (g v), Version.Orig v),
+                      (Name.Granular m (g u), embedVS vs)).
+              split; [apply mem_reduceDeps, EdgeDirect; assumption |].
+              unfold tryInvDep; cbn beta iota.
+              rewrite decodeVS_embedVS; reflexivity.
+      Qed.
+
+      Theorem concurrent_lift_reduce : forall R D g,
+          Source.FunctionalInName D ->
+          lift g (reduceReal R D g) (reduceDeps D g) = (R, D).
+      Proof.
+        intros R D g Hfunc; unfold lift.
+        rewrite liftReal_reduceReal, (liftDeps_reduceDeps D g Hfunc).
+        reflexivity.
+      Qed.
+    End Lifting.
   End Reduction.
 
 End Concurrent.

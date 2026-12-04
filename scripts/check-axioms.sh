@@ -86,6 +86,10 @@ ConflictClass.Reduction.coreResolution
 ConflictClass.Reduction.reduceDeps
 ConflictClass.Reduction.reduceReal
 
+Concurrent.Reduction.Lifting.concurrent_lift_reduce
+Concurrent.Reduction.Lifting.lift
+Concurrent.Reduction.Lifting.liftDeps_reduceDeps
+Concurrent.Reduction.Lifting.liftReal_reduceReal
 Concurrent.Reduction.Locality.dependees_lookupGranular
 Concurrent.Reduction.Locality.dependees_lookupGranularGran
 Concurrent.Reduction.Locality.dependees_lookupIntermediate
