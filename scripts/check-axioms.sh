@@ -195,6 +195,10 @@ Placement.Reduction.reduceReal
 Placement.Reduction.versions
 
 Feature.Reduction.Lifting.feature_lift_reduce
+Feature.Reduction.Lifting.feature_lift_reduce_idem
+Feature.Reduction.Lifting.feature_lift_reduce_nf
+Feature.Reduction.Lifting.feature_lift_reduce_resolution_iff
+Feature.Reduction.Lifting.feature_reduce_lift_reduce
 Feature.Reduction.Lifting.lift
 Feature.Reduction.Lifting.liftDepsARaw_reduceDeps
 Feature.Reduction.Lifting.liftDepsA_reduceDeps

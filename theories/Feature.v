@@ -1175,6 +1175,138 @@ Module Feature (N V F : UsualOrderedType).
           liftDepsF_reduceDeps, liftDepsA_reduceDeps by assumption.
         reflexivity.
       Qed.
+
+      Definition restrictSupport (R : PackageSet.t) (support : SupportRel.t)
+          : SupportRel.t :=
+        SupportRel.filter (fun '(p, _) => PackageSet.mem p R) support.
+
+      Lemma mem_restrictSupport : forall R support n v f,
+          SupportRel.In ((n, v), f) (restrictSupport R support) <->
+          SupportRel.In ((n, v), f) support /\ PackageSet.In (n, v) R.
+      Proof.
+        intros R support n v f; unfold restrictSupport.
+        rewrite SupportRel.filter_spec'; cbn beta iota.
+        rewrite PackageSet.mem_spec; reflexivity.
+      Qed.
+
+      Lemma embedVS_singleton : forall v,
+          embedVS (VSet.singleton v) = Reduced.VSet.singleton v.
+      Proof.
+        intro v; apply Reduced.VSet.ext; intro u.
+        rewrite mem_embedVS, VSet.singleton_spec, Reduced.VSet.singleton_spec.
+        reflexivity.
+      Qed.
+
+      Theorem feature_reduce_lift_reduce : forall R support Df Da,
+          reduceReal R (restrictSupport R support) = reduceReal R support /\
+          reduceDeps R (restrictSupport R support) Df
+            (AdditionalDependencyRel.diff Da (baseDeps R support)) =
+          reduceDeps R support Df Da.
+      Proof.
+        intros R support Df Da; split.
+        - apply Reduced.PackageSet.ext; intro q; rewrite !mem_reduceReal.
+          split; (intros [H | (n & v & f & Hs & HR & ->)];
+                  [left; exact H | right; exists n, v, f]).
+          + apply mem_restrictSupport in Hs; destruct Hs as [Hs _]; auto.
+          + rewrite mem_restrictSupport; auto.
+        - apply Reduced.DependencyRel.ext; intro y; rewrite !mem_reduceDeps.
+          split; destruct 1 as [n v f Hs HR | n v m vs Hd
+                               | n v m vs fs f' Hd E Hf
+                               | n v f m vs Hd | n v f m vs fs f' Hd E Hf].
+          + apply mem_restrictSupport in Hs.
+            apply EdgeSupport; apply Hs.
+          + apply EdgeParameterisedOrig; exact Hd.
+          + eapply EdgeParameterisedFeaturePackage; eassumption.
+          + apply AdditionalDependencyRel.diff_spec in Hd.
+            apply EdgeAdditionalOrig; exact (proj1 Hd).
+          + apply AdditionalDependencyRel.diff_spec in Hd.
+            eapply EdgeAdditionalFeaturePackage;
+              [exact (proj1 Hd) | exact E | exact Hf].
+          + apply EdgeSupport; [apply mem_restrictSupport; auto | exact HR].
+          + apply EdgeParameterisedOrig; exact Hd.
+          + eapply EdgeParameterisedFeaturePackage; eassumption.
+          + destruct (AdditionalDependencyRel.mem
+                        (((n, v), f), (m, (vs, FSet.empty)))
+                        (baseDeps R support)) eqn:Hb.
+            * apply AdditionalDependencyRel.mem_spec, mem_baseDeps in Hb.
+              destruct Hb as (n0 & v0 & f0 & Hs & HR & E).
+              injection E; intros; subst.
+              rewrite embedVS_singleton.
+              apply EdgeSupport; [apply mem_restrictSupport; auto | exact HR].
+            * apply EdgeAdditionalOrig, AdditionalDependencyRel.diff_spec.
+              split; [exact Hd |].
+              rewrite <- AdditionalDependencyRel.mem_spec, Hb; discriminate.
+          + eapply EdgeAdditionalFeaturePackage; [| exact E | exact Hf].
+            apply AdditionalDependencyRel.diff_spec; split; [exact Hd |].
+            intro Hb; apply mem_baseDeps in Hb.
+            destruct Hb as (n0 & v0 & f0 & _ & _ & E').
+            injection E'; intros; subst.
+            assert (FSet.is_empty FSet.empty = true)
+              by (apply FSet.is_empty_iff; reflexivity).
+            congruence.
+      Qed.
+
+      Theorem feature_lift_reduce_nf : forall R support Df Da,
+          ParameterisedFunctionalInName Df -> AdditionalFunctionalInName Da ->
+          lift (reduceReal R support) (reduceDeps R support Df Da) =
+          (R, restrictSupport R support, Df,
+           AdditionalDependencyRel.diff Da (baseDeps R support)).
+      Proof.
+        intros R support Df Da Hf Ha.
+        destruct (feature_reduce_lift_reduce R support Df Da) as [<- <-].
+        apply feature_lift_reduce; [| exact Hf | |].
+        - intros [n v] f Hs; apply mem_restrictSupport in Hs; exact (proj2 Hs).
+        - intros pf n vs fs vs' fs' H1 H2.
+          apply AdditionalDependencyRel.diff_spec in H1, H2.
+          exact (Ha _ _ _ _ _ _ (proj1 H1) (proj1 H2)).
+        - intros n v f Hs HR Hd.
+          apply AdditionalDependencyRel.diff_spec in Hd; apply (proj2 Hd).
+          apply mem_baseDeps; exists n, v, f; split; [| auto].
+          apply mem_restrictSupport in Hs; exact (proj1 Hs).
+      Qed.
+
+      Theorem feature_lift_reduce_idem : forall R support Df Da,
+          ParameterisedFunctionalInName Df -> AdditionalFunctionalInName Da ->
+          lift (reduceReal R (restrictSupport R support))
+            (reduceDeps R (restrictSupport R support) Df
+               (AdditionalDependencyRel.diff Da (baseDeps R support))) =
+          (R, restrictSupport R support, Df,
+           AdditionalDependencyRel.diff Da (baseDeps R support)).
+      Proof.
+        intros R support Df Da Hf Ha.
+        destruct (feature_reduce_lift_reduce R support Df Da) as [-> ->].
+        apply feature_lift_reduce_nf; assumption.
+      Qed.
+
+      Theorem feature_lift_reduce_resolution_iff : forall R support Df Da r S,
+          IsResolution R (restrictSupport R support) Df
+            (AdditionalDependencyRel.diff Da (baseDeps R support)) r S <->
+          IsResolution R support Df Da r S.
+      Proof.
+        intros R support Df Da r S; split;
+          intros [Hsub Hroot Hpc Hac Hfu Hvu Hsm]; constructor;
+          try assumption.
+        - intros p fs_p Hp f Hf n vs fs Hd.
+          destruct (AdditionalDependencyRel.mem ((p, f), (n, (vs, fs)))
+                      (baseDeps R support)) eqn:Hb.
+          + apply AdditionalDependencyRel.mem_spec, mem_baseDeps in Hb.
+            destruct Hb as (n0 & v0 & f0 & _ & _ & E).
+            injection E; intros; subst.
+            exists v0; split; [apply VSet.singleton_spec; reflexivity |].
+            exists fs_p; split; [| exact Hp].
+            intros x Hx; destruct (FSet.empty_spec Hx).
+          + apply (Hac p fs_p Hp f Hf n vs fs).
+            apply AdditionalDependencyRel.diff_spec; split; [exact Hd |].
+            rewrite <- AdditionalDependencyRel.mem_spec, Hb; discriminate.
+        - intros [n v] fs f Hp Hf.
+          apply (Hsm _ _ _ Hp), mem_restrictSupport in Hf; exact (proj1 Hf).
+        - intros p fs_p Hp f Hf n vs fs Hd.
+          apply AdditionalDependencyRel.diff_spec in Hd.
+          exact (Hac p fs_p Hp f Hf n vs fs (proj1 Hd)).
+        - intros [n v] fs f Hp Hf.
+          apply mem_restrictSupport; split; [exact (Hsm _ _ _ Hp Hf) |].
+          exact (Hsub _ _ Hp).
+      Qed.
     End Lifting.
   End Reduction.
 
