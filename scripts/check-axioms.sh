@@ -178,6 +178,13 @@ Placement.reaches_restriction
 Placement.walk
 Placement.walkIx
 Placement.walkIx_index
+Placement.Reduction.Lifting.lift
+Placement.Reduction.Lifting.liftReal_reduceReal
+Placement.Reduction.Lifting.liftRel_reduceDeps
+Placement.Reduction.Lifting.lift_reduce_realAt
+Placement.Reduction.Lifting.normalForm_idempotent
+Placement.Reduction.Lifting.normalForm_resolution_iff
+Placement.Reduction.Lifting.placement_lift_reduce
 Placement.Reduction.Locality.dependees_lookupAbsent
 Placement.Reduction.Locality.dependees_lookupLocation
 Placement.Reduction.Locality.dependees_lookupRoot

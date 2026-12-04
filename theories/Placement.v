@@ -1854,6 +1854,519 @@ Module Placement (N V : UsualOrderedType).
         reflexivity.
       Qed.
     End Locality.
+
+    Module Lifting.
+      Module PackageEqb := UOTEqb Package.
+      Module LocationEqb := UOTEqb Location.
+
+      Definition dependerb (I : Inst) (p : Package.t) : bool :=
+        orb (PackageSet.mem p (inst_real I)) (PackageEqb.eqb p (inst_root I)).
+
+      Definition peerKeptb (I : Inst) (p : Package.t) (vs : VSet.t) : bool :=
+        andb (PackageSet.mem p (inst_real I)) (negb (VSet.is_empty vs)).
+
+      (* Only occupants and the root are checked, at their own locations;
+         a peer dependency with no versions is met only when absent, which
+         does not depend on where it lands; and the root's location is nil,
+         where land ignores peer. *)
+      Definition normalRel (I : Inst) (peer optional : bool) :
+          Source.DependencyRel.t :=
+        if peer
+        then Source.DependencyRel.filter
+               (fun '(p, (_, vs)) => peerKeptb I p vs) (rel I true optional)
+        else Source.DependencyRel.union
+               (Source.DependencyRel.filter
+                  (fun '(p, _) => dependerb I p) (rel I false optional))
+               (Source.DependencyRel.filter
+                  (fun '(p, (_, vs)) =>
+                     andb (dependerb I p) (negb (peerKeptb I p vs)))
+                  (rel I true optional)).
+
+      Definition normalForm (I : Inst) : Inst :=
+        {| inst_real := inst_real I
+         ; inst_deps := normalRel I false false
+         ; inst_peers := normalRel I true false
+         ; inst_optDeps := normalRel I false true
+         ; inst_optPeers := normalRel I true true
+         ; inst_root := inst_root I |}.
+
+      Lemma rel_normalForm : forall I peer optional,
+          rel (normalForm I) peer optional = normalRel I peer optional.
+      Proof. intros I [|] [|]; reflexivity. Qed.
+
+      Lemma mem_normalRel : forall I peer optional p n vs,
+          Source.DependencyRel.In (p, (n, vs)) (normalRel I peer optional) <->
+          dependerb I p = true /\
+          exists peer0,
+            Source.DependencyRel.In (p, (n, vs)) (rel I peer0 optional) /\
+            peer = andb peer0 (peerKeptb I p vs).
+      Proof.
+        intros I peer optional p n vs; unfold normalRel; destruct peer.
+        - rewrite Source.DependencyRel.filter_spec'; cbn beta iota; split.
+          + intros [Hin Hk]; split.
+            * unfold peerKeptb in Hk; unfold dependerb.
+              apply Bool.andb_true_iff in Hk; rewrite (proj1 Hk); reflexivity.
+            * exists true; split; [exact Hin | rewrite Hk; reflexivity].
+          + intros [_ [[|] [Hin E]]]; [| discriminate E].
+            split; [exact Hin | symmetry; exact E].
+        - rewrite Source.DependencyRel.union_spec,
+            !Source.DependencyRel.filter_spec'; cbn beta iota; split.
+          + intros [[Hin Hd] | [Hin Hk]].
+            * split; [exact Hd | exists false; split; [exact Hin |]].
+              reflexivity.
+            * apply Bool.andb_true_iff in Hk; destruct Hk as [Hd Hk].
+              apply Bool.negb_true_iff in Hk.
+              split; [exact Hd | exists true; split; [exact Hin |]].
+              rewrite Hk; reflexivity.
+          + intros [Hd [[|] [Hin E]]]; [right | left; auto].
+            cbn [andb] in E.
+            split; [exact Hin | rewrite Hd, <- E; reflexivity].
+      Qed.
+
+      Lemma meets_empty : forall L l la la' n vs optional,
+          VSet.is_empty vs = true ->
+          Meets L l la n vs optional -> Meets L l la' n vs optional.
+      Proof.
+        intros L l la la' n vs optional Hz [[l' [u [_ [_ Hu]]]] | H];
+          [| right; exact H].
+        apply VSet.is_empty_spec in Hz; destruct (Hz u Hu).
+      Qed.
+
+      Lemma meets_land : forall I L l p n vs optional peer0,
+          PackageSet.In p (inst_real I) \/ (p = inst_root I /\ l = nil) ->
+          Meets L l (land (andb peer0 (peerKeptb I p vs)) l) n vs optional <->
+          Meets L l (land peer0 l) n vs optional.
+      Proof.
+        intros I L l p n vs optional peer0 Hp.
+        destruct (peerKeptb I p vs) eqn:Hk;
+          [rewrite Bool.andb_true_r; reflexivity |].
+        rewrite Bool.andb_false_r; destruct peer0; [cbn [land] | reflexivity].
+        unfold peerKeptb in Hk; apply Bool.andb_false_iff in Hk.
+        destruct Hk as [Hk | Hk].
+        - destruct Hp as [HR | [_ ->]]; [| reflexivity].
+          apply PackageSet.mem_spec in HR; congruence.
+        - apply Bool.negb_false_iff in Hk.
+          split; apply meets_empty; exact Hk.
+      Qed.
+
+      Lemma holds_normal : forall I L l p,
+          PackageSet.In p (inst_real I) \/ (p = inst_root I /\ l = nil) ->
+          Holds (normalForm I) L l p <-> Holds I L l p.
+      Proof.
+        intros I L l p Hp; unfold Holds.
+        assert (Hd : dependerb I p = true).
+        { unfold dependerb; apply Bool.orb_true_iff.
+          destruct Hp as [HR | [-> _]];
+            [left; apply PackageSet.mem_spec; exact HR
+            | right; apply PackageEqb.eqb_refl]. }
+        split.
+        - intros H peer0 optional n vs Hin.
+          apply (meets_land I L l p n vs optional peer0 Hp).
+          apply H; rewrite rel_normalForm; apply mem_normalRel.
+          split; [exact Hd | exists peer0; auto].
+        - intros H peer optional n vs Hin.
+          rewrite rel_normalForm in Hin; apply mem_normalRel in Hin.
+          destruct Hin as [_ [peer0 [Hin ->]]].
+          apply (meets_land I L l p n vs optional peer0 Hp).
+          exact (H peer0 optional n vs Hin).
+      Qed.
+
+      Theorem normalForm_resolution_iff : forall I L,
+          IsResolution (normalForm I) L <-> IsResolution I L.
+      Proof.
+        intros I L; split; intros [Hsub Hu Ht Hroot Hdep];
+          constructor; try assumption.
+        - apply (holds_normal I L nil (inst_root I)); [right; auto |].
+          exact Hroot.
+        - intros l a v Hin; apply (holds_normal I L (a :: l) (a, v));
+            [left; exact (Hsub _ _ Hin) | exact (Hdep _ _ _ Hin)].
+        - apply (holds_normal I L nil (inst_root I)); [right; auto |].
+          exact Hroot.
+        - intros l a v Hin; apply (holds_normal I L (a :: l) (a, v));
+            [left; exact (Hsub _ _ Hin) | exact (Hdep _ _ _ Hin)].
+      Qed.
+
+      Theorem normalForm_idempotent : forall I,
+          normalForm (normalForm I) = normalForm I.
+      Proof.
+        intro I.
+        assert (E : forall peer optional,
+                   normalRel (normalForm I) peer optional =
+                   normalRel I peer optional).
+        { intros peer optional; apply Source.DependencyRel.ext.
+          intros [p [n vs]]; rewrite !mem_normalRel.
+          change (dependerb (normalForm I) p) with (dependerb I p).
+          change (peerKeptb (normalForm I) p vs) with (peerKeptb I p vs).
+          split.
+          - intros [Hd [peer0 [Hin E]]].
+            rewrite rel_normalForm, mem_normalRel in Hin.
+            destruct Hin as [_ [peer1 [Hin ->]]].
+            split; [exact Hd | exists peer1; split; [exact Hin |]].
+            rewrite E; destruct peer1, (peerKeptb I p vs); reflexivity.
+          - intros [Hd [peer1 [Hin E]]].
+            split; [exact Hd | exists peer; split].
+            + rewrite rel_normalForm, mem_normalRel.
+              split; [exact Hd | exists peer1; auto].
+            + rewrite E; destruct peer1, (peerKeptb I p vs); reflexivity. }
+        change (Build_Inst (inst_real I) (normalRel (normalForm I) false false)
+                  (normalRel (normalForm I) true false)
+                  (normalRel (normalForm I) false true)
+                  (normalRel (normalForm I) true true) (inst_root I) =
+                normalForm I).
+        rewrite !E; reflexivity.
+      Qed.
+
+      Module SOtp :=
+        SetOps Reduced.Package Package Reduced.PackageSet PackageSet.
+      Definition liftReal (R' : Reduced.PackageSet.t) : PackageSet.t :=
+        SOtp.filterMap (fun q =>
+            match q with
+            | (Name.Location nil a, Version.Occupant v) => Some (a, v)
+            | _ => None
+            end) R'.
+
+      Module SOwv := SetOps VersionOT V Reduced.VSet VSet.
+      Definition decodeFound (ws : Reduced.VSet.t) : VSet.t :=
+        SOwv.filterMap (fun w =>
+            match w with
+            | Version.Found nil u => Some u
+            | _ => None
+            end) ws.
+
+      Definition foundAtb (l : Location.t) (ws : Reduced.VSet.t) : bool :=
+        Reduced.VSet.exists_ (fun w =>
+            match w with
+            | Version.Found l' _ => LocationEqb.eqb l' l
+            | _ => false
+            end) ws.
+
+      Definition decodePeer (l : Location.t) (ws : Reduced.VSet.t) : bool :=
+        andb (negb (VSet.is_empty (decodeFound ws))) (negb (foundAtb l ws)).
+
+      Definition decodeAtom (peer optional : bool) (p : Package.t)
+          (l : Location.t) (n : N.t) (ws : Reduced.VSet.t) :
+          option Source.DependencyElt.t :=
+        if andb (Bool.eqb (decodePeer l ws) peer)
+             (Bool.eqb (Reduced.VSet.mem Version.Bot ws) optional)
+        then Some (p, (n, decodeFound ws))
+        else None.
+
+      Definition tryInvAtom (x : N.t) (Rl : PackageSet.t)
+          (peer optional : bool) (e : Reduced.DependencyElt.t) :
+          option Source.DependencyElt.t :=
+        match e with
+        | ((Name.Location nil a, Version.Occupant v), (Name.Walk l n, ws)) =>
+            decodeAtom peer optional (a, v) l n ws
+        | ((Name.Root, Version.Occupant v), (Name.Walk l n, ws)) =>
+            if PackageSet.mem (x, v) Rl then None
+            else decodeAtom peer optional (x, v) l n ws
+        | _ => None
+        end.
+
+      Module SOtdd :=
+        SetOps Reduced.DependencyElt Source.DependencyElt
+          Reduced.DependencyRel Source.DependencyRel.
+      Definition liftRel (x : N.t) (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) (peer optional : bool) :
+          Source.DependencyRel.t :=
+        SOtdd.filterMap (tryInvAtom x (liftReal R') peer optional) D'.
+
+      (* rootPkg keeps only the root's version, and no resolution reads the
+         root's name, so the name is an input. *)
+      Definition lift (x : N.t) (r' : Reduced.Package.t)
+          (R' : Reduced.PackageSet.t) (D' : Reduced.DependencyRel.t) :
+          option Inst :=
+        match r' with
+        | (Name.Root, Version.Occupant v) =>
+            Some {| inst_real := liftReal R'
+                  ; inst_deps := liftRel x R' D' false false
+                  ; inst_peers := liftRel x R' D' true false
+                  ; inst_optDeps := liftRel x R' D' false true
+                  ; inst_optPeers := liftRel x R' D' true true
+                  ; inst_root := (x, v) |}
+        | _ => None
+        end.
+
+      Definition realAt (I : Inst) (depth : nat) : PackageSet.t :=
+        if Nat.ltb 0 depth then inst_real I else PackageSet.empty.
+
+      Definition withReal (I : Inst) (R : PackageSet.t) : Inst :=
+        {| inst_real := R
+         ; inst_deps := inst_deps I
+         ; inst_peers := inst_peers I
+         ; inst_optDeps := inst_optDeps I
+         ; inst_optPeers := inst_optPeers I
+         ; inst_root := inst_root I |}.
+
+      Lemma suffix_nil : forall l, Suffix nil l.
+      Proof. induction l; constructor; assumption. Qed.
+
+      Lemma mem_decodeFound : forall ws u,
+          VSet.In u (decodeFound ws) <->
+          Reduced.VSet.In (Version.Found nil u) ws.
+      Proof.
+        intros ws u; unfold decodeFound; rewrite SOwv.mem_filterMap; split.
+        - intros [[v | [| b l] u' |] [Hw E]]; try discriminate E.
+          injection E as ->; exact Hw.
+        - intro H; exists (Version.Found nil u); auto.
+      Qed.
+
+      Lemma mem_accept : forall la vs w,
+          Reduced.VSet.In w (accept la vs) <->
+          exists l' u, Suffix l' la /\ VSet.In u vs /\ w = Version.Found l' u.
+      Proof.
+        intros la vs w; unfold accept; rewrite mem_along; split.
+        - intros [l' [u [Hs [_ H]]]]; exists l', u; auto.
+        - intros [l' [u [Hs H]]]; exists l', u; auto.
+      Qed.
+
+      Lemma decodeFound_optAccept : forall optional la vs,
+          decodeFound (optAccept optional la vs) = vs.
+      Proof.
+        intros optional la vs; apply VSet.ext; intro u.
+        rewrite mem_decodeFound, mem_optAccept, mem_accept; split.
+        - intros [[_ E] | [l' [u' [_ [Hu E]]]]]; [discriminate E |].
+          injection E as _ ->; exact Hu.
+        - intro Hu; right; exists nil, u; split; [apply suffix_nil | auto].
+      Qed.
+
+      Lemma mem_bot_optAccept : forall optional la vs,
+          Reduced.VSet.mem Version.Bot (optAccept optional la vs) = optional.
+      Proof.
+        intros optional la vs.
+        destruct (Reduced.VSet.mem Version.Bot (optAccept optional la vs))
+          eqn:E.
+        - apply Reduced.VSet.mem_spec, mem_optAccept in E.
+          destruct E as [[-> _] | E]; [reflexivity |].
+          apply mem_accept in E; destruct E as [l' [u [_ [_ E]]]];
+            discriminate E.
+        - destruct optional; [| reflexivity].
+          rewrite <- E; apply Reduced.VSet.mem_spec.
+          apply mem_optAccept; left; auto.
+      Qed.
+
+      Lemma foundAtb_optAccept : forall l optional la vs,
+          foundAtb l (optAccept optional la vs) = true <->
+          Suffix l la /\ exists u, VSet.In u vs.
+      Proof.
+        intros l optional la vs; unfold foundAtb.
+        rewrite Reduced.VSet.exists_spec'; split.
+        - intros [w [Hw Hb]]; apply mem_optAccept in Hw.
+          destruct Hw as [[_ ->] | Hw]; [discriminate Hb |].
+          apply mem_accept in Hw; destruct Hw as [l' [u [Hs [Hu ->]]]].
+          apply LocationEqb.eqb_true_iff in Hb; subst l'.
+          split; [exact Hs | exists u; exact Hu].
+        - intros [Hs [u Hu]]; exists (Version.Found l u); split.
+          + apply mem_optAccept; right; apply mem_accept.
+            exists l, u; auto.
+          + apply LocationEqb.eqb_refl.
+      Qed.
+
+      Lemma decodePeer_location : forall a optional peer vs,
+          decodePeer (a :: nil) (optAccept optional (land peer (a :: nil)) vs)
+          = andb peer (negb (VSet.is_empty vs)).
+      Proof.
+        intros a optional peer vs; unfold decodePeer.
+        rewrite decodeFound_optAccept.
+        destruct (VSet.is_empty vs) eqn:Hz;
+          [rewrite Bool.andb_false_r; reflexivity |].
+        destruct peer; cbn [land par].
+        - destruct (foundAtb (a :: nil) (optAccept optional nil vs)) eqn:Hf;
+            [| reflexivity].
+          apply foundAtb_optAccept in Hf; destruct Hf as [Hs _].
+          inversion Hs.
+        - assert (Hf : foundAtb (a :: nil) (optAccept optional (a :: nil) vs)
+                       = true).
+          { apply foundAtb_optAccept; split; [constructor |].
+            exact (VSet.choose_nonempty _ Hz). }
+          rewrite Hf; reflexivity.
+      Qed.
+
+      Lemma decodePeer_root : forall optional la vs,
+          decodePeer nil (optAccept optional la vs) = false.
+      Proof.
+        intros optional la vs; unfold decodePeer.
+        rewrite decodeFound_optAccept.
+        destruct (VSet.is_empty vs) eqn:Hz; [reflexivity |].
+        assert (Hf : foundAtb nil (optAccept optional la vs) = true).
+        { apply foundAtb_optAccept; split; [apply suffix_nil |].
+          exact (VSet.choose_nonempty _ Hz). }
+        rewrite Hf; reflexivity.
+      Qed.
+
+      Lemma decodeAtom_some : forall peer optional p l n ws e,
+          decodeAtom peer optional p l n ws = Some e <->
+          decodePeer l ws = peer /\
+          Reduced.VSet.mem Version.Bot ws = optional /\
+          e = (p, (n, decodeFound ws)).
+      Proof.
+        intros; unfold decodeAtom.
+        rewrite if_some_iff, Bool.andb_true_iff, !Bool.eqb_true_iff.
+        split; [intros [[H1 H2] H3]; auto | intros [H1 [H2 H3]]; auto].
+      Qed.
+
+      Lemma mem_location_reduceReal : forall I depth a v,
+          Reduced.PackageSet.In (Name.Location nil a, Version.Occupant v)
+            (reduceReal I depth) <->
+          PackageSet.In (a, v) (realAt I depth).
+      Proof.
+        intros I depth a v; rewrite mem_reduceReal, mem_versions_location.
+        unfold realAt, InRange.
+        destruct (Nat.ltb 0 depth) eqn:Hd;
+          [apply Nat.ltb_lt in Hd | apply Nat.ltb_ge in Hd]; split.
+        - intros [_ [E | [v' [_ [HR E]]]]]; [discriminate E |].
+          injection E as ->; exact HR.
+        - intro HR; split.
+          + cbn [length]; split; [lia |].
+            constructor; [exact (locationNames_repo I a v HR) | constructor].
+          + right; exists v; cbn [length]; auto.
+        - intros [_ [E | [v' [Hl _]]]]; [discriminate E | cbn [length] in Hl].
+          lia.
+        - intro H; destruct (PackageSet.empty_spec H).
+      Qed.
+
+      Theorem liftReal_reduceReal : forall I depth,
+          liftReal (reduceReal I depth) = realAt I depth.
+      Proof.
+        intros I depth; apply PackageSet.ext; intros [a v].
+        unfold liftReal; rewrite SOtp.mem_filterMap; split.
+        - intros [[[| [| b l] a' | l a'] [v' | l' u |]] [Hq E]];
+            try discriminate E.
+          injection E as -> ->; apply mem_location_reduceReal; exact Hq.
+        - intro H; exists (Name.Location nil a, Version.Occupant v).
+          split; [apply mem_location_reduceReal; exact H | reflexivity].
+      Qed.
+
+      Lemma mem_liftRel : forall I depth peer optional p n vs,
+          Source.DependencyRel.In (p, (n, vs))
+            (liftRel (fst (inst_root I)) (reduceReal I depth)
+               (reduceDeps I depth) peer optional) <->
+          Source.DependencyRel.In (p, (n, vs))
+            (normalRel (withReal I (realAt I depth)) peer optional).
+      Proof.
+        intros I depth peer optional p n vs.
+        set (I' := withReal I (realAt I depth)).
+        assert (Hrel : forall peer0 optional0,
+                   rel I' peer0 optional0 = rel I peer0 optional0)
+          by (intros [|] [|]; reflexivity).
+        destruct I as [R0 D0 P0 OD0 OP0 [x vr]].
+        unfold liftRel; rewrite liftReal_reduceReal, SOtdd.mem_filterMap,
+          mem_normalRel.
+        cbn [fst inst_root].
+        split.
+        - intros [[[qn qv] [hn ws]] [He Hf]].
+          apply mem_reduceDeps in He; destruct He as [Hq Hh].
+          destruct qn as [| [| b l0] a | l0 a]; destruct qv as [v | l1 u |];
+            destruct hn as [| l2 a2 | l n'];
+            unfold tryInvAtom in Hf; cbn beta iota in Hf;
+            try discriminate Hf.
+          + apply mem_reduceReal in Hq; destruct Hq as [_ Hq].
+            cbn [versions inst_root snd] in Hq.
+            apply Reduced.VSet.singleton_spec in Hq; injection Hq as Ev.
+            subst v.
+            cbn [dependees inst_root] in Hh; apply mem_edgeAtoms in Hh.
+            destruct Hh as [peer0 [o0 [n0 [vs0 [Hin E]]]]].
+            injection E as -> -> ->.
+            match type of Hf with
+            | context [PackageSet.mem ?k ?s] =>
+                destruct (PackageSet.mem k s) eqn:Hm; [discriminate Hf |]
+            end.
+            apply decodeAtom_some in Hf.
+            rewrite decodePeer_root, mem_bot_optAccept,
+              decodeFound_optAccept in Hf.
+            destruct Hf as [<- [<- E]]; injection E as E1 E2 E3; subst.
+            split.
+            * unfold dependerb; apply Bool.orb_true_iff; right.
+              apply PackageEqb.eqb_refl.
+            * exists peer0; rewrite Hrel; split; [exact Hin |].
+              unfold peerKeptb; cbn [inst_real I' withReal].
+              rewrite Hm; destruct peer0; reflexivity.
+          + apply mem_location_reduceReal in Hq.
+            cbn [dependees] in Hh; apply mem_edgeAtoms in Hh.
+            destruct Hh as [peer0 [o0 [n0 [vs0 [Hin E]]]]].
+            injection E as -> -> ->.
+            apply decodeAtom_some in Hf.
+            rewrite decodePeer_location, mem_bot_optAccept,
+              decodeFound_optAccept in Hf.
+            destruct Hf as [<- [<- E]]; injection E as E1 E2 E3; subst.
+            assert (Hm : PackageSet.mem (a, v) (inst_real I') = true)
+              by (apply PackageSet.mem_spec; exact Hq).
+            split.
+            * unfold dependerb; rewrite Hm; reflexivity.
+            * exists peer0; rewrite Hrel; split; [exact Hin |].
+              unfold peerKeptb; rewrite Hm; reflexivity.
+        - intros [Hd [peer0 [Hin ->]]]; rewrite Hrel in Hin.
+          destruct (PackageSet.mem p (inst_real I')) eqn:Hm.
+          + apply PackageSet.mem_spec in Hm; destruct p as [a v].
+            exists ((Name.Location nil a, Version.Occupant v),
+                    (Name.Walk (a :: nil) n,
+                     optAccept optional (land peer0 (a :: nil)) vs)).
+            split.
+            * apply mem_reduceDeps; split;
+                [apply mem_location_reduceReal; exact Hm |].
+              cbn [dependees]; apply mem_edgeAtoms.
+              exists peer0, optional, n, vs; auto.
+            * unfold tryInvAtom; cbn beta iota.
+              apply decodeAtom_some.
+              rewrite decodePeer_location, mem_bot_optAccept,
+                decodeFound_optAccept.
+              unfold peerKeptb; apply PackageSet.mem_spec in Hm; rewrite Hm.
+              auto.
+          + unfold dependerb in Hd; rewrite Hm in Hd; cbn [orb] in Hd.
+            apply PackageEqb.eqb_true_iff in Hd.
+            change (inst_root I') with (x, vr) in Hd; subst p.
+            exists ((Name.Root, Version.Occupant vr),
+                    (Name.Walk nil n, optAccept optional (land peer0 nil) vs)).
+            split.
+            * apply mem_reduceDeps; split.
+              -- apply mem_reduceReal; split; [exact Logic.I |].
+                 apply Reduced.VSet.singleton_spec; reflexivity.
+              -- cbn [dependees inst_root]; apply mem_edgeAtoms.
+                 exists peer0, optional, n, vs; auto.
+            * unfold tryInvAtom; cbn beta iota.
+              change (inst_real I') with (realAt
+                (Build_Inst R0 D0 P0 OD0 OP0 (x, vr)) depth) in Hm.
+              rewrite Hm; apply decodeAtom_some.
+              rewrite decodePeer_root, mem_bot_optAccept,
+                decodeFound_optAccept.
+              unfold peerKeptb.
+              change (inst_real I') with (realAt
+                (Build_Inst R0 D0 P0 OD0 OP0 (x, vr)) depth).
+              rewrite Hm, Bool.andb_false_r; auto.
+      Qed.
+
+      Theorem liftRel_reduceDeps : forall I depth peer optional,
+          liftRel (fst (inst_root I)) (reduceReal I depth) (reduceDeps I depth)
+            peer optional =
+          normalRel (withReal I (realAt I depth)) peer optional.
+      Proof.
+        intros I depth peer optional; apply Source.DependencyRel.ext.
+        intros [p [n vs]]; apply mem_liftRel.
+      Qed.
+
+      Theorem lift_reduce_realAt : forall I depth,
+          lift (fst (inst_root I)) (rootPkg I) (reduceReal I depth)
+            (reduceDeps I depth) =
+          Some (normalForm (withReal I (realAt I depth))).
+      Proof.
+        intros I depth; unfold lift, rootPkg; cbn beta iota.
+        rewrite liftReal_reduceReal, !liftRel_reduceDeps.
+        destruct I as [R0 D0 P0 OD0 OP0 [x vr]]; reflexivity.
+      Qed.
+
+      (* At depth 0 no location holds an occupant, so the image keeps no
+         real package, and lift_reduce_realAt returns the normal form of I
+         with no real packages. *)
+      Theorem placement_lift_reduce : forall I depth, 0 < depth ->
+          lift (fst (inst_root I)) (rootPkg I) (reduceReal I depth)
+            (reduceDeps I depth) =
+          Some (normalForm I).
+      Proof.
+        intros I depth Hd; rewrite lift_reduce_realAt.
+        unfold realAt; apply Nat.ltb_lt in Hd; rewrite Hd.
+        destruct I; reflexivity.
+      Qed.
+    End Lifting.
   End Reduction.
 End Placement.
 
