@@ -1,6 +1,7 @@
 From Stdlib Require Import MSets List Bool.
 From PackageCalculus Require Import Prelude Core VersionFormula Semver Placement
   NpmCommon.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_npl.
 Create Rewrite HintDb cmp_npl.
@@ -916,4 +917,42 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Qed.
     End Locality.
   End Reduction.
+
+  Module AsReduction
+      <: Signatures.Reduction Placement.Reduction.Reduced.AsCalculus.
+    Definition Inst := (Inst * nat)%type.
+    Definition Resolution := Placement.LayoutRel.t.
+    Definition IsResolution (I : Inst) (L : Resolution) :=
+      IsResolution (fst I) L /\ Placement.Depth (snd I) L.
+    Definition SoundnessHyp (_ : Inst) := True.
+    Definition CompletenessHyp (_ : Inst) := True.
+    (* npm_placement_retraction decodes without reachable, so the layout
+       must already be the part of itself that the root reaches. *)
+    Definition RetractionHyp (I : Inst) (L : Resolution) :=
+      Placement.reachable (Reduction.tr (fst I)) L = L.
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce (I : Inst) :=
+      Placement.Reduction.Reduced.MkInst
+        (Reduction.reduceReal (fst I) (snd I))
+        (Reduction.reduceDeps (fst I) (snd I)) (Reduction.rootPkg (fst I)).
+    Definition decode (I : Inst)
+        (S : Placement.Reduction.Reduced.PackageSet.t) :=
+      Placement.reachable (Reduction.tr (fst I))
+        (Placement.Reduction.placementResolution S).
+    Definition encode (I : Inst) :=
+      Placement.Reduction.coreResolution (Reduction.tr (fst I)) (snd I).
+    Definition soundness I S (_ : SoundnessHyp I) :=
+      Reduction.npm_placement_soundness (fst I) (snd I) S.
+    Definition completeness I L (_ : CompletenessHyp I)
+        (H : IsResolution I L) :=
+      Reduction.npm_placement_completeness (fst I) (snd I) L
+        (proj1 H) (proj2 H).
+    Definition retraction I L (H : IsResolution I L) (H' : RetractionHyp I L) :
+        ResolutionEq (decode I (encode I L)) L :=
+      eq_trans
+        (f_equal (Placement.reachable (Reduction.tr (fst I)))
+          (Reduction.npm_placement_retraction (fst I) (snd I) L
+             (proj1 H) (proj2 H)))
+        H'.
+  End AsReduction.
 End NpmPlacement.
