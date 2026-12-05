@@ -1,5 +1,6 @@
 From Stdlib Require Import Orders.
 From PackageCalculus Require Import Prelude Core.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_conf.
 Create Rewrite HintDb cmp_conf.
@@ -13,14 +14,20 @@ Module Conflict (N V : UsualOrderedType).
   Module ConflictElt := PairUOT Package Source.Dependee.
   Module ConflictRel := FSetUOT ConflictElt.
 
-  Record IsResolution
-      (R : PackageSet.t) (D : Source.DependencyRel.t) (G : ConflictRel.t)
-      (r : Package.t) (S : PackageSet.t) : Prop :=
-    { res_core : Source.IsResolution (Source.MkInst R D r) S
+  Record Inst : Type := MkInst
+    { inst_real : PackageSet.t
+    ; inst_deps : Source.DependencyRel.t
+    ; inst_conf : ConflictRel.t
+    ; inst_root : Package.t }.
+
+  Record IsResolution (I : Inst) (S : PackageSet.t) : Prop :=
+    { res_core :
+        Source.IsResolution
+          (Source.MkInst (inst_real I) (inst_deps I) (inst_root I)) S
     ; res_conflict_avoidance :
         forall p, PackageSet.In p S ->
         forall (n : N.t) (vs : VSet.t),
-          ConflictRel.In (p, (n, vs)) G ->
+          ConflictRel.In (p, (n, vs)) (inst_conf I) ->
           ~ (exists v, VSet.In v vs /\ PackageSet.In (n, v) S) }.
 
   Module Reduction.
@@ -76,29 +83,26 @@ Module Conflict (N V : UsualOrderedType).
     Module SOpn := SetOps Package N PackageSet NSet.
     Module SOdn := SetOps Source.DependencyElt N Source.DependencyRel NSet.
     Module SOcn := SetOps ConflictElt N ConflictRel NSet.
-    Definition instNames (R : PackageSet.t) (D : Source.DependencyRel.t)
-        (G : ConflictRel.t)
-      : NSet.t :=
-      NSet.union (SOpn.map fst R)
-        (NSet.union (SOdn.map (fun '(_, (n, _)) => n) D)
-           (SOcn.map (fun '(_, (n, _)) => n) G)).
+    Definition instNames (I : Inst) : NSet.t :=
+      NSet.union (SOpn.map fst (inst_real I))
+        (NSet.union (SOdn.map (fun '(_, (n, _)) => n) (inst_deps I))
+           (SOcn.map (fun '(_, (n, _)) => n) (inst_conf I))).
 
     Module SOnt := SetOps N Reduced.Package NSet Reduced.PackageSet.
     Definition absentPkgs (ns : NSet.t) : Reduced.PackageSet.t :=
       SOnt.map (fun n => (n, Version.Bot)) ns.
 
-    Definition reduceReal (R : PackageSet.t) (D : Source.DependencyRel.t)
-        (G : ConflictRel.t)
-      : Reduced.PackageSet.t :=
-      Reduced.PackageSet.union (embedSet R) (absentPkgs (instNames R D G)).
+    Definition reduceReal (I : Inst) : Reduced.PackageSet.t :=
+      Reduced.PackageSet.union (embedSet (inst_real I))
+        (absentPkgs (instNames I)).
 
-    Lemma mem_instNames : forall R D G (n : N.t),
-        NSet.In n (instNames R D G) <->
-        (exists u, PackageSet.In (n, u) R) \/
-        (exists p vs, Source.DependencyRel.In (p, (n, vs)) D) \/
-        (exists p vs, ConflictRel.In (p, (n, vs)) G).
+    Lemma mem_instNames : forall I (n : N.t),
+        NSet.In n (instNames I) <->
+        (exists u, PackageSet.In (n, u) (inst_real I)) \/
+        (exists p vs, Source.DependencyRel.In (p, (n, vs)) (inst_deps I)) \/
+        (exists p vs, ConflictRel.In (p, (n, vs)) (inst_conf I)).
     Proof.
-      intros R D G n; unfold instNames.
+      intros I n; unfold instNames.
       rewrite !NSet.union_spec, SOpn.mem_map, SOdn.mem_map, SOcn.mem_map.
       split.
       - intros [[[m v] [HR Hm]] | [[[p [m vs]] [HD Hm]] | [[p [m vs]] [HG Hm]]]];
@@ -118,10 +122,10 @@ Module Conflict (N V : UsualOrderedType).
     Proof. intros ns p; unfold absentPkgs; apply SOnt.mem_map. Qed.
 
     Lemma mem_reduceReal :
-      forall R D G (q : Reduced.Package.t),
-        Reduced.PackageSet.In q (reduceReal R D G) <->
-        (exists p, PackageSet.In p R /\ q = embedPkg p) \/
-        (exists n, NSet.In n (instNames R D G) /\ q = (n, Version.Bot)).
+      forall I (q : Reduced.Package.t),
+        Reduced.PackageSet.In q (reduceReal I) <->
+        (exists p, PackageSet.In p (inst_real I) /\ q = embedPkg p) \/
+        (exists n, NSet.In n (instNames I) /\ q = (n, Version.Bot)).
     Proof.
       intros; unfold reduceReal, embedSet.
       rewrite Reduced.PackageSet.union_spec, SOpt.mem_map, mem_absentPkgs;
@@ -147,10 +151,9 @@ Module Conflict (N V : UsualOrderedType).
         Reduced.DependencyRel.t :=
       SOctd.map (fun '(p, (n, vs)) => (embedPkg p, (n, complementVS R n vs))) G.
 
-    Definition reduceDeps (R : PackageSet.t) (D : Source.DependencyRel.t)
-        (G : ConflictRel.t)
-      : Reduced.DependencyRel.t :=
-      Reduced.DependencyRel.union (origEdges D) (conflictEdges R G).
+    Definition reduceDeps (I : Inst) : Reduced.DependencyRel.t :=
+      Reduced.DependencyRel.union (origEdges (inst_deps I))
+        (conflictEdges (inst_real I) (inst_conf I)).
 
     Lemma mem_complementVS : forall R n vs (v : Version.t),
         Reduced.VSet.In v (complementVS R n vs) <->
@@ -198,20 +201,21 @@ Module Conflict (N V : UsualOrderedType).
         exists (p, (n, vs)); split; [exact HG | reflexivity].
     Qed.
 
-    Lemma mem_reduceDeps :
-      forall R (D : Source.DependencyRel.t) (G : ConflictRel.t)
-        (y : Reduced.DependencyElt.t),
-        Reduced.DependencyRel.In y (reduceDeps R D G) <->
-        (exists p n vs, Source.DependencyRel.In (p, (n, vs)) D /\
+    Lemma mem_reduceDeps : forall I (y : Reduced.DependencyElt.t),
+        Reduced.DependencyRel.In y (reduceDeps I) <->
+        (exists p n vs, Source.DependencyRel.In (p, (n, vs)) (inst_deps I) /\
            y = (embedPkg p, (n, embedVS vs))) \/
-        (exists p n vs, ConflictRel.In (p, (n, vs)) G /\
-           y = (embedPkg p, (n, complementVS R n vs))).
+        (exists p n vs, ConflictRel.In (p, (n, vs)) (inst_conf I) /\
+           y = (embedPkg p, (n, complementVS (inst_real I) n vs))).
     Proof.
-      intros R D G y; unfold reduceDeps.
+      intros I y; unfold reduceDeps.
       rewrite Reduced.DependencyRel.union_spec, mem_origEdges,
         mem_conflictEdges.
       tauto.
     Qed.
+
+    Definition reduce (I : Inst) : Reduced.Inst :=
+      Reduced.MkInst (reduceReal I) (reduceDeps I) (embedPkg (inst_root I)).
 
     Definition tryInvPkg (p : Reduced.Package.t) : option Package.t :=
       match p with
@@ -247,34 +251,32 @@ Module Conflict (N V : UsualOrderedType).
                tryInvPkg_some).
     Qed.
 
-    Lemma embedPkg_mem_real :
-      forall (p : Package.t) R D (G : ConflictRel.t),
-        Reduced.PackageSet.In (embedPkg p) (reduceReal R D G) ->
-          PackageSet.In p R.
+    Lemma embedPkg_mem_real : forall (p : Package.t) I,
+        Reduced.PackageSet.In (embedPkg p) (reduceReal I) ->
+          PackageSet.In p (inst_real I).
     Proof.
-      intros p R D G H; apply mem_reduceReal in H.
+      intros p I H; apply mem_reduceReal in H.
       destruct H as [[q [HqR Hq]] | [n [_ Hq]]].
       - apply embedPkg_injective in Hq; subst q; exact HqR.
       - destruct p; unfold embedPkg in Hq; simpl in Hq; congruence.
     Qed.
 
     Theorem conflict_soundness :
-      forall (R : PackageSet.t) (D : Source.DependencyRel.t) (G : ConflictRel.t)
-             (r : Package.t) (S : Reduced.PackageSet.t),
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R D G) (reduceDeps R D G) (embedPkg r))
-          S ->
-        IsResolution R D G r (conflictResolution S).
+      forall I (S : Reduced.PackageSet.t),
+        Reduced.IsResolution (reduce I) S ->
+        IsResolution I (conflictResolution S).
     Proof.
-      intros R D G r S [Hsub Hroot Hdep Huniq].
+      intros I S [Hsub Hroot Hdep Huniq].
+      unfold reduce in *;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root] in *.
       constructor.
-      - constructor.
+      - constructor; cbn [Source.inst_real Source.inst_deps Source.inst_root].
         + intros p Hp; apply mem_conflictResolution in Hp.
-          exact (embedPkg_mem_real p R D G (Hsub _ Hp)).
+          exact (embedPkg_mem_real p I (Hsub _ Hp)).
         + apply mem_conflictResolution; exact Hroot.
         + intros p Hp m vs HD; apply mem_conflictResolution in Hp.
           assert (Hd : Reduced.DependencyRel.In (embedPkg p, (m, embedVS vs))
-                         (reduceDeps R D G))
+                         (reduceDeps I))
             by (apply mem_reduceDeps; left; exists p, m, vs;
                 split; [exact HD | reflexivity]).
           destruct (Hdep _ Hp _ _ Hd) as [v' [Hv' Hv'S]].
@@ -289,8 +291,9 @@ Module Conflict (N V : UsualOrderedType).
       - intros p Hp n vs Hg [u [Hu HuS]].
         apply mem_conflictResolution in Hp, HuS.
         assert (Hd :
-          Reduced.DependencyRel.In (embedPkg p, (n, complementVS R n vs))
-                       (reduceDeps R D G))
+          Reduced.DependencyRel.In
+            (embedPkg p, (n, complementVS (inst_real I) n vs))
+            (reduceDeps I))
           by (apply mem_reduceDeps; right; exists p, n, vs;
               split; [exact Hg | reflexivity]).
         destruct (Hdep _ Hp _ _ Hd) as [w [Hw HwS]].
@@ -300,19 +303,19 @@ Module Conflict (N V : UsualOrderedType).
         injection E as <-; exact (Hnv Hu).
     Qed.
 
-    Definition coreResolution R D (G : ConflictRel.t) (S : PackageSet.t) :
+    Definition coreResolution (I : Inst) (S : PackageSet.t) :
         Reduced.PackageSet.t :=
       Reduced.PackageSet.union (embedSet S)
-        (absentPkgs (Source.absentIn S (instNames R D G))).
+        (absentPkgs (Source.absentIn S (instNames I))).
 
     Lemma mem_coreResolution :
-      forall S R D G (q : Reduced.Package.t),
-        Reduced.PackageSet.In q (coreResolution R D G S) <->
+      forall I S (q : Reduced.Package.t),
+        Reduced.PackageSet.In q (coreResolution I S) <->
         (exists p, PackageSet.In p S /\ q = embedPkg p) \/
-        (exists n, NSet.In n (instNames R D G) /\
+        (exists n, NSet.In n (instNames I) /\
            (forall u, ~ PackageSet.In (n, u) S) /\ q = (n, Version.Bot)).
     Proof.
-      intros S R D G q; unfold coreResolution, embedSet.
+      intros I S q; unfold coreResolution, embedSet.
       rewrite Reduced.PackageSet.union_spec, SOpt.mem_map, mem_absentPkgs.
       split.
       - intros [H | [n [Hn ->]]]; [left; exact H | right].
@@ -324,42 +327,41 @@ Module Conflict (N V : UsualOrderedType).
     Qed.
 
     Lemma embed_mem_coreResolution_inv :
-      forall S R D G (p : Package.t),
-        Reduced.PackageSet.In (embedPkg p) (coreResolution R D G S) ->
+      forall I S (p : Package.t),
+        Reduced.PackageSet.In (embedPkg p) (coreResolution I S) ->
           PackageSet.In p S.
     Proof.
-      intros S R D G p H; apply mem_coreResolution in H.
+      intros I S p H; apply mem_coreResolution in H.
       destruct H as [[q [HqS Hq]] | [n [_ [_ Hq]]]].
       - apply embedPkg_injective in Hq; subst q; exact HqS.
       - destruct p; unfold embedPkg in Hq; simpl in Hq; congruence.
     Qed.
 
     Theorem conflict_completeness :
-      forall (R : PackageSet.t) (D : Source.DependencyRel.t) (G : ConflictRel.t)
-             (r : Package.t) (S : PackageSet.t),
-        IsResolution R D G r S ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R D G) (reduceDeps R D G) (embedPkg r))
-          (coreResolution R D G S).
+      forall I (S : PackageSet.t),
+        IsResolution I S ->
+        Reduced.IsResolution (reduce I) (coreResolution I S).
     Proof.
-      intros R D G r S [[Hsub Hroot Hdep Huniq] Havoid].
-      constructor.
+      intros I S [[Hsub Hroot Hdep Huniq] Havoid].
+      cbn [Source.inst_real Source.inst_deps Source.inst_root] in *.
+      unfold reduce; constructor;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros p' Hp'; apply mem_coreResolution in Hp'; apply mem_reduceReal.
         destruct Hp' as [[p [HpS ->]] | [n [Hn [_ ->]]]].
         + left; exists p; split; [apply Hsub; exact HpS | reflexivity].
         + right; exists n; auto.
-      - apply mem_coreResolution; left; exists r; auto.
+      - apply mem_coreResolution; left; exists (inst_root I); auto.
       - intros q Hq m vs' Hd; apply mem_reduceDeps in Hd.
         destruct Hd as [[p [m0 [vs [HD Hy]]]] | [p [n [vs [HG Hy]]]]];
           injection Hy as -> -> ->.
         + assert (HpS : PackageSet.In p S)
-            by (apply (embed_mem_coreResolution_inv S R D G p); exact Hq).
+            by (apply (embed_mem_coreResolution_inv I S p); exact Hq).
           destruct (Hdep p HpS m0 vs HD) as [v [Hv HvS]].
           exists (Version.Orig v); split.
           * unfold embedVS; apply SOvt.mem_map; exists v; auto.
           * apply mem_coreResolution; left; exists (m0, v); auto.
         + assert (HpS : PackageSet.In p S)
-            by (apply (embed_mem_coreResolution_inv S R D G p); exact Hq).
+            by (apply (embed_mem_coreResolution_inv I S p); exact Hq).
           destruct (Source.hasNameb S n) eqn:E.
           * apply Source.hasNameb_true in E; destruct E as [u Hu].
             exists (Version.Orig u); split.
@@ -388,12 +390,12 @@ Module Conflict (N V : UsualOrderedType).
         + congruence.
     Qed.
 
-    Theorem conflict_retraction : forall S R D G,
-        conflictResolution (coreResolution R D G S) = S.
+    Theorem conflict_retraction : forall I S,
+        conflictResolution (coreResolution I S) = S.
     Proof.
-      intros S R D G; apply PackageSet.ext; intro p.
+      intros I S; apply PackageSet.ext; intro p.
       rewrite mem_conflictResolution.
-      split; [exact (embed_mem_coreResolution_inv S R D G p) |].
+      split; [exact (embed_mem_coreResolution_inv I S p) |].
       intro H; apply mem_coreResolution; left; exists p; split;
         [exact H | reflexivity].
     Qed.
@@ -420,12 +422,26 @@ Module Conflict (N V : UsualOrderedType).
             [exact HG | reflexivity].
       Qed.
 
-      Lemma reachable_instNames : forall R D G (n : N.t),
+      Definition nameSubInst (I : Inst) (n : N.t) : Inst :=
+        {| inst_real := PackageSetFibred.tailFibre (inst_real I) n
+         ; inst_deps := Source.DependencyRel.empty
+         ; inst_conf := ConflictRel.empty
+         ; inst_root := inst_root I |}.
+
+      Definition pkgSubInst (I : Inst) (p : Package.t) : Inst :=
+        {| inst_real :=
+             Source.namePreimage (inst_real I)
+               (conflictNames (ConflictRelFibred.tailFibre (inst_conf I) p))
+         ; inst_deps := DependencyRelFibred.tailFibre (inst_deps I) p
+         ; inst_conf := ConflictRelFibred.tailFibre (inst_conf I) p
+         ; inst_root := inst_root I |}.
+
+      Lemma reachable_instNames : forall I (n : N.t),
           (exists p vs,
-            Reduced.DependencyRel.In (p, (n, vs)) (reduceDeps R D G)) ->
-          NSet.In n (instNames R D G).
+            Reduced.DependencyRel.In (p, (n, vs)) (reduceDeps I)) ->
+          NSet.In n (instNames I).
       Proof.
-        intros R D G n [p [vs' Hd]]; apply mem_reduceDeps in Hd.
+        intros I n [p [vs' Hd]]; apply mem_reduceDeps in Hd.
         apply mem_instNames.
         destruct Hd as [[q [m [vs [HD Hy]]]] | [q [m [vs [HG Hy]]]]];
           injection Hy as _ <- _.
@@ -433,11 +449,12 @@ Module Conflict (N V : UsualOrderedType).
         - right; right; exists q, vs; exact HG.
       Qed.
 
-      Lemma versions_reduceReal_bot : forall R D G (n : N.t),
-          Reduced.VSet.add Version.Bot (Reduced.versions (reduceReal R D G) n) =
-          Reduced.VSet.add Version.Bot (embedVS (Source.versions R n)).
+      Lemma versions_reduceReal_bot : forall I (n : N.t),
+          Reduced.VSet.add Version.Bot (Reduced.versions (reduceReal I) n) =
+          Reduced.VSet.add Version.Bot
+            (embedVS (Source.versions (inst_real I) n)).
       Proof.
-        intros R D G n; apply Reduced.VSet.ext; intro w.
+        intros I n; apply Reduced.VSet.ext; intro w.
         rewrite !SOvt.add_in, Reduced.mem_versions, mem_reduceReal.
         unfold embedVS; rewrite SOvt.mem_map.
         split.
@@ -454,23 +471,20 @@ Module Conflict (N V : UsualOrderedType).
       Qed.
 
       Theorem versions_lookupOrig :
-        forall R D G (m : N.t) (u : V.t) (n : N.t),
-          PackageSet.In (m, u) R ->
+        forall I (m : N.t) (u : V.t) (n : N.t),
+          PackageSet.In (m, u) (inst_real I) ->
           (exists p vs,
-            Reduced.DependencyRel.In (p, (n, vs)) (reduceDeps R D G)) \/
+            Reduced.DependencyRel.In (p, (n, vs)) (reduceDeps I)) \/
           n = m ->
-          Reduced.versions (reduceReal R D G) n =
+          Reduced.versions (reduceReal I) n =
           Reduced.VSet.add Version.Bot
-            (Reduced.versions
-               (reduceReal (PackageSetFibred.tailFibre R n)
-                 Source.DependencyRel.empty
-                  ConflictRel.empty) n).
+            (Reduced.versions (reduceReal (nameSubInst I n)) n).
       Proof.
-        intros R D G m u n Hr Hreach.
-        rewrite versions_reduceReal_bot.
-        assert (Hn : NSet.In n (instNames R D G)).
+        intros I m u n Hr Hreach.
+        rewrite versions_reduceReal_bot; cbn [nameSubInst inst_real].
+        assert (Hn : NSet.In n (instNames I)).
         { destruct Hreach as [Hreach | ->];
-            [exact (reachable_instNames R D G n Hreach) |].
+            [exact (reachable_instNames I n Hreach) |].
           apply mem_instNames; left; exists u; exact Hr. }
         apply Reduced.VSet.ext; intro w.
         rewrite Reduced.mem_versions, mem_reduceReal, SOvt.add_in.
@@ -489,26 +503,24 @@ Module Conflict (N V : UsualOrderedType).
             left; exists (n, v); split; [exact Hv | reflexivity].
       Qed.
 
-      Theorem dependees_lookupOrig : forall R D G (n : N.t) (v : V.t),
-          Reduced.dependees (reduceDeps R D G) (embedPkg (n, v)) =
-          Reduced.dependees
-            (reduceDeps
-               (Source.namePreimage R
-                  (conflictNames (ConflictRelFibred.tailFibre G (n, v))))
-               (DependencyRelFibred.tailFibre D (n, v))
-               (ConflictRelFibred.tailFibre G (n, v)))
+      Theorem dependees_lookupOrig : forall I (n : N.t) (v : V.t),
+          Reduced.dependees (reduceDeps I) (embedPkg (n, v)) =
+          Reduced.dependees (reduceDeps (pkgSubInst I (n, v)))
             (embedPkg (n, v)).
       Proof.
-        intros R D G n v; apply Reduced.dependees_ext; intros [m vs'].
-        assert (Hc : forall n' vs, ConflictRel.In ((n, v), (n', vs)) G ->
-                  complementVS (Source.namePreimage R (conflictNames
-                    (ConflictRelFibred.tailFibre G (n, v)))) n' vs =
-                  complementVS R n' vs).
+        intros I n v; apply Reduced.dependees_ext; intros [m vs'].
+        assert (Hc : forall n' vs,
+                  ConflictRel.In ((n, v), (n', vs)) (inst_conf I) ->
+                  complementVS (Source.namePreimage (inst_real I)
+                    (conflictNames
+                      (ConflictRelFibred.tailFibre (inst_conf I) (n, v))))
+                    n' vs =
+                  complementVS (inst_real I) n' vs).
         { intros n' vs HG; unfold complementVS.
           rewrite Source.versions_namePreimage; [reflexivity |].
           apply mem_conflictNames; exists (n, v), vs.
           apply ConflictRelFibred.mem_tailFibre; auto. }
-        rewrite !mem_reduceDeps.
+        rewrite !mem_reduceDeps; cbn [pkgSubInst inst_real inst_deps inst_conf].
         split; intros [[q [n' [vs [HD Hy]]]] | [q [n' [vs [HG Hy]]]]];
           destruct q as [m' u]; unfold embedPkg in Hy; simpl in Hy;
           injection Hy as <- <- -> ->; [left | right | left | right];
@@ -522,11 +534,11 @@ Module Conflict (N V : UsualOrderedType).
           rewrite Hc by exact HG; auto.
       Qed.
 
-      Theorem dependees_lookupAbsent : forall R D G (n : N.t),
-          Reduced.dependees (reduceDeps R D G) (n, Version.Bot) =
+      Theorem dependees_lookupAbsent : forall I (n : N.t),
+          Reduced.dependees (reduceDeps I) (n, Version.Bot) =
           Reduced.DependeeSet.empty.
       Proof.
-        intros R D G n; apply Reduced.dependees_empty_iff; intros [m vs'] H.
+        intros I n; apply Reduced.dependees_empty_iff; intros [m vs'] H.
         apply mem_reduceDeps in H.
         destruct H as [[q [n' [vs [_ Hy]]]] | [q [n' [vs [_ Hy]]]]];
           destruct q; unfold embedPkg in Hy; simpl in Hy; congruence.
@@ -586,10 +598,16 @@ Module Conflict (N V : UsualOrderedType).
           (D' : Reduced.DependencyRel.t) : ConflictRel.t :=
         SOtdc.filterMap (tryInvConf (liftReal R')) D'.
 
-      Definition lift (R' : Reduced.PackageSet.t)
-          (D' : Reduced.DependencyRel.t) :
-          PackageSet.t * Source.DependencyRel.t * ConflictRel.t :=
-        (liftReal R', liftDeps D', liftConf R' D').
+      Definition lift (I' : Reduced.Inst) : option Inst :=
+        match tryInvPkg (Reduced.inst_root I') with
+        | Some r =>
+            Some {| inst_real := liftReal (Reduced.inst_real I')
+                  ; inst_deps := liftDeps (Reduced.inst_deps I')
+                  ; inst_conf :=
+                      liftConf (Reduced.inst_real I') (Reduced.inst_deps I')
+                  ; inst_root := r |}
+        | None => None
+        end.
 
       Module SOcc := SetOps ConflictElt ConflictElt ConflictRel ConflictRel.
       Definition restrictReal (R : PackageSet.t) (G : ConflictRel.t) :
@@ -597,10 +615,11 @@ Module Conflict (N V : UsualOrderedType).
         SOcc.map (fun '(p, (n, vs)) =>
             (p, (n, VSet.inter vs (Source.versions R n)))) G.
 
-      Definition normalForm
-          (I : PackageSet.t * Source.DependencyRel.t * ConflictRel.t) :
-          PackageSet.t * Source.DependencyRel.t * ConflictRel.t :=
-        let '(R, D, G) := I in (R, D, restrictReal R G).
+      Definition normalForm (I : Inst) : Inst :=
+        {| inst_real := inst_real I
+         ; inst_deps := inst_deps I
+         ; inst_conf := restrictReal (inst_real I) (inst_conf I)
+         ; inst_root := inst_root I |}.
 
       Lemma decodeVS_embedVS : forall vs, decodeVS (embedVS vs) = vs.
       Proof.
@@ -673,19 +692,19 @@ Module Conflict (N V : UsualOrderedType).
           tauto.
       Qed.
 
-      Theorem liftReal_reduceReal : forall R D G,
-          liftReal (reduceReal R D G) = R.
+      Theorem liftReal_reduceReal : forall I,
+          liftReal (reduceReal I) = inst_real I.
       Proof.
-        intros R D G; apply PackageSet.ext; intro p.
+        intro I; apply PackageSet.ext; intro p.
         unfold liftReal; rewrite mem_conflictResolution.
         split; [apply embedPkg_mem_real |].
         intro H; apply mem_reduceReal; left; exists p; auto.
       Qed.
 
-      Theorem liftDeps_reduceDeps : forall R D G,
-          liftDeps (reduceDeps R D G) = D.
+      Theorem liftDeps_reduceDeps : forall I,
+          liftDeps (reduceDeps I) = inst_deps I.
       Proof.
-        intros R D G; apply Source.DependencyRel.ext; intros [p [n vs]].
+        intro I; apply Source.DependencyRel.ext; intros [p [n vs]].
         unfold liftDeps; rewrite SOtdd.mem_filterMap; split.
         - intros [e [He Hf]]; apply mem_reduceDeps in He.
           destruct He as [[q [m [us [HD ->]]]] | [q [m [us [HG ->]]]]].
@@ -697,10 +716,11 @@ Module Conflict (N V : UsualOrderedType).
           apply mem_reduceDeps; left; exists p, n, vs; auto.
       Qed.
 
-      Theorem liftConf_reduceDeps : forall R D G,
-          liftConf (reduceReal R D G) (reduceDeps R D G) = restrictReal R G.
+      Theorem liftConf_reduceDeps : forall I,
+          liftConf (reduceReal I) (reduceDeps I) =
+          restrictReal (inst_real I) (inst_conf I).
       Proof.
-        intros R D G; unfold liftConf; rewrite liftReal_reduceReal.
+        intro I; unfold liftConf; rewrite liftReal_reduceReal.
         apply ConflictRel.ext; intros [p [n vs]].
         rewrite SOtdc.mem_filterMap; unfold restrictReal; rewrite SOcc.mem_map.
         split.
@@ -711,28 +731,31 @@ Module Conflict (N V : UsualOrderedType).
             exists (q, (m, us)); auto.
         - intros [[q [m us]] [HG E]]; cbn beta iota in E.
           injection E as -> -> ->.
-          exists (embedPkg q, (m, complementVS R m us)); split;
+          exists (embedPkg q, (m, complementVS (inst_real I) m us)); split;
             [| apply tryInvConf_conflictEdge].
           apply mem_reduceDeps; right; exists q, m, us; auto.
       Qed.
 
-      Theorem conflict_lift_reduce : forall R D G,
-          lift (reduceReal R D G) (reduceDeps R D G) = normalForm (R, D, G).
+      Theorem conflict_lift_reduce : forall I,
+          lift (reduce I) = Some (normalForm I).
       Proof.
-        intros R D G; unfold lift, normalForm.
-        rewrite liftReal_reduceReal, liftDeps_reduceDeps, liftConf_reduceDeps.
+        intro I; unfold lift, reduce, normalForm.
+        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
+        rewrite tryInvPkg_embed, liftReal_reduceReal, liftDeps_reduceDeps,
+          liftConf_reduceDeps.
         reflexivity.
       Qed.
 
-      Theorem conflict_lift_reduce_resolution_iff : forall R D G r S,
-          (let '(R', D', G') := normalForm (R, D, G) in
-           IsResolution R' D' G' r S) <-> IsResolution R D G r S.
+      Theorem conflict_lift_reduce_resolution_iff : forall I S,
+          IsResolution (normalForm I) S <-> IsResolution I S.
       Proof.
-        intros R D G r S; unfold normalForm; cbn beta iota.
-        split; intros [Hcore Havoid];
-          constructor; try exact Hcore.
+        intros I S.
+        split; intros [Hcore Havoid]; constructor;
+          cbn [normalForm inst_real inst_deps inst_conf inst_root] in *;
+          try exact Hcore.
         - intros p Hp n vs HG [v [Hv HvS]].
-          apply (Havoid p Hp n (VSet.inter vs (Source.versions R n))).
+          apply (Havoid p Hp n
+                   (VSet.inter vs (Source.versions (inst_real I) n))).
           + unfold restrictReal; apply SOcc.mem_map.
             exists (p, (n, vs)); auto.
           + exists v; split; [| exact HvS].
@@ -756,34 +779,37 @@ Module Conflict (N V : UsualOrderedType).
         rewrite !VSet.diff_spec, VSet.inter_spec; tauto.
       Qed.
 
-      Theorem conflict_reduce_lift_reduce : forall R D G,
-          let '(R', D', G') := normalForm (R, D, G) in
-          reduceReal R' D' G' = reduceReal R D G /\
-          reduceDeps R' D' G' = reduceDeps R D G.
+      Theorem conflict_reduce_lift_reduce : forall I,
+          reduceReal (normalForm I) = reduceReal I /\
+          reduceDeps (normalForm I) = reduceDeps I.
       Proof.
-        intros R D G; unfold normalForm; cbn beta iota; split.
-        - assert (Hn : forall n, NSet.In n (instNames R D (restrictReal R G))
-                                 <-> NSet.In n (instNames R D G)).
-          { intro n; rewrite !mem_instNames; unfold restrictReal.
+        intro I; split.
+        - assert (Hn : forall n, NSet.In n (instNames (normalForm I))
+                                 <-> NSet.In n (instNames I)).
+          { intro n; rewrite !mem_instNames;
+              cbn [normalForm inst_real inst_deps inst_conf].
+            unfold restrictReal.
             split; (intros [H | [H | (p & vs & H)]];
                     [left; exact H | right; left; exact H | right; right]).
             - apply SOcc.mem_map in H.
               destruct H as [[q [m us]] [HG E]]; cbn beta iota in E.
               injection E as E1 E2 E3; subst; eauto.
-            - exists p, (VSet.inter vs (Source.versions R n)).
+            - exists p, (VSet.inter vs (Source.versions (inst_real I) n)).
               apply SOcc.mem_map; exists (p, (n, vs)); auto. }
           apply Reduced.PackageSet.ext; intro q; rewrite !mem_reduceReal.
+          cbn [normalForm inst_real].
           split; (intros [H | (n & H & E)];
                   [left; exact H | right; exists n; split; [| exact E]]);
             apply Hn; exact H.
         - apply Reduced.DependencyRel.ext; intro y; rewrite !mem_reduceDeps.
+          cbn [normalForm inst_real inst_deps inst_conf].
           split; (intros [H | (p & n & vs & HG & ->)]; [left; exact H | right]).
           + unfold restrictReal in HG; apply SOcc.mem_map in HG.
             destruct HG as [[q [m us]] [HG E]]; cbn beta iota in E.
             injection E as E1 E2 E3; subst.
             do 3 eexists; split; [exact HG |].
             rewrite complementVS_inter; reflexivity.
-          + exists p, n, (VSet.inter vs (Source.versions R n)).
+          + exists p, n, (VSet.inter vs (Source.versions (inst_real I) n)).
             rewrite complementVS_inter; split; [| reflexivity].
             unfold restrictReal; apply SOcc.mem_map.
             exists (p, (n, vs)); auto.
@@ -792,7 +818,8 @@ Module Conflict (N V : UsualOrderedType).
       Theorem conflict_lift_reduce_idem : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
-        intros [[R D] G]; unfold normalForm; cbn beta iota; f_equal.
+        intros [R D G r]; unfold normalForm;
+          cbn [inst_real inst_deps inst_conf inst_root]; f_equal.
         apply ConflictRel.ext; intros [p [n vs]]; unfold restrictReal.
         rewrite !SOcc.mem_map; split.
         - intros [[q [m us]] [HG E]]; cbn beta iota in E.
@@ -812,4 +839,39 @@ Module Conflict (N V : UsualOrderedType).
       Qed.
     End Lifting.
   End Reduction.
+
+  Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
+    Definition Inst := Inst.
+    Definition Resolution := PackageSet.t.
+    Definition IsResolution := IsResolution.
+    Definition SoundnessHyp (_ : Inst) := True.
+    Definition CompletenessHyp (_ : Inst) := True.
+    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce := Reduction.reduce.
+    Definition decode (_ : Inst) := Reduction.conflictResolution.
+    Definition encode := Reduction.coreResolution.
+    Definition soundness I S (_ : SoundnessHyp I) :=
+      Reduction.conflict_soundness I S.
+    Definition completeness I S (_ : CompletenessHyp I) :=
+      Reduction.conflict_completeness I S.
+    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :=
+      Reduction.conflict_retraction I S.
+  End AsReduction.
+
+  Module AsLift
+      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+    Module L := Reduction.Lifting.
+    Definition LiftInput := unit.
+    Definition liftInput (_ : Inst) := tt.
+    Definition LiftReduceHyp (_ : Inst) := True.
+    Definition ResolutionIffHyp (_ : Inst) (_ : PackageSet.t) := True.
+    Definition lift (_ : LiftInput) := L.lift.
+    Definition normalForm := L.normalForm.
+    Definition lift_reduce I (_ : LiftReduceHyp I) :=
+      L.conflict_lift_reduce I.
+    Definition lift_reduce_resolution_iff I S (_ : ResolutionIffHyp I S) :=
+      L.conflict_lift_reduce_resolution_iff I S.
+    Definition lift_reduce_idem := L.conflict_lift_reduce_idem.
+  End AsLift.
 End Conflict.

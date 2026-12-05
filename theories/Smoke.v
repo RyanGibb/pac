@@ -183,10 +183,12 @@ Proof. reflexivity. Qed.
 
 Example conflict_reduceReal_computes :
   Conflict.Reduction.Reduced.PackageSet.cardinal
-    (Conflict.Reduction.reduceReal conflictR Conflict.Source.DependencyRel.empty
-       (Conflict.ConflictRel.add
-         ((2, 20), (1, Conflict.Source.VSet.singleton 11))
-          Conflict.ConflictRel.empty)) = 5.
+    (Conflict.Reduction.reduceReal
+       (Conflict.MkInst conflictR Conflict.Source.DependencyRel.empty
+         (Conflict.ConflictRel.add
+           ((2, 20), (1, Conflict.Source.VSet.singleton 11))
+            Conflict.ConflictRel.empty)
+         (1, 10))) = 5.
 Proof. reflexivity. Qed.
 
 Definition clsR : ConflictClass.PackageSet.t :=

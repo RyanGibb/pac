@@ -199,7 +199,11 @@ module Conflict = struct
   let r = M.PackageSet.ofList [ ("A", "1"); ("B", "1"); ("B", "2") ]
   let d = M.Source.DependencyRel.empty
   let g = M.ConflictRel.ofList [ (("A", "1"), ("B", M.VSet.ofList [ "2" ])) ]
-  let root = R.embedPkg ("A", "1")
+
+  let i =
+    { M.inst_real = r; inst_deps = d; inst_conf = g; inst_root = ("A", "1") }
+
+  let root = R.embedPkg i.M.inst_root
 
   let versions n =
     R.Reduced.VSet.elements
@@ -208,21 +212,15 @@ module Conflict = struct
 
   let dependees = function
     | (n, R.Version.Orig v) as p ->
-        let gp = L.ConflictRelFibred.tailFibre g (n, v) in
         edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
-          (R.Reduced.dependees
-             (R.reduceDeps
-                (M.Source.namePreimage r (L.conflictNames gp))
-                (L.DependencyRelFibred.tailFibre d (n, v))
-                gp)
-             p)
+          (R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (n, v))) p)
     | _, R.Version.Bot -> []
 
-  let real = R.Reduced.PackageSet.elements (R.reduceReal r d g)
+  let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
   let deps =
     rel R.Reduced.VSet.elements R.Reduced.DependencyRel.elements
-      (R.reduceDeps r d g)
+      (R.reduceDeps i)
 
   let decode s =
     pkgs

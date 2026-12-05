@@ -77,6 +77,7 @@ Conflict.Reduction.conflictResolution
 Conflict.Reduction.conflict_completeness
 Conflict.Reduction.conflict_retraction
 Conflict.Reduction.conflict_soundness
+Conflict.Reduction.reduce
 Conflict.Reduction.reduceDeps
 Conflict.Reduction.reduceReal
 
