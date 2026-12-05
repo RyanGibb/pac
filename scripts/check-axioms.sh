@@ -183,6 +183,7 @@ Placement.Reduction.Lifting.lift
 Placement.Reduction.Lifting.liftReal_reduceReal
 Placement.Reduction.Lifting.liftRel_reduceDeps
 Placement.Reduction.Lifting.lift_reduce_realAt
+Placement.Reduction.Lifting.normalForm
 Placement.Reduction.Lifting.placement_lift_reduce
 Placement.Reduction.Lifting.placement_lift_reduce_idem
 Placement.Reduction.Lifting.placement_lift_reduce_resolution_iff
