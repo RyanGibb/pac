@@ -1,5 +1,6 @@
 From Stdlib Require Import MSets OrdersEx Bool List.
 From PackageCalculus Require Import Prelude Core VersionFormula PackageFormula.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_alp.
 Create Rewrite HintDb cmp_alp.
@@ -163,7 +164,7 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
   Module PriorityElt := PairUOT Package Nat_as_OT.
   Module PriorityRel := FSetUOT PriorityElt.
 
-  Record Inst : Type :=
+  Record Inst : Type := MkInst
     { inst_real : PackageSet.t
     ; inst_deps : DependencyRel.t
     ; inst_prov : ProvidesRel.t
@@ -2242,4 +2243,26 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
   End ReductionUnder.
 
   Module Reduction := ReductionUnder LeastDesignation.
+
+  Module AsReduction
+      <: Signatures.Reduction Reduction.PackageFormula.AsReduction.
+    Definition Inst := Inst.
+    Definition Resolution := PackageSet.t.
+    Definition IsResolution := IsResolution.
+    Definition SoundnessHyp (I : Inst) := Reduction.WfInstallIf I.
+    Definition CompletenessHyp (I : Inst) := Reduction.WfProvides I.
+    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce (I : Inst) :=
+      Reduction.PackageFormula.MkInst (Reduction.reduceReal I)
+        (Reduction.reduceDeps I) Reduction.rootPkg.
+    Definition decode (_ : Inst) := Reduction.alpineResolution.
+    Definition encode := Reduction.coreResolution.
+    Definition soundness I S (H : SoundnessHyp I) :=
+      Reduction.alpine_soundness I S H.
+    Definition completeness I S (H : CompletenessHyp I) :=
+      Reduction.alpine_completeness I S H.
+    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :=
+      Reduction.alpine_retraction I S.
+  End AsReduction.
 End Alpine.
