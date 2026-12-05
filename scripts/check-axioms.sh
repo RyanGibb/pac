@@ -287,10 +287,12 @@ PackageFormula.Reduction.reduceDepsBy
 PackageFormula.Reduction.reduceReal
 PackageFormula.package_formula_completeness
 
+VariableFormula.Reduction.Lifting.lift
 VariableFormula.Reduction.Lifting.liftAtoms
 VariableFormula.Reduction.Lifting.liftAtoms_reduceDeps
 VariableFormula.Reduction.Lifting.liftReal
 VariableFormula.Reduction.Lifting.liftReal_reduceReal
+VariableFormula.Reduction.Lifting.normalForm
 VariableFormula.Reduction.Lifting.satisfies_iff_atoms
 VariableFormula.Reduction.Lifting.variable_formula_lift_reduce
 VariableFormula.Reduction.Lifting.variable_formula_lift_reduce_idem

@@ -1014,10 +1014,24 @@ Module VariableFormula (N V : UsualOrderedType)
             | _ => None
             end) (FCLifting.liftAtoms R' D').
 
+      Definition lift (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) : PackageSet.t * AtomRel.t :=
+        (liftReal R', liftAtoms R' D').
+
       Module SOda := SetOps DependencyElt AtomElt DependencyRel AtomRel.
       Module SOfa :=
         SetOps FormulaCalculus.PackageFormulaOT AtomElt
         FormulaCalculus.PackageFormulaSet AtomRel.
+      (* At lift's type: the atoms are package formulas, without
+         variables, not this calculus's formulas. *)
+      Definition normalForm
+          (I : (X.t -> YSet.t) * PackageSet.t * DependencyRel.t) :
+          PackageSet.t * AtomRel.t :=
+        let '(Y_x, R, D) := I in
+        (R, SOda.unionMap (fun '(p, psi) =>
+              SOfa.map (fun chi => (p, chi))
+                (FCLifting.atoms (liftOracle Y_x (Source.versions R))
+                   (liftFormula Y_x psi))) D).
 
       Lemma mem_liftReal : forall R' (p : Package.t),
           PackageSet.In p (liftReal R') <->
@@ -1083,15 +1097,11 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
 
       Theorem variable_formula_lift_reduce : forall Y_x R D,
-          liftReal (reduceReal Y_x R D) = R /\
-          liftAtoms (reduceReal Y_x R D) (reduceDeps Y_x R D) =
-          SOda.unionMap (fun '(p, psi) =>
-              SOfa.map (fun chi => (p, chi))
-                (FCLifting.atoms (liftOracle Y_x (Source.versions R))
-                   (liftFormula Y_x psi))) D.
+          lift (reduceReal Y_x R D) (reduceDeps Y_x R D) =
+          normalForm (Y_x, R, D).
       Proof.
-        intros Y_x R D; split;
-          [apply liftReal_reduceReal | apply liftAtoms_reduceDeps].
+        intros Y_x R D; unfold lift.
+        rewrite liftReal_reduceReal, liftAtoms_reduceDeps; reflexivity.
       Qed.
 
       Theorem satisfies_iff_atoms : forall Y_x R S sigma psi,
@@ -1119,18 +1129,17 @@ Module VariableFormula (N V : UsualOrderedType)
 
       Module SOaa := SetOps AtomElt AtomElt AtomRel AtomRel.
       Theorem variable_formula_lift_reduce_idem : forall Y_x R D,
-          let A := liftAtoms (reduceReal Y_x R D) (reduceDeps Y_x R D) in
+          let '(_, A) := normalForm (Y_x, R, D) in
           SOaa.unionMap (fun '(p, chi) =>
               SOfa.map (fun chi' => (p, chi'))
                 (FCLifting.atoms (liftOracle Y_x (Source.versions R)) chi)) A
           = A.
       Proof.
-        intros Y_x R D A.
+        intros Y_x R D; cbn [normalForm]; set (A := SOda.unionMap _ D).
         assert (Hfix : forall p chi, AtomRel.In (p, chi) A ->
                   FCLifting.atoms (liftOracle Y_x (Source.versions R)) chi =
                   FormulaCalculus.PackageFormulaSet.singleton chi).
-        { intros p chi H; subst A; rewrite liftAtoms_reduceDeps in H.
-          apply SOda.mem_unionMap in H.
+        { intros p chi H; subst A; apply SOda.mem_unionMap in H.
           destruct H as [[p1 psi] [_ H]]; cbn beta iota in H.
           apply SOfa.mem_map in H.
           destruct H as [a1 [Ha1 E]]; injection E as E; subst a1.
