@@ -332,10 +332,13 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Definition rootPkg (I : Inst) : Placement.Reduction.Reduced.Package.t :=
       Placement.Reduction.rootPkg (tr I).
 
+    Definition reduce (I : Inst) (depth : nat) :
+        Placement.Reduction.Reduced.Inst :=
+      Placement.Reduction.Reduced.MkInst (reduceReal I depth)
+        (reduceDeps I depth) (rootPkg I).
+
     Theorem npm_placement_soundness : forall I depth S,
-        Placement.Reduction.Reduced.IsResolution
-          (Placement.Reduction.Reduced.MkInst (reduceReal I depth) (reduceDeps I
-             depth) (rootPkg I)) S ->
+        Placement.Reduction.Reduced.IsResolution (reduce I depth) S ->
         IsResolution I
           (Placement.reachable (tr I)
             (Placement.Reduction.placementResolution S)) /\
@@ -343,6 +346,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           (Placement.reachable (tr I)
             (Placement.Reduction.placementResolution S)).
     Proof.
+      unfold reduce.
       intros I depth S H.
       destruct (Placement.Reduction.placement_soundness _ _ _ H) as [H1 H2].
       split; [apply tr_resolution; exact H1 | exact H2].
@@ -356,9 +360,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         (root, Occupant.Proj) L.
 
     Theorem reachableOf_reachable : forall I depth S edges,
-        Placement.Reduction.Reduced.IsResolution
-          (Placement.Reduction.Reduced.MkInst (reduceReal I depth) (reduceDeps I
-             depth) (rootPkg I)) S ->
+        Placement.Reduction.Reduced.IsResolution (reduce I depth) S ->
         edges Occupant.Proj = edgesOf I Occupant.Proj ->
         (forall l a o,
            Placement.LayoutRel.In (l, (a, o))
@@ -368,6 +370,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           (Placement.Reduction.placementResolution S) =
         Placement.reachable (tr I) (Placement.Reduction.placementResolution S).
     Proof.
+      unfold reduce.
       intros I depth S edges H Htop Hocc; unfold reachableOf.
       change (inst_root I, Occupant.Proj) with (Placement.inst_root (tr I)).
       apply Placement.reachableBy_reachable.
@@ -390,9 +393,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Theorem npm_placement_soundness_of : forall I depth S edges,
-        Placement.Reduction.Reduced.IsResolution
-          (Placement.Reduction.Reduced.MkInst (reduceReal I depth) (reduceDeps I
-             depth) (rootPkg I)) S ->
+        Placement.Reduction.Reduced.IsResolution (reduce I depth) S ->
         edges Occupant.Proj = edgesOf I Occupant.Proj ->
         (forall l a o,
            Placement.LayoutRel.In (l, (a, o))
@@ -404,6 +405,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         /\ Placement.Depth depth
           (reachableOf edges (inst_root I) (Placement.Reduction.placementResolution S)).
     Proof.
+      unfold reduce.
       intros I depth S edges H Htop Hocc.
       rewrite (reachableOf_reachable I depth S edges H Htop Hocc).
       exact (npm_placement_soundness I depth S H).
@@ -411,11 +413,10 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Theorem npm_placement_completeness : forall I depth L,
         IsResolution I L -> Placement.Depth depth L ->
-        Placement.Reduction.Reduced.IsResolution
-          (Placement.Reduction.Reduced.MkInst (reduceReal I depth) (reduceDeps I
-             depth) (rootPkg I))
+        Placement.Reduction.Reduced.IsResolution (reduce I depth)
           (Placement.Reduction.coreResolution (tr I) depth L).
     Proof.
+      unfold reduce.
       intros I depth L H Hd; apply Placement.Reduction.placement_completeness;
         [apply tr_resolution; exact H | exact Hd].
     Qed.
@@ -931,10 +932,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Definition RetractionHyp (I : Inst) (L : Resolution) :=
       Placement.reachable (Reduction.tr (fst I)) L = L.
     Definition ResolutionEq := @eq Resolution.
-    Definition reduce (I : Inst) :=
-      Placement.Reduction.Reduced.MkInst
-        (Reduction.reduceReal (fst I) (snd I))
-        (Reduction.reduceDeps (fst I) (snd I)) (Reduction.rootPkg (fst I)).
+    Definition reduce (I : Inst) := Reduction.reduce (fst I) (snd I).
     Definition decode (I : Inst)
         (S : Placement.Reduction.Reduced.PackageSet.t) :=
       Placement.reachable (Reduction.tr (fst I))

@@ -565,6 +565,7 @@ NpmPlacement.Reduction.npm_placement_soundness
 NpmPlacement.Reduction.npm_placement_soundness_of
 NpmPlacement.Reduction.reachableOf
 NpmPlacement.Reduction.reachableOf_reachable
+NpmPlacement.Reduction.reduce
 NpmPlacement.Reduction.reduceDeps
 NpmPlacement.Reduction.reduceReal
 NpmPlacement.Reduction.tr
