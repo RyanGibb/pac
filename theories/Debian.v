@@ -1,5 +1,6 @@
 From Stdlib Require Import MSets Lia PeanoNat.
 From PackageCalculus Require Import Prelude Core VersionFormula.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_deb.
 Create Rewrite HintDb cmp_deb.
@@ -1970,4 +1971,25 @@ Module Debian (N V : UsualOrderedType).
       split; [intro H; inversion H; assumption | apply CoreReal].
     Qed.
   End Reduction.
+
+  Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
+    Definition Inst := Inst.
+    Definition Resolution := PackageSet.t.
+    Definition IsResolution := IsResolution.
+    Definition SoundnessHyp (_ : Inst) := True.
+    Definition CompletenessHyp (_ : Inst) := True.
+    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce (I : Inst) :=
+      Reduction.Reduced.MkInst (Reduction.reduceReal I)
+        (Reduction.reduceDeps I) (Reduction.embedPkg (inst_root I)).
+    Definition decode (_ : Inst) := Reduction.debianResolution.
+    Definition encode := Reduction.coreResolution.
+    Definition soundness I S (_ : SoundnessHyp I) :=
+      Reduction.debian_soundness I S.
+    Definition completeness I S (_ : CompletenessHyp I) :=
+      Reduction.debian_completeness I S.
+    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :=
+      Reduction.debian_retraction I S.
+  End AsReduction.
 End Debian.
