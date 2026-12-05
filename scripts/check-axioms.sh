@@ -542,6 +542,7 @@ Npm.Reduction.npm_retraction
 Npm.Reduction.npm_soundness
 Npm.Reduction.peer_installed
 Npm.Reduction.reached_reduceReal
+Npm.Reduction.reduce
 Npm.Reduction.reduceDeps
 Npm.Reduction.reduceReal
 Npm.Reduction.sight

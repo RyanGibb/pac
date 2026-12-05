@@ -1647,6 +1647,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Definition embedRoot (I : Inst) : Reduced.Package.t := embedPkg (rootPkg I).
 
+    Definition reduce (I : Inst) : Reduced.Inst :=
+      Reduced.MkInst (reduceReal I) (reduceDeps I) (embedRoot I).
+
     Definition tryInvPkg (p : Reduced.Package.t) : option Package.t :=
       match p with
       | (Name.Granular k w, Version.Orig v) =>
@@ -1779,23 +1782,23 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma dep_met : forall I S p n vs,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedRoot I)) S ->
+        Reduced.IsResolution (reduce I) S ->
         Reduced.PackageSet.In p S ->
         Reduced.DependeeSet.In (n, vs) (dependees I p) ->
         exists v, Reduced.VSet.In v vs /\ Reduced.PackageSet.In (n, v) S.
     Proof.
+      unfold reduce.
       intros I S p n vs [Hsub _ Hdep _] Hs Hh.
       apply (Hdep p Hs n vs); apply mem_reduceDeps.
       split; [exact (Hsub _ Hs) | exact Hh].
     Qed.
 
     Lemma exit_selected : forall I S k v k' u,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedRoot I)) S ->
+        Reduced.IsResolution (reduce I) S ->
         Reduced.PackageSet.In (Name.Intermediate k v k', Version.Orig u) S ->
         Reduced.PackageSet.In (embedPkg (k', u)) S.
     Proof.
+      unfold reduce.
       intros I S k v k' u Hres Hin.
       destruct (dep_met I S _
         (Name.Granular k' u) (Reduced.VSet.singleton (Version.Orig u))
@@ -1818,14 +1821,14 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma entry_selected : forall I S k v a,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedRoot I)) S ->
+        Reduced.IsResolution (reduce I) S ->
         Reduced.PackageSet.In (embedPkg (k, v)) S ->
         NSet.In a (dirs I (base (k, v))) ->
         exists u, Reduced.VSet.In u (slotSet I (k, v) a) /\
           Reduced.PackageSet.In
             (Name.Intermediate k v (slotKey I (base (k, v)) a), u) S.
     Proof.
+      unfold reduce.
       intros I S k v a Hres Hq Ha; set (q := (k, v)) in *.
       destruct (dep_met I S _
                   (Name.Intermediate (fst q) (snd q) (slotKey I (base q) a))
@@ -1838,8 +1841,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma root_peer_selected : forall I S theta,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedRoot I)) S ->
+        Reduced.IsResolution (reduce I) S ->
         In (inst_root I, theta) (inst_peers I) ->
         peerActive I (inst_root I) theta = true ->
         let '(k, v) := rootPkg I in
@@ -1848,6 +1850,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             (Name.Intermediate k v (peerKeyAt I (inst_root I) theta),
              Version.Orig u) S.
     Proof.
+      unfold reduce.
       intros I S theta Hres Hr Hact.
       destruct (dep_met I S (embedRoot I)
                   (Name.Intermediate (fst (rootPkg I)) (snd (rootPkg I))
@@ -1867,14 +1870,14 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma link_selected : forall I S k v a m u theta,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedRoot I)) S ->
+        Reduced.IsResolution (reduce I) S ->
         Reduced.PackageSet.In
           (Name.Intermediate k v (a, m), Version.Orig u) S ->
         In ((m, u), theta) (inst_peers I) ->
         exists w, Reduced.VSet.In w (linkCands I (k, v) ((a, m), u) theta) /\
           Reduced.PackageSet.In (Name.Link k v (a, m) u (p_name theta), w) S.
     Proof.
+      unfold reduce.
       intros I S k v a m u theta Hres Hin Hr.
       destruct (dep_met I S _
                   (Name.Link k v (a, m) u (p_name theta))
@@ -1887,14 +1890,14 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma link_in_cands : forall I S k v a m u n w,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedRoot I)) S ->
+        Reduced.IsResolution (reduce I) S ->
         Reduced.PackageSet.In
           (Name.Intermediate k v (a, m), Version.Orig u) S ->
         Reduced.PackageSet.In (Name.Link k v (a, m) u n, w) S ->
         forall theta, In ((m, u), theta) (inst_peers I) -> p_name theta = n ->
         Reduced.VSet.In w (linkCands I (k, v) ((a, m), u) theta).
     Proof.
+      unfold reduce.
       intros I S k v a m u n w Hres Hin Hl theta Hr Hn; subst n.
       destruct (link_selected I S k v a m u theta Hres Hin Hr)
         as [w' [Hw' Hw'S]].
@@ -1903,8 +1906,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma link_shows_iff : forall I S k v a m u n w',
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedRoot I)) S ->
+        Reduced.IsResolution (reduce I) S ->
         Reduced.PackageSet.In (embedPkg (k, v)) S ->
         Reduced.PackageSet.In
           (Name.Intermediate k v (a, m), Version.Orig u) S ->
@@ -1914,6 +1916,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           Shows I (npmResolution S) (parents S) (sight S) (k, v) n w <->
           w' = Version.Orig w.
     Proof.
+      unfold reduce.
       intros I S k v a m u n w' Hres Hq Hi Ha Hl w.
       pose proof (Reduced.res_version_unique _ _ Hres) as Huniq.
       apply mem_peerNames in Ha; destruct Ha as [theta [Hr Hn]].
@@ -1977,8 +1980,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma sight_below : forall I S k u a' m' u' n,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedRoot I)) S ->
+        Reduced.IsResolution (reduce I) S ->
         Reduced.PackageSet.In
           (Name.Intermediate k u (a', m'), Version.Orig u') S ->
         NSet.In n (peerNames I (m', u')) ->
@@ -1986,6 +1988,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         exists w, w <> Version.Free /\
           Reduced.PackageSet.In (Name.Sight k u n, w) S.
     Proof.
+      unfold reduce.
       intros I S k v a' m' u' n Hres Hc Ha Hch.
       apply mem_peerNames in Ha; destruct Ha as [theta [Hr <-]].
       destruct (link_selected I S k v a' m' u' theta Hres Hc Hr)
@@ -2001,10 +2004,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Theorem npm_soundness : forall I S,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedRoot I)) S ->
+        Reduced.IsResolution (reduce I) S ->
         IsResolution I (npmResolution S) (parents S) (sight S).
     Proof.
+      unfold reduce.
       intros I S Hres.
       assert (Hres' := Hres); destruct Hres' as [Hsub Hroot Hdep Huniq].
       cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root]
@@ -2299,8 +2302,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Corollary peer_installed : forall I S,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedRoot I)) S ->
+        Reduced.IsResolution (reduce I) S ->
         forall a m v a' m' u,
           Reduced.PackageSet.In (embedPkg ((a, m), v)) S ->
           Reduced.PackageSet.In
@@ -2316,6 +2318,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             ((peerKeyAt I (m, v) theta, w), ((a, m), v)) (parents S) /\
           VSet.In w (peerCandsAt I (m, v) theta).
     Proof.
+      unfold reduce.
       intros I S Hres a m v a' m' u Hq Hi theta Hr Hopt Hch Hself Hdp.
       pose proof (npm_soundness I S Hres) as Hsrc.
       assert (Hp : PackageSet.In ((a, m), v) (npmResolution S))
@@ -2996,10 +2999,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Theorem npm_completeness : forall I S pi sg,
         IsResolution I S pi sg ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedRoot I))
+        Reduced.IsResolution (reduce I)
           (coreResolution I S pi sg).
     Proof.
+      unfold reduce.
       intros I S pi sg Hres.
       pose proof (res_available _ _ _ _ Hres) as Hsub.
       pose proof (res_slot_closure _ _ _ _ Hres) as Hslot.
@@ -3392,9 +3395,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
          forall n vs, Reduced.DependeeSet.In (n, vs) (dependees I p) ->
          exists v, Reduced.VSet.In v vs /\ Reduced.PackageSet.In (n, v) S) ->
         Reduced.VersionUnique S ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedRoot I)) S.
+        Reduced.IsResolution (reduce I) S.
     Proof.
+      unfold reduce.
       intros I S Hroot Hreach HrS Hclo Huniq; constructor;
         cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros p Hp; exact (reached_reduceReal I p Hroot (Hreach p Hp)).
@@ -4176,9 +4179,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Definition ResolutionEq (x x' : Resolution) :=
       fst (fst x) = fst (fst x') /\ snd (fst x) = snd (fst x') /\
       forall c n, snd x c n = snd x' c n.
-    Definition reduce (I : Inst) :=
-      Reduced.MkInst (Reduction.reduceReal I) (Reduction.reduceDeps I)
-        (Reduction.embedRoot I).
+    Definition reduce := Reduction.reduce.
     Definition decode (_ : Inst) (S : Reduced.PackageSet.t) : Resolution :=
       (Reduction.npmResolution S, Reduction.parents S, Reduction.sight S).
     Definition encode (I : Inst) (x : Resolution) :=
