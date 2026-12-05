@@ -582,13 +582,27 @@ Module ConflictClass (N V : UsualOrderedType).
           apply mem_reduceDeps; right; exists m, u, k; auto.
       Qed.
 
+      Definition normalForm
+          (I : PackageSet.t * Source.DependencyRel.t * ConflictClassRel.t) :
+          PackageSet.t * Source.DependencyRel.t * ConflictClassRel.t :=
+        I.
+
       Theorem conflict_class_lift_reduce : forall R D Om,
-          lift (reduceReal R Om) (reduceDeps D Om) = (R, D, Om).
+          lift (reduceReal R Om) (reduceDeps D Om) = normalForm (R, D, Om).
       Proof.
-        intros R D Om; unfold lift.
+        intros R D Om; unfold lift, normalForm.
         rewrite liftReal_reduceReal, liftDeps_reduceDeps, liftClass_reduceDeps.
         reflexivity.
       Qed.
+
+      Theorem conflict_class_lift_reduce_resolution_iff : forall R D Om r S,
+          (let '(R', D', Om') := normalForm (R, D, Om) in
+           IsResolution R' D' Om' r S) <-> IsResolution R D Om r S.
+      Proof. intros R D Om r S; apply iff_refl. Qed.
+
+      Theorem conflict_class_lift_reduce_idem : forall I,
+          normalForm (normalForm I) = normalForm I.
+      Proof. intro I; reflexivity. Qed.
     End Lifting.
   End Reduction.
 End ConflictClass.

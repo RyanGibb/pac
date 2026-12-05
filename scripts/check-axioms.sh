@@ -78,10 +78,13 @@ Conflict.Reduction.reduceDeps
 Conflict.Reduction.reduceReal
 
 ConflictClass.Reduction.Lifting.conflict_class_lift_reduce
+ConflictClass.Reduction.Lifting.conflict_class_lift_reduce_idem
+ConflictClass.Reduction.Lifting.conflict_class_lift_reduce_resolution_iff
 ConflictClass.Reduction.Lifting.lift
 ConflictClass.Reduction.Lifting.liftClass_reduceDeps
 ConflictClass.Reduction.Lifting.liftDeps_reduceDeps
 ConflictClass.Reduction.Lifting.liftReal_reduceReal
+ConflictClass.Reduction.Lifting.normalForm
 ConflictClass.Reduction.Locality.classRelAt
 ConflictClass.Reduction.Locality.dependees_lookupClass
 ConflictClass.Reduction.Locality.dependees_lookupOrig
