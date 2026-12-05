@@ -241,15 +241,15 @@ Feature.Reduction.reduceDeps
 Feature.Reduction.reduceReal
 Feature.Reduction.targets
 
-Virtual.Reduction.Lifting.instantiation_resolution_congr
 Virtual.Reduction.Lifting.lift
 Virtual.Reduction.Lifting.liftDeps_reduceDeps
-Virtual.Reduction.Lifting.liftProv_reduceDeps
+Virtual.Reduction.Lifting.liftProvides_reduceDeps
 Virtual.Reduction.Lifting.liftReal_reduceReal
 Virtual.Reduction.Lifting.normalForm
 Virtual.Reduction.Lifting.virtual_lift_reduce
 Virtual.Reduction.Lifting.virtual_lift_reduce_idem
 Virtual.Reduction.Lifting.virtual_lift_reduce_resolution_iff
+Virtual.Reduction.Lifting.virtual_reduce_lift_reduce
 Virtual.Reduction.Locality.dependees_lookupOrig
 Virtual.Reduction.Locality.dependees_lookupSelector
 Virtual.Reduction.Locality.versions_lookupOrig
