@@ -243,6 +243,7 @@ Feature.Reduction.Locality.versions_lookupOrig
 Feature.Reduction.feature_completeness
 Feature.Reduction.feature_retraction
 Feature.Reduction.feature_soundness
+Feature.Reduction.reduce
 Feature.Reduction.reduceDeps
 Feature.Reduction.reduceReal
 Feature.Reduction.targets
@@ -345,6 +346,7 @@ ConcurrentFeature.Reduction.Locality.versions_lookupIntermediateF
 ConcurrentFeature.Reduction.concurrent_feature_completeness
 ConcurrentFeature.Reduction.concurrent_feature_retraction
 ConcurrentFeature.Reduction.concurrent_feature_soundness
+ConcurrentFeature.Reduction.reduce
 ConcurrentFeature.Reduction.reduceDeps
 ConcurrentFeature.Reduction.reduceReal
 

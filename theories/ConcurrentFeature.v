@@ -1,5 +1,6 @@
 From Stdlib Require Import MSets.
 From PackageCalculus Require Import Prelude Core Feature.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_fconc.
 Create Rewrite HintDb cmp_fconc.
@@ -15,19 +16,24 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
   Module ParentElt := PairUOT Package Package.
   Module ParentRel := FSetUOT ParentElt.
 
-  Record IsResolution
-      (R : PackageSet.t) (support : Feature.SupportRel.t)
-      (Df : Feature.ParameterisedDependencyRel.t)
-        (Da : Feature.AdditionalDependencyRel.t)
-      (g : V.t -> G.t) (r : Package.t)
-      (S : Feature.FeaturedSet.t) (pi : ParentRel.t) : Prop :=
+  Record Inst : Type := MkInst
+    { inst_real : PackageSet.t
+    ; inst_support : Feature.SupportRel.t
+    ; inst_depsF : Feature.ParameterisedDependencyRel.t
+    ; inst_depsA : Feature.AdditionalDependencyRel.t
+    ; inst_gran : V.t -> G.t
+    ; inst_root : Package.t }.
+
+  Record IsResolution (I : Inst) (S : Feature.FeaturedSet.t)
+      (pi : ParentRel.t) : Prop :=
     { res_subset : forall p fs, Feature.FeaturedSet.In (p, fs) S ->
-        PackageSet.In p R
-    ; res_root_mem : Feature.FeaturedSet.In (r, Feature.FSet.empty) S
+        PackageSet.In p (inst_real I)
+    ; res_root_mem : Feature.FeaturedSet.In (inst_root I, Feature.FSet.empty) S
     ; res_parent_closure :
         (forall p fs_p, Feature.FeaturedSet.In (p, fs_p) S ->
          forall n vs fs,
-           Feature.ParameterisedDependencyRel.In (p, (n, (vs, fs))) Df ->
+           Feature.ParameterisedDependencyRel.In (p, (n, (vs, fs)))
+             (inst_depsF I) ->
          exists v, VSet.In v vs /\
            (exists fs', Feature.FSet.Subset fs fs' /\
               Feature.FeaturedSet.In ((n, v), fs') S) /\
@@ -35,7 +41,8 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         (forall p fs_p, Feature.FeaturedSet.In (p, fs_p) S ->
          forall f, Feature.FSet.In f fs_p ->
          forall n vs fs,
-           Feature.AdditionalDependencyRel.In ((p, f), (n, (vs, fs))) Da ->
+           Feature.AdditionalDependencyRel.In ((p, f), (n, (vs, fs)))
+             (inst_depsA I) ->
          exists v, VSet.In v vs /\
            (exists fs', Feature.FSet.Subset fs fs' /\
               Feature.FeaturedSet.In ((n, v), fs') S) /\
@@ -47,7 +54,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         forall n v v' fs fs',
           Feature.FeaturedSet.In ((n, v), fs) S ->
           Feature.FeaturedSet.In ((n, v'), fs') S ->
-          v <> v' -> g v <> g v'
+          v <> v' -> inst_gran I v <> inst_gran I v'
     ; res_feature_unification :
         forall n v fs fs',
           Feature.FeaturedSet.In ((n, v), fs) S ->
@@ -55,22 +62,22 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     ; res_support_mem :
         forall p fs f,
           Feature.FeaturedSet.In (p, fs) S -> Feature.FSet.In f fs ->
-          Feature.SupportRel.In (p, f) support
+          Feature.SupportRel.In (p, f) (inst_support I)
     ; res_parent_subset :
         forall q p, ParentRel.In (q, p) pi ->
           (exists fs_q, Feature.FeaturedSet.In (q, fs_q) S) /\
           (exists fs_p, Feature.FeaturedSet.In (p, fs_p) S) }.
 
-  Definition ParentDependency (Df : Feature.ParameterisedDependencyRel.t)
-      (Da : Feature.AdditionalDependencyRel.t) (S : Feature.FeaturedSet.t)
-        (pi : ParentRel.t)
-      : Prop :=
+  Definition ParentDependency (I : Inst) (S : Feature.FeaturedSet.t)
+      (pi : ParentRel.t) : Prop :=
     forall m u n v, ParentRel.In ((m, u), (n, v)) pi ->
       (exists vs fs,
-        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df) \/
+        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
+          (inst_depsF I)) \/
       (exists fs_p f vs fs, Feature.FeaturedSet.In ((n, v), fs_p) S /\
          Feature.FSet.In f fs_p /\
-         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da).
+         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
+           (inst_depsA I)).
 
   Module Reduction.
     Module GranularOriginalName := PairUOT N G.
@@ -187,9 +194,11 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Module SOqp :=
       SetOps Feature.Reduction.Reduced.Package Reduced.Package
         Feature.Reduction.Reduced.PackageSet Reduced.PackageSet.
-    Definition granularReal (R : PackageSet.t) (support : Feature.SupportRel.t)
-        (g : V.t -> G.t) : Reduced.PackageSet.t :=
-      SOqp.map (granularOf g) (Feature.Reduction.reduceReal R support).
+    Definition granularReal (I : Inst) : Reduced.PackageSet.t :=
+      SOqp.map (granularOf (inst_gran I))
+        (Feature.Reduction.reduceReal
+           (Feature.MkInst (inst_real I) (inst_support I) (inst_depsF I)
+              (inst_depsA I) (inst_root I))).
 
     Module SOvp := SetOps V Reduced.Package VSet Reduced.PackageSet.
     Module SOfp :=
@@ -227,16 +236,12 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             vs)
         Da.
 
-    Definition reduceReal
-        (R : PackageSet.t) (support : Feature.SupportRel.t)
-        (Df : Feature.ParameterisedDependencyRel.t)
-          (Da : Feature.AdditionalDependencyRel.t)
-        (g : V.t -> G.t) : Reduced.PackageSet.t :=
-      Reduced.PackageSet.union (granularReal R support g)
-        (Reduced.PackageSet.union (fIntermediateReal Df)
-           (Reduced.PackageSet.union (fIntermediateFeatReal Df)
-              (Reduced.PackageSet.union (aIntermediateReal Da)
-                 (aIntermediateFeatReal Da)))).
+    Definition reduceReal (I : Inst) : Reduced.PackageSet.t :=
+      Reduced.PackageSet.union (granularReal I)
+        (Reduced.PackageSet.union (fIntermediateReal (inst_depsF I))
+           (Reduced.PackageSet.union (fIntermediateFeatReal (inst_depsF I))
+              (Reduced.PackageSet.union (aIntermediateReal (inst_depsA I))
+                 (aIntermediateFeatReal (inst_depsA I))))).
 
     Module SOsd :=
       SetOps Feature.PackageF Reduced.DependencyElt Feature.SupportRel
@@ -358,23 +363,28 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             fs)
         Da.
 
-    Definition reduceDeps
-        (R : PackageSet.t) (support : Feature.SupportRel.t)
-        (Df : Feature.ParameterisedDependencyRel.t)
-          (Da : Feature.AdditionalDependencyRel.t)
-        (g : V.t -> G.t) : Reduced.DependencyRel.t :=
-      Reduced.DependencyRel.union (supportEdges R support g)
-        (Reduced.DependencyRel.union (fDepToIntermediateEdges Df g)
-         (Reduced.DependencyRel.union (fIntermediateToOrigEdges Df g)
-          (Reduced.DependencyRel.union (fDepToIntermediateFeatEdges Df g)
-           (Reduced.DependencyRel.union (fIntermediateToFeatEdges Df g)
-            (Reduced.DependencyRel.union
-               (fIntermediateFeatToIntermediateEdges Df)
-             (Reduced.DependencyRel.union (aDepToIntermediateEdges Da g)
-              (Reduced.DependencyRel.union (aIntermediateToOrigEdges Da g)
-               (Reduced.DependencyRel.union (aDepToIntermediateFeatEdges Da g)
-                (Reduced.DependencyRel.union (aIntermediateToFeatEdges Da g)
-                   (aIntermediateFeatToIntermediateEdges Da)))))))))).
+    Definition reduceDeps (I : Inst) : Reduced.DependencyRel.t :=
+      Reduced.DependencyRel.union
+        (supportEdges (inst_real I) (inst_support I) (inst_gran I))
+      (Reduced.DependencyRel.union
+         (fDepToIntermediateEdges (inst_depsF I) (inst_gran I))
+      (Reduced.DependencyRel.union
+         (fIntermediateToOrigEdges (inst_depsF I) (inst_gran I))
+      (Reduced.DependencyRel.union
+         (fDepToIntermediateFeatEdges (inst_depsF I) (inst_gran I))
+      (Reduced.DependencyRel.union
+         (fIntermediateToFeatEdges (inst_depsF I) (inst_gran I))
+      (Reduced.DependencyRel.union
+         (fIntermediateFeatToIntermediateEdges (inst_depsF I))
+      (Reduced.DependencyRel.union
+         (aDepToIntermediateEdges (inst_depsA I) (inst_gran I))
+      (Reduced.DependencyRel.union
+         (aIntermediateToOrigEdges (inst_depsA I) (inst_gran I))
+      (Reduced.DependencyRel.union
+         (aDepToIntermediateFeatEdges (inst_depsA I) (inst_gran I))
+      (Reduced.DependencyRel.union
+         (aIntermediateToFeatEdges (inst_depsA I) (inst_gran I))
+         (aIntermediateFeatToIntermediateEdges (inst_depsA I))))))))))).
 
     Lemma mem_embedVS : forall vs v, Reduced.VSet.In v (embedVS vs) <->
         VSet.In v vs.
@@ -434,45 +444,49 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       first [ solve [mem_close] | left; solve [mem_close]
             | right; pick_close ].
 
-    Inductive RealMember (R : PackageSet.t) (support : Feature.SupportRel.t)
-        (Df : Feature.ParameterisedDependencyRel.t)
-          (Da : Feature.AdditionalDependencyRel.t) (g : V.t -> G.t) :
-        Reduced.Package.t -> Prop :=
+    Inductive RealMember (I : Inst) : Reduced.Package.t -> Prop :=
     | RealOrig : forall n v,
         Feature.Reduction.Reduced.PackageSet.In
           (Feature.Reduction.Name.Orig n, v)
-          (Feature.Reduction.reduceReal R support) ->
-        RealMember R support Df Da g (Name.GranularOrig n (g v), v)
+          (Feature.Reduction.reduceReal
+             (Feature.MkInst (inst_real I) (inst_support I) (inst_depsF I)
+                (inst_depsA I) (inst_root I))) ->
+        RealMember I (Name.GranularOrig n (inst_gran I v), v)
     | RealFeaturePackage : forall n f v,
         Feature.Reduction.Reduced.PackageSet.In
           (Feature.Reduction.Name.FeaturePackage n f, v)
-          (Feature.Reduction.reduceReal R support) ->
-        RealMember R support Df Da g (Name.GranularFeaturePackage n f (g v), v)
+          (Feature.Reduction.reduceReal
+             (Feature.MkInst (inst_real I) (inst_support I) (inst_depsF I)
+                (inst_depsA I) (inst_root I))) ->
+        RealMember I (Name.GranularFeaturePackage n f (inst_gran I v), v)
     | RealFIntermediate : forall n v m vs fs u,
-        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
+        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
+          (inst_depsF I) ->
           VSet.In u vs ->
-        RealMember R support Df Da g (Name.Intermediate n v m, u)
+        RealMember I (Name.Intermediate n v m, u)
     | RealFIntermediateF : forall n v m vs fs u f,
-        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
+        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
+          (inst_depsF I) ->
           VSet.In u vs ->
         Feature.FSet.In f fs ->
-        RealMember R support Df Da g (Name.IntermediateF n v m f, u)
+        RealMember I (Name.IntermediateF n v m f, u)
     | RealAIntermediate : forall n v f m vs fs u,
-        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
+        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
+          (inst_depsA I) ->
           VSet.In u vs ->
-        RealMember R support Df Da g (Name.Intermediate n v m, u)
+        RealMember I (Name.Intermediate n v m, u)
     | RealAIntermediateA : forall n v f m vs fs u f',
-        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
+        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
+          (inst_depsA I) ->
           VSet.In u vs ->
         Feature.FSet.In f' fs ->
-        RealMember R support Df Da g (Name.IntermediateA n v f m f', u).
+        RealMember I (Name.IntermediateA n v f m f', u).
     #[local] Hint Constructors RealMember : fc_mem.
 
-    Lemma mem_reduceReal : forall R support Df Da g (p : Reduced.Package.t),
-        Reduced.PackageSet.In p (reduceReal R support Df Da g) <->
-        RealMember R support Df Da g p.
+    Lemma mem_reduceReal : forall I (p : Reduced.Package.t),
+        Reduced.PackageSet.In p (reduceReal I) <-> RealMember I p.
     Proof.
-      intros R support Df Da g p; unfold reduceReal, granularReal,
+      intros I p; unfold reduceReal, granularReal,
         fIntermediateReal, fIntermediateFeatReal, aIntermediateReal,
         aIntermediateFeatReal.
       rewrite !Reduced.PackageSet.union_spec, SOqp.mem_map, !SOfp.mem_unionMap,
@@ -487,84 +501,90 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     (* One constructor per edge family emitted by reduceDeps: the tailFibre
        proofs invert on the depender, so the families must be named rather
        than positions in an eleven-way disjunction. *)
-    Inductive EncodedEdge (R : PackageSet.t) (support : Feature.SupportRel.t)
-        (Df : Feature.ParameterisedDependencyRel.t)
-          (Da : Feature.AdditionalDependencyRel.t) (g : V.t -> G.t) :
-        Reduced.DependencyElt.t -> Prop :=
+    Inductive EncodedEdge (I : Inst) : Reduced.DependencyElt.t -> Prop :=
     | EdgeSupport : forall n v f,
-        Feature.SupportRel.In ((n, v), f) support -> PackageSet.In (n, v) R ->
-        EncodedEdge R support Df Da g
-          ((Name.GranularFeaturePackage n f (g v), v),
-           (Name.GranularOrig n (g v), singVS v))
+        Feature.SupportRel.In ((n, v), f) (inst_support I) ->
+        PackageSet.In (n, v) (inst_real I) ->
+        EncodedEdge I
+          ((Name.GranularFeaturePackage n f (inst_gran I v), v),
+           (Name.GranularOrig n (inst_gran I v), singVS v))
     | EdgeFDepToIntermediate : forall n v m vs fs,
-        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
-        EncodedEdge R support Df Da g
-          ((Name.GranularOrig n (g v), v),
+        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
+          (inst_depsF I) ->
+        EncodedEdge I
+          ((Name.GranularOrig n (inst_gran I v), v),
            (Name.Intermediate n v m, embedVS vs))
     | EdgeFIntermediateToOrig : forall n v m vs fs u,
-        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
+        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
+          (inst_depsF I) ->
           VSet.In u vs ->
-        EncodedEdge R support Df Da g
+        EncodedEdge I
           ((Name.Intermediate n v m, u),
-           (Name.GranularOrig m (g u), singVS u))
+           (Name.GranularOrig m (inst_gran I u), singVS u))
     | EdgeFDepToIntermediateFeat : forall n v m vs fs f,
-        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
+        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
+          (inst_depsF I) ->
           Feature.FSet.In f fs ->
-        EncodedEdge R support Df Da g
-          ((Name.GranularOrig n (g v), v),
+        EncodedEdge I
+          ((Name.GranularOrig n (inst_gran I v), v),
            (Name.IntermediateF n v m f, embedVS vs))
     | EdgeFIntermediateToFeat : forall n v m vs fs u f,
-        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
+        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
+          (inst_depsF I) ->
           VSet.In u vs ->
         Feature.FSet.In f fs ->
-        EncodedEdge R support Df Da g
+        EncodedEdge I
           ((Name.IntermediateF n v m f, u),
-           (Name.GranularFeaturePackage m f (g u), singVS u))
+           (Name.GranularFeaturePackage m f (inst_gran I u), singVS u))
     | EdgeFIntermediateFeatToIntermediate : forall n v m vs fs f u,
-        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
+        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
+          (inst_depsF I) ->
           Feature.FSet.In f fs ->
         VSet.In u vs ->
-        EncodedEdge R support Df Da g
+        EncodedEdge I
           ((Name.IntermediateF n v m f, u),
            (Name.Intermediate n v m, singVS u))
     | EdgeADepToIntermediate : forall n v f m vs fs,
-        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
-        EncodedEdge R support Df Da g
-          ((Name.GranularFeaturePackage n f (g v), v),
+        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
+          (inst_depsA I) ->
+        EncodedEdge I
+          ((Name.GranularFeaturePackage n f (inst_gran I v), v),
            (Name.Intermediate n v m, embedVS vs))
     | EdgeAIntermediateToOrig : forall n v f m vs fs u,
-        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
+        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
+          (inst_depsA I) ->
           VSet.In u vs ->
-        EncodedEdge R support Df Da g
+        EncodedEdge I
           ((Name.Intermediate n v m, u),
-           (Name.GranularOrig m (g u), singVS u))
+           (Name.GranularOrig m (inst_gran I u), singVS u))
     | EdgeADepToIntermediateFeat : forall n v f m vs fs f',
-        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
+        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
+          (inst_depsA I) ->
         Feature.FSet.In f' fs ->
-        EncodedEdge R support Df Da g
-          ((Name.GranularFeaturePackage n f (g v), v),
+        EncodedEdge I
+          ((Name.GranularFeaturePackage n f (inst_gran I v), v),
            (Name.IntermediateA n v f m f', embedVS vs))
     | EdgeAIntermediateToFeat : forall n v f m vs fs u f',
-        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
+        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
+          (inst_depsA I) ->
           VSet.In u vs ->
         Feature.FSet.In f' fs ->
-        EncodedEdge R support Df Da g
+        EncodedEdge I
           ((Name.IntermediateA n v f m f', u),
-           (Name.GranularFeaturePackage m f' (g u), singVS u))
+           (Name.GranularFeaturePackage m f' (inst_gran I u), singVS u))
     | EdgeAIntermediateFeatToIntermediate : forall n v f m vs fs f' u,
-        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
+        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
+          (inst_depsA I) ->
         Feature.FSet.In f' fs -> VSet.In u vs ->
-        EncodedEdge R support Df Da g
+        EncodedEdge I
           ((Name.IntermediateA n v f m f', u),
            (Name.Intermediate n v m, singVS u)).
     #[local] Hint Constructors EncodedEdge : fc_mem.
 
-    Lemma mem_reduceDeps :
-        forall R support Df Da g (y : Reduced.DependencyElt.t),
-        Reduced.DependencyRel.In y (reduceDeps R support Df Da g) <->
-        EncodedEdge R support Df Da g y.
+    Lemma mem_reduceDeps : forall I (y : Reduced.DependencyElt.t),
+        Reduced.DependencyRel.In y (reduceDeps I) <-> EncodedEdge I y.
     Proof.
-      intros R support Df Da g y; unfold reduceDeps, supportEdges,
+      intros I y; unfold reduceDeps, supportEdges,
         fDepToIntermediateEdges, fIntermediateToOrigEdges,
         fDepToIntermediateFeatEdges, fIntermediateToFeatEdges,
         fIntermediateFeatToIntermediateEdges, aDepToIntermediateEdges,
@@ -579,6 +599,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           mem_open; eauto with fc_mem.
       - destruct 1; pick_close.
     Qed.
+
+    Definition reduce (I : Inst) : Reduced.Inst :=
+      Reduced.MkInst (reduceReal I) (reduceDeps I)
+        (embedOrigPkg (inst_gran I) (inst_root I)).
 
     Module SOtf := SetOps Reduced.Package F Reduced.PackageSet Feature.FSet.
     (* As in Feature: decode by scanning the resolution, so nothing here needs
@@ -599,12 +623,14 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Module SOts :=
       SetOps Reduced.Package Feature.Featured Reduced.PackageSet
       Feature.FeaturedSet.
-    Definition concurrentFeatureResolution (g : V.t -> G.t)
+    Definition concurrentFeatureResolution (I : Inst)
         (S : Reduced.PackageSet.t) : Feature.FeaturedSet.t :=
       SOts.filterMap (fun p =>
           match p with
           | (Name.GranularOrig n w, v) =>
-              if G.eq_dec w (g v) then Some ((n, v), featsOf g n v S) else None
+              if G.eq_dec w (inst_gran I v)
+              then Some ((n, v), featsOf (inst_gran I) n v S)
+              else None
           | _ => None
           end)
         S.
@@ -625,21 +651,20 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Module SOapp :=
       SetOps Feature.AdditionalDependencyElt ParentElt
       Feature.AdditionalDependencyRel ParentRel.
-    Definition parents (Df : Feature.ParameterisedDependencyRel.t)
-        (Da : Feature.AdditionalDependencyRel.t)
-        (g : V.t -> G.t) (S : Reduced.PackageSet.t) : ParentRel.t :=
+    Definition parents (I : Inst) (S : Reduced.PackageSet.t) : ParentRel.t :=
       ParentRel.union
         (SOfpp.unionMap (fun '((n, v), (m, (vs, _))) =>
-             if Reduced.PackageSet.mem (Name.GranularOrig n (g v), v) S
+             if Reduced.PackageSet.mem
+                  (Name.GranularOrig n (inst_gran I v), v) S
              then parentsOf S n v m vs
              else ParentRel.empty)
-           Df)
+           (inst_depsF I))
         (SOapp.unionMap (fun '(((n, v), f), (m, (vs, _))) =>
              if Reduced.PackageSet.mem
-                  (Name.GranularFeaturePackage n f (g v), v) S
+                  (Name.GranularFeaturePackage n f (inst_gran I v), v) S
              then parentsOf S n v m vs
              else ParentRel.empty)
-           Da).
+           (inst_depsA I)).
 
     Lemma featsOf_spec : forall g n v S f,
         Feature.FSet.In f (featsOf g n v S) <->
@@ -659,22 +684,22 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Lemma mem_concurrentFeatureResolution :
-      forall g (S : Reduced.PackageSet.t) n v fs,
+      forall I (S : Reduced.PackageSet.t) n v fs,
         Feature.FeaturedSet.In ((n, v), fs)
-          (concurrentFeatureResolution g S) <->
-        Reduced.PackageSet.In (Name.GranularOrig n (g v), v) S /\ fs =
-          featsOf g n v S.
+          (concurrentFeatureResolution I S) <->
+        Reduced.PackageSet.In (Name.GranularOrig n (inst_gran I v), v) S /\
+        fs = featsOf (inst_gran I) n v S.
     Proof.
-      intros g S n v fs; unfold concurrentFeatureResolution;
+      intros I S n v fs; unfold concurrentFeatureResolution;
         rewrite SOts.mem_filterMap.
       split.
       - intros [[[n0 w | n0 f w | n0 v1 m | n0 v1 m f | n0 v1 f m f'] v0]
                   [HeS Hy]];
           cbn beta iota in Hy; try discriminate.
-        destruct (G.eq_dec w (g v0)) as [-> | NE]; [| discriminate].
+        destruct (G.eq_dec w (inst_gran I v0)) as [-> | NE]; [| discriminate].
         injection Hy as <- <- <-; split; [exact HeS | reflexivity].
       - intros [HS ->].
-        exists (Name.GranularOrig n (g v), v);
+        exists (Name.GranularOrig n (inst_gran I v), v);
           split; [exact HS | cbn beta iota; apply dec_refl].
     Qed.
 
@@ -690,20 +715,23 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       - intros (Hu & Hi & -> & -> & ->); exists u; auto.
     Qed.
 
-    Lemma mem_parents : forall Df Da g (S : Reduced.PackageSet.t) m u n v,
-        ParentRel.In ((m, u), (n, v)) (parents Df Da g S) <->
+    Lemma mem_parents : forall I (S : Reduced.PackageSet.t) m u n v,
+        ParentRel.In ((m, u), (n, v)) (parents I S) <->
         Reduced.PackageSet.In (Name.Intermediate n v m, u) S /\
         ((exists vs fs,
-          Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df /\
+          Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
+            (inst_depsF I) /\
             VSet.In u vs /\
-              Reduced.PackageSet.In (Name.GranularOrig n (g v), v) S) \/
+              Reduced.PackageSet.In
+                (Name.GranularOrig n (inst_gran I v), v) S) \/
          (exists f vs fs,
-           Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da /\
+           Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
+             (inst_depsA I) /\
             VSet.In u vs /\
             Reduced.PackageSet.In
-              (Name.GranularFeaturePackage n f (g v), v) S)).
+              (Name.GranularFeaturePackage n f (inst_gran I v), v) S)).
     Proof.
-      intros Df Da g S m u n v; unfold parents.
+      intros I S m u n v; unfold parents.
       rewrite ParentRel.union_spec, SOfpp.mem_unionMap, SOapp.mem_unionMap.
       split.
       - intros [([[n' v'] [m' [vs fs]]] & HD & Hh)
@@ -723,7 +751,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Lemma parent_closure_step :
-      forall R D r g S pi (q : Reduced.Package.t) n v m vs fs
+      forall R D r I S pi (q : Reduced.Package.t) n v m vs fs
         (j : F.t -> Name.t),
         Reduced.IsResolution
           (Reduced.MkInst R D r) S -> Reduced.PackageSet.In q S ->
@@ -733,7 +761,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         Reduced.DependencyRel.In (q, (Name.Intermediate n v m, embedVS vs)) D ->
         (forall u, VSet.In u vs ->
            Reduced.DependencyRel.In ((Name.Intermediate n v m, u),
-                        (Name.GranularOrig m (g u), singVS u)) D) ->
+             (Name.GranularOrig m (inst_gran I u), singVS u)) D) ->
         (forall f, Feature.FSet.In f fs ->
            Reduced.DependencyRel.In (q, (j f, embedVS vs)) D) ->
         (forall f u, Feature.FSet.In f fs -> VSet.In u vs ->
@@ -741,20 +769,21 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
              ((j f, u), (Name.Intermediate n v m, singVS u)) D) ->
         (forall f u, Feature.FSet.In f fs -> VSet.In u vs ->
            Reduced.DependencyRel.In ((j f, u),
-                        (Name.GranularFeaturePackage m f (g u), singVS u)) D) ->
+             (Name.GranularFeaturePackage m f (inst_gran I u), singVS u)) D) ->
         exists u, VSet.In u vs /\
           (exists fs', Feature.FSet.Subset fs fs' /\
              Feature.FeaturedSet.In ((m, u), fs')
-               (concurrentFeatureResolution g S)) /\
+               (concurrentFeatureResolution I S)) /\
           ParentRel.In ((m, u), (n, v)) pi.
     Proof.
-      intros R D r g S pi q n v m vs fs j [_ _ Hdep Huniq] HqS Hin Hd
+      intros R D r I S pi q n v m vs fs j [_ _ Hdep Huniq] HqS Hin Hd
         Hto Hfd Hback Hfwd.
+      cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root] in Hdep.
       destruct (Hdep _ HqS _ _ Hd) as [u [Hu HiS]]; rewrite mem_embedVS in Hu.
       destruct (Hdep _ HiS _ _ (Hto u Hu)) as [w [Hw HoS]].
       apply mem_singVS in Hw; subst w.
       exists u; split; [exact Hu | split].
-      - exists (featsOf g m u S); split.
+      - exists (featsOf (inst_gran I) m u S); split.
         + intros f Hf; apply featsOf_spec.
           destruct (Hdep _ HqS _ _ (Hfd f Hf)) as [u1 [Hu1 HfS]].
           rewrite mem_embedVS in Hu1.
@@ -769,41 +798,45 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Theorem concurrent_feature_soundness :
-      forall (R : PackageSet.t) (support : Feature.SupportRel.t)
-             (Df : Feature.ParameterisedDependencyRel.t)
-               (Da : Feature.AdditionalDependencyRel.t)
-             (g : V.t -> G.t) (r : Package.t) (S : Reduced.PackageSet.t),
-        (forall f, ~ Feature.SupportRel.In (r, f) support) ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R support Df Da g) (reduceDeps R support
-             Df Da g) (embedOrigPkg g r)) S ->
-        IsResolution R support Df Da g r
-          (concurrentFeatureResolution g S) (parents Df Da g S).
+      forall (I : Inst) (S : Reduced.PackageSet.t),
+        (forall f, ~ Feature.SupportRel.In (inst_root I, f) (inst_support I)) ->
+        Reduced.IsResolution (reduce I) S ->
+        IsResolution I (concurrentFeatureResolution I S) (parents I S).
     Proof.
-      intros R support Df Da g r S Hnosupp Hres.
+      intros I S Hnosupp Hres; unfold reduce in Hres.
       pose proof Hres as [Hsub Hroot Hdep Huniq].
-      destruct r as [n_r v_r].
-      unfold embedOrigPkg in Hroot; simpl in Hroot.
+      cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root]
+        in Hsub, Hroot, Hdep.
       assert (HorigR : forall n v,
-                 Reduced.PackageSet.In (Name.GranularOrig n (g v), v) S ->
-                 PackageSet.In (n, v) R).
+                 Reduced.PackageSet.In
+                   (Name.GranularOrig n (inst_gran I v), v) S ->
+                 PackageSet.In (n, v) (inst_real I)).
       { intros n v HS; pose proof (Hsub _ HS) as HF.
         apply mem_reduceReal in HF; inversion HF; subst.
-        eapply Feature.Reduction.mem_reduceReal_orig; eassumption. }
+        match goal with
+        | H : Feature.Reduction.Reduced.PackageSet.In _ _ |- _ =>
+            apply Feature.Reduction.mem_reduceReal_orig in H; exact H
+        end. }
       assert (HfeatSup : forall n f v,
                  Reduced.PackageSet.In
-                   (Name.GranularFeaturePackage n f (g v), v) S ->
-                 Feature.SupportRel.In ((n, v), f) support /\
-                   PackageSet.In (n, v) R).
+                   (Name.GranularFeaturePackage n f (inst_gran I v), v) S ->
+                 Feature.SupportRel.In ((n, v), f) (inst_support I) /\
+                   PackageSet.In (n, v) (inst_real I)).
       { intros n f v HS; pose proof (Hsub _ HS) as HF.
         apply mem_reduceReal in HF; inversion HF; subst.
-        eapply Feature.Reduction.mem_reduceReal_featurePackage; eassumption. }
+        match goal with
+        | H : Feature.Reduction.Reduced.PackageSet.In _ _ |- _ =>
+            apply Feature.Reduction.mem_reduceReal_featurePackage in H;
+            exact H
+        end. }
       constructor.
       - intros [n v] fs Hmem.
         rewrite mem_concurrentFeatureResolution in Hmem.
         destruct Hmem as [HS _].
         exact (HorigR n v HS).
-      - assert (Hfe : featsOf g n_r v_r S = Feature.FSet.empty).
+      - destruct (inst_root I) as [n_r v_r] eqn:Er.
+        rewrite ?Er in Hnosupp, Hroot.
+        assert (Hfe : featsOf (inst_gran I) n_r v_r S = Feature.FSet.empty).
         { apply Feature.FSet.ext; intro f; rewrite featsOf_spec; split; intro H.
           - exfalso; exact (Hnosupp f (proj1 (HfeatSup n_r f v_r H))).
           - exfalso; exact (Feature.FSet.empty_spec H). }
@@ -814,9 +847,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         + intros [n v] fs_p Hmem m vs fs Hdf.
           rewrite mem_concurrentFeatureResolution in Hmem.
           destruct Hmem as [HpS ->].
-          apply (parent_closure_step _ _ _ g S _ _ n v m vs fs
+          apply (parent_closure_step _ _ _ I S _ _ n v m vs fs
                    (Name.IntermediateF n v m) Hres HpS
-                   (fun u Hu Hi => proj2 (mem_parents Df Da g S m u n v)
+                   (fun u Hu Hi => proj2 (mem_parents I S m u n v)
                       (conj Hi (or_introl (ex_intro _ vs (ex_intro _ fs
                          (conj Hdf (conj Hu HpS))))))));
             intros; apply mem_reduceDeps;
@@ -828,9 +861,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           rewrite mem_concurrentFeatureResolution in Hmem.
           destruct Hmem as [HpS ->].
           rewrite featsOf_spec in Hf.
-          apply (parent_closure_step _ _ _ g S _ _ n v m vs fs
+          apply (parent_closure_step _ _ _ I S _ _ n v m vs fs
                    (Name.IntermediateA n v f m) Hres Hf
-                   (fun u Hu Hi => proj2 (mem_parents Df Da g S m u n v)
+                   (fun u Hu Hi => proj2 (mem_parents I S m u n v)
                       (conj Hi (or_intror (ex_intro _ f (ex_intro _ vs
                          (ex_intro _ fs (conj Hda (conj Hu Hf)))))))));
             intros; apply mem_reduceDeps;
@@ -847,7 +880,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         destruct H1 as [HS1 _]; destruct H2 as [HS2 _].
         rewrite Hg in HS1.
         assert (E : v = v')
-          by exact (Huniq (Name.GranularOrig n (g v')) _ _ HS1 HS2).
+          by exact (Huniq (Name.GranularOrig n (inst_gran I v')) _ _ HS1 HS2).
         exact (Hne E).
       - intros n v fs fs' H1 H2.
         rewrite mem_concurrentFeatureResolution in H1, H2.
@@ -860,26 +893,27 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         exact (proj1 (HfeatSup n f v Hf)).
       - intros [m u] [n v] Hpi; apply mem_parents in Hpi.
         assert (Hin : forall n' v',
-                  Reduced.PackageSet.In (Name.GranularOrig n' (g v'), v') S ->
+                  Reduced.PackageSet.In
+                    (Name.GranularOrig n' (inst_gran I v'), v') S ->
                   exists fs, Feature.FeaturedSet.In ((n', v'), fs)
-                               (concurrentFeatureResolution g S))
-          by (intros n' v' HS; exists (featsOf g n' v' S);
+                               (concurrentFeatureResolution I S))
+          by (intros n' v' HS; exists (featsOf (inst_gran I) n' v' S);
               apply mem_concurrentFeatureResolution; auto).
         destruct Hpi as [Hi [(vs & fs & HD & Hu & Hp)
                              | (f & vs & fs & HA & Hu & Hf)]];
           split; apply Hin.
-        + destruct (Hdep _ Hi _ _ (proj2 (mem_reduceDeps _ _ _ _ _ _)
-                     (EdgeFIntermediateToOrig _ _ _ _ _ n v m vs fs u HD Hu)))
+        + destruct (Hdep _ Hi _ _ (proj2 (mem_reduceDeps _ _)
+                     (EdgeFIntermediateToOrig _ n v m vs fs u HD Hu)))
             as [w [Hw HwS]].
           apply mem_singVS in Hw; subst w; exact HwS.
         + exact Hp.
-        + destruct (Hdep _ Hi _ _ (proj2 (mem_reduceDeps _ _ _ _ _ _)
-                     (EdgeAIntermediateToOrig _ _ _ _ _ n v f m vs fs u HA Hu)))
+        + destruct (Hdep _ Hi _ _ (proj2 (mem_reduceDeps _ _)
+                     (EdgeAIntermediateToOrig _ n v f m vs fs u HA Hu)))
             as [w [Hw HwS]].
           apply mem_singVS in Hw; subst w; exact HwS.
         + destruct (HfeatSup _ _ _ Hf) as [Hs HR].
-          destruct (Hdep _ Hf _ _ (proj2 (mem_reduceDeps _ _ _ _ _ _)
-                     (EdgeSupport _ _ _ _ _ n v f Hs HR)))
+          destruct (Hdep _ Hf _ _ (proj2 (mem_reduceDeps _ _)
+                     (EdgeSupport _ n v f Hs HR)))
             as [w [Hw HwS]].
           apply mem_singVS in Hw; subst w; exact HwS.
     Qed.
@@ -904,16 +938,17 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Module SOsw :=
       SetOps Feature.Featured Reduced.Package Feature.FeaturedSet
       Reduced.PackageSet.
-    Definition coreResolution (Df : Feature.ParameterisedDependencyRel.t)
-        (Da : Feature.AdditionalDependencyRel.t)
-        (g : V.t -> G.t) (S_CF : Feature.FeaturedSet.t) (pi : ParentRel.t) :
-        Reduced.PackageSet.t :=
+    Definition coreResolution (I : Inst) (S_CF : Feature.FeaturedSet.t)
+        (pi : ParentRel.t) : Reduced.PackageSet.t :=
       Reduced.PackageSet.union
-        (SOsw.map (fun '((n, v), _) => (Name.GranularOrig n (g v), v)) S_CF)
+        (SOsw.map (fun '((n, v), _) =>
+             (Name.GranularOrig n (inst_gran I v), v)) S_CF)
         (Reduced.PackageSet.union
            (SOsw.unionMap (fun '((n, v), fs) =>
                 SOfsp.map
-                  (fun f => (Name.GranularFeaturePackage n f (g v), v)) fs)
+                  (fun f =>
+                     (Name.GranularFeaturePackage n f (inst_gran I v), v))
+                  fs)
               S_CF)
            (Reduced.PackageSet.union
               (SOfp.unionMap (fun '((n, v), (m, (vs, fs))) =>
@@ -922,7 +957,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                        then Some (Name.Intermediate n v m, u)
                        else None)
                      vs)
-                 Df)
+                 (inst_depsF I))
               (Reduced.PackageSet.union
                  (SOap.unionMap (fun '(((n, v), _), (m, (vs, fs))) =>
                       SOvp.filterMap (fun u =>
@@ -930,7 +965,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                           then Some (Name.Intermediate n v m, u)
                           else None)
                         vs)
-                    Da)
+                    (inst_depsA I))
                  (Reduced.PackageSet.union
                     (SOfp.unionMap (fun '((n, v), (m, (vs, fs))) =>
                          SOfsp.unionMap (fun f =>
@@ -940,7 +975,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                                  else None)
                                vs)
                            fs)
-                       Df)
+                       (inst_depsF I))
                     (SOap.unionMap (fun '(((n, v), f), (m, (vs, fs))) =>
                          SOfsp.unionMap (fun f' =>
                              SOvp.filterMap (fun u =>
@@ -949,7 +984,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                                  else None)
                                vs)
                            fs)
-                       Da))))).
+                       (inst_depsA I)))))).
 
     Lemma inSb_iff : forall S_CF p,
         inSb S_CF p = true <-> exists fs_p,
@@ -997,43 +1032,46 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       tauto.
     Qed.
 
-    Inductive CoreMember (S_CF : Feature.FeaturedSet.t) (pi : ParentRel.t)
-        (Df : Feature.ParameterisedDependencyRel.t)
-          (Da : Feature.AdditionalDependencyRel.t) (g : V.t -> G.t) :
-        Reduced.Package.t -> Prop :=
+    Inductive CoreMember (I : Inst) (S_CF : Feature.FeaturedSet.t)
+        (pi : ParentRel.t) : Reduced.Package.t -> Prop :=
     | CoreOrig : forall n v fs,
         Feature.FeaturedSet.In ((n, v), fs) S_CF ->
-        CoreMember S_CF pi Df Da g (Name.GranularOrig n (g v), v)
+        CoreMember I S_CF pi (Name.GranularOrig n (inst_gran I v), v)
     | CoreFeaturePackage : forall n v fs f,
         Feature.FeaturedSet.In ((n, v), fs) S_CF -> Feature.FSet.In f fs ->
-        CoreMember S_CF pi Df Da g (Name.GranularFeaturePackage n f (g v), v)
+        CoreMember I S_CF pi
+          (Name.GranularFeaturePackage n f (inst_gran I v), v)
     | CoreFIntermediate : forall n v m vs fs u,
-        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
+        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
+          (inst_depsF I) ->
           VSet.In u vs ->
         activeb S_CF pi (n, v) fs m u = true ->
-        CoreMember S_CF pi Df Da g (Name.Intermediate n v m, u)
+        CoreMember I S_CF pi (Name.Intermediate n v m, u)
     | CoreAIntermediate : forall n v f m vs fs u,
-        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
+        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
+          (inst_depsA I) ->
           VSet.In u vs ->
         activeb S_CF pi (n, v) fs m u = true ->
-        CoreMember S_CF pi Df Da g (Name.Intermediate n v m, u)
+        CoreMember I S_CF pi (Name.Intermediate n v m, u)
     | CoreFIntermediateF : forall n v m vs fs f u,
-        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
+        Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
+          (inst_depsF I) ->
           Feature.FSet.In f fs ->
         VSet.In u vs -> activeb S_CF pi (n, v) fs m u = true ->
-        CoreMember S_CF pi Df Da g (Name.IntermediateF n v m f, u)
+        CoreMember I S_CF pi (Name.IntermediateF n v m f, u)
     | CoreAIntermediateA : forall n v f m vs fs f' u,
-        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
+        Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
+          (inst_depsA I) ->
         Feature.FSet.In f' fs -> VSet.In u vs ->
         activeb S_CF pi (n, v) fs m u = true ->
-        CoreMember S_CF pi Df Da g (Name.IntermediateA n v f m f', u).
+        CoreMember I S_CF pi (Name.IntermediateA n v f m f', u).
     #[local] Hint Constructors CoreMember : fc_mem.
 
-    Lemma mem_coreResolution : forall S_CF pi Df Da g (q : Reduced.Package.t),
-        Reduced.PackageSet.In q (coreResolution Df Da g S_CF pi) <->
-        CoreMember S_CF pi Df Da g q.
+    Lemma mem_coreResolution : forall I S_CF pi (q : Reduced.Package.t),
+        Reduced.PackageSet.In q (coreResolution I S_CF pi) <->
+        CoreMember I S_CF pi q.
     Proof.
-      intros S_CF pi Df Da g q; unfold coreResolution.
+      intros I S_CF pi q; unfold coreResolution.
       rewrite !Reduced.PackageSet.union_spec, SOsw.mem_map, SOsw.mem_unionMap,
         !SOfp.mem_unionMap, !SOap.mem_unionMap.
       split.
@@ -1044,20 +1082,16 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Theorem concurrent_feature_completeness :
-      forall (R : PackageSet.t) (support : Feature.SupportRel.t)
-             (Df : Feature.ParameterisedDependencyRel.t)
-               (Da : Feature.AdditionalDependencyRel.t)
-             (g : V.t -> G.t) (r : Package.t)
-             (S_CF : Feature.FeaturedSet.t) (pi : ParentRel.t),
-        IsResolution R support Df Da g r S_CF pi ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R support Df Da g) (reduceDeps R support
-             Df Da g) (embedOrigPkg g r)) (coreResolution Df Da g S_CF pi).
+      forall (I : Inst) (S_CF : Feature.FeaturedSet.t) (pi : ParentRel.t),
+        IsResolution I S_CF pi ->
+        Reduced.IsResolution (reduce I) (coreResolution I S_CF pi).
     Proof.
-      intros R support Df Da g r S_CF pi Hres.
+      intros I S_CF pi Hres.
       destruct Hres as [Hsubset Hrootm [Hpc Hpca] Hpif Hvg Hfu Hsm _].
-      destruct r as [n_r v_r].
-      constructor.
+      destruct (inst_root I) as [n_r v_r] eqn:Er.
+      rewrite ?Er in Hrootm.
+      unfold reduce; rewrite Er.
+      constructor; cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros q Hq; apply mem_coreResolution in Hq; apply mem_reduceReal.
         destruct Hq as [n v fs HS | n v fs f HS Hf | n v m vs fs u HD Hu _
           | n v f m vs fs u HD Hu _ | n v m vs fs f u HD Hf Hu _
@@ -1140,14 +1174,14 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Lemma concurrentFeatureResolution_coreResolution :
-      forall R support Df Da g r S_CF pi,
-        IsResolution R support Df Da g r S_CF pi ->
-        concurrentFeatureResolution g (coreResolution Df Da g S_CF pi) = S_CF.
+      forall I S_CF pi,
+        IsResolution I S_CF pi ->
+        concurrentFeatureResolution I (coreResolution I S_CF pi) = S_CF.
     Proof.
-      intros R support Df Da g r S_CF pi Hres.
+      intros I S_CF pi Hres.
       assert (Hfeats : forall n v fs,
         Feature.FeaturedSet.In ((n, v), fs) S_CF ->
-                 featsOf g n v (coreResolution Df Da g S_CF pi) = fs).
+                 featsOf (inst_gran I) n v (coreResolution I S_CF pi) = fs).
       { intros n v fs HS; apply Feature.FSet.ext; intro f.
         rewrite featsOf_spec, mem_coreResolution; split.
         - intro Hc; inversion Hc; subst.
@@ -1155,10 +1189,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           | H1 : Feature.FeaturedSet.In (?p, ?fs1) S_CF,
             H2 : Feature.FeaturedSet.In (?p, ?fs2) S_CF,
             Hf : Feature.FSet.In ?x ?fs2 |- Feature.FSet.In ?x ?fs1 =>
-              rewrite <- (res_feature_unification _ _ _ _ _ _ _ _ Hres
+              rewrite <- (res_feature_unification _ _ _ Hres
                             _ _ _ _ H1 H2) in Hf; exact Hf
           end.
-        - intro Hf; exact (CoreFeaturePackage _ _ _ _ _ n v fs f HS Hf). }
+        - intro Hf; exact (CoreFeaturePackage _ _ _ n v fs f HS Hf). }
       apply Feature.FeaturedSet.ext; intros [[n v] fs].
       rewrite mem_concurrentFeatureResolution; split.
       - intros [Hc ->].
@@ -1168,25 +1202,25 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             rewrite (Hfeats _ _ _ HS); exact HS
         end.
       - intro HS; split.
-        + apply mem_coreResolution; exact (CoreOrig _ _ _ _ _ n v fs HS).
+        + apply mem_coreResolution; exact (CoreOrig _ _ _ n v fs HS).
         + rewrite (Hfeats _ _ _ HS); reflexivity.
     Qed.
 
     Lemma parents_coreResolution_iff :
-      forall R support Df Da g r S_CF pi,
-        IsResolution R support Df Da g r S_CF pi ->
+      forall I S_CF pi,
+        IsResolution I S_CF pi ->
         forall m u n v,
-          ParentRel.In ((m, u), (n, v))
-            (parents Df Da g (coreResolution Df Da g S_CF pi))
+          ParentRel.In ((m, u), (n, v)) (parents I (coreResolution I S_CF pi))
           <-> ParentRel.In ((m, u), (n, v)) pi /\
           ((exists vs fs,
-            Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df) \/
+            Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
+              (inst_depsF I)) \/
            (exists fs_p f vs fs, Feature.FeaturedSet.In ((n, v), fs_p) S_CF /\
               Feature.FSet.In f fs_p /\
               Feature.AdditionalDependencyRel.In
-                (((n, v), f), (m, (vs, fs))) Da)).
+                (((n, v), f), (m, (vs, fs))) (inst_depsA I))).
     Proof.
-      intros R support Df Da g r S_CF pi Hres m u n v; rewrite mem_parents.
+      intros I S_CF pi Hres m u n v; rewrite mem_parents.
       split.
       - intros [H Hdep]; split.
         { apply mem_coreResolution in H; inversion H; subst;
@@ -1202,47 +1236,47 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           right; do 4 eexists; split; [eassumption |].
           split; [| exact HA]; eassumption.
       - intros [Hpi [(vs & fs & HD) | (fs_p & f & vs & fs & Hp & Hf & HA)]].
-        + destruct (proj2 (res_parent_subset _ _ _ _ _ _ _ _ Hres _ _ Hpi))
+        + destruct (proj2 (res_parent_subset _ _ _ Hres _ _ Hpi))
             as [fs_p Hp].
-          destruct (proj1 (res_parent_closure _ _ _ _ _ _ _ _ Hres)
+          destruct (proj1 (res_parent_closure _ _ _ Hres)
                       _ _ Hp _ _ _ HD)
             as (w & Hw & Htk & Hpiw).
           assert (w = u) as ->
-            by exact (res_pi_functional _ _ _ _ _ _ _ _ Hres _ _ _ _ Hpiw Hpi).
+            by exact (res_pi_functional _ _ _ Hres _ _ _ _ Hpiw Hpi).
           split.
           * apply mem_coreResolution,
-              (CoreFIntermediate _ _ _ _ _ n v m vs fs u HD Hw).
+              (CoreFIntermediate _ _ _ n v m vs fs u HD Hw).
             apply activeb_iff; split; [exists fs_p; exact Hp |].
             split; [exact Htk | exact Hpi].
           * left; exists vs, fs; split; [exact HD | split; [exact Hw |]].
-            apply mem_coreResolution; exact (CoreOrig _ _ _ _ _ n v fs_p Hp).
-        + destruct (proj2 (res_parent_closure _ _ _ _ _ _ _ _ Hres)
+            apply mem_coreResolution; exact (CoreOrig _ _ _ n v fs_p Hp).
+        + destruct (proj2 (res_parent_closure _ _ _ Hres)
                       _ _ Hp _ Hf _ _ _ HA)
             as (w & Hw & Htk & Hpiw).
           assert (w = u) as ->
-            by exact (res_pi_functional _ _ _ _ _ _ _ _ Hres _ _ _ _ Hpiw Hpi).
+            by exact (res_pi_functional _ _ _ Hres _ _ _ _ Hpiw Hpi).
           split.
           * apply mem_coreResolution,
-              (CoreAIntermediate _ _ _ _ _ n v f m vs fs u HA Hw).
+              (CoreAIntermediate _ _ _ n v f m vs fs u HA Hw).
             apply activeb_iff; split; [exists fs_p; exact Hp |].
             split; [exact Htk | exact Hpi].
           * right; exists f, vs, fs; split; [exact HA | split; [exact Hw |]].
             apply mem_coreResolution.
-            exact (CoreFeaturePackage _ _ _ _ _ n v fs_p f Hp Hf).
+            exact (CoreFeaturePackage _ _ _ n v fs_p f Hp Hf).
     Qed.
 
     Theorem concurrent_feature_retraction :
-      forall R support Df Da g r S_CF pi,
-        IsResolution R support Df Da g r S_CF pi ->
-        ParentDependency Df Da S_CF pi ->
-        concurrentFeatureResolution g (coreResolution Df Da g S_CF pi) = S_CF
-        /\ parents Df Da g (coreResolution Df Da g S_CF pi) = pi.
+      forall I S_CF pi,
+        IsResolution I S_CF pi ->
+        ParentDependency I S_CF pi ->
+        concurrentFeatureResolution I (coreResolution I S_CF pi) = S_CF
+        /\ parents I (coreResolution I S_CF pi) = pi.
     Proof.
-      intros R support Df Da g r S_CF pi Hres Hdep.
+      intros I S_CF pi Hres Hdep.
       split; [exact (concurrentFeatureResolution_coreResolution
-                       _ _ _ _ _ _ _ _ Hres) |].
+                       _ _ _ Hres) |].
       apply ParentRel.ext; intros [[m u] [n v]].
-      rewrite (parents_coreResolution_iff _ _ _ _ _ _ _ _ Hres).
+      rewrite (parents_coreResolution_iff _ _ _ Hres).
       split; [intros [H _]; exact H | intro H; exact (conj H (Hdep _ _ _ _ H))].
     Qed.
 
@@ -1270,27 +1304,30 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       Qed.
 
       Lemma reduceDeps_mono :
-        forall R R' support support' Df Df' Da Da' g
-          (y : Reduced.DependencyElt.t),
-          PackageSet.Subset R' R ->
-            Feature.SupportRel.Subset support' support ->
-          Feature.ParameterisedDependencyRel.Subset Df' Df ->
-            Feature.AdditionalDependencyRel.Subset Da' Da ->
-          Reduced.DependencyRel.In y (reduceDeps R' support' Df' Da' g) ->
-          Reduced.DependencyRel.In y (reduceDeps R support Df Da g).
+        forall I I' (y : Reduced.DependencyElt.t),
+          PackageSet.Subset (inst_real I') (inst_real I) ->
+          Feature.SupportRel.Subset (inst_support I') (inst_support I) ->
+          Feature.ParameterisedDependencyRel.Subset (inst_depsF I')
+            (inst_depsF I) ->
+          Feature.AdditionalDependencyRel.Subset (inst_depsA I')
+            (inst_depsA I) ->
+          inst_gran I' = inst_gran I ->
+          Reduced.DependencyRel.In y (reduceDeps I') ->
+          Reduced.DependencyRel.In y (reduceDeps I).
       Proof.
-        intros R R' support support' Df Df' Da Da' g y HR Hsup HDf HDa;
-          revert y.
+        intros I I' y HR Hsup HDf HDa Hg; revert y.
         unfold reduceDeps, supportEdges, fDepToIntermediateEdges,
           fIntermediateToOrigEdges, fDepToIntermediateFeatEdges,
           fIntermediateToFeatEdges, fIntermediateFeatToIntermediateEdges,
           aDepToIntermediateEdges, aIntermediateToOrigEdges,
           aDepToIntermediateFeatEdges, aIntermediateToFeatEdges,
           aIntermediateFeatToIntermediateEdges.
+        rewrite Hg.
         repeat apply SOsd.union_subset.
         - apply SOsd.filterMap_mono; [exact Hsup |].
           intros [[n v] f] z Hz; cbn beta iota in Hz |- *.
-          destruct (PackageSet.mem (n, v) R') eqn:Em; [| discriminate Hz].
+          destruct (PackageSet.mem (n, v) (inst_real I')) eqn:Em;
+            [| discriminate Hz].
           rewrite PackageSet.mem_spec in Em; apply HR in Em.
           rewrite <- PackageSet.mem_spec in Em; rewrite Em; exact Hz.
         - apply SOfd.map_mono; [exact HDf | intros x; reflexivity].
@@ -1307,136 +1344,206 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
 
       Include GranularityFibre N V G Package PackageSet.
 
-      Theorem versions_lookupGranularOrig : forall R support Df Da g n w,
-          Reduced.versions (reduceReal R support Df Da g)
-            (Name.GranularOrig n w) =
-          Reduced.versions
-            (reduceReal (granFibre g R n w) Feature.SupportRel.empty
-               Feature.ParameterisedDependencyRel.empty
-                 Feature.AdditionalDependencyRel.empty g)
-            (Name.GranularOrig n w).
-      Proof.
-        intros R support Df Da g n w; apply Reduced.versions_ext; intro v.
-        rewrite !mem_reduceReal.
-        split; intro H; inversion H; subst; apply RealOrig;
-          rewrite Feature.Reduction.mem_reduceReal_orig in *;
-          rewrite mem_granFibre in *; intuition.
-      Qed.
-
       Module ParameterisedDependencyRelFibred :=
         Feature.Reduction.Locality.ParameterisedDependencyRelFibred.
-      Theorem dependees_lookupGranularOrig : forall R support Df Da g n v,
-          Reduced.dependees (reduceDeps R support Df Da g)
-            (Name.GranularOrig n (g v), v) =
-          Reduced.dependees
-            (reduceDeps PackageSet.empty Feature.SupportRel.empty
-               (ParameterisedDependencyRelFibred.tailFibre Df (n, v))
-               Feature.AdditionalDependencyRel.empty g)
-            (Name.GranularOrig n (g v), v).
-      Proof.
-        intros R support Df Da g n v; apply Reduced.dependees_ext;
-          intros [m vs].
-        split; [| apply reduceDeps_mono;
-                  [apply PackageSet.empty_subset
-                  | apply Feature.SupportRel.empty_subset
-                  | apply ParameterisedDependencyRelFibred.tailFibre_subset
-                  | apply Feature.AdditionalDependencyRel.empty_subset]].
-        intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
-        inversion H; subst.
-        - eapply EdgeFDepToIntermediate;
-            apply ParameterisedDependencyRelFibred.mem_tailFibre;
-            split; [eassumption | reflexivity].
-        - eapply EdgeFDepToIntermediateFeat;
-            [apply ParameterisedDependencyRelFibred.mem_tailFibre;
-               split; [eassumption | reflexivity]
-            | eassumption].
-      Qed.
-
       Module PackageSetFibred := Feature.Reduction.Locality.PackageSetFibred.
       Module SupportRelFibred := Feature.Reduction.Locality.SupportRelFibred.
       Module AdditionalDependencyRelFibred :=
         Feature.Reduction.Locality.AdditionalDependencyRelFibred.
-      Theorem versions_lookupGranularFeaturePackage :
-        forall R support Df Da g n f w,
-          Reduced.versions (reduceReal R support Df Da g)
-            (Name.GranularFeaturePackage n f w) =
-          Reduced.versions
-            (reduceReal (granFibre g R n w)
-               (Feature.Reduction.Locality.supportFibre support n f)
-               Feature.ParameterisedDependencyRel.empty
-                 Feature.AdditionalDependencyRel.empty g)
+
+      Definition nameSubInst (I : Inst) (n : N.t) (w : G.t) : Inst :=
+        {| inst_real := granFibre (inst_gran I) (inst_real I) n w
+         ; inst_support := Feature.SupportRel.empty
+         ; inst_depsF := Feature.ParameterisedDependencyRel.empty
+         ; inst_depsA := Feature.AdditionalDependencyRel.empty
+         ; inst_gran := inst_gran I
+         ; inst_root := inst_root I |}.
+
+      Definition pkgSubInst (I : Inst) (p : Package.t) : Inst :=
+        {| inst_real := PackageSet.empty
+         ; inst_support := Feature.SupportRel.empty
+         ; inst_depsF :=
+             ParameterisedDependencyRelFibred.tailFibre (inst_depsF I) p
+         ; inst_depsA := Feature.AdditionalDependencyRel.empty
+         ; inst_gran := inst_gran I
+         ; inst_root := inst_root I |}.
+
+      Definition featureNameSubInst (I : Inst) (n : N.t) (f : F.t)
+          (w : G.t) : Inst :=
+        {| inst_real := granFibre (inst_gran I) (inst_real I) n w
+         ; inst_support :=
+             Feature.Reduction.Locality.supportFibre (inst_support I) n f
+         ; inst_depsF := Feature.ParameterisedDependencyRel.empty
+         ; inst_depsA := Feature.AdditionalDependencyRel.empty
+         ; inst_gran := inst_gran I
+         ; inst_root := inst_root I |}.
+
+      Definition featurePkgSubInst (I : Inst) (p : Package.t) (f : F.t) :
+          Inst :=
+        {| inst_real := PackageSet.singleton p
+         ; inst_support := Feature.SupportRel.singleton (p, f)
+         ; inst_depsF := Feature.ParameterisedDependencyRel.empty
+         ; inst_depsA :=
+             AdditionalDependencyRelFibred.tailFibre (inst_depsA I) (p, f)
+         ; inst_gran := inst_gran I
+         ; inst_root := inst_root I |}.
+
+      Definition intermediateSubInst (I : Inst) (p : Package.t) (m : N.t) :
+          Inst :=
+        {| inst_real := PackageSet.empty
+         ; inst_support := Feature.SupportRel.empty
+         ; inst_depsF :=
+             ParameterisedDependencyRelFibred.endsFibre (inst_depsF I) p m
+         ; inst_depsA := pkgNodeFibre (inst_depsA I) p m
+         ; inst_gran := inst_gran I
+         ; inst_root := inst_root I |}.
+
+      Definition intermediateFSubInst (I : Inst) (p : Package.t) (m : N.t) :
+          Inst :=
+        {| inst_real := PackageSet.empty
+         ; inst_support := Feature.SupportRel.empty
+         ; inst_depsF :=
+             ParameterisedDependencyRelFibred.endsFibre (inst_depsF I) p m
+         ; inst_depsA := Feature.AdditionalDependencyRel.empty
+         ; inst_gran := inst_gran I
+         ; inst_root := inst_root I |}.
+
+      Definition intermediateASubInst (I : Inst) (p : Package.t) (f : F.t)
+          (m : N.t) : Inst :=
+        {| inst_real := PackageSet.empty
+         ; inst_support := Feature.SupportRel.empty
+         ; inst_depsF := Feature.ParameterisedDependencyRel.empty
+         ; inst_depsA :=
+             AdditionalDependencyRelFibred.endsFibre (inst_depsA I) (p, f) m
+         ; inst_gran := inst_gran I
+         ; inst_root := inst_root I |}.
+
+      Ltac sub_cbn :=
+        unfold nameSubInst, pkgSubInst, featureNameSubInst, featurePkgSubInst,
+          intermediateSubInst, intermediateFSubInst, intermediateASubInst
+          in *;
+        cbn [Feature.inst_real Feature.inst_support inst_real inst_support
+          inst_depsF inst_depsA inst_gran] in *.
+
+      Theorem versions_lookupGranularOrig : forall I n w,
+          Reduced.versions (reduceReal I) (Name.GranularOrig n w) =
+          Reduced.versions (reduceReal (nameSubInst I n w))
+            (Name.GranularOrig n w).
+      Proof.
+        intros I n w; apply Reduced.versions_ext; intro v.
+        rewrite !mem_reduceReal.
+        split; intro H; inversion H; subst; sub_cbn; subst;
+          refine (RealOrig _ _ _ _);
+          rewrite Feature.Reduction.mem_reduceReal_orig in *; sub_cbn;
+          rewrite mem_granFibre in *; intuition.
+      Qed.
+
+      Theorem dependees_lookupGranularOrig : forall I n v,
+          Reduced.dependees (reduceDeps I)
+            (Name.GranularOrig n (inst_gran I v), v) =
+          Reduced.dependees (reduceDeps (pkgSubInst I (n, v)))
+            (Name.GranularOrig n (inst_gran I v), v).
+      Proof.
+        intros I n v; apply Reduced.dependees_ext; intros [m vs].
+        split; [| apply reduceDeps_mono; sub_cbn;
+                  [apply PackageSet.empty_subset
+                  | apply Feature.SupportRel.empty_subset
+                  | apply ParameterisedDependencyRelFibred.tailFibre_subset
+                  | apply Feature.AdditionalDependencyRel.empty_subset
+                  | reflexivity]].
+        intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
+        inversion H; subst.
+        - refine (EdgeFDepToIntermediate _ _ _ _ _ _ _); sub_cbn;
+            apply ParameterisedDependencyRelFibred.mem_tailFibre;
+            split; [eassumption | reflexivity].
+        - refine (EdgeFDepToIntermediateFeat _ _ _ _ _ _ _ _ _);
+            [sub_cbn; apply ParameterisedDependencyRelFibred.mem_tailFibre;
+               split; [eassumption | reflexivity]
+            | eassumption].
+      Qed.
+
+      Theorem versions_lookupGranularFeaturePackage : forall I n f w,
+          Reduced.versions (reduceReal I) (Name.GranularFeaturePackage n f w) =
+          Reduced.versions (reduceReal (featureNameSubInst I n f w))
             (Name.GranularFeaturePackage n f w).
       Proof.
-        intros R support Df Da g n f w; apply Reduced.versions_ext; intro v.
+        intros I n f w; apply Reduced.versions_ext; intro v.
         rewrite !mem_reduceReal.
-        split; intro H; inversion H; subst; apply RealFeaturePackage;
+        split; intro H; inversion H; subst; sub_cbn; subst;
+          refine (RealFeaturePackage _ _ _ _ _);
           rewrite Feature.Reduction.mem_reduceReal_featurePackage in *;
+          sub_cbn;
           rewrite mem_granFibre,
             Feature.Reduction.Locality.mem_supportFibre in *;
           intuition.
       Qed.
 
-      Lemma dependees_lookupGranularFeaturePackage_any :
-        forall R support Df Da g n v f,
-          Reduced.dependees (reduceDeps R support Df Da g)
-            (Name.GranularFeaturePackage n f (g v), v) =
+      Lemma dependees_lookupGranularFeaturePackage_any : forall I n v f,
+          Reduced.dependees (reduceDeps I)
+            (Name.GranularFeaturePackage n f (inst_gran I v), v) =
           Reduced.dependees
-            (reduceDeps (PackageSetFibred.idFibre R (n, v))
-               (SupportRelFibred.idFibre support ((n, v), f))
-               Feature.ParameterisedDependencyRel.empty
-               (AdditionalDependencyRelFibred.tailFibre Da ((n, v), f)) g)
-            (Name.GranularFeaturePackage n f (g v), v).
+            (reduceDeps
+               {| inst_real := PackageSetFibred.idFibre (inst_real I) (n, v)
+                ; inst_support :=
+                    SupportRelFibred.idFibre (inst_support I) ((n, v), f)
+                ; inst_depsF := Feature.ParameterisedDependencyRel.empty
+                ; inst_depsA :=
+                    AdditionalDependencyRelFibred.tailFibre (inst_depsA I)
+                      ((n, v), f)
+                ; inst_gran := inst_gran I
+                ; inst_root := inst_root I |})
+            (Name.GranularFeaturePackage n f (inst_gran I v), v).
       Proof.
-        intros R support Df Da g n v f; apply Reduced.dependees_ext;
-          intros [m vs].
-        split; [| apply reduceDeps_mono;
+        intros I n v f; apply Reduced.dependees_ext; intros [m vs].
+        split; [| apply reduceDeps_mono; sub_cbn;
                   [apply PackageSetFibred.idFibre_subset
                   | apply SupportRelFibred.idFibre_subset
                   | apply Feature.ParameterisedDependencyRel.empty_subset
-                  | apply AdditionalDependencyRelFibred.tailFibre_subset]].
+                  | apply AdditionalDependencyRelFibred.tailFibre_subset
+                  | reflexivity]].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H; subst.
-        - apply EdgeSupport;
+        - refine (EdgeSupport _ _ _ _ _ _); sub_cbn;
             [apply SupportRelFibred.mem_idFibre;
                split; [eassumption | reflexivity]
             | apply PackageSetFibred.mem_idFibre; split;
                 [eassumption | reflexivity]].
-        - eapply EdgeADepToIntermediate;
+        - refine (EdgeADepToIntermediate _ _ _ _ _ _ _ _); sub_cbn;
             apply AdditionalDependencyRelFibred.mem_tailFibre;
             split; [eassumption | reflexivity].
-        - eapply EdgeADepToIntermediateFeat;
-            [apply AdditionalDependencyRelFibred.mem_tailFibre;
+        - refine (EdgeADepToIntermediateFeat _ _ _ _ _ _ _ _ _ _);
+            [sub_cbn; apply AdditionalDependencyRelFibred.mem_tailFibre;
                split; [eassumption | reflexivity]
             | eassumption].
       Qed.
 
       (* The membership premise is what collapses the fibres to singletons. *)
-      Theorem dependees_lookupGranularFeaturePackage :
-        forall R support Df Da g n v f,
-          Reduced.PackageSet.In (Name.GranularFeaturePackage n f (g v), v)
-            (reduceReal R support Df Da g) ->
-          Reduced.dependees (reduceDeps R support Df Da g)
-            (Name.GranularFeaturePackage n f (g v), v) =
-          Reduced.dependees
-            (reduceDeps (PackageSet.singleton (n, v))
-               (Feature.SupportRel.singleton ((n, v), f))
-               Feature.ParameterisedDependencyRel.empty
-               (AdditionalDependencyRelFibred.tailFibre Da ((n, v), f)) g)
-            (Name.GranularFeaturePackage n f (g v), v).
+      Theorem dependees_lookupGranularFeaturePackage : forall I n v f,
+          Reduced.PackageSet.In
+            (Name.GranularFeaturePackage n f (inst_gran I v), v)
+            (reduceReal I) ->
+          Reduced.dependees (reduceDeps I)
+            (Name.GranularFeaturePackage n f (inst_gran I v), v) =
+          Reduced.dependees (reduceDeps (featurePkgSubInst I (n, v) f))
+            (Name.GranularFeaturePackage n f (inst_gran I v), v).
       Proof.
-        intros R support Df Da g n v f Hin.
-        assert (Feature.SupportRel.In ((n, v), f) support /\
-          PackageSet.In (n, v) R)
+        intros I n v f Hin.
+        assert (Feature.SupportRel.In ((n, v), f) (inst_support I) /\
+          PackageSet.In (n, v) (inst_real I))
           as [Hs HR].
         { apply mem_reduceReal in Hin; inversion Hin; subst.
-          eapply Feature.Reduction.mem_reduceReal_featurePackage; eassumption. }
-        assert (PackageSetFibred.idFibre R (n, v) =
+          match goal with
+          | H : Feature.Reduction.Reduced.PackageSet.In _ _ |- _ =>
+              apply Feature.Reduction.mem_reduceReal_featurePackage in H;
+              exact H
+          end. }
+        assert (PackageSetFibred.idFibre (inst_real I) (n, v) =
           PackageSet.singleton (n, v)) as ER.
         { apply PackageSet.ext; intro p.
           rewrite PackageSetFibred.mem_idFibre, PackageSet.singleton_spec.
           split; [intros [_ E]; exact E
                  | intro E; split; [rewrite E; exact HR | exact E]]. }
-        assert (SupportRelFibred.idFibre support ((n, v), f)
+        assert (SupportRelFibred.idFibre (inst_support I) ((n, v), f)
                 = Feature.SupportRel.singleton ((n, v), f)) as ES.
         { apply Feature.SupportRel.ext; intro x.
           rewrite SupportRelFibred.mem_idFibre,
@@ -1446,22 +1553,18 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         rewrite dependees_lookupGranularFeaturePackage_any, ER, ES; reflexivity.
       Qed.
 
-      Theorem versions_lookupIntermediate : forall R support Df Da g n v m,
-          Reduced.versions (reduceReal R support Df Da g)
-            (Name.Intermediate n v m) =
-          Reduced.versions
-            (reduceReal PackageSet.empty Feature.SupportRel.empty
-               (ParameterisedDependencyRelFibred.endsFibre Df (n, v) m)
-               (pkgNodeFibre Da (n, v) m) g)
+      Theorem versions_lookupIntermediate : forall I n v m,
+          Reduced.versions (reduceReal I) (Name.Intermediate n v m) =
+          Reduced.versions (reduceReal (intermediateSubInst I (n, v) m))
             (Name.Intermediate n v m).
       Proof.
-        intros R support Df Da g n v m; apply Reduced.versions_ext; intro u.
+        intros I n v m; apply Reduced.versions_ext; intro u.
         rewrite !mem_reduceReal.
-        split; intro H; inversion H; subst.
-        - eapply RealFIntermediate; [| eassumption].
+        split; intro H; inversion H; subst; sub_cbn.
+        - eapply RealFIntermediate; [| eassumption]; sub_cbn.
           apply ParameterisedDependencyRelFibred.mem_endsFibre;
             split; [eassumption | split; reflexivity].
-        - eapply RealAIntermediate; [| eassumption].
+        - eapply RealAIntermediate; [| eassumption]; sub_cbn.
           apply mem_pkgNodeFibre; split; [eassumption | split; reflexivity].
         - match goal with
           | Hx : Feature.ParameterisedDependencyRel.In _
@@ -1478,47 +1581,41 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           eapply RealAIntermediate; eassumption.
       Qed.
 
-      Theorem dependees_lookupIntermediate : forall R support Df Da g n v m u,
-          Reduced.dependees (reduceDeps R support Df Da g)
-            (Name.Intermediate n v m, u) =
-          Reduced.dependees
-            (reduceDeps PackageSet.empty Feature.SupportRel.empty
-               (ParameterisedDependencyRelFibred.endsFibre Df (n, v) m)
-               (pkgNodeFibre Da (n, v) m) g)
+      Theorem dependees_lookupIntermediate : forall I n v m u,
+          Reduced.dependees (reduceDeps I) (Name.Intermediate n v m, u) =
+          Reduced.dependees (reduceDeps (intermediateSubInst I (n, v) m))
             (Name.Intermediate n v m, u).
       Proof.
-        intros R support Df Da g n v m u.
+        intros I n v m u.
         apply Reduced.dependees_ext; intros [m' vs].
-        split; [| apply reduceDeps_mono;
+        split; [| apply reduceDeps_mono; sub_cbn;
                   [apply PackageSet.empty_subset
                   | apply Feature.SupportRel.empty_subset
                   | apply ParameterisedDependencyRelFibred.endsFibre_subset
                   | intros [[q f0] [m0 d]] Hq; apply mem_pkgNodeFibre in Hq;
-                    destruct Hq as [Hq _]; exact Hq]].
+                    destruct Hq as [Hq _]; exact Hq
+                  | reflexivity]].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H; subst.
-        - eapply EdgeFIntermediateToOrig;
-            [apply ParameterisedDependencyRelFibred.mem_endsFibre;
+        - refine (EdgeFIntermediateToOrig _ _ _ _ _ _ _ _ _);
+            [sub_cbn; apply ParameterisedDependencyRelFibred.mem_endsFibre;
                split; [eassumption | split; reflexivity]
             | eassumption].
-        - eapply EdgeAIntermediateToOrig;
-            [apply mem_pkgNodeFibre; split; [eassumption | split; reflexivity]
+        - refine (EdgeAIntermediateToOrig _ _ _ _ _ _ _ _ _ _);
+            [sub_cbn; apply mem_pkgNodeFibre;
+               split; [eassumption | split; reflexivity]
             | eassumption].
       Qed.
 
-      Theorem versions_lookupIntermediateF : forall R support Df Da g n v m f',
-          Reduced.versions (reduceReal R support Df Da g)
-            (Name.IntermediateF n v m f') =
-          Reduced.versions
-            (reduceReal PackageSet.empty Feature.SupportRel.empty
-               (ParameterisedDependencyRelFibred.endsFibre Df (n, v) m)
-               Feature.AdditionalDependencyRel.empty g)
+      Theorem versions_lookupIntermediateF : forall I n v m f',
+          Reduced.versions (reduceReal I) (Name.IntermediateF n v m f') =
+          Reduced.versions (reduceReal (intermediateFSubInst I (n, v) m))
             (Name.IntermediateF n v m f').
       Proof.
-        intros R support Df Da g n v m f'; apply Reduced.versions_ext; intro u.
+        intros I n v m f'; apply Reduced.versions_ext; intro u.
         rewrite !mem_reduceReal.
-        split; intro H; inversion H; subst.
-        - eapply RealFIntermediateF; [| eassumption | eassumption].
+        split; intro H; inversion H; subst; sub_cbn.
+        - eapply RealFIntermediateF; [| eassumption | eassumption]; sub_cbn.
           apply ParameterisedDependencyRelFibred.mem_endsFibre;
             split; [eassumption | split; reflexivity].
         - match goal with
@@ -1530,50 +1627,40 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           eapply RealFIntermediateF; eassumption.
       Qed.
 
-      Theorem dependees_lookupIntermediateF :
-        forall R support Df Da g n v m f' u,
-          Reduced.dependees (reduceDeps R support Df Da g)
-            (Name.IntermediateF n v m f', u) =
-          Reduced.dependees
-            (reduceDeps PackageSet.empty Feature.SupportRel.empty
-               (ParameterisedDependencyRelFibred.endsFibre Df (n, v) m)
-               Feature.AdditionalDependencyRel.empty g)
+      Theorem dependees_lookupIntermediateF : forall I n v m f' u,
+          Reduced.dependees (reduceDeps I) (Name.IntermediateF n v m f', u) =
+          Reduced.dependees (reduceDeps (intermediateFSubInst I (n, v) m))
             (Name.IntermediateF n v m f', u).
       Proof.
-        intros R support Df Da g n v m f' u.
+        intros I n v m f' u.
         apply Reduced.dependees_ext; intros [m' vs].
-        split; [| apply reduceDeps_mono;
+        split; [| apply reduceDeps_mono; sub_cbn;
                   [apply PackageSet.empty_subset
                   | apply Feature.SupportRel.empty_subset
                   | apply ParameterisedDependencyRelFibred.endsFibre_subset
-                  | apply Feature.AdditionalDependencyRel.empty_subset]].
+                  | apply Feature.AdditionalDependencyRel.empty_subset
+                  | reflexivity]].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H; subst.
-        - eapply EdgeFIntermediateToFeat;
-            [apply ParameterisedDependencyRelFibred.mem_endsFibre;
+        - refine (EdgeFIntermediateToFeat _ _ _ _ _ _ _ _ _ _ _);
+            [sub_cbn; apply ParameterisedDependencyRelFibred.mem_endsFibre;
                split; [eassumption | split; reflexivity]
             | eassumption | eassumption].
         - eapply EdgeFIntermediateFeatToIntermediate;
-            [apply ParameterisedDependencyRelFibred.mem_endsFibre;
+            [sub_cbn; apply ParameterisedDependencyRelFibred.mem_endsFibre;
                split; [eassumption | split; reflexivity]
             | eassumption | eassumption].
       Qed.
 
-      Theorem versions_lookupIntermediateA :
-        forall R support Df Da g n v f m f',
-          Reduced.versions (reduceReal R support Df Da g)
-            (Name.IntermediateA n v f m f') =
-          Reduced.versions
-            (reduceReal PackageSet.empty Feature.SupportRel.empty
-              Feature.ParameterisedDependencyRel.empty
-               (AdditionalDependencyRelFibred.endsFibre Da ((n, v), f) m) g)
+      Theorem versions_lookupIntermediateA : forall I n v f m f',
+          Reduced.versions (reduceReal I) (Name.IntermediateA n v f m f') =
+          Reduced.versions (reduceReal (intermediateASubInst I (n, v) f m))
             (Name.IntermediateA n v f m f').
       Proof.
-        intros R support Df Da g n v f m f';
-          apply Reduced.versions_ext; intro u.
+        intros I n v f m f'; apply Reduced.versions_ext; intro u.
         rewrite !mem_reduceReal.
-        split; intro H; inversion H; subst.
-        - eapply RealAIntermediateA; [| eassumption | eassumption].
+        split; intro H; inversion H; subst; sub_cbn.
+        - eapply RealAIntermediateA; [| eassumption | eassumption]; sub_cbn.
           apply AdditionalDependencyRelFibred.mem_endsFibre;
             split; [eassumption | split; reflexivity].
         - match goal with
@@ -1585,31 +1672,27 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           eapply RealAIntermediateA; eassumption.
       Qed.
 
-      Theorem dependees_lookupIntermediateA :
-        forall R support Df Da g n v f m f' u,
-          Reduced.dependees (reduceDeps R support Df Da g)
-            (Name.IntermediateA n v f m f', u) =
-          Reduced.dependees
-            (reduceDeps PackageSet.empty Feature.SupportRel.empty
-              Feature.ParameterisedDependencyRel.empty
-               (AdditionalDependencyRelFibred.endsFibre Da ((n, v), f) m) g)
+      Theorem dependees_lookupIntermediateA : forall I n v f m f' u,
+          Reduced.dependees (reduceDeps I) (Name.IntermediateA n v f m f', u) =
+          Reduced.dependees (reduceDeps (intermediateASubInst I (n, v) f m))
             (Name.IntermediateA n v f m f', u).
       Proof.
-        intros R support Df Da g n v f m f' u.
+        intros I n v f m f' u.
         apply Reduced.dependees_ext; intros [m' vs].
-        split; [| apply reduceDeps_mono;
+        split; [| apply reduceDeps_mono; sub_cbn;
                   [apply PackageSet.empty_subset
                   | apply Feature.SupportRel.empty_subset
                   | apply Feature.ParameterisedDependencyRel.empty_subset
-                  | apply AdditionalDependencyRelFibred.endsFibre_subset]].
+                  | apply AdditionalDependencyRelFibred.endsFibre_subset
+                  | reflexivity]].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H; subst.
-        - eapply EdgeAIntermediateToFeat;
-            [apply AdditionalDependencyRelFibred.mem_endsFibre;
+        - refine (EdgeAIntermediateToFeat _ _ _ _ _ _ _ _ _ _ _ _);
+            [sub_cbn; apply AdditionalDependencyRelFibred.mem_endsFibre;
                split; [eassumption | split; reflexivity]
             | eassumption | eassumption].
         - eapply EdgeAIntermediateFeatToIntermediate;
-            [apply AdditionalDependencyRelFibred.mem_endsFibre;
+            [sub_cbn; apply AdditionalDependencyRelFibred.mem_endsFibre;
                split; [eassumption | split; reflexivity]
             | eassumption | eassumption].
       Qed.
@@ -1827,12 +1910,17 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             end)
           D'.
 
-      Definition lift (g : V.t -> G.t) (R' : Reduced.PackageSet.t)
-          (D' : Reduced.DependencyRel.t) :
-          PackageSet.t * Feature.SupportRel.t *
-            Feature.ParameterisedDependencyRel.t *
-            Feature.AdditionalDependencyRel.t :=
-        (liftReal g R', liftSupport g R', liftDepsF D', liftDepsA D').
+      Definition lift (g : V.t -> G.t) (I' : Reduced.Inst) : option Inst :=
+        match tryInvOrig g (Reduced.inst_root I') with
+        | Some r =>
+            Some {| inst_real := liftReal g (Reduced.inst_real I')
+                  ; inst_support := liftSupport g (Reduced.inst_real I')
+                  ; inst_depsF := liftDepsF (Reduced.inst_deps I')
+                  ; inst_depsA := liftDepsA (Reduced.inst_deps I')
+                  ; inst_gran := g
+                  ; inst_root := r |}
+        | None => None
+        end.
 
       Definition restrictReal (R : PackageSet.t)
           (support : Feature.SupportRel.t) : Feature.SupportRel.t :=
@@ -1979,47 +2067,52 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           split; [exact Hd | reflexivity].
       Qed.
 
-      Definition normalForm
-          (I : PackageSet.t * Feature.SupportRel.t *
-               Feature.ParameterisedDependencyRel.t *
-               Feature.AdditionalDependencyRel.t) :
-          PackageSet.t * Feature.SupportRel.t *
-            Feature.ParameterisedDependencyRel.t *
-            Feature.AdditionalDependencyRel.t :=
-        let '(R, support, Df, Da) := I in
-        (R, restrictReal R support, mergeDepsF Df, mergeDepsA Da).
+      Definition normalForm (I : Inst) : Inst :=
+        {| inst_real := inst_real I
+         ; inst_support := restrictReal (inst_real I) (inst_support I)
+         ; inst_depsF := mergeDepsF (inst_depsF I)
+         ; inst_depsA := mergeDepsA (inst_depsA I)
+         ; inst_gran := inst_gran I
+         ; inst_root := inst_root I |}.
 
-      Theorem liftReal_reduceReal : forall R support Df Da g,
-          liftReal g (reduceReal R support Df Da g) = R.
+      Theorem liftReal_reduceReal : forall I,
+          liftReal (inst_gran I) (reduceReal I) = inst_real I.
       Proof.
-        intros R support Df Da g; apply PackageSet.ext; intros [n v].
+        intro I; apply PackageSet.ext; intros [n v].
         rewrite mem_liftReal, mem_reduceReal; split.
         - intro H; inversion H; subst.
-          eapply Feature.Reduction.mem_reduceReal_orig; eassumption.
+          match goal with
+          | H : Feature.Reduction.Reduced.PackageSet.In _ _ |- _ =>
+              apply Feature.Reduction.mem_reduceReal_orig in H; exact H
+          end.
         - intro HR; apply RealOrig, Feature.Reduction.mem_reduceReal_orig.
           exact HR.
       Qed.
 
-      Theorem liftSupport_reduceReal : forall R support Df Da g,
-          liftSupport g (reduceReal R support Df Da g) =
-          restrictReal R support.
+      Theorem liftSupport_reduceReal : forall I,
+          liftSupport (inst_gran I) (reduceReal I) =
+          restrictReal (inst_real I) (inst_support I).
       Proof.
-        intros R support Df Da g; apply Feature.SupportRel.ext.
+        intro I; apply Feature.SupportRel.ext.
         intros [[n v] f].
         rewrite mem_liftSupport, mem_restrictReal, mem_reduceReal; split.
         - intro H; inversion H; subst.
-          apply Feature.Reduction.mem_reduceReal_featurePackage; assumption.
+          match goal with
+          | H : Feature.Reduction.Reduced.PackageSet.In _ _ |- _ =>
+              apply Feature.Reduction.mem_reduceReal_featurePackage in H;
+              exact H
+          end.
         - intro H; apply RealFeaturePackage,
             Feature.Reduction.mem_reduceReal_featurePackage.
           exact H.
       Qed.
 
-      Lemma gatherF_reduceDeps : forall R support Df Da g n v m vs,
-          gatherF (reduceDeps R support Df Da g)
-            (Name.GranularOrig n (g v), v) n v m (embedVS vs) =
-          mergedFsF Df (n, v) m vs.
+      Lemma gatherF_reduceDeps : forall I n v m vs,
+          gatherF (reduceDeps I)
+            (Name.GranularOrig n (inst_gran I v), v) n v m (embedVS vs) =
+          mergedFsF (inst_depsF I) (n, v) m vs.
       Proof.
-        intros R support Df Da g n v m vs; apply Feature.FSet.ext; intro f.
+        intros I n v m vs; apply Feature.FSet.ext; intro f.
         rewrite mem_gatherF, mem_reduceDeps, mem_mergedFsF; split.
         - intro H; inversion H; subst.
           match goal with
@@ -2029,13 +2122,13 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         - intros (fs & Hd & Hf); eapply EdgeFDepToIntermediateFeat; eassumption.
       Qed.
 
-      Lemma gatherA_reduceDeps : forall R support Df Da g n v f m vs,
-          gatherA (reduceDeps R support Df Da g)
-            (Name.GranularFeaturePackage n f (g v), v) n v f m (embedVS vs) =
-          mergedFsA Da ((n, v), f) m vs.
+      Lemma gatherA_reduceDeps : forall I n v f m vs,
+          gatherA (reduceDeps I)
+            (Name.GranularFeaturePackage n f (inst_gran I v), v) n v f m
+            (embedVS vs) =
+          mergedFsA (inst_depsA I) ((n, v), f) m vs.
       Proof.
-        intros R support Df Da g n v f m vs; apply Feature.FSet.ext;
-          intro f'.
+        intros I n v f m vs; apply Feature.FSet.ext; intro f'.
         rewrite mem_gatherA, mem_reduceDeps, mem_mergedFsA; split.
         - intro H; inversion H; subst.
           match goal with
@@ -2045,10 +2138,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         - intros (fs & Hd & Hf); eapply EdgeADepToIntermediateFeat; eassumption.
       Qed.
 
-      Theorem liftDepsF_reduceDeps : forall R support Df Da g,
-          liftDepsF (reduceDeps R support Df Da g) = mergeDepsF Df.
+      Theorem liftDepsF_reduceDeps : forall I,
+          liftDepsF (reduceDeps I) = mergeDepsF (inst_depsF I).
       Proof.
-        intros R support Df Da g; apply Feature.ParameterisedDependencyRel.ext.
+        intro I; apply Feature.ParameterisedDependencyRel.ext.
         intros [[n v] [m [vs fs]]]; unfold liftDepsF.
         rewrite SOfl.mem_filterMap, mem_mergeDepsF; split.
         - intros [[[h1 u] [h2 ws]] [Hy E]]; destruct h1, h2;
@@ -2058,17 +2151,17 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           rewrite liftVS_embedVS, gatherF_reduceDeps.
           split; [eexists; eassumption | reflexivity].
         - intros [[fs0 Hd] ->].
-          exists ((Name.GranularOrig n (g v), v),
+          exists ((Name.GranularOrig n (inst_gran I v), v),
                   (Name.Intermediate n v m, embedVS vs)); split;
             [apply mem_reduceDeps; eapply EdgeFDepToIntermediate; exact Hd |].
           cbn beta iota; rewrite liftVS_embedVS, gatherF_reduceDeps.
           reflexivity.
       Qed.
 
-      Theorem liftDepsA_reduceDeps : forall R support Df Da g,
-          liftDepsA (reduceDeps R support Df Da g) = mergeDepsA Da.
+      Theorem liftDepsA_reduceDeps : forall I,
+          liftDepsA (reduceDeps I) = mergeDepsA (inst_depsA I).
       Proof.
-        intros R support Df Da g; apply Feature.AdditionalDependencyRel.ext.
+        intro I; apply Feature.AdditionalDependencyRel.ext.
         intros [[[n v] f] [m [vs fs]]]; unfold liftDepsA.
         rewrite SOal.mem_filterMap, mem_mergeDepsA; split.
         - intros [[[h1 u] [h2 ws]] [Hy E]]; destruct h1, h2;
@@ -2078,33 +2171,37 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           rewrite liftVS_embedVS, gatherA_reduceDeps.
           split; [eexists; eassumption | reflexivity].
         - intros [[fs0 Hd] ->].
-          exists ((Name.GranularFeaturePackage n f (g v), v),
+          exists ((Name.GranularFeaturePackage n f (inst_gran I v), v),
                   (Name.Intermediate n v m, embedVS vs)); split;
             [apply mem_reduceDeps; eapply EdgeADepToIntermediate; exact Hd |].
           cbn beta iota; rewrite liftVS_embedVS, gatherA_reduceDeps.
           reflexivity.
       Qed.
 
-      Theorem concurrent_feature_lift_reduce : forall R support Df Da g,
-          lift g (reduceReal R support Df Da g) (reduceDeps R support Df Da g)
-          = normalForm (R, support, Df, Da).
+      Theorem concurrent_feature_lift_reduce : forall I,
+          lift (inst_gran I) (reduce I) = Some (normalForm I).
       Proof.
-        intros R support Df Da g; unfold lift, normalForm.
-        rewrite liftReal_reduceReal, liftSupport_reduceReal,
+        intro I; unfold lift, reduce, normalForm.
+        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
+        rewrite tryInvOrig_embed, liftReal_reduceReal, liftSupport_reduceReal,
           liftDepsF_reduceDeps, liftDepsA_reduceDeps.
         reflexivity.
       Qed.
 
       Theorem concurrent_feature_lift_reduce_resolution_iff :
-        forall R support Df Da g r S pi,
-          (let '(R', support', Df', Da') := normalForm (R, support, Df, Da) in
-           IsResolution R' support' Df' Da' g r S pi) <->
-          IsResolution R support Df Da g r S pi.
+        forall I S pi,
+          IsResolution (normalForm I) S pi <-> IsResolution I S pi.
       Proof.
-        intros R support Df Da g r S pi; unfold normalForm; cbn beta iota.
+        intros [R support Df Da g r] S pi; unfold normalForm.
+        cbn [inst_real inst_support inst_depsF inst_depsA inst_gran inst_root].
         split;
           intros [Hsub Hroot [Hcf Hca] Hfun Hgran Hunif Hsupp Hps];
-          constructor; try assumption.
+          cbn [inst_real inst_support inst_depsF inst_depsA inst_gran
+            inst_root] in *;
+          constructor;
+          cbn [inst_real inst_support inst_depsF inst_depsA inst_gran
+            inst_root];
+          try assumption.
         - split.
           + intros p fs_p HS n vs fs Hd.
             assert (Hm : Feature.ParameterisedDependencyRel.In
@@ -2218,7 +2315,8 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       Theorem concurrent_feature_lift_reduce_idem : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
-        intros [[[R support] Df] Da]; unfold normalForm; cbn beta iota.
+        intros [R support Df Da g r]; unfold normalForm.
+        cbn [inst_real inst_support inst_depsF inst_depsA inst_gran inst_root].
         rewrite restrictReal_idem, mergeDepsF_idem, mergeDepsA_idem.
         reflexivity.
       Qed.
@@ -2247,13 +2345,16 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         - intro Hf; exists fs; split; assumption.
       Qed.
 
-      Theorem concurrent_feature_lift_reduce_id : forall R support Df Da,
-          Feature.Reduction.Lifting.GroundedIn support R ->
-          Feature.Reduction.Lifting.ParameterisedFunctionalInName Df ->
-          Feature.Reduction.Lifting.AdditionalFunctionalInName Da ->
-          normalForm (R, support, Df, Da) = (R, support, Df, Da).
+      Theorem concurrent_feature_lift_reduce_id : forall I,
+          Feature.Reduction.Lifting.GroundedIn (inst_support I) (inst_real I) ->
+          Feature.Reduction.Lifting.ParameterisedFunctionalInName
+            (inst_depsF I) ->
+          Feature.Reduction.Lifting.AdditionalFunctionalInName (inst_depsA I) ->
+          normalForm I = I.
       Proof.
-        intros R support Df Da Hg HfF HfA; unfold normalForm; cbn beta iota.
+        intros [R support Df Da g r] Hg HfF HfA; unfold normalForm.
+        cbn [inst_real inst_support inst_depsF inst_depsA inst_gran inst_root]
+          in *.
         assert (restrictReal R support = support) as ->.
         { apply Feature.SupportRel.ext; intros [p f].
           rewrite mem_restrictReal; split; [tauto |].
@@ -2322,6 +2423,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         end.
 
       Ltac nf_close :=
+        cbn [inst_real inst_support inst_depsF inst_depsA inst_gran];
         first [ eassumption
               | apply mem_restrictReal; split; eassumption
               | eapply mergeDepsF_of; eassumption
@@ -2329,20 +2431,25 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
               | eapply mergedFsF_of; eassumption
               | eapply mergedFsA_of; eassumption ].
 
-      Theorem concurrent_feature_reduce_lift_reduce :
-        forall R support Df Da g,
-          let '(R', support', Df', Da') := normalForm (R, support, Df, Da) in
-          reduceReal R' support' Df' Da' g = reduceReal R support Df Da g /\
-          reduceDeps R' support' Df' Da' g = reduceDeps R support Df Da g.
+      Theorem concurrent_feature_reduce_lift_reduce : forall I,
+          reduceReal (normalForm I) = reduceReal I /\
+          reduceDeps (normalForm I) = reduceDeps I.
       Proof.
-        intros R support Df Da g; unfold normalForm; cbn beta iota; split.
+        intros [R support Df Da g r]; unfold normalForm.
+        cbn [inst_real inst_support inst_depsF inst_depsA inst_gran inst_root].
+        split.
         - apply Reduced.PackageSet.ext; intro q.
-          rewrite !mem_reduceReal; split; destruct 1.
-          1, 7: apply RealOrig;
-            rewrite Feature.Reduction.mem_reduceReal_orig in *; assumption.
-          1, 6: apply RealFeaturePackage;
-            rewrite Feature.Reduction.mem_reduceReal_featurePackage,
-              ?mem_restrictReal in *; tauto.
+          rewrite !mem_reduceReal; split; destruct 1;
+            cbn [inst_real inst_support inst_depsF inst_depsA inst_gran
+              inst_root] in *.
+          1, 7: refine (RealOrig _ _ _ _);
+            rewrite Feature.Reduction.mem_reduceReal_orig in *;
+            cbn [Feature.inst_real inst_real] in *; assumption.
+          1, 6: refine (RealFeaturePackage _ _ _ _ _);
+            rewrite Feature.Reduction.mem_reduceReal_featurePackage in *;
+            cbn [Feature.inst_real Feature.inst_support inst_real
+              inst_support] in *;
+            rewrite ?mem_restrictReal in *; tauto.
           all: nf_open.
           all: first
             [ eapply RealFIntermediate; nf_close
@@ -2350,19 +2457,75 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             | eapply RealFIntermediateF; nf_close
             | eapply RealAIntermediateA; nf_close ].
         - apply Reduced.DependencyRel.ext; intro y.
-          rewrite !mem_reduceDeps; split; destruct 1; nf_open;
-            first [ eapply EdgeSupport; nf_close
-                  | eapply EdgeFDepToIntermediate; nf_close
-                  | eapply EdgeFIntermediateToOrig; nf_close
-                  | eapply EdgeFDepToIntermediateFeat; nf_close
-                  | eapply EdgeFIntermediateToFeat; nf_close
+          rewrite !mem_reduceDeps; split; destruct 1;
+            cbn [inst_real inst_support inst_depsF inst_depsA inst_gran
+              inst_root] in *;
+            nf_open;
+            first [ refine (EdgeSupport _ _ _ _ _ _); nf_close
+                  | refine (EdgeFDepToIntermediate _ _ _ _ _ _ _); nf_close
+                  | refine (EdgeFIntermediateToOrig _ _ _ _ _ _ _ _ _);
+                      nf_close
+                  | refine (EdgeFDepToIntermediateFeat _ _ _ _ _ _ _ _ _);
+                      nf_close
+                  | refine (EdgeFIntermediateToFeat _ _ _ _ _ _ _ _ _ _ _);
+                      nf_close
                   | eapply EdgeFIntermediateFeatToIntermediate; nf_close
-                  | eapply EdgeADepToIntermediate; nf_close
-                  | eapply EdgeAIntermediateToOrig; nf_close
-                  | eapply EdgeADepToIntermediateFeat; nf_close
-                  | eapply EdgeAIntermediateToFeat; nf_close
+                  | refine (EdgeADepToIntermediate _ _ _ _ _ _ _ _); nf_close
+                  | refine (EdgeAIntermediateToOrig _ _ _ _ _ _ _ _ _ _);
+                      nf_close
+                  | refine
+                      (EdgeADepToIntermediateFeat _ _ _ _ _ _ _ _ _ _);
+                      nf_close
+                  | refine
+                      (EdgeAIntermediateToFeat _ _ _ _ _ _ _ _ _ _ _ _);
+                      nf_close
                   | eapply EdgeAIntermediateFeatToIntermediate; nf_close ].
       Qed.
     End Lifting.
   End Reduction.
+
+  Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
+    Definition Inst := Inst.
+    Definition Resolution := (Feature.FeaturedSet.t * ParentRel.t)%type.
+    Definition IsResolution (I : Inst) (x : Resolution) :=
+      IsResolution I (fst x) (snd x).
+    Definition SoundnessHyp (I : Inst) :=
+      forall f, ~ Feature.SupportRel.In (inst_root I, f) (inst_support I).
+    Definition CompletenessHyp (_ : Inst) := True.
+    Definition RetractionHyp (I : Inst) (x : Resolution) :=
+      ParentDependency I (fst x) (snd x).
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce := Reduction.reduce.
+    Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
+        Resolution :=
+      (Reduction.concurrentFeatureResolution I S, Reduction.parents I S).
+    Definition encode (I : Inst) (x : Resolution) :=
+      Reduction.coreResolution I (fst x) (snd x).
+    Definition soundness I S (H : SoundnessHyp I) :=
+      Reduction.concurrent_feature_soundness I S H.
+    Definition completeness I x (_ : CompletenessHyp I) :=
+      Reduction.concurrent_feature_completeness I (fst x) (snd x).
+    Definition retraction I x (H : IsResolution I x)
+        (Hd : RetractionHyp I x) :=
+      let (E1, E2) :=
+        Reduction.concurrent_feature_retraction I (fst x) (snd x) H Hd in
+      eq_trans (f_equal2 pair E1 E2) (eq_sym (surjective_pairing x)).
+  End AsReduction.
+
+  Module AsLift
+      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+    Module L := Reduction.Lifting.
+    Definition LiftInput := V.t -> G.t.
+    Definition liftInput (I : Inst) := inst_gran I.
+    Definition LiftReduceHyp (_ : Inst) := True.
+    Definition ResolutionIffHyp (_ : Inst) (_ : AsReduction.Resolution) :=
+      True.
+    Definition lift := L.lift.
+    Definition normalForm := L.normalForm.
+    Definition lift_reduce I (_ : LiftReduceHyp I) :=
+      L.concurrent_feature_lift_reduce I.
+    Definition lift_reduce_resolution_iff I x (_ : ResolutionIffHyp I x) :=
+      L.concurrent_feature_lift_reduce_resolution_iff I (fst x) (snd x).
+    Definition lift_reduce_idem := L.concurrent_feature_lift_reduce_idem.
+  End AsLift.
 End ConcurrentFeature.

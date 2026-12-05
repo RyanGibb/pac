@@ -503,45 +503,37 @@ module Features = struct
         ((("D", "1"), "β"), dep "F" [ "1" ] []);
       ]
 
-  let root = R.embedPkg ("A", "1")
+  let i =
+    {
+      M.inst_real = r;
+      inst_support = sup;
+      inst_depsF = df;
+      inst_depsA = da;
+      inst_root = ("A", "1");
+    }
+
+  let root = R.embedPkg i.M.inst_root
 
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig m ->
-          R.Reduced.versions
-            (R.reduceReal (L.PackageSetFibred.tailFibre r m) M.SupportRel.empty)
-            n
+      | R.Name.Orig m -> R.Reduced.versions (R.reduceReal (L.nameSubInst i m)) n
       | R.Name.FeaturePackage (m, x) ->
-          R.Reduced.versions
-            (R.reduceReal
-               (L.PackageSetFibred.tailFibre r m)
-               (L.supportFibre sup m x))
-            n)
+          R.Reduced.versions (R.reduceReal (L.featureNameSubInst i m x)) n)
 
   let dependees ((n, v) as p) =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match n with
       | R.Name.Orig m ->
-          R.Reduced.dependees
-            (R.reduceDeps M.PackageSet.empty M.SupportRel.empty
-               (L.ParameterisedDependencyRelFibred.tailFibre df (m, v))
-               M.AdditionalDependencyRel.empty)
-            p
+          R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (m, v))) p
       | R.Name.FeaturePackage (m, x) ->
-          R.Reduced.dependees
-            (R.reduceDeps
-               (M.PackageSet.singleton (m, v))
-               (M.SupportRel.singleton ((m, v), x))
-               M.ParameterisedDependencyRel.empty
-               (L.AdditionalDependencyRelFibred.tailFibre da ((m, v), x)))
-            p)
+          R.Reduced.dependees (R.reduceDeps (L.featurePkgSubInst i (m, v) x)) p)
 
-  let real = R.Reduced.PackageSet.elements (R.reduceReal r sup)
+  let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
   let deps =
     rel R.Reduced.VSet.elements R.Reduced.DependencyRel.elements
-      (R.reduceDeps r sup df da)
+      (R.reduceDeps i)
 
   let decode s =
     packages "packages"
@@ -869,89 +861,61 @@ module Concurrent_features = struct
         ((("D", "1"), "β"), dep "F" [ "1" ] [ "δ" ]);
       ]
 
-  let root = R.embedOrigPkg g ("A", "1")
+  let i =
+    {
+      M.inst_real = r;
+      inst_support = sup;
+      inst_depsF = df;
+      inst_depsA = da;
+      inst_gran = g;
+      inst_root = ("A", "1");
+    }
+
+  let root = R.embedOrigPkg g i.M.inst_root
 
   let versions n =
     R.Reduced.VSet.elements
       (match n with
       | R.Name.GranularOrig (m, w) ->
-          R.Reduced.versions
-            (R.reduceReal (L.granFibre g r m w) F.SupportRel.empty
-               F.ParameterisedDependencyRel.empty
-               F.AdditionalDependencyRel.empty g)
-            n
+          R.Reduced.versions (R.reduceReal (L.nameSubInst i m w)) n
       | R.Name.GranularFeaturePackage (m, x, w) ->
-          R.Reduced.versions
-            (R.reduceReal (L.granFibre g r m w)
-               (F.Reduction.Locality.supportFibre sup m x)
-               F.ParameterisedDependencyRel.empty
-               F.AdditionalDependencyRel.empty g)
-            n
+          R.Reduced.versions (R.reduceReal (L.featureNameSubInst i m x w)) n
       | R.Name.Intermediate (m, u, o) ->
-          R.Reduced.versions
-            (R.reduceReal M.PackageSet.empty F.SupportRel.empty
-               (L.ParameterisedDependencyRelFibred.endsFibre df (m, u) o)
-               (L.pkgNodeFibre da (m, u) o)
-               g)
-            n
+          R.Reduced.versions (R.reduceReal (L.intermediateSubInst i (m, u) o)) n
       | R.Name.IntermediateF (m, u, o, _) ->
           R.Reduced.versions
-            (R.reduceReal M.PackageSet.empty F.SupportRel.empty
-               (L.ParameterisedDependencyRelFibred.endsFibre df (m, u) o)
-               F.AdditionalDependencyRel.empty g)
+            (R.reduceReal (L.intermediateFSubInst i (m, u) o))
             n
       | R.Name.IntermediateA (m, u, x, o, _) ->
           R.Reduced.versions
-            (R.reduceReal M.PackageSet.empty F.SupportRel.empty
-               F.ParameterisedDependencyRel.empty
-               (L.AdditionalDependencyRelFibred.endsFibre da ((m, u), x) o)
-               g)
+            (R.reduceReal (L.intermediateASubInst i (m, u) x o))
             n)
 
   let dependees ((n, v) as p) =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match n with
       | R.Name.GranularOrig (m, _) ->
-          R.Reduced.dependees
-            (R.reduceDeps M.PackageSet.empty F.SupportRel.empty
-               (L.ParameterisedDependencyRelFibred.tailFibre df (m, v))
-               F.AdditionalDependencyRel.empty g)
-            p
+          R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (m, v))) p
       | R.Name.GranularFeaturePackage (m, x, _) ->
-          R.Reduced.dependees
-            (R.reduceDeps
-               (M.PackageSet.singleton (m, v))
-               (F.SupportRel.singleton ((m, v), x))
-               F.ParameterisedDependencyRel.empty
-               (L.AdditionalDependencyRelFibred.tailFibre da ((m, v), x))
-               g)
-            p
+          R.Reduced.dependees (R.reduceDeps (L.featurePkgSubInst i (m, v) x)) p
       | R.Name.Intermediate (m, u, o) ->
           R.Reduced.dependees
-            (R.reduceDeps M.PackageSet.empty F.SupportRel.empty
-               (L.ParameterisedDependencyRelFibred.endsFibre df (m, u) o)
-               (L.pkgNodeFibre da (m, u) o)
-               g)
+            (R.reduceDeps (L.intermediateSubInst i (m, u) o))
             p
       | R.Name.IntermediateF (m, u, o, _) ->
           R.Reduced.dependees
-            (R.reduceDeps M.PackageSet.empty F.SupportRel.empty
-               (L.ParameterisedDependencyRelFibred.endsFibre df (m, u) o)
-               F.AdditionalDependencyRel.empty g)
+            (R.reduceDeps (L.intermediateFSubInst i (m, u) o))
             p
       | R.Name.IntermediateA (m, u, x, o, _) ->
           R.Reduced.dependees
-            (R.reduceDeps M.PackageSet.empty F.SupportRel.empty
-               F.ParameterisedDependencyRel.empty
-               (L.AdditionalDependencyRelFibred.endsFibre da ((m, u), x) o)
-               g)
+            (R.reduceDeps (L.intermediateASubInst i (m, u) x o))
             p)
 
-  let real = R.Reduced.PackageSet.elements (R.reduceReal r sup df da g)
+  let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
   let deps =
     rel R.Reduced.VSet.elements R.Reduced.DependencyRel.elements
-      (R.reduceDeps r sup df da g)
+      (R.reduceDeps i)
 
   let decode s =
     let s = R.Reduced.PackageSet.ofList s in
@@ -959,8 +923,8 @@ module Concurrent_features = struct
       (List.map
          (fun ((n, v), fs) ->
            Printf.sprintf "%s %s %s" n v (set (F.FSet.elements fs)))
-         (F.FeaturedSet.elements (R.concurrentFeatureResolution g s)));
-    parents (M.ParentRel.elements (R.parents df da g s))
+         (F.FeaturedSet.elements (R.concurrentFeatureResolution i s)));
+    parents (M.ParentRel.elements (R.parents i s))
 end
 
 module Placement = struct

@@ -1,5 +1,6 @@
 From Stdlib Require Import MSets.
 From PackageCalculus Require Import Prelude Core.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_feat.
 Create Rewrite HintDb cmp_feat.
@@ -26,21 +27,28 @@ Module Feature (N V F : UsualOrderedType).
   Module AdditionalDependencyElt := PairUOT PackageF Dependee.
   Module AdditionalDependencyRel := FSetUOT AdditionalDependencyElt.
 
-  Record IsResolution
-      (R : PackageSet.t) (support : SupportRel.t)
-      (Df : ParameterisedDependencyRel.t) (Da : AdditionalDependencyRel.t)
-      (r : Package.t) (S : FeaturedSet.t) : Prop :=
-    { res_subset : forall p fs, FeaturedSet.In (p, fs) S -> PackageSet.In p R
-    ; res_root_mem : FeaturedSet.In (r, FSet.empty) S
+  Record Inst : Type := MkInst
+    { inst_real : PackageSet.t
+    ; inst_support : SupportRel.t
+    ; inst_depsF : ParameterisedDependencyRel.t
+    ; inst_depsA : AdditionalDependencyRel.t
+    ; inst_root : Package.t }.
+
+  Record IsResolution (I : Inst) (S : FeaturedSet.t) : Prop :=
+    { res_subset :
+        forall p fs, FeaturedSet.In (p, fs) S -> PackageSet.In p (inst_real I)
+    ; res_root_mem : FeaturedSet.In (inst_root I, FSet.empty) S
     ; res_param_dep_closure :
         forall p fs_p, FeaturedSet.In (p, fs_p) S ->
-        forall n vs fs, ParameterisedDependencyRel.In (p, (n, (vs, fs))) Df ->
+        forall n vs fs,
+          ParameterisedDependencyRel.In (p, (n, (vs, fs))) (inst_depsF I) ->
         exists v, VSet.In v vs /\
           exists fs', FSet.Subset fs fs' /\ FeaturedSet.In ((n, v), fs') S
     ; res_addl_dep_closure :
         forall p fs_p, FeaturedSet.In (p, fs_p) S ->
         forall f, FSet.In f fs_p ->
-        forall n vs fs, AdditionalDependencyRel.In ((p, f), (n, (vs, fs))) Da ->
+        forall n vs fs,
+          AdditionalDependencyRel.In ((p, f), (n, (vs, fs))) (inst_depsA I) ->
         exists v, VSet.In v vs /\
           exists fs', FSet.Subset fs fs' /\ FeaturedSet.In ((n, v), fs') S
     ; res_feature_unification :
@@ -54,7 +62,7 @@ Module Feature (N V F : UsualOrderedType).
     ; res_support_mem :
         forall p fs f,
           FeaturedSet.In (p, fs) S -> FSet.In f fs ->
-          SupportRel.In (p, f) support }.
+          SupportRel.In (p, f) (inst_support I) }.
 
   Module Reduction.
     Module FeaturePackageName := PairUOT N F.
@@ -121,9 +129,9 @@ Module Feature (N V F : UsualOrderedType).
           else None)
         support.
 
-    Definition reduceReal (R : PackageSet.t) (support : SupportRel.t)
-        : Reduced.PackageSet.t :=
-      Reduced.PackageSet.union (embedSet R) (featurePackageReal R support).
+    Definition reduceReal (I : Inst) : Reduced.PackageSet.t :=
+      Reduced.PackageSet.union (embedSet (inst_real I))
+        (featurePackageReal (inst_real I) (inst_support I)).
 
     Module SOsd :=
       SetOps PackageF Reduced.DependencyElt SupportRel Reduced.DependencyRel.
@@ -165,12 +173,10 @@ Module Feature (N V F : UsualOrderedType).
             (targets m vs fs))
         Da.
 
-    Definition reduceDeps (R : PackageSet.t) (support : SupportRel.t)
-        (Df : ParameterisedDependencyRel.t) (Da : AdditionalDependencyRel.t) :
-          Reduced.DependencyRel.t :=
-      Reduced.DependencyRel.union (supportEdges R support)
-        (Reduced.DependencyRel.union (parameterisedDepEdges Df)
-           (additionalDepEdges Da)).
+    Definition reduceDeps (I : Inst) : Reduced.DependencyRel.t :=
+      Reduced.DependencyRel.union (supportEdges (inst_real I) (inst_support I))
+        (Reduced.DependencyRel.union (parameterisedDepEdges (inst_depsF I))
+           (additionalDepEdges (inst_depsA I))).
 
     Lemma mem_embedVS : forall vs v, Reduced.VSet.In v (embedVS vs) <->
         VSet.In v vs.
@@ -215,72 +221,73 @@ Module Feature (N V F : UsualOrderedType).
         apply PackageSet.mem_spec in HR; rewrite HR; reflexivity.
     Qed.
 
-    Lemma mem_reduceReal : forall R support q,
-        Reduced.PackageSet.In q (reduceReal R support) <->
-        (exists p, PackageSet.In p R /\ q = embedPkg p) \/
-        (exists n v f, SupportRel.In ((n, v), f) support /\
-           PackageSet.In (n, v) R /\
+    Lemma mem_reduceReal : forall I q,
+        Reduced.PackageSet.In q (reduceReal I) <->
+        (exists p, PackageSet.In p (inst_real I) /\ q = embedPkg p) \/
+        (exists n v f, SupportRel.In ((n, v), f) (inst_support I) /\
+           PackageSet.In (n, v) (inst_real I) /\
            q = (Name.FeaturePackage n f, v)).
     Proof.
-      intros R support q; unfold reduceReal, embedSet.
+      intros I q; unfold reduceReal, embedSet.
       rewrite Reduced.PackageSet.union_spec, SOpt.mem_map,
         mem_featurePackageReal; reflexivity.
     Qed.
 
-    Lemma mem_reduceReal_orig : forall R support n v,
-        Reduced.PackageSet.In (Name.Orig n, v) (reduceReal R support) <->
-        PackageSet.In (n, v) R.
+    Lemma mem_reduceReal_orig : forall I n v,
+        Reduced.PackageSet.In (Name.Orig n, v) (reduceReal I) <->
+        PackageSet.In (n, v) (inst_real I).
     Proof.
-      intros R support n v; rewrite mem_reduceReal; split.
+      intros I n v; rewrite mem_reduceReal; split.
       - intros [[[n' v'] [HR E]] | [n' [v' [f' [_ [_ E]]]]]]; cbn in E;
           [injection E as -> ->; exact HR | discriminate E].
       - intro HR; left; exists (n, v); split; [exact HR | reflexivity].
     Qed.
 
-    Lemma mem_reduceReal_featurePackage : forall R support n f v,
-        Reduced.PackageSet.In (Name.FeaturePackage n f, v)
-          (reduceReal R support) <->
-        SupportRel.In ((n, v), f) support /\ PackageSet.In (n, v) R.
+    Lemma mem_reduceReal_featurePackage : forall I n f v,
+        Reduced.PackageSet.In (Name.FeaturePackage n f, v) (reduceReal I) <->
+        SupportRel.In ((n, v), f) (inst_support I) /\
+        PackageSet.In (n, v) (inst_real I).
     Proof.
-      intros R support n f v; rewrite mem_reduceReal; split.
+      intros I n f v; rewrite mem_reduceReal; split.
       - intros [[[n' v'] [_ E]] | [n' [v' [f' [Hs [HR E]]]]]]; cbn in E;
           [discriminate E | injection E as -> -> ->; auto].
       - intros [Hs HR]; right; exists n, v, f; auto.
     Qed.
 
-    Inductive EncodedEdge (R : PackageSet.t) (support : SupportRel.t)
-        (Df : ParameterisedDependencyRel.t) (Da : AdditionalDependencyRel.t) :
-          Reduced.DependencyElt.t -> Prop :=
+    Inductive EncodedEdge (I : Inst) : Reduced.DependencyElt.t -> Prop :=
     | EdgeSupport : forall n v f,
-        SupportRel.In ((n, v), f) support -> PackageSet.In (n, v) R ->
-        EncodedEdge R support Df Da
+        SupportRel.In ((n, v), f) (inst_support I) ->
+        PackageSet.In (n, v) (inst_real I) ->
+        EncodedEdge I
           ((Name.FeaturePackage n f, v),
            (Name.Orig n, Reduced.VSet.singleton v))
     | EdgeParameterisedOrig : forall n v m vs,
-        ParameterisedDependencyRel.In ((n, v), (m, (vs, FSet.empty))) Df ->
-        EncodedEdge R support Df Da
+        ParameterisedDependencyRel.In ((n, v), (m, (vs, FSet.empty)))
+          (inst_depsF I) ->
+        EncodedEdge I
           ((Name.Orig n, v), (Name.Orig m, embedVS vs))
     | EdgeParameterisedFeaturePackage : forall n v m vs fs f',
-        ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
+        ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) (inst_depsF I) ->
         FSet.is_empty fs = false -> FSet.In f' fs ->
-        EncodedEdge R support Df Da
+        EncodedEdge I
           ((Name.Orig n, v), (Name.FeaturePackage m f', embedVS vs))
     | EdgeAdditionalOrig : forall n v f m vs,
-        AdditionalDependencyRel.In (((n, v), f), (m, (vs, FSet.empty))) Da ->
-        EncodedEdge R support Df Da
+        AdditionalDependencyRel.In (((n, v), f), (m, (vs, FSet.empty)))
+          (inst_depsA I) ->
+        EncodedEdge I
           ((Name.FeaturePackage n f, v), (Name.Orig m, embedVS vs))
     | EdgeAdditionalFeaturePackage : forall n v f m vs fs f',
-        AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
+        AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
+          (inst_depsA I) ->
         FSet.is_empty fs = false -> FSet.In f' fs ->
-        EncodedEdge R support Df Da
+        EncodedEdge I
           ((Name.FeaturePackage n f, v),
            (Name.FeaturePackage m f', embedVS vs)).
 
-    Lemma mem_reduceDeps : forall R support Df Da (y : Reduced.DependencyElt.t),
-        Reduced.DependencyRel.In y (reduceDeps R support Df Da) <->
-        EncodedEdge R support Df Da y.
+    Lemma mem_reduceDeps : forall I (y : Reduced.DependencyElt.t),
+        Reduced.DependencyRel.In y (reduceDeps I) <-> EncodedEdge I y.
     Proof.
-      intros R support Df Da y; unfold reduceDeps, supportEdges,
+      intros I y; unfold reduceDeps, supportEdges,
         parameterisedDepEdges, additionalDepEdges.
       rewrite !Reduced.DependencyRel.union_spec, SOsd.mem_filterMap,
         SOfd.mem_unionMap, SOad.mem_unionMap.
@@ -288,7 +295,8 @@ Module Feature (N V F : UsualOrderedType).
       - intros [[[[n v] f] [Hs Hy]] | [[[[n v] [m [vs fs]]] [Hd Hy]]
           | [[[[n v] f] [m [vs fs]]] [Hd Hy]]]];
           cbn beta iota delta [embedPkg] in Hy.
-        + destruct (PackageSet.mem (n, v) R) eqn:E; [| discriminate].
+        + destruct (PackageSet.mem (n, v) (inst_real I)) eqn:E;
+            [| discriminate].
           injection Hy as <-; apply PackageSet.mem_spec in E.
           apply EdgeSupport; assumption.
         + apply SOhd.mem_map in Hy as [h [Hh ->]]; cbn beta.
@@ -326,6 +334,9 @@ Module Feature (N V F : UsualOrderedType).
           apply mem_targets; right.
           split; [exact E | exists f'; split; [exact Hf' | reflexivity]].
     Qed.
+
+    Definition reduce (I : Inst) : Reduced.Inst :=
+      Reduced.MkInst (reduceReal I) (reduceDeps I) (embedPkg (inst_root I)).
 
     Module SOtf := SetOps Reduced.Package F Reduced.PackageSet FSet.
     (* Decoding reads the features off the resolution rather than sieving the
@@ -418,30 +429,26 @@ Module Feature (N V F : UsualOrderedType).
     Qed.
 
     Theorem feature_soundness :
-      forall (R : PackageSet.t) (support : SupportRel.t)
-             (Df : ParameterisedDependencyRel.t)
-               (Da : AdditionalDependencyRel.t)
-             (r : Package.t) (S : Reduced.PackageSet.t),
-        (forall f, ~ SupportRel.In (r, f) support) ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R support) (reduceDeps R support Df Da)
-             (embedPkg r)) S ->
-        IsResolution R support Df Da r (featureResolution S).
+      forall (I : Inst) (S : Reduced.PackageSet.t),
+        (forall f, ~ SupportRel.In (inst_root I, f) (inst_support I)) ->
+        Reduced.IsResolution (reduce I) S ->
+        IsResolution I (featureResolution S).
     Proof.
-      intros R support Df Da r S Hnosupp Hres.
+      intros I S Hnosupp Hres; unfold reduce in Hres.
       pose proof Hres as [Hsub Hroot Hdep Huniq].
-      destruct r as [n_r v_r].
-      unfold embedPkg in Hroot; simpl in Hroot.
+      cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root]
+        in Hsub, Hroot, Hdep.
       assert (HorigR : forall n v,
                  Reduced.PackageSet.In (Name.Orig n, v) S ->
-                   PackageSet.In (n, v) R)
-        by (intros n v HS; exact (proj1 (mem_reduceReal_orig _ _ _ _)
+                   PackageSet.In (n, v) (inst_real I))
+        by (intros n v HS; exact (proj1 (mem_reduceReal_orig _ _ _)
                                     (Hsub _ HS))).
       assert (HfeatR : forall n f v,
                  Reduced.PackageSet.In (Name.FeaturePackage n f, v) S ->
-                 SupportRel.In ((n, v), f) support /\ PackageSet.In (n, v) R)
+                 SupportRel.In ((n, v), f) (inst_support I) /\
+                 PackageSet.In (n, v) (inst_real I))
         by (intros n f v HS;
-            exact (proj1 (mem_reduceReal_featurePackage _ _ _ _ _)
+            exact (proj1 (mem_reduceReal_featurePackage _ _ _ _)
                      (Hsub _ HS))).
       assert (HfeatOrig : forall n f v,
                  Reduced.PackageSet.In (Name.FeaturePackage n f, v) S ->
@@ -450,7 +457,7 @@ Module Feature (N V F : UsualOrderedType).
         assert (Hd : Reduced.DependencyRel.In
                        ((Name.FeaturePackage n f, v),
                         (Name.Orig n, Reduced.VSet.singleton v))
-                       (reduceDeps R support Df Da))
+                       (reduceDeps I))
           by (apply mem_reduceDeps, EdgeSupport; assumption).
         destruct (Hdep _ HS _ _ Hd) as [v0 [Hv0 Hv0S]].
         rewrite SOvt.singleton_in in Hv0; subst v0.
@@ -459,7 +466,9 @@ Module Feature (N V F : UsualOrderedType).
       - intros [n v] fs Hmem.
         apply mem_featureResolution in Hmem; destruct Hmem as [HS _].
         exact (HorigR n v HS).
-      - assert (Hfe : featsOf n_r v_r S = FSet.empty).
+      - destruct (inst_root I) as [n_r v_r] eqn:Er.
+        rewrite ?Er in Hnosupp, Hroot.
+        assert (Hfe : featsOf n_r v_r S = FSet.empty).
         { apply FSet.ext; intro f; rewrite featsOf_spec; split; intro H.
           + exfalso; exact (Hnosupp f (proj1 (HfeatR _ _ _ H))).
           + exfalso; exact (FSet.empty_spec H). }
@@ -526,18 +535,15 @@ Module Feature (N V F : UsualOrderedType).
     Qed.
 
     Theorem feature_completeness :
-      forall (R : PackageSet.t) (support : SupportRel.t)
-             (Df : ParameterisedDependencyRel.t)
-               (Da : AdditionalDependencyRel.t)
-             (r : Package.t) (S_f : FeaturedSet.t),
-        IsResolution R support Df Da r S_f ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R support) (reduceDeps R support Df Da)
-             (embedPkg r)) (coreResolution S_f).
+      forall (I : Inst) (S_f : FeaturedSet.t),
+        IsResolution I S_f ->
+        Reduced.IsResolution (reduce I) (coreResolution S_f).
     Proof.
-      intros R support Df Da r S_f Hres.
+      intros I S_f Hres.
       destruct Hres as [Hsubset Hrootm Hdepc Haddlc Hfu Hvu Hsm].
-      destruct r as [n_r v_r].
+      destruct (inst_root I) as [n_r v_r] eqn:Er.
+      rewrite ?Er in Hrootm.
+      unfold reduce; rewrite Er.
       constructor; cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros q Hq; rewrite mem_coreResolution in Hq.
         destruct Hq as [[n [v [fs [HS ->]]]] | [n [v [fs [f [HS [Hf ->]]]]]]].
@@ -595,11 +601,11 @@ Module Feature (N V F : UsualOrderedType).
     Qed.
 
     Theorem feature_retraction :
-      forall R support Df Da r S_f,
-        IsResolution R support Df Da r S_f ->
+      forall I S_f,
+        IsResolution I S_f ->
         featureResolution (coreResolution S_f) = S_f.
     Proof.
-      intros R support Df Da r S_f Hres.
+      intros I S_f Hres.
       assert (Hfeats : forall n v fs, FeaturedSet.In ((n, v), fs) S_f ->
                  featsOf n v (coreResolution S_f) = fs).
       { intros n v fs HS; apply FSet.ext; intro f.
@@ -607,7 +613,7 @@ Module Feature (N V F : UsualOrderedType).
         - intros [[n' [v' [fs' [_ E]]]] | [n' [v' [fs' [f' [HS' [Hf E]]]]]]];
             [discriminate E |].
           injection E as <- <- <-.
-          rewrite <- (res_feature_unification _ _ _ _ _ _ Hres
+          rewrite <- (res_feature_unification _ _ Hres
                         n v v fs fs' HS HS') in Hf.
           exact Hf.
         - intro Hf; right; exists n, v, fs, f; auto. }
@@ -625,21 +631,22 @@ Module Feature (N V F : UsualOrderedType).
 
     Module Locality.
       Lemma reduceDeps_mono :
-        forall R R' support support' Df Df' Da Da'
-          (y : Reduced.DependencyElt.t),
-          PackageSet.Subset R' R -> SupportRel.Subset support' support ->
-          ParameterisedDependencyRel.Subset Df' Df ->
-            AdditionalDependencyRel.Subset Da' Da ->
-          Reduced.DependencyRel.In y (reduceDeps R' support' Df' Da') ->
-          Reduced.DependencyRel.In y (reduceDeps R support Df Da).
+        forall I I' (y : Reduced.DependencyElt.t),
+          PackageSet.Subset (inst_real I') (inst_real I) ->
+          SupportRel.Subset (inst_support I') (inst_support I) ->
+          ParameterisedDependencyRel.Subset (inst_depsF I') (inst_depsF I) ->
+          AdditionalDependencyRel.Subset (inst_depsA I') (inst_depsA I) ->
+          Reduced.DependencyRel.In y (reduceDeps I') ->
+          Reduced.DependencyRel.In y (reduceDeps I).
       Proof.
-        intros R R' support support' Df Df' Da Da' y HR Hs HDf HDa; revert y.
+        intros I I' y HR Hs HDf HDa; revert y.
         unfold reduceDeps, supportEdges, parameterisedDepEdges,
           additionalDepEdges.
         repeat apply SOsd.union_subset.
         - apply SOsd.filterMap_mono; [exact Hs |].
           intros [[n v] f] z Hz; cbn beta iota in Hz |- *.
-          destruct (PackageSet.mem (n, v) R') eqn:Em; [| discriminate Hz].
+          destruct (PackageSet.mem (n, v) (inst_real I')) eqn:Em;
+            [| discriminate Hz].
           rewrite PackageSet.mem_spec in Em; apply HR in Em.
           rewrite <- PackageSet.mem_spec in Em; rewrite Em; exact Hz.
         - apply SOfd.unionMap_mono; [exact HDf | intros x z Hz; exact Hz].
@@ -672,108 +679,135 @@ Module Feature (N V F : UsualOrderedType).
           intuition congruence.
       Qed.
 
-      Theorem versions_lookupOrig :
-        forall R support n,
-          Reduced.versions (reduceReal R support) (Name.Orig n) =
-          Reduced.versions
-            (reduceReal (PackageSetFibred.tailFibre R n) SupportRel.empty)
-            (Name.Orig n).
+      Definition nameSubInst (I : Inst) (n : N.t) : Inst :=
+        {| inst_real := PackageSetFibred.tailFibre (inst_real I) n
+         ; inst_support := SupportRel.empty
+         ; inst_depsF := ParameterisedDependencyRel.empty
+         ; inst_depsA := AdditionalDependencyRel.empty
+         ; inst_root := inst_root I |}.
+
+      Definition pkgSubInst (I : Inst) (p : Package.t) : Inst :=
+        {| inst_real := PackageSet.empty
+         ; inst_support := SupportRel.empty
+         ; inst_depsF :=
+             ParameterisedDependencyRelFibred.tailFibre (inst_depsF I) p
+         ; inst_depsA := AdditionalDependencyRel.empty
+         ; inst_root := inst_root I |}.
+
+      Definition featureNameSubInst (I : Inst) (n : N.t) (f : F.t) : Inst :=
+        {| inst_real := PackageSetFibred.tailFibre (inst_real I) n
+         ; inst_support := supportFibre (inst_support I) n f
+         ; inst_depsF := ParameterisedDependencyRel.empty
+         ; inst_depsA := AdditionalDependencyRel.empty
+         ; inst_root := inst_root I |}.
+
+      Definition featurePkgSubInst (I : Inst) (p : Package.t) (f : F.t) :
+          Inst :=
+        {| inst_real := PackageSet.singleton p
+         ; inst_support := SupportRel.singleton (p, f)
+         ; inst_depsF := ParameterisedDependencyRel.empty
+         ; inst_depsA :=
+             AdditionalDependencyRelFibred.tailFibre (inst_depsA I) (p, f)
+         ; inst_root := inst_root I |}.
+
+      Theorem versions_lookupOrig : forall I n,
+          Reduced.versions (reduceReal I) (Name.Orig n) =
+          Reduced.versions (reduceReal (nameSubInst I n)) (Name.Orig n).
       Proof.
-        intros R support n; apply Reduced.versions_ext; intro v.
-        rewrite !mem_reduceReal_orig, PackageSetFibred.mem_tailFibre; intuition.
+        intros I n; apply Reduced.versions_ext; intro v.
+        rewrite !mem_reduceReal_orig; cbn [nameSubInst inst_real].
+        rewrite PackageSetFibred.mem_tailFibre; intuition.
       Qed.
 
-      Theorem dependees_lookupOrig :
-        forall R support Df Da (n : N.t) (v : V.t),
-          Reduced.dependees (reduceDeps R support Df Da) (Name.Orig n, v) =
-          Reduced.dependees
-            (reduceDeps PackageSet.empty SupportRel.empty
-               (ParameterisedDependencyRelFibred.tailFibre Df (n, v))
-               AdditionalDependencyRel.empty)
+      Theorem dependees_lookupOrig : forall I (n : N.t) (v : V.t),
+          Reduced.dependees (reduceDeps I) (Name.Orig n, v) =
+          Reduced.dependees (reduceDeps (pkgSubInst I (n, v)))
             (Name.Orig n, v).
       Proof.
-        intros R support Df Da n v; apply Reduced.dependees_ext; intros [m vs].
+        intros I n v; apply Reduced.dependees_ext; intros [m vs].
         split; [| apply reduceDeps_mono;
+                  cbn [pkgSubInst inst_real inst_support inst_depsF
+                    inst_depsA];
                   [apply PackageSet.empty_subset
                   | apply SupportRel.empty_subset
                   | apply ParameterisedDependencyRelFibred.tailFibre_subset
                   | apply AdditionalDependencyRel.empty_subset]].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H; subst.
-        - apply EdgeParameterisedOrig,
-            ParameterisedDependencyRelFibred.mem_tailFibre;
-          split; [eassumption | reflexivity].
+        - apply EdgeParameterisedOrig; cbn [pkgSubInst inst_depsF].
+          apply ParameterisedDependencyRelFibred.mem_tailFibre;
+            split; [eassumption | reflexivity].
         - eapply EdgeParameterisedFeaturePackage;
-            [apply ParameterisedDependencyRelFibred.mem_tailFibre;
+            [cbn [pkgSubInst inst_depsF];
+             apply ParameterisedDependencyRelFibred.mem_tailFibre;
                split; [eassumption | reflexivity]
             | eassumption | eassumption].
       Qed.
 
-      Theorem versions_lookupFeaturePackage : forall R support n f,
-          Reduced.versions (reduceReal R support) (Name.FeaturePackage n f) =
-          Reduced.versions
-            (reduceReal (PackageSetFibred.tailFibre R n)
-              (supportFibre support n f))
+      Theorem versions_lookupFeaturePackage : forall I n f,
+          Reduced.versions (reduceReal I) (Name.FeaturePackage n f) =
+          Reduced.versions (reduceReal (featureNameSubInst I n f))
             (Name.FeaturePackage n f).
       Proof.
-        intros R support n f; apply Reduced.versions_ext; intro v.
-        rewrite !mem_reduceReal_featurePackage, mem_supportFibre,
-          PackageSetFibred.mem_tailFibre; intuition.
+        intros I n f; apply Reduced.versions_ext; intro v.
+        rewrite !mem_reduceReal_featurePackage;
+          cbn [featureNameSubInst inst_real inst_support].
+        rewrite mem_supportFibre, PackageSetFibred.mem_tailFibre; intuition.
       Qed.
 
-      Lemma dependees_lookupFeaturePackage_any : forall R support Df Da n v f,
-          Reduced.dependees (reduceDeps R support Df Da)
-            (Name.FeaturePackage n f, v) =
+      Lemma dependees_lookupFeaturePackage_any : forall I n v f,
+          Reduced.dependees (reduceDeps I) (Name.FeaturePackage n f, v) =
           Reduced.dependees
-            (reduceDeps (PackageSetFibred.idFibre R (n, v))
-               (SupportRelFibred.idFibre support ((n, v), f))
-                 ParameterisedDependencyRel.empty
-               (AdditionalDependencyRelFibred.tailFibre Da ((n, v), f)))
+            (reduceDeps
+               {| inst_real := PackageSetFibred.idFibre (inst_real I) (n, v)
+                ; inst_support :=
+                    SupportRelFibred.idFibre (inst_support I) ((n, v), f)
+                ; inst_depsF := ParameterisedDependencyRel.empty
+                ; inst_depsA :=
+                    AdditionalDependencyRelFibred.tailFibre (inst_depsA I)
+                      ((n, v), f)
+                ; inst_root := inst_root I |})
             (Name.FeaturePackage n f, v).
       Proof.
-        intros R support Df Da n v f; apply Reduced.dependees_ext;
-          intros [m vs].
+        intros I n v f; apply Reduced.dependees_ext; intros [m vs].
         split; [| apply reduceDeps_mono;
+                  cbn [inst_real inst_support inst_depsF inst_depsA];
                   [apply PackageSetFibred.idFibre_subset
                   | apply SupportRelFibred.idFibre_subset
                   | apply ParameterisedDependencyRel.empty_subset
                   | apply AdditionalDependencyRelFibred.tailFibre_subset]].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         inversion H; subst.
-        - apply EdgeSupport;
+        - apply EdgeSupport; cbn [inst_real inst_support];
             [apply SupportRelFibred.mem_idFibre |
               apply PackageSetFibred.mem_idFibre];
             (split; [eassumption | reflexivity]).
-        - apply EdgeAdditionalOrig, AdditionalDependencyRelFibred.mem_tailFibre;
+        - apply EdgeAdditionalOrig; cbn [inst_depsA].
+          apply AdditionalDependencyRelFibred.mem_tailFibre;
             split; [eassumption | reflexivity].
         - eapply EdgeAdditionalFeaturePackage;
-            [apply AdditionalDependencyRelFibred.mem_tailFibre;
+            [cbn [inst_depsA];
+             apply AdditionalDependencyRelFibred.mem_tailFibre;
                split; [eassumption | reflexivity]
             | eassumption | eassumption].
       Qed.
 
       (* The membership premise is what collapses the fibres to singletons. *)
-      Theorem dependees_lookupFeaturePackage : forall R support Df Da n v f,
-          Reduced.PackageSet.In (Name.FeaturePackage n f, v)
-            (reduceReal R support) ->
-          Reduced.dependees (reduceDeps R support Df Da)
-            (Name.FeaturePackage n f, v) =
-          Reduced.dependees
-            (reduceDeps (PackageSet.singleton (n, v))
-               (SupportRel.singleton ((n, v), f))
-                 ParameterisedDependencyRel.empty
-               (AdditionalDependencyRelFibred.tailFibre Da ((n, v), f)))
+      Theorem dependees_lookupFeaturePackage : forall I n v f,
+          Reduced.PackageSet.In (Name.FeaturePackage n f, v) (reduceReal I) ->
+          Reduced.dependees (reduceDeps I) (Name.FeaturePackage n f, v) =
+          Reduced.dependees (reduceDeps (featurePkgSubInst I (n, v) f))
             (Name.FeaturePackage n f, v).
       Proof.
-        intros R support Df Da n v f Hin.
+        intros I n v f Hin.
         apply mem_reduceReal_featurePackage in Hin; destruct Hin as [Hs HR].
-        assert (PackageSetFibred.idFibre R (n, v) =
+        assert (PackageSetFibred.idFibre (inst_real I) (n, v) =
           PackageSet.singleton (n, v)) as ER.
         { apply PackageSet.ext; intro p.
           rewrite PackageSetFibred.mem_idFibre, PackageSet.singleton_spec.
           split; [intros [_ E]; exact E
                  | intro E; split; [rewrite E; exact HR | exact E]]. }
-        assert (SupportRelFibred.idFibre support ((n, v), f)
+        assert (SupportRelFibred.idFibre (inst_support I) ((n, v), f)
                 = SupportRel.singleton ((n, v), f)) as ES.
         { apply SupportRel.ext; intro x.
           rewrite SupportRelFibred.mem_idFibre, SupportRel.singleton_spec.
@@ -935,13 +969,13 @@ Module Feature (N V F : UsualOrderedType).
         destruct (FSet.empty_spec Hf).
       Qed.
 
-      Lemma gatherFs_orig : forall R support Df Da n v m vs fs,
-          ParameterisedFunctionalInName Df ->
-          ParameterisedDependencyRel.In ((n, v), (m, (vs, fs))) Df ->
-          gatherFs (reduceDeps R support Df Da) (Name.Orig n, v) m
-            (embedVS vs) = fs.
+      Lemma gatherFs_orig : forall I n v m vs fs,
+          ParameterisedFunctionalInName (inst_depsF I) ->
+          ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
+            (inst_depsF I) ->
+          gatherFs (reduceDeps I) (Name.Orig n, v) m (embedVS vs) = fs.
       Proof.
-        intros R support Df Da n v m vs fs Hfn Hd; apply FSet.ext; intro f.
+        intros I n v m vs fs Hfn Hd; apply FSet.ext; intro f.
         rewrite mem_gatherFs, mem_reduceDeps; split.
         - intro H; inversion H as [| | n0 v0 m0 vs0 fs0 f0 Hd0 _ Hf0 | |];
             subst.
@@ -950,14 +984,14 @@ Module Feature (N V F : UsualOrderedType).
             [exact Hd | exact (nonempty_of_mem _ _ Hf) | exact Hf].
       Qed.
 
-      Lemma gatherFs_featurePackage : forall R support Df Da n v f m vs fs,
-          AdditionalFunctionalInName Da ->
-          AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs))) Da ->
-          gatherFs (reduceDeps R support Df Da)
-            (Name.FeaturePackage n f, v) m (embedVS vs) = fs.
+      Lemma gatherFs_featurePackage : forall I n v f m vs fs,
+          AdditionalFunctionalInName (inst_depsA I) ->
+          AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
+            (inst_depsA I) ->
+          gatherFs (reduceDeps I) (Name.FeaturePackage n f, v) m (embedVS vs)
+          = fs.
       Proof.
-        intros R support Df Da n v f m vs fs Hfn Hd; apply FSet.ext;
-          intro f'.
+        intros I n v f m vs fs Hfn Hd; apply FSet.ext; intro f'.
         rewrite mem_gatherFs, mem_reduceDeps; split.
         - intro H;
             inversion H as [| | | | n0 v0 f0 m0 vs0 fs0 f1 Hd0 _ Hf1];
@@ -1030,43 +1064,51 @@ Module Feature (N V F : UsualOrderedType).
         AdditionalDependencyRel.diff (liftDepsARaw D')
           (baseDeps (liftReal R') (liftSupport R')).
 
-      Definition lift (R' : Reduced.PackageSet.t)
-          (D' : Reduced.DependencyRel.t) :
-          PackageSet.t * SupportRel.t * ParameterisedDependencyRel.t *
-            AdditionalDependencyRel.t :=
-        (liftReal R', liftSupport R', liftDepsF D', liftDepsA R' D').
+      Definition lift (I' : Reduced.Inst) : option Inst :=
+        match tryInvPkg (Reduced.inst_root I') with
+        | Some r =>
+            Some {| inst_real := liftReal (Reduced.inst_real I')
+                  ; inst_support := liftSupport (Reduced.inst_real I')
+                  ; inst_depsF := liftDepsF (Reduced.inst_deps I')
+                  ; inst_depsA :=
+                      liftDepsA (Reduced.inst_real I') (Reduced.inst_deps I')
+                  ; inst_root := r |}
+        | None => None
+        end.
 
-      Theorem liftReal_reduceReal : forall R support,
-          liftReal (reduceReal R support) = R.
+      Theorem liftReal_reduceReal : forall I,
+          liftReal (reduceReal I) = inst_real I.
       Proof.
-        intros R support; apply PackageSet.ext; intros [n v].
-        rewrite mem_liftReal; exact (mem_reduceReal_orig R support n v).
+        intro I; apply PackageSet.ext; intros [n v].
+        rewrite mem_liftReal; exact (mem_reduceReal_orig I n v).
       Qed.
 
-      Theorem liftSupport_reduceReal : forall R support,
-          liftSupport (reduceReal R support) =
-          SupportRel.filter (fun '(p, _) => PackageSet.mem p R) support.
+      Theorem liftSupport_reduceReal : forall I,
+          liftSupport (reduceReal I) =
+          SupportRel.filter (fun '(p, _) => PackageSet.mem p (inst_real I))
+            (inst_support I).
       Proof.
-        intros R support; apply SupportRel.ext; intros [[n v] f].
+        intro I; apply SupportRel.ext; intros [[n v] f].
         rewrite mem_liftSupport, mem_reduceReal_featurePackage,
           SupportRel.filter_spec'; cbn beta iota.
         rewrite PackageSet.mem_spec; reflexivity.
       Qed.
 
-      Theorem liftSupport_reduceReal_grounded : forall R support,
-          GroundedIn support R -> liftSupport (reduceReal R support) = support.
+      Theorem liftSupport_reduceReal_grounded : forall I,
+          GroundedIn (inst_support I) (inst_real I) ->
+          liftSupport (reduceReal I) = inst_support I.
       Proof.
-        intros R support Hg; apply SupportRel.ext; intros [[n v] f].
+        intros I Hg; apply SupportRel.ext; intros [[n v] f].
         rewrite mem_liftSupport, mem_reduceReal_featurePackage; split;
           [intros [Hs _]; exact Hs | intro Hs; split; [exact Hs |]].
         exact (Hg _ _ Hs).
       Qed.
 
-      Theorem liftDepsF_reduceDeps : forall R support Df Da,
-          ParameterisedFunctionalInName Df ->
-          liftDepsF (reduceDeps R support Df Da) = Df.
+      Theorem liftDepsF_reduceDeps : forall I,
+          ParameterisedFunctionalInName (inst_depsF I) ->
+          liftDepsF (reduceDeps I) = inst_depsF I.
       Proof.
-        intros R support Df Da Hfn; apply ParameterisedDependencyRel.ext.
+        intros I Hfn; apply ParameterisedDependencyRel.ext.
         intros [[n v] [m [vs fs]]]; unfold liftDepsF.
         rewrite SOfl.mem_filterMap; split.
         - intros [[[[n' | n' f'] v'] [[m' | m' f''] ws]] [Hy E]];
@@ -1075,7 +1117,7 @@ Module Feature (N V F : UsualOrderedType).
           + inversion Hy as [| n0 v0 m0 vs0 Hd0 | | |]; subst.
             rewrite liftVS_embedVS; exact Hd0.
           + inversion Hy as [| | n0 v0 m0 vs0 fs0 f0 Hd0 _ _ | |]; subst.
-            rewrite liftVS_embedVS, (gatherFs_orig _ _ _ _ _ _ _ _ _ Hfn Hd0).
+            rewrite liftVS_embedVS; erewrite (gatherFs_orig I) by eassumption.
             exact Hd0.
         - intro Hd; destruct (FSet.is_empty fs) eqn:E.
           + apply FSet.is_empty_iff in E; subst fs.
@@ -1088,16 +1130,17 @@ Module Feature (N V F : UsualOrderedType).
               [apply mem_reduceDeps;
                  eapply EdgeParameterisedFeaturePackage; eassumption |].
             cbn beta iota.
-            rewrite liftVS_embedVS, (gatherFs_orig _ _ _ _ _ _ _ _ _ Hfn Hd).
+            rewrite liftVS_embedVS; erewrite (gatherFs_orig I) by eassumption.
             reflexivity.
       Qed.
 
-      Theorem liftDepsARaw_reduceDeps : forall R support Df Da,
-          AdditionalFunctionalInName Da ->
-          liftDepsARaw (reduceDeps R support Df Da) =
-          AdditionalDependencyRel.union Da (baseDeps R support).
+      Theorem liftDepsARaw_reduceDeps : forall I,
+          AdditionalFunctionalInName (inst_depsA I) ->
+          liftDepsARaw (reduceDeps I) =
+          AdditionalDependencyRel.union (inst_depsA I)
+            (baseDeps (inst_real I) (inst_support I)).
       Proof.
-        intros R support Df Da Hfn; apply AdditionalDependencyRel.ext.
+        intros I Hfn; apply AdditionalDependencyRel.ext.
         intros [[[n v] f] [m [vs fs]]]; unfold liftDepsARaw.
         rewrite SOal.mem_filterMap, AdditionalDependencyRel.union_spec,
           mem_baseDeps; split.
@@ -1110,8 +1153,8 @@ Module Feature (N V F : UsualOrderedType).
               split; [exact HR | rewrite liftVS_singleton; reflexivity].
             * left; rewrite liftVS_embedVS; exact Hd0.
           + inversion Hy as [| | | | n0 v0 f0 m0 vs0 fs0 f1 Hd0 _ _]; subst.
-            left; rewrite liftVS_embedVS,
-              (gatherFs_featurePackage _ _ _ _ _ _ _ _ _ _ Hfn Hd0).
+            left; rewrite liftVS_embedVS;
+              erewrite (gatherFs_featurePackage I) by eassumption.
             exact Hd0.
         - intros [Hd | (n0 & v0 & f0 & Hs & HR & E)].
           + destruct (FSet.is_empty fs) eqn:E.
@@ -1125,8 +1168,8 @@ Module Feature (N V F : UsualOrderedType).
                       (Name.FeaturePackage m f', embedVS vs)); split;
                 [apply mem_reduceDeps;
                    eapply EdgeAdditionalFeaturePackage; eassumption |].
-              cbn beta iota; rewrite liftVS_embedVS,
-                (gatherFs_featurePackage _ _ _ _ _ _ _ _ _ _ Hfn Hd).
+              cbn beta iota; rewrite liftVS_embedVS;
+                erewrite (gatherFs_featurePackage I) by eassumption.
               reflexivity.
           + injection E as -> -> -> -> -> ->.
             exists ((Name.FeaturePackage n0 f0, v0),
@@ -1135,11 +1178,11 @@ Module Feature (N V F : UsualOrderedType).
             cbn beta iota; rewrite liftVS_singleton; reflexivity.
       Qed.
 
-      Lemma baseDeps_liftSupport : forall R support,
-          baseDeps R (liftSupport (reduceReal R support)) =
-          baseDeps R support.
+      Lemma baseDeps_liftSupport : forall I,
+          baseDeps (inst_real I) (liftSupport (reduceReal I)) =
+          baseDeps (inst_real I) (inst_support I).
       Proof.
-        intros R support; apply AdditionalDependencyRel.ext; intro x.
+        intro I; apply AdditionalDependencyRel.ext; intro x.
         rewrite !mem_baseDeps; split;
           intros (n & v & f & Hs & HR & ->); exists n, v, f;
           (split; [| split; [exact HR | reflexivity]]).
@@ -1149,12 +1192,13 @@ Module Feature (N V F : UsualOrderedType).
           split; [exact Hs | exact HR].
       Qed.
 
-      Theorem liftDepsA_reduceDeps : forall R support Df Da,
-          AdditionalFunctionalInName Da -> BaseIrredundant Da R support ->
-          liftDepsA (reduceReal R support) (reduceDeps R support Df Da) = Da.
+      Theorem liftDepsA_reduceDeps : forall I,
+          AdditionalFunctionalInName (inst_depsA I) ->
+          BaseIrredundant (inst_depsA I) (inst_real I) (inst_support I) ->
+          liftDepsA (reduceReal I) (reduceDeps I) = inst_depsA I.
       Proof.
-        intros R support Df Da Hfn Hirr; unfold liftDepsA.
-        rewrite (liftDepsARaw_reduceDeps R support Df Da Hfn),
+        intros I Hfn Hirr; unfold liftDepsA.
+        rewrite (liftDepsARaw_reduceDeps I Hfn),
           liftReal_reduceReal, baseDeps_liftSupport.
         apply AdditionalDependencyRel.ext; intro x.
         rewrite AdditionalDependencyRel.diff_spec,
@@ -1179,24 +1223,27 @@ Module Feature (N V F : UsualOrderedType).
         rewrite PackageSet.mem_spec; reflexivity.
       Qed.
 
-      Definition normalForm
-          (I : PackageSet.t * SupportRel.t * ParameterisedDependencyRel.t *
-               AdditionalDependencyRel.t) :
-          PackageSet.t * SupportRel.t * ParameterisedDependencyRel.t *
-            AdditionalDependencyRel.t :=
-        let '(R, support, Df, Da) := I in
-        (R, restrictSupport R support, Df,
-         AdditionalDependencyRel.diff Da (baseDeps R support)).
+      Definition normalForm (I : Inst) : Inst :=
+        {| inst_real := inst_real I
+         ; inst_support := restrictSupport (inst_real I) (inst_support I)
+         ; inst_depsF := inst_depsF I
+         ; inst_depsA :=
+             AdditionalDependencyRel.diff (inst_depsA I)
+               (baseDeps (inst_real I) (inst_support I))
+         ; inst_root := inst_root I |}.
 
-      Theorem feature_lift_reduce : forall R support Df Da,
-          ParameterisedFunctionalInName Df -> AdditionalFunctionalInName Da ->
-          lift (reduceReal R support) (reduceDeps R support Df Da) =
-          normalForm (R, support, Df, Da).
+      Theorem feature_lift_reduce : forall I,
+          ParameterisedFunctionalInName (inst_depsF I) ->
+          AdditionalFunctionalInName (inst_depsA I) ->
+          lift (reduce I) = Some (normalForm I).
       Proof.
-        intros R support Df Da Hf Ha; unfold lift, liftDepsA, normalForm.
-        rewrite liftReal_reduceReal, baseDeps_liftSupport,
+        intros I Hf Ha; unfold lift, reduce, liftDepsA, normalForm.
+        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
+        rewrite tryInvPkg_embed, liftReal_reduceReal, baseDeps_liftSupport,
           liftSupport_reduceReal, liftDepsF_reduceDeps,
           liftDepsARaw_reduceDeps by assumption.
+        destruct I as [R support Df Da r];
+          cbn [inst_real inst_support inst_depsF inst_depsA inst_root].
         assert (E : AdditionalDependencyRel.diff
                       (AdditionalDependencyRel.union Da (baseDeps R support))
                       (baseDeps R support) =
@@ -1207,11 +1254,13 @@ Module Feature (N V F : UsualOrderedType).
         rewrite E; reflexivity.
       Qed.
 
-      Theorem feature_lift_reduce_id : forall R support Df Da,
-          GroundedIn support R -> BaseIrredundant Da R support ->
-          normalForm (R, support, Df, Da) = (R, support, Df, Da).
+      Theorem feature_lift_reduce_id : forall I,
+          GroundedIn (inst_support I) (inst_real I) ->
+          BaseIrredundant (inst_depsA I) (inst_real I) (inst_support I) ->
+          normalForm I = I.
       Proof.
-        intros R support Df Da Hg Hirr; unfold normalForm; cbn beta iota.
+        intros [R support Df Da r] Hg Hirr; unfold normalForm.
+        cbn [inst_real inst_support inst_depsF inst_depsA inst_root] in *.
         assert (restrictSupport R support = support) as ->.
         { apply SupportRel.ext; intros [[n v] f].
           rewrite mem_restrictSupport; split; [tauto |].
@@ -1235,13 +1284,13 @@ Module Feature (N V F : UsualOrderedType).
         reflexivity.
       Qed.
 
-      Theorem feature_reduce_lift_reduce : forall R support Df Da,
-          let '(R', support', Df', Da') := normalForm (R, support, Df, Da) in
-          reduceReal R' support' = reduceReal R support /\
-          reduceDeps R' support' Df' Da' = reduceDeps R support Df Da.
+      Theorem feature_reduce_lift_reduce : forall I,
+          reduceReal (normalForm I) = reduceReal I /\
+          reduceDeps (normalForm I) = reduceDeps I.
       Proof.
-        intros R support Df Da; unfold normalForm; cbn beta iota; split.
+        intros [R support Df Da r]; split.
         - apply Reduced.PackageSet.ext; intro q; rewrite !mem_reduceReal.
+          cbn [normalForm inst_real inst_support].
           split; (intros [H | (n & v & f & Hs & HR & ->)];
                   [left; exact H | right; exists n, v, f]).
           + apply mem_restrictSupport in Hs; destruct Hs as [Hs _]; auto.
@@ -1249,7 +1298,9 @@ Module Feature (N V F : UsualOrderedType).
         - apply Reduced.DependencyRel.ext; intro y; rewrite !mem_reduceDeps.
           split; destruct 1 as [n v f Hs HR | n v m vs Hd
                                | n v m vs fs f' Hd E Hf
-                               | n v f m vs Hd | n v f m vs fs f' Hd E Hf].
+                               | n v f m vs Hd | n v f m vs fs f' Hd E Hf];
+            cbn [normalForm inst_real inst_support inst_depsF inst_depsA]
+              in *.
           + apply mem_restrictSupport in Hs.
             apply EdgeSupport; apply Hs.
           + apply EdgeParameterisedOrig; exact Hd.
@@ -1259,7 +1310,8 @@ Module Feature (N V F : UsualOrderedType).
           + apply AdditionalDependencyRel.diff_spec in Hd.
             eapply EdgeAdditionalFeaturePackage;
               [exact (proj1 Hd) | exact E | exact Hf].
-          + apply EdgeSupport; [apply mem_restrictSupport; auto | exact HR].
+          + apply EdgeSupport; cbn [inst_real inst_support];
+              [apply mem_restrictSupport; auto | exact HR].
           + apply EdgeParameterisedOrig; exact Hd.
           + eapply EdgeParameterisedFeaturePackage; eassumption.
           + destruct (AdditionalDependencyRel.mem
@@ -1269,11 +1321,15 @@ Module Feature (N V F : UsualOrderedType).
               destruct Hb as (n0 & v0 & f0 & Hs & HR & E).
               injection E; intros; subst.
               rewrite embedVS_singleton.
-              apply EdgeSupport; [apply mem_restrictSupport; auto | exact HR].
-            * apply EdgeAdditionalOrig, AdditionalDependencyRel.diff_spec.
+              apply EdgeSupport; cbn [inst_real inst_support];
+                [apply mem_restrictSupport; auto | exact HR].
+            * apply EdgeAdditionalOrig; cbn [inst_depsA].
+              apply AdditionalDependencyRel.diff_spec.
               split; [exact Hd |].
-              rewrite <- AdditionalDependencyRel.mem_spec, Hb; discriminate.
+              rewrite <- AdditionalDependencyRel.mem_spec.
+              exact (fun Hm => diff_false_true (eq_trans (eq_sym Hb) Hm)).
           + eapply EdgeAdditionalFeaturePackage; [| exact E | exact Hf].
+            cbn [inst_depsA].
             apply AdditionalDependencyRel.diff_spec; split; [exact Hd |].
             intro Hb; apply mem_baseDeps in Hb.
             destruct Hb as (n0 & v0 & f0 & _ & _ & E').
@@ -1286,11 +1342,8 @@ Module Feature (N V F : UsualOrderedType).
       Theorem feature_lift_reduce_idem : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
-        intros [[[R support] Df] Da].
-        change (normalForm (R, support, Df, Da)) with
-          (R, restrictSupport R support, Df,
-           AdditionalDependencyRel.diff Da (baseDeps R support)).
-        apply feature_lift_reduce_id.
+        intro I; apply feature_lift_reduce_id;
+          cbn [normalForm inst_real inst_support inst_depsA].
         - intros [n v] f Hs; apply mem_restrictSupport in Hs; exact (proj2 Hs).
         - intros n v f Hs HR Hd.
           apply AdditionalDependencyRel.diff_spec in Hd; apply (proj2 Hd).
@@ -1298,13 +1351,16 @@ Module Feature (N V F : UsualOrderedType).
           apply mem_restrictSupport in Hs; exact (proj1 Hs).
       Qed.
 
-      Theorem feature_lift_reduce_resolution_iff : forall R support Df Da r S,
-          (let '(R', support', Df', Da') := normalForm (R, support, Df, Da) in
-           IsResolution R' support' Df' Da' r S) <->
-          IsResolution R support Df Da r S.
+      Theorem feature_lift_reduce_resolution_iff : forall I S,
+          IsResolution (normalForm I) S <-> IsResolution I S.
       Proof.
-        intros R support Df Da r S; unfold normalForm; cbn beta iota; split;
-          intros [Hsub Hroot Hpc Hac Hfu Hvu Hsm]; constructor;
+        intros [R support Df Da r] S; split;
+          intros [Hsub Hroot Hpc Hac Hfu Hvu Hsm];
+          cbn [normalForm inst_real inst_support inst_depsF inst_depsA
+            inst_root] in *;
+          constructor;
+          cbn [normalForm inst_real inst_support inst_depsF inst_depsA
+            inst_root];
           try assumption.
         - intros p fs_p Hp f Hf n vs fs Hd.
           destruct (AdditionalDependencyRel.mem ((p, f), (n, (vs, fs)))
@@ -1330,4 +1386,41 @@ Module Feature (N V F : UsualOrderedType).
     End Lifting.
   End Reduction.
 
+  Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
+    Definition Inst := Inst.
+    Definition Resolution := FeaturedSet.t.
+    Definition IsResolution := IsResolution.
+    Definition SoundnessHyp (I : Inst) :=
+      forall f, ~ SupportRel.In (inst_root I, f) (inst_support I).
+    Definition CompletenessHyp (_ : Inst) := True.
+    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce := Reduction.reduce.
+    Definition decode (_ : Inst) := Reduction.featureResolution.
+    Definition encode (_ : Inst) := Reduction.coreResolution.
+    Definition soundness I S (H : SoundnessHyp I) :=
+      Reduction.feature_soundness I S H.
+    Definition completeness I S (_ : CompletenessHyp I) :=
+      Reduction.feature_completeness I S.
+    Definition retraction I S (H : IsResolution I S) (_ : RetractionHyp I S) :=
+      Reduction.feature_retraction I S H.
+  End AsReduction.
+
+  Module AsLift
+      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+    Module L := Reduction.Lifting.
+    Definition LiftInput := unit.
+    Definition liftInput (_ : Inst) := tt.
+    Definition LiftReduceHyp (I : Inst) :=
+      L.ParameterisedFunctionalInName (inst_depsF I) /\
+      L.AdditionalFunctionalInName (inst_depsA I).
+    Definition ResolutionIffHyp (_ : Inst) (_ : FeaturedSet.t) := True.
+    Definition lift (_ : LiftInput) := L.lift.
+    Definition normalForm := L.normalForm.
+    Definition lift_reduce I (H : LiftReduceHyp I) :=
+      L.feature_lift_reduce I (proj1 H) (proj2 H).
+    Definition lift_reduce_resolution_iff I S (_ : ResolutionIffHyp I S) :=
+      L.feature_lift_reduce_resolution_iff I S.
+    Definition lift_reduce_idem := L.feature_lift_reduce_idem.
+  End AsLift.
 End Feature.

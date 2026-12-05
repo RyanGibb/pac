@@ -158,12 +158,12 @@ Proof. reflexivity. Qed.
 
 Example feature_reduceDeps_computes :
   Feature.Reduction.Reduced.DependencyRel.cardinal
-    (Feature.Reduction.reduceDeps Feature.PackageSet.empty
-      Feature.SupportRel.empty
-       (Feature.ParameterisedDependencyRel.add
-          ((1, 2), (3, (Feature.VSet.singleton 4, Feature.FSet.empty)))
-          Feature.ParameterisedDependencyRel.empty)
-       Feature.AdditionalDependencyRel.empty) = 1.
+    (Feature.Reduction.reduceDeps
+      (Feature.MkInst Feature.PackageSet.empty Feature.SupportRel.empty
+         (Feature.ParameterisedDependencyRel.add
+            ((1, 2), (3, (Feature.VSet.singleton 4, Feature.FSet.empty)))
+            Feature.ParameterisedDependencyRel.empty)
+         Feature.AdditionalDependencyRel.empty (1, 2))) = 1.
 Proof. reflexivity. Qed.
 
 (* Built in Conflict.Source, the core instance living inside the Conflict
