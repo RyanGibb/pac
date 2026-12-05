@@ -215,6 +215,7 @@ Placement.Reduction.placement_completeness
 Placement.Reduction.placement_retraction
 Placement.Reduction.placement_soundness
 Placement.Reduction.reached_reduceReal
+Placement.Reduction.reduce
 Placement.Reduction.reduceDeps
 Placement.Reduction.reduceReal
 Placement.Reduction.versions

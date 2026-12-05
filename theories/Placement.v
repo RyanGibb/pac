@@ -1,6 +1,7 @@
 From Stdlib Require Import MSets List Lia PeanoNat.
 From Stdlib Require FMapAVL FMapFacts OrdersAlt.
 From PackageCalculus Require Import Prelude Core.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_plc.
 Create Rewrite HintDb cmp_plc.
@@ -19,7 +20,7 @@ Module Placement (N V : UsualOrderedType).
   Definition par (l : Location.t) : Location.t :=
     match l with nil => nil | _ :: l' => l' end.
 
-  Record Inst : Type :=
+  Record Inst : Type := MkInst
     { inst_real : PackageSet.t
     ; inst_deps : Source.DependencyRel.t
     ; inst_peers : Source.DependencyRel.t
@@ -1249,6 +1250,9 @@ Module Placement (N V : UsualOrderedType).
     Definition rootPkg (I : Inst) : Reduced.Package.t :=
       (Name.Root, Version.Occupant (snd (inst_root I))).
 
+    Definition reduce (I : Inst) (depth : nat) : Reduced.Inst :=
+      Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I).
+
     Definition tryOccupant (q : Reduced.Package.t) : option LayoutElt.t :=
       match q with
       | (Name.Location l a, Version.Occupant v) => Some (l, (a, v))
@@ -1298,13 +1302,13 @@ Module Placement (N V : UsualOrderedType).
       match v with Version.Found l u => Some (l, u) | _ => None end.
 
     Lemma walk_decode : forall I depth S,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I))
-          S ->
+        Reduced.IsResolution (reduce I depth) S ->
         forall l a v, Reduced.PackageSet.In (Name.Walk l a, v) S ->
         walk (placementResolution S) l a = walkOf v.
     Proof.
       intros I depth S [Hsub _ Hdep Huniq] l a.
+      unfold reduce in *;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root] in *.
       assert (Hone : forall l0 w n v,
         Reduced.PackageSet.In (Name.Walk l0 a, w) S ->
                  Reduced.DependeeSet.In (n, Reduced.VSet.singleton v)
@@ -1355,9 +1359,7 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Lemma holds_decode : forall I depth S l p,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I))
-          S ->
+        Reduced.IsResolution (reduce I depth) S ->
         (forall n' vs', Reduced.DependeeSet.In (n', vs') (edgeAtoms I p l) ->
            exists v, Reduced.VSet.In v vs' /\
              Reduced.PackageSet.In (n', v) S) ->
@@ -1380,13 +1382,12 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Lemma placementResolution_location : forall I depth S,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I))
-          S ->
+        Reduced.IsResolution (reduce I depth) S ->
         forall l a v, LayoutRel.In (l, (a, v)) (placementResolution S) ->
         length l < depth /\ PackageSet.In (a, v) (inst_real I).
     Proof.
       intros I depth S [Hsub _ _ _] l a v H.
+      unfold reduce in Hsub; cbn [Reduced.inst_real] in Hsub.
       apply mem_placementResolution, Hsub, mem_reduceReal in H.
       destruct H as [_ H]; apply mem_versions_location in H.
       destruct H as [H | [v' [Hl [Hr E]]]]; [discriminate H |].
@@ -1394,13 +1395,14 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Theorem placement_soundness : forall I depth S,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I))
-          S ->
+        Reduced.IsResolution (reduce I depth) S ->
         IsResolution I (reachable I (placementResolution S)) /\
         Depth depth (reachable I (placementResolution S)).
     Proof.
       intros I depth S Hres; pose proof Hres as [Hsub Hroot Hdep Huniq].
+      unfold reduce in Hsub, Hroot, Hdep;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root]
+          in Hsub, Hroot, Hdep.
       assert (Hcl : forall q n vs, Reduced.PackageSet.In q S ->
                  Reduced.DependeeSet.In (n, vs) (dependees I q) ->
                  exists w, Reduced.VSet.In w vs /\
@@ -1513,9 +1515,7 @@ Module Placement (N V : UsualOrderedType).
 
     Theorem placement_completeness : forall I depth L,
         IsResolution I L -> Depth depth L ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I))
-          (coreResolution I depth L).
+        Reduced.IsResolution (reduce I depth) (coreResolution I depth L).
     Proof.
       intros I depth L [Hsub _ _ Hroot Hdeps] Hdepth.
       assert (Hmet : forall n vs, InRange I depth n -> Reduced.VSet.In (value I L n) vs ->
@@ -1524,7 +1524,8 @@ Module Placement (N V : UsualOrderedType).
         by (intros n vs Hn Hw; exists (value I L n); split;
             [exact Hw | apply mem_coreResolution; split;
                         [exact Hn | reflexivity]]).
-      constructor.
+      unfold reduce; constructor;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros [n w] Hq; apply mem_coreResolution in Hq; destruct Hq as [Hn ->].
         apply mem_reduceReal; split; [exact Hn |].
         destruct n as [| l a | l a]; cbn [value].
@@ -1698,11 +1699,10 @@ Module Placement (N V : UsualOrderedType).
          forall n vs, Reduced.DependeeSet.In (n, vs) (dependees I q) ->
          exists v, Reduced.VSet.In v vs /\ Reduced.PackageSet.In (n, v) S) ->
         Reduced.VersionUnique S ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I))
-          S.
+        Reduced.IsResolution (reduce I depth) S.
     Proof.
-      intros I depth S Hreach HrS Hclo Huniq; constructor.
+      intros I depth S Hreach HrS Hclo Huniq; unfold reduce; constructor;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros q Hs; exact (reached_reduceReal I depth q (Hreach q Hs)).
       - exact HrS.
       - intros q Hs n vs Hd; apply mem_reduceDeps in Hd.
@@ -2017,7 +2017,7 @@ Module Placement (N V : UsualOrderedType).
             + rewrite rel_normalForm, mem_normalRel.
               split; [exact Hd | exists peer1; auto].
             + rewrite E; destruct peer1, (peerKeptb I p vs); reflexivity. }
-        change (Build_Inst (inst_real I) (normalRel (normalForm I) false false)
+        change (MkInst (inst_real I) (normalRel (normalForm I) false false)
                   (normalRel (normalForm I) true false)
                   (normalRel (normalForm I) false true)
                   (normalRel (normalForm I) true true) (inst_root I) =
@@ -2082,10 +2082,10 @@ Module Placement (N V : UsualOrderedType).
 
       (* rootPkg keeps only the root's version, and no resolution reads the
          root's name, so the name is an input. *)
-      Definition lift (x : N.t) (r' : Reduced.Package.t)
-          (R' : Reduced.PackageSet.t) (D' : Reduced.DependencyRel.t) :
-          option Inst :=
-        match r' with
+      Definition lift (x : N.t) (I' : Reduced.Inst) : option Inst :=
+        let R' := Reduced.inst_real I' in
+        let D' := Reduced.inst_deps I' in
+        match Reduced.inst_root I' with
         | (Name.Root, Version.Occupant v) =>
             Some {| inst_real := liftReal R'
                   ; inst_deps := liftRel x R' D' false false
@@ -2334,13 +2334,13 @@ Module Placement (N V : UsualOrderedType).
                  exists peer0, optional, n, vs; auto.
             * unfold tryInvAtom; cbn beta iota.
               change (inst_real I') with (realAt
-                (Build_Inst R0 D0 P0 OD0 OP0 (x, vr)) depth) in Hm.
+                (MkInst R0 D0 P0 OD0 OP0 (x, vr)) depth) in Hm.
               rewrite Hm; apply decodeAtom_some.
               rewrite decodePeer_root, mem_bot_optAccept,
                 decodeFound_optAccept.
               unfold peerKeptb.
               change (inst_real I') with (realAt
-                (Build_Inst R0 D0 P0 OD0 OP0 (x, vr)) depth).
+                (MkInst R0 D0 P0 OD0 OP0 (x, vr)) depth).
               rewrite Hm, Bool.andb_false_r; auto.
       Qed.
 
@@ -2354,11 +2354,11 @@ Module Placement (N V : UsualOrderedType).
       Qed.
 
       Theorem lift_reduce_realAt : forall I depth,
-          lift (fst (inst_root I)) (rootPkg I) (reduceReal I depth)
-            (reduceDeps I depth) =
+          lift (fst (inst_root I)) (reduce I depth) =
           Some (normalForm (withReal I (realAt I depth))).
       Proof.
-        intros I depth; unfold lift, rootPkg; cbn beta iota.
+        intros I depth; unfold lift, reduce, rootPkg.
+        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
         rewrite liftReal_reduceReal, !liftRel_reduceDeps.
         destruct I as [R0 D0 P0 OD0 OP0 [x vr]]; reflexivity.
       Qed.
@@ -2367,9 +2367,7 @@ Module Placement (N V : UsualOrderedType).
          real package, and lift_reduce_realAt returns the normal form of I
          with no real packages. *)
       Theorem placement_lift_reduce : forall I depth, 0 < depth ->
-          lift (fst (inst_root I)) (rootPkg I) (reduceReal I depth)
-            (reduceDeps I depth) =
-          Some (normalForm I).
+          lift (fst (inst_root I)) (reduce I depth) = Some (normalForm I).
       Proof.
         intros I depth Hd; rewrite lift_reduce_realAt.
         unfold realAt; apply Nat.ltb_lt in Hd; rewrite Hd.
@@ -2377,5 +2375,67 @@ Module Placement (N V : UsualOrderedType).
       Qed.
     End Lifting.
   End Reduction.
+
+  Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
+    Definition Inst := (Inst * nat)%type.
+    Definition Resolution := LayoutRel.t.
+    Definition IsResolution (I : Inst) (L : Resolution) :=
+      IsResolution (fst I) L /\ Depth (snd I) L.
+    Definition SoundnessHyp (_ : Inst) := True.
+    Definition CompletenessHyp (_ : Inst) := True.
+    (* placement_retraction decodes without reachable, so the layout must
+       already be the part of itself that the root reaches. *)
+    Definition RetractionHyp (I : Inst) (L : Resolution) :=
+      reachable (fst I) L = L.
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce (I : Inst) := Reduction.reduce (fst I) (snd I).
+    Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :=
+      reachable (fst I) (Reduction.placementResolution S).
+    Definition encode (I : Inst) := Reduction.coreResolution (fst I) (snd I).
+    Definition soundness I S (_ : SoundnessHyp I) :=
+      Reduction.placement_soundness (fst I) (snd I) S.
+    Definition completeness I L (_ : CompletenessHyp I)
+        (H : IsResolution I L) :=
+      Reduction.placement_completeness (fst I) (snd I) L (proj1 H) (proj2 H).
+    Definition retraction I L (H : IsResolution I L) (H' : RetractionHyp I L) :
+        ResolutionEq (decode I (encode I L)) L :=
+      eq_trans
+        (f_equal (reachable (fst I))
+          (Reduction.placement_retraction (fst I) (snd I) L
+             (proj1 H) (proj2 H)))
+        H'.
+  End AsReduction.
+
+  Module AsLift
+      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+    Module L := Reduction.Lifting.
+    Definition LiftInput := (N.t * nat)%type.
+    Definition liftInput (I : AsReduction.Inst) : LiftInput :=
+      (fst (inst_root (fst I)), snd I).
+    Definition LiftReduceHyp (I : AsReduction.Inst) := 0 < snd I.
+    Definition ResolutionIffHyp (_ : AsReduction.Inst)
+        (_ : AsReduction.Resolution) := True.
+    Definition lift (x : LiftInput) (I' : Reduction.Reduced.Inst) :
+        option AsReduction.Inst :=
+      match L.lift (fst x) I' with
+      | Some J => Some (J, snd x)
+      | None => None
+      end.
+    Definition normalForm (I : AsReduction.Inst) : AsReduction.Inst :=
+      (L.normalForm (fst I), snd I).
+    Definition lift_reduce I (H : LiftReduceHyp I) :
+        lift (liftInput I) (AsReduction.reduce I) = Some (normalForm I) :=
+      f_equal
+        (fun o => match o with Some J => Some (J, snd I) | None => None end)
+        (L.placement_lift_reduce (fst I) (snd I) H).
+    Definition lift_reduce_resolution_iff I S (_ : ResolutionIffHyp I S) :
+        AsReduction.IsResolution (normalForm I) S <->
+        AsReduction.IsResolution I S :=
+      and_iff_compat_r (Depth (snd I) S)
+        (L.placement_lift_reduce_resolution_iff (fst I) S).
+    Definition lift_reduce_idem I :
+        normalForm (normalForm I) = normalForm I :=
+      f_equal (fun J => (J, snd I)) (L.placement_lift_reduce_idem (fst I)).
+  End AsLift.
 End Placement.
 
