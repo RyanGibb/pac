@@ -207,8 +207,8 @@ Placement.Reduction.reduceReal
 Placement.Reduction.versions
 
 Feature.Reduction.Lifting.feature_lift_reduce
+Feature.Reduction.Lifting.feature_lift_reduce_id
 Feature.Reduction.Lifting.feature_lift_reduce_idem
-Feature.Reduction.Lifting.feature_lift_reduce_nf
 Feature.Reduction.Lifting.feature_lift_reduce_resolution_iff
 Feature.Reduction.Lifting.feature_reduce_lift_reduce
 Feature.Reduction.Lifting.lift
@@ -218,6 +218,7 @@ Feature.Reduction.Lifting.liftDepsF_reduceDeps
 Feature.Reduction.Lifting.liftReal_reduceReal
 Feature.Reduction.Lifting.liftSupport_reduceReal
 Feature.Reduction.Lifting.liftSupport_reduceReal_grounded
+Feature.Reduction.Lifting.normalForm
 Feature.Reduction.Locality.dependees_lookupFeaturePackage
 Feature.Reduction.Locality.dependees_lookupOrig
 Feature.Reduction.Locality.versions_lookupFeaturePackage

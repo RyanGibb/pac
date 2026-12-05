@@ -1164,18 +1164,6 @@ Module Feature (N V F : UsualOrderedType).
           exact (Hirr _ _ _ Hs HR H).
       Qed.
 
-      Theorem feature_lift_reduce : forall R support Df Da,
-          GroundedIn support R -> ParameterisedFunctionalInName Df ->
-          AdditionalFunctionalInName Da -> BaseIrredundant Da R support ->
-          lift (reduceReal R support) (reduceDeps R support Df Da) =
-          (R, support, Df, Da).
-      Proof.
-        intros R support Df Da Hg Hf Ha Hirr; unfold lift.
-        rewrite liftReal_reduceReal, liftSupport_reduceReal_grounded,
-          liftDepsF_reduceDeps, liftDepsA_reduceDeps by assumption.
-        reflexivity.
-      Qed.
-
       Definition restrictSupport (R : PackageSet.t) (support : SupportRel.t)
           : SupportRel.t :=
         SupportRel.filter (fun '(p, _) => PackageSet.mem p R) support.
@@ -1189,6 +1177,54 @@ Module Feature (N V F : UsualOrderedType).
         rewrite PackageSet.mem_spec; reflexivity.
       Qed.
 
+      Definition normalForm
+          (I : PackageSet.t * SupportRel.t * ParameterisedDependencyRel.t *
+               AdditionalDependencyRel.t) :
+          PackageSet.t * SupportRel.t * ParameterisedDependencyRel.t *
+            AdditionalDependencyRel.t :=
+        let '(R, support, Df, Da) := I in
+        (R, restrictSupport R support, Df,
+         AdditionalDependencyRel.diff Da (baseDeps R support)).
+
+      Theorem feature_lift_reduce : forall R support Df Da,
+          ParameterisedFunctionalInName Df -> AdditionalFunctionalInName Da ->
+          lift (reduceReal R support) (reduceDeps R support Df Da) =
+          normalForm (R, support, Df, Da).
+      Proof.
+        intros R support Df Da Hf Ha; unfold lift, liftDepsA, normalForm.
+        rewrite liftReal_reduceReal, baseDeps_liftSupport,
+          liftSupport_reduceReal, liftDepsF_reduceDeps,
+          liftDepsARaw_reduceDeps by assumption.
+        assert (E : AdditionalDependencyRel.diff
+                      (AdditionalDependencyRel.union Da (baseDeps R support))
+                      (baseDeps R support) =
+                    AdditionalDependencyRel.diff Da (baseDeps R support)).
+        { apply AdditionalDependencyRel.ext; intro x.
+          rewrite !AdditionalDependencyRel.diff_spec,
+            AdditionalDependencyRel.union_spec; tauto. }
+        rewrite E; reflexivity.
+      Qed.
+
+      Theorem feature_lift_reduce_id : forall R support Df Da,
+          GroundedIn support R -> BaseIrredundant Da R support ->
+          normalForm (R, support, Df, Da) = (R, support, Df, Da).
+      Proof.
+        intros R support Df Da Hg Hirr; unfold normalForm; cbn beta iota.
+        assert (restrictSupport R support = support) as ->.
+        { apply SupportRel.ext; intros [[n v] f].
+          rewrite mem_restrictSupport; split; [tauto |].
+          intro Hs; exact (conj Hs (Hg _ _ Hs)). }
+        assert (AdditionalDependencyRel.diff Da (baseDeps R support) = Da)
+          as ->.
+        { apply AdditionalDependencyRel.ext; intro x.
+          rewrite AdditionalDependencyRel.diff_spec; split; [tauto |].
+          intro H; split; [exact H |].
+          intro Hb; apply mem_baseDeps in Hb.
+          destruct Hb as (n & v & f & Hs & HR & ->).
+          exact (Hirr _ _ _ Hs HR H). }
+        reflexivity.
+      Qed.
+
       Lemma embedVS_singleton : forall v,
           embedVS (VSet.singleton v) = Reduced.VSet.singleton v.
       Proof.
@@ -1198,12 +1234,11 @@ Module Feature (N V F : UsualOrderedType).
       Qed.
 
       Theorem feature_reduce_lift_reduce : forall R support Df Da,
-          reduceReal R (restrictSupport R support) = reduceReal R support /\
-          reduceDeps R (restrictSupport R support) Df
-            (AdditionalDependencyRel.diff Da (baseDeps R support)) =
-          reduceDeps R support Df Da.
+          let '(R', support', Df', Da') := normalForm (R, support, Df, Da) in
+          reduceReal R' support' = reduceReal R support /\
+          reduceDeps R' support' Df' Da' = reduceDeps R support Df Da.
       Proof.
-        intros R support Df Da; split.
+        intros R support Df Da; unfold normalForm; cbn beta iota; split.
         - apply Reduced.PackageSet.ext; intro q; rewrite !mem_reduceReal.
           split; (intros [H | (n & v & f & Hs & HR & ->)];
                   [left; exact H | right; exists n, v, f]).
@@ -1246,44 +1281,27 @@ Module Feature (N V F : UsualOrderedType).
             congruence.
       Qed.
 
-      Theorem feature_lift_reduce_nf : forall R support Df Da,
-          ParameterisedFunctionalInName Df -> AdditionalFunctionalInName Da ->
-          lift (reduceReal R support) (reduceDeps R support Df Da) =
+      Theorem feature_lift_reduce_idem : forall I,
+          normalForm (normalForm I) = normalForm I.
+      Proof.
+        intros [[[R support] Df] Da].
+        change (normalForm (R, support, Df, Da)) with
           (R, restrictSupport R support, Df,
            AdditionalDependencyRel.diff Da (baseDeps R support)).
-      Proof.
-        intros R support Df Da Hf Ha.
-        destruct (feature_reduce_lift_reduce R support Df Da) as [<- <-].
-        apply feature_lift_reduce; [| exact Hf | |].
+        apply feature_lift_reduce_id.
         - intros [n v] f Hs; apply mem_restrictSupport in Hs; exact (proj2 Hs).
-        - intros pf n vs fs vs' fs' H1 H2.
-          apply AdditionalDependencyRel.diff_spec in H1, H2.
-          exact (Ha _ _ _ _ _ _ (proj1 H1) (proj1 H2)).
         - intros n v f Hs HR Hd.
           apply AdditionalDependencyRel.diff_spec in Hd; apply (proj2 Hd).
           apply mem_baseDeps; exists n, v, f; split; [| auto].
           apply mem_restrictSupport in Hs; exact (proj1 Hs).
       Qed.
 
-      Theorem feature_lift_reduce_idem : forall R support Df Da,
-          ParameterisedFunctionalInName Df -> AdditionalFunctionalInName Da ->
-          lift (reduceReal R (restrictSupport R support))
-            (reduceDeps R (restrictSupport R support) Df
-               (AdditionalDependencyRel.diff Da (baseDeps R support))) =
-          (R, restrictSupport R support, Df,
-           AdditionalDependencyRel.diff Da (baseDeps R support)).
-      Proof.
-        intros R support Df Da Hf Ha.
-        destruct (feature_reduce_lift_reduce R support Df Da) as [-> ->].
-        apply feature_lift_reduce_nf; assumption.
-      Qed.
-
       Theorem feature_lift_reduce_resolution_iff : forall R support Df Da r S,
-          IsResolution R (restrictSupport R support) Df
-            (AdditionalDependencyRel.diff Da (baseDeps R support)) r S <->
+          (let '(R', support', Df', Da') := normalForm (R, support, Df, Da) in
+           IsResolution R' support' Df' Da' r S) <->
           IsResolution R support Df Da r S.
       Proof.
-        intros R support Df Da r S; split;
+        intros R support Df Da r S; unfold normalForm; cbn beta iota; split;
           intros [Hsub Hroot Hpc Hac Hfu Hvu Hsm]; constructor;
           try assumption.
         - intros p fs_p Hp f Hf n vs fs Hd.
