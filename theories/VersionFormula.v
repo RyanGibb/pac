@@ -385,6 +385,19 @@ Module VersionFormula (N V : UsualOrderedType).
         SOld.map (fun '(p, (m, vs)) =>
           (p, (m, rangesFormula (Source.versions R m) vs))) D.
 
+      Definition lift (R : PackageSet.t) (D' : Source.DependencyRel.t) :
+          PackageSet.t * DependencyRel.t :=
+        (R, liftDeps R D').
+
+      Module SOdd :=
+        SetOps DependencyElt DependencyElt DependencyRel DependencyRel.
+      Definition normalForm (I : PackageSet.t * DependencyRel.t) :
+          PackageSet.t * DependencyRel.t :=
+        let '(R, D) := I in
+        (R, SOdd.map (fun '(p, (m, phi)) =>
+              (p, (m, rangesFormula (Source.versions R m)
+                        (eval phi (Source.versions R m))))) D).
+
       Module SOrr :=
         SetOps Source.DependencyElt Source.DependencyElt Source.DependencyRel
         Source.DependencyRel.
@@ -599,7 +612,7 @@ Module VersionFormula (N V : UsualOrderedType).
                    Hvs).
       Qed.
 
-      Theorem version_formula_lift_reduce : forall R D,
+      Theorem version_formula_reduce_lift : forall R D,
           reduce R (liftDeps R D) = restrictReal R D.
       Proof.
         intros R D; apply Source.DependencyRel.ext; intros [p [n vs]].
@@ -626,10 +639,27 @@ Module VersionFormula (N V : UsualOrderedType).
         rewrite VSet.inter_spec, mem_eval; tauto.
       Qed.
 
-      Theorem version_formula_reduce_lift_reduce : forall R D,
-          reduce R (liftDeps R (reduce R D)) = reduce R D.
+      Theorem version_formula_lift_reduce : forall R D,
+          lift R (reduce R D) = normalForm (R, D).
       Proof.
-        intros R D; rewrite version_formula_lift_reduce.
+        intros R D; unfold lift, normalForm; cbn beta iota; f_equal.
+        apply DependencyRel.ext; intros [p [n phi]].
+        unfold liftDeps; rewrite SOld.mem_map, SOdd.mem_map; split.
+        - intros [[q [m vs]] [Hd E]]; cbn beta iota in E.
+          injection E as -> -> ->.
+          apply mem_reduce in Hd; destruct Hd as [psi [Hd ->]].
+          exists (q, (m, psi)); split; [exact Hd | reflexivity].
+        - intros [[q [m psi]] [Hd E]]; cbn beta iota in E.
+          injection E as -> -> ->.
+          exists (q, (m, eval psi (Source.versions R m))); split;
+            [apply mem_reduce; exists psi; auto | reflexivity].
+      Qed.
+
+      Theorem version_formula_reduce_lift_reduce : forall R D,
+          let '(R', D') := normalForm (R, D) in reduce R' D' = reduce R D.
+      Proof.
+        intros R D; rewrite <- version_formula_lift_reduce; cbn [lift].
+        rewrite version_formula_reduce_lift.
         apply Source.DependencyRel.ext; intros [p [n vs]].
         unfold restrictReal; rewrite SOrr.mem_map, mem_reduce; split.
         - intros [[q [m ws]] [Hd E]]; cbn beta iota in E.
@@ -642,19 +672,23 @@ Module VersionFormula (N V : UsualOrderedType).
           cbn beta iota; rewrite inter_eval; reflexivity.
       Qed.
 
-      Theorem version_formula_lift_reduce_idem : forall R D,
-          liftDeps R (reduce R (liftDeps R (reduce R D))) =
-          liftDeps R (reduce R D).
+      Theorem version_formula_lift_reduce_idem : forall I,
+          normalForm (normalForm I) = normalForm I.
       Proof.
-        intros R D; rewrite version_formula_reduce_lift_reduce; reflexivity.
+        intros [R D]; assert (H := version_formula_reduce_lift_reduce R D).
+        rewrite <- (version_formula_lift_reduce R D) in H |- *.
+        cbn [lift] in H; unfold lift at 1.
+        rewrite <- version_formula_lift_reduce, H; reflexivity.
       Qed.
 
       Theorem version_formula_lift_reduce_resolution_iff : forall R D r S,
-          IsResolution R (liftDeps R (reduce R D)) r S <-> IsResolution R D r S.
+          (let '(R', D') := normalForm (R, D) in IsResolution R' D' r S) <->
+          IsResolution R D r S.
       Proof.
-        intros R D r S.
-        rewrite <- !version_formula_correct, version_formula_reduce_lift_reduce.
-        reflexivity.
+        intros R D r S; assert (H := version_formula_reduce_lift_reduce R D).
+        rewrite <- (version_formula_lift_reduce R D) in H |- *.
+        cbn [lift] in H |- *.
+        rewrite <- !version_formula_correct, H; reflexivity.
       Qed.
     End Lifting.
   End Reduction.
