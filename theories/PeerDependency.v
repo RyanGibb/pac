@@ -1,5 +1,6 @@
 From Stdlib Require Import MSets.
 From PackageCalculus Require Import Prelude Concurrent.
+From PackageCalculus Require Signatures.
 
 Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
   Module Concurrent := Concurrent N V G.
@@ -12,18 +13,27 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
 
   Module PeerDependencyElt := PairUOT Package Source.Dependee.
   Module PeerDependencyRel := FSetUOT PeerDependencyElt.
-  Record IsResolution
-      (R : PackageSet.t) (D : Source.DependencyRel.t) (Th : PeerDependencyRel.t)
-      (g : V.t -> G.t) (r : Package.t)
-      (S : PackageSet.t) (pi : ParentRel.t) : Prop :=
+
+  Record Inst : Type := MkInst
+    { inst_real : PackageSet.t
+    ; inst_deps : Source.DependencyRel.t
+    ; inst_peers : PeerDependencyRel.t
+    ; inst_gran : V.t -> G.t
+    ; inst_root : Package.t }.
+
+  Record IsResolution (I : Inst) (S : PackageSet.t) (pi : ParentRel.t) :
+      Prop :=
     { res_concurrent :
-        Concurrent.IsResolution (Concurrent.MkInst R D g r) S pi
+        Concurrent.IsResolution
+          (Concurrent.MkInst (inst_real I) (inst_deps I) (inst_gran I)
+             (inst_root I)) S pi
     ; res_peer_satisfaction :
         forall p, PackageSet.In p S ->
         forall (n : N.t) (vs : VSet.t),
-          PeerDependencyRel.In (p, (n, vs)) Th ->
+          PeerDependencyRel.In (p, (n, vs)) (inst_peers I) ->
           forall q, ParentRel.In (p, q) pi ->
-          forall (us : VSet.t), Source.DependencyRel.In (q, (n, us)) D ->
+          forall (us : VSet.t),
+            Source.DependencyRel.In (q, (n, us)) (inst_deps I) ->
           forall v, VSet.In v us -> ParentRel.In ((n, v), q) pi ->
             VSet.In v vs }.
 
@@ -86,12 +96,11 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         (Th : PeerDependencyRel.t) : Reduced.PackageSet.t :=
       SOdtp.unionMap (fun '((n, v), (o, us)) => peerRealsOfVS D Th n v o us) D.
 
-    Definition reduceReal (R : PackageSet.t) (D : Source.DependencyRel.t)
-        (Th : PeerDependencyRel.t)
-        (g : V.t -> G.t) : Reduced.PackageSet.t :=
-      Reduced.PackageSet.union (Concurrent.Reduction.embedSet g R)
-        (Reduced.PackageSet.union (reduceRealIntermediate D)
-          (reduceRealPeer D Th)).
+    Definition reduceReal (I : Inst) : Reduced.PackageSet.t :=
+      Reduced.PackageSet.union
+        (Concurrent.Reduction.embedSet (inst_gran I) (inst_real I))
+        (Reduced.PackageSet.union (reduceRealIntermediate (inst_deps I))
+          (reduceRealPeer (inst_deps I) (inst_peers I))).
 
     Module SOetd :=
       SetOps PeerDependencyElt Reduced.DependencyElt PeerDependencyRel
@@ -138,37 +147,36 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         (Th : PeerDependencyRel.t) : Reduced.DependencyRel.t :=
       SOdtd.unionMap (fun '((n, v), (o, us)) => peerEdgesOfVS D Th n v o us) D.
 
-    Definition reduceDeps (D : Source.DependencyRel.t)
-        (Th : PeerDependencyRel.t) (g : V.t -> G.t) :
-        Reduced.DependencyRel.t :=
-      Reduced.DependencyRel.union (reduceDepsDepToIntermediate D g)
-        (Reduced.DependencyRel.union (reduceDepsIntermediateToDep D g)
-          (reduceDepsPeer D Th)).
+    Definition reduceDeps (I : Inst) : Reduced.DependencyRel.t :=
+      Reduced.DependencyRel.union
+        (reduceDepsDepToIntermediate (inst_deps I) (inst_gran I))
+        (Reduced.DependencyRel.union
+           (reduceDepsIntermediateToDep (inst_deps I) (inst_gran I))
+           (reduceDepsPeer (inst_deps I) (inst_peers I))).
 
     Module SOdpp := Concurrent.Reduction.SOdpp.
     Module SOvpp := Concurrent.Reduction.SOvpp.
-    Definition parents (D : Source.DependencyRel.t) (g : V.t -> G.t)
-        (S : Reduced.PackageSet.t) :
-        ParentRel.t :=
+    Definition parents (I : Inst) (S : Reduced.PackageSet.t) : ParentRel.t :=
       SOdpp.unionMap (fun '((n, v), (m, vs)) =>
           SOvpp.filterMap (fun u =>
               if andb (Reduced.PackageSet.mem
                          (Name.Intermediate n v m, Version.Orig u) S)
                    (Reduced.PackageSet.mem
-                      (Name.Granular n (g v), Version.Orig v) S)
+                      (Name.Granular n (inst_gran I v), Version.Orig v) S)
               then Some ((m, u), (n, v))
               else None)
             vs)
-        D.
+        (inst_deps I).
 
-    Lemma mem_parents : forall D g S m u n v,
-        ParentRel.In ((m, u), (n, v)) (parents D g S) <->
-        exists vs, Source.DependencyRel.In ((n, v), (m, vs)) D /\
+    Lemma mem_parents : forall I S m u n v,
+        ParentRel.In ((m, u), (n, v)) (parents I S) <->
+        exists vs, Source.DependencyRel.In ((n, v), (m, vs)) (inst_deps I) /\
           VSet.In u vs /\
-          Reduced.PackageSet.In (Name.Granular n (g v), Version.Orig v) S /\
+          Reduced.PackageSet.In
+            (Name.Granular n (inst_gran I v), Version.Orig v) S /\
           Reduced.PackageSet.In (Name.Intermediate n v m, Version.Orig u) S.
     Proof.
-      intros D g S m u n v; unfold parents; rewrite SOdpp.mem_unionMap.
+      intros I S m u n v; unfold parents; rewrite SOdpp.mem_unionMap.
       split.
       - intros [[[n' v'] [m' vs]] [HeD Hh]]; cbn beta iota in Hh.
         apply SOvpp.mem_filterMap_if in Hh; destruct Hh as [u' [Hu [Hb E]]].
@@ -272,10 +280,11 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         PeerDependencyRel.In ((o, u), (m, ws)) Th -> VSet.In w ws ->
         ReducedPkg R D Th g (Name.Intermediate n v m, Version.Orig w).
 
-    Lemma mem_reduceReal : forall R D Th g q,
-        Reduced.PackageSet.In q (reduceReal R D Th g) <-> ReducedPkg R D Th g q.
+    Lemma mem_reduceReal : forall I q,
+        Reduced.PackageSet.In q (reduceReal I) <->
+        ReducedPkg (inst_real I) (inst_deps I) (inst_peers I) (inst_gran I) q.
     Proof.
-      intros R D Th g q; unfold reduceReal, Concurrent.Reduction.embedSet.
+      intros I q; unfold reduceReal, Concurrent.Reduction.embedSet.
       rewrite !Reduced.PackageSet.union_spec, SOptp.mem_map,
         mem_reduceRealIntermediate, mem_reduceRealPeer.
       split.
@@ -290,17 +299,17 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       - destruct 1 as [n v Hp | n v m vs u HD Hu
                       | n v m vs o us u ws w HDm HD Hu HTh Hw];
           [left; exists (n, v) | right; left | right; right]; try eauto 20.
-        assert (hasDepOnb D (n, v) m = true)
+        assert (hasDepOnb (inst_deps I) (n, v) m = true)
           by (apply hasDepOnb_iff; exists vs; exact HDm).
         eauto 20.
     Qed.
 
-    Lemma embedPkg_mem_reduceReal : forall g (p : Package.t) R D Th,
-        Reduced.PackageSet.In (Concurrent.Reduction.embedPkg g p)
-          (reduceReal R D Th g) ->
-        PackageSet.In p R.
+    Lemma embedPkg_mem_reduceReal : forall I (p : Package.t),
+        Reduced.PackageSet.In (Concurrent.Reduction.embedPkg (inst_gran I) p)
+          (reduceReal I) ->
+        PackageSet.In p (inst_real I).
     Proof.
-      intros g [n v] R D Th H; apply mem_reduceReal in H.
+      intros I [n v] H; apply mem_reduceReal in H.
       unfold Concurrent.Reduction.embedPkg in H; cbn [fst snd] in H.
       inversion H; subst; assumption.
     Qed.
@@ -420,10 +429,11 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           ((Name.Intermediate n v o, Version.Orig u),
            (Name.Intermediate n v m, Concurrent.Reduction.embedVS ws)).
 
-    Lemma mem_reduceDeps : forall D Th g y,
-        Reduced.DependencyRel.In y (reduceDeps D Th g) <-> ReducedEdge D Th g y.
+    Lemma mem_reduceDeps : forall I y,
+        Reduced.DependencyRel.In y (reduceDeps I) <->
+        ReducedEdge (inst_deps I) (inst_peers I) (inst_gran I) y.
     Proof.
-      intros D Th g y; unfold reduceDeps.
+      intros I y; unfold reduceDeps.
       rewrite !Reduced.DependencyRel.union_spec,
         mem_reduceDepsDepToIntermediate, mem_reduceDepsIntermediateToDep,
         mem_reduceDepsPeer.
@@ -439,73 +449,78 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       - destruct 1 as [n v m vs HD | n v m vs u HD Hu
                       | n v m vs o us u ws HDm HD Hu HTh];
           [left | right; left | right; right]; try eauto 15.
-        assert (hasDepOnb D (n, v) m = true)
+        assert (hasDepOnb (inst_deps I) (n, v) m = true)
           by (apply hasDepOnb_iff; exists vs; exact HDm).
         eauto 15.
     Qed.
 
-    Lemma mem_reduceDeps_dep_to_intermediate : forall D Th g n v m vs,
-        Source.DependencyRel.In ((n, v), (m, vs)) D ->
-        Reduced.DependencyRel.In ((Name.Granular n (g v), Version.Orig v),
-                     (Name.Intermediate n v m, Concurrent.Reduction.embedVS vs))
-          (reduceDeps D Th g).
+    Lemma mem_reduceDeps_dep_to_intermediate : forall I n v m vs,
+        Source.DependencyRel.In ((n, v), (m, vs)) (inst_deps I) ->
+        Reduced.DependencyRel.In
+          ((Name.Granular n (inst_gran I v), Version.Orig v),
+           (Name.Intermediate n v m, Concurrent.Reduction.embedVS vs))
+          (reduceDeps I).
     Proof. intros; apply mem_reduceDeps, EdgeDepToIntermediate; assumption. Qed.
 
-    Lemma mem_reduceDeps_intermediate_to_dep : forall D Th g n v m vs u,
-        Source.DependencyRel.In ((n, v), (m, vs)) D -> VSet.In u vs ->
+    Lemma mem_reduceDeps_intermediate_to_dep : forall I n v m vs u,
+        Source.DependencyRel.In ((n, v), (m, vs)) (inst_deps I) ->
+        VSet.In u vs ->
         Reduced.DependencyRel.In ((Name.Intermediate n v m, Version.Orig u),
-                     (Name.Granular m (g u),
+                     (Name.Granular m (inst_gran I u),
                       Reduced.VSet.singleton (Version.Orig u)))
-          (reduceDeps D Th g).
+          (reduceDeps I).
     Proof.
       intros; apply mem_reduceDeps; eapply EdgeIntermediateToDep; eassumption.
     Qed.
 
-    Lemma mem_reduceDeps_peer : forall D Th g n v o us m ws u,
-        Source.DependencyRel.In ((n, v), (o, us)) D ->
+    Lemma mem_reduceDeps_peer : forall I n v o us m ws u,
+        Source.DependencyRel.In ((n, v), (o, us)) (inst_deps I) ->
         VSet.In u us ->
-        PeerDependencyRel.In ((o, u), (m, ws)) Th ->
-        (exists vs, Source.DependencyRel.In ((n, v), (m, vs)) D) ->
+        PeerDependencyRel.In ((o, u), (m, ws)) (inst_peers I) ->
+        (exists vs, Source.DependencyRel.In ((n, v), (m, vs)) (inst_deps I)) ->
         Reduced.DependencyRel.In ((Name.Intermediate n v o, Version.Orig u),
                      (Name.Intermediate n v m, Concurrent.Reduction.embedVS ws))
-          (reduceDeps D Th g).
+          (reduceDeps I).
     Proof.
-      intros D Th g n v o us m ws u HD Hou HTh [vs Hpar].
+      intros I n v o us m ws u HD Hou HTh [vs Hpar].
       apply mem_reduceDeps; eapply EdgePeer; eassumption.
     Qed.
 
+    Definition reduce (I : Inst) : Reduced.Inst :=
+      Reduced.MkInst (reduceReal I) (reduceDeps I)
+        (Concurrent.Reduction.embedPkg (inst_gran I) (inst_root I)).
+
     Module SOvcv := Concurrent.Reduction.SOvcv.
     Theorem peer_soundness :
-      forall (R : PackageSet.t) (D : Source.DependencyRel.t)
-        (Th : PeerDependencyRel.t)
-             (g : V.t -> G.t) (r : Package.t) (S : Reduced.PackageSet.t),
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R D Th g) (reduceDeps D Th g)
-             (Concurrent.Reduction.embedPkg g r)) S ->
-        IsResolution R D Th g r (Concurrent.Reduction.concurrentResolution g S)
-          (parents D g S).
+      forall I (S : Reduced.PackageSet.t),
+        Reduced.IsResolution (reduce I) S ->
+        IsResolution I
+          (Concurrent.Reduction.concurrentResolution (inst_gran I) S)
+          (parents I S).
     Proof.
-      intros R D Th g r S Hres.
+      intros I S Hres.
       destruct Hres as [Hsub Hroot Hdep Huniq].
+      unfold reduce in *;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root] in *.
       constructor.
       - constructor;
           cbn [Concurrent.inst_real Concurrent.inst_deps Concurrent.inst_gran
             Concurrent.inst_root].
         + intros p Hp;
             apply Concurrent.Reduction.mem_concurrentResolution in Hp.
-          exact (embedPkg_mem_reduceReal g p R D Th (Hsub _ Hp)).
+          exact (embedPkg_mem_reduceReal I p (Hsub _ Hp)).
         + apply Concurrent.Reduction.mem_concurrentResolution; exact Hroot.
         + intros [n v] Hp m vs Hdep0.
           apply Concurrent.Reduction.mem_concurrentResolution in Hp;
             unfold Concurrent.Reduction.embedPkg in Hp; simpl in Hp.
           destruct (Hdep _ Hp _ _
-              (mem_reduceDeps_dep_to_intermediate D Th g n v m vs Hdep0))
+              (mem_reduceDeps_dep_to_intermediate I n v m vs Hdep0))
             as [v' [Hv' Hv'S]].
           unfold Concurrent.Reduction.embedVS in Hv';
             apply SOvcv.mem_map in Hv';
             destruct Hv' as [u [Hu ->]].
           destruct (Hdep _ Hv'S _ _
-              (mem_reduceDeps_intermediate_to_dep D Th g n v m vs u Hdep0 Hu))
+              (mem_reduceDeps_intermediate_to_dep I n v m vs u Hdep0 Hu))
             as [v'' [Hv'' Hv''S]].
           apply SOvcv.singleton_in in Hv''; subst v''.
           exists u; split; [exact Hu | split].
@@ -531,7 +546,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           split; [| apply
             Concurrent.Reduction.mem_concurrentResolution; exact HvS].
           destruct (Hdep _ HiS _ _
-              (mem_reduceDeps_intermediate_to_dep D Th g n v m vs u HD Hu))
+              (mem_reduceDeps_intermediate_to_dep I n v m vs u HD Hu))
             as [v' [Hv' Hv'S]].
           apply SOvcv.singleton_in in Hv'; subst v'.
           apply Concurrent.Reduction.mem_concurrentResolution; exact Hv'S.
@@ -541,7 +556,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         apply mem_parents in Hnvq.
         destruct Hnvq as (us' & HD2 & Hv' & _ & HvS).
         destruct (Hdep _ HiS _ _
-            (mem_reduceDeps_peer D Th g m u n' vs1 n vs v' HD1 Hou HTh
+            (mem_reduceDeps_peer I m u n' vs1 n vs v' HD1 Hou HTh
                (ex_intro _ us Hqus)))
           as [v'' [Hv'' Hv''S]].
         unfold Concurrent.Reduction.embedVS in Hv'';
@@ -550,9 +565,10 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         injection He as <-; exact Hw.
     Qed.
 
-    Definition coreResolution (D : Source.DependencyRel.t) (g : V.t -> G.t)
-        (S : PackageSet.t) (pi : ParentRel.t) : Reduced.PackageSet.t :=
-      Reduced.PackageSet.union (SOptp.map (Concurrent.Reduction.embedPkg g) S)
+    Definition coreResolution (I : Inst) (S : PackageSet.t)
+        (pi : ParentRel.t) : Reduced.PackageSet.t :=
+      Reduced.PackageSet.union
+        (SOptp.map (Concurrent.Reduction.embedPkg (inst_gran I)) S)
         (SOdtp.unionMap (fun '((n, v), (m, vs)) =>
              if PackageSet.mem (n, v) S
              then SOvtp.filterMap (fun u =>
@@ -562,7 +578,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
                       else None)
                     vs
              else Reduced.PackageSet.empty)
-           D).
+           (inst_deps I)).
 
     Inductive CorePkg (S : PackageSet.t) (pi : ParentRel.t)
         (D : Source.DependencyRel.t)
@@ -575,11 +591,11 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         ParentRel.In ((m, u), (n, v)) pi ->
         CorePkg S pi D g (Name.Intermediate n v m, Version.Orig u).
 
-    Lemma mem_coreResolution : forall S pi D g (q : Reduced.Package.t),
-        Reduced.PackageSet.In q (coreResolution D g S pi) <->
-          CorePkg S pi D g q.
+    Lemma mem_coreResolution : forall I S pi (q : Reduced.Package.t),
+        Reduced.PackageSet.In q (coreResolution I S pi) <->
+          CorePkg S pi (inst_deps I) (inst_gran I) q.
     Proof.
-      intros S pi D g q; unfold coreResolution.
+      intros I S pi q; unfold coreResolution.
       rewrite Reduced.PackageSet.union_spec, SOptp.mem_map, SOdtp.mem_unionMap.
       split.
       - intros [[[n v] [HpS ->]] | [[[n v] [m vs]] [HD Hh]]];
@@ -599,41 +615,38 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         repeat split; auto.
     Qed.
 
-    Lemma mem_coreResolution_granular : forall S pi D g n v,
+    Lemma mem_coreResolution_granular : forall I S pi n v,
         PackageSet.In (n, v) S ->
-        Reduced.PackageSet.In (Name.Granular n (g v), Version.Orig v)
-          (coreResolution D g S pi).
+        Reduced.PackageSet.In
+          (Name.Granular n (inst_gran I v), Version.Orig v)
+          (coreResolution I S pi).
     Proof. intros; apply mem_coreResolution, CoreGranular; assumption. Qed.
 
-    Lemma mem_coreResolution_intermediate : forall S pi D g n v m vs u,
-        Source.DependencyRel.In ((n, v), (m, vs)) D -> PackageSet.In (n, v) S ->
-        PackageSet.In (m, u) S -> VSet.In u vs ->
+    Lemma mem_coreResolution_intermediate : forall I S pi n v m vs u,
+        Source.DependencyRel.In ((n, v), (m, vs)) (inst_deps I) ->
+        PackageSet.In (n, v) S -> PackageSet.In (m, u) S -> VSet.In u vs ->
         ParentRel.In ((m, u), (n, v)) pi ->
         Reduced.PackageSet.In (Name.Intermediate n v m, Version.Orig u)
-          (coreResolution D g S pi).
+          (coreResolution I S pi).
     Proof. intros; apply mem_coreResolution; econstructor; eassumption. Qed.
 
     Theorem peer_completeness :
-      forall (R : PackageSet.t) (D : Source.DependencyRel.t)
-        (Th : PeerDependencyRel.t)
-             (g : V.t -> G.t) (r : Package.t)
-             (S : PackageSet.t) (pi : ParentRel.t),
-        IsResolution R D Th g r S pi ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R D Th g) (reduceDeps D Th g)
-             (Concurrent.Reduction.embedPkg g r)) (coreResolution D g S pi).
+      forall I (S : PackageSet.t) (pi : ParentRel.t),
+        IsResolution I S pi ->
+        Reduced.IsResolution (reduce I) (coreResolution I S pi).
     Proof.
-      intros R D Th g r S pi Hres.
+      intros I S pi Hres.
       destruct Hres as [Hconc Hpsat].
       destruct Hconc as [Hsub Hroot Hpc Hpif Hvg Hps].
       cbn [Concurrent.inst_real Concurrent.inst_deps Concurrent.inst_gran
         Concurrent.inst_root] in *.
-      constructor.
+      unfold reduce; constructor;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros q Hq; apply mem_reduceReal; apply mem_coreResolution in Hq.
         destruct Hq as [n v Hnv | n v m vs u HD Hnv Hmu Hu Hpi];
           [apply PkgEmbed, Hsub, Hnv | eapply PkgIntermediate; eassumption].
-      - destruct r as [n_r v_r].
-        exact (mem_coreResolution_granular S pi D g n_r v_r Hroot).
+      - destruct I as [R D Th g [n_r v_r]].
+        exact (mem_coreResolution_granular _ S pi n_r v_r Hroot).
       - intros q Hq m'' vs'' Hd.
         apply mem_coreResolution in Hq; apply mem_reduceDeps in Hd.
         destruct Hq as [n v Hnv | n v m vs u HD Hnv Hmu Hu Hpi].
@@ -642,20 +655,20 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           exists (Version.Orig u); split.
           { unfold Concurrent.Reduction.embedVS; apply SOvcv.mem_map;
               exists u; split; [exact Huv | reflexivity]. }
-          { exact (mem_coreResolution_intermediate S pi D g n v m' vs' u
+          { exact (mem_coreResolution_intermediate I S pi n v m' vs' u
                      HD' Hnv HmuS Huv Hpiu). }
         + inversion Hd as [| n' v' m' vs' u' HD' Hu'
                           | m''' u' m' vs2 o us0 u0 ws' HD2 HD1 Hu0 HTh]; subst.
           * exists (Version.Orig u); split.
             { apply SOvcv.singleton_in; reflexivity. }
-            { exact (mem_coreResolution_granular S pi D g m u Hmu). }
+            { exact (mem_coreResolution_granular I S pi m u Hmu). }
           * destruct (Hpc _ Hnv _ _ HD2) as [w [Hw [HmwS Hpiw]]].
             exists (Version.Orig w); split.
             { unfold Concurrent.Reduction.embedVS;
                 apply SOvcv.mem_map; exists w;
                 split; [| reflexivity].
               exact (Hpsat _ Hmu _ _ HTh _ Hpi _ HD2 _ Hw Hpiw). }
-            { exact (mem_coreResolution_intermediate S pi D g n v m' vs2 w
+            { exact (mem_coreResolution_intermediate I S pi n v m' vs2 w
                        HD2 Hnv HmwS Hw Hpiw). }
       - intros n v v' H1 H2.
         apply mem_coreResolution in H1, H2.
@@ -668,25 +681,26 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         + rewrite (Hpif _ _ _ _ Hpi1 Hpi2); reflexivity.
     Qed.
 
-    Lemma concurrentResolution_coreResolution : forall S pi D g,
-        Concurrent.Reduction.concurrentResolution g
-          (coreResolution D g S pi) = S.
+    Lemma concurrentResolution_coreResolution : forall I S pi,
+        Concurrent.Reduction.concurrentResolution (inst_gran I)
+          (coreResolution I S pi) = S.
     Proof.
-      intros S pi D g; apply PackageSet.ext; intros [n v].
+      intros I S pi; apply PackageSet.ext; intros [n v].
       rewrite Concurrent.Reduction.mem_concurrentResolution, mem_coreResolution.
       unfold Concurrent.Reduction.embedPkg; cbn [fst snd].
       split; [intro H; inversion H; assumption | apply CoreGranular].
     Qed.
 
-    Lemma parents_coreResolution_iff : forall R D Th g r S pi,
-        IsResolution R D Th g r S pi ->
+    Lemma parents_coreResolution_iff : forall I S pi,
+        IsResolution I S pi ->
         forall m u n v,
-          ParentRel.In ((m, u), (n, v)) (parents D g (coreResolution D g S pi))
+          ParentRel.In ((m, u), (n, v)) (parents I (coreResolution I S pi))
           <-> ParentRel.In ((m, u), (n, v)) pi /\
-              exists vs, Source.DependencyRel.In ((n, v), (m, vs)) D /\
+              exists vs,
+                Source.DependencyRel.In ((n, v), (m, vs)) (inst_deps I) /\
                 VSet.In u vs.
     Proof.
-      intros R D Th g r S pi [[_ _ _ _ _ Hps] _] m u n v; rewrite mem_parents.
+      intros I S pi [[_ _ _ _ _ Hps] _] m u n v; rewrite mem_parents.
       split.
       - intros (vs & HD & Hu & _ & Hint).
         split; [| exists vs; split; assumption].
@@ -696,35 +710,38 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         exists vs.
         split; [exact HD |].
         split; [exact Hu |].
-        split; [exact (mem_coreResolution_granular S pi D g n v HnS) |].
-        exact (mem_coreResolution_intermediate S pi D g n v m vs u
+        split; [exact (mem_coreResolution_granular I S pi n v HnS) |].
+        exact (mem_coreResolution_intermediate I S pi n v m vs u
                  HD HnS HmS Hu Hpi).
     Qed.
 
-    Theorem peer_retraction : forall R D Th g r S pi,
-        IsResolution R D Th g r S pi ->
-        Concurrent.ParentDependency (Concurrent.MkInst R D g r) pi ->
-        Concurrent.Reduction.concurrentResolution g
-          (coreResolution D g S pi) = S /\
-        parents D g (coreResolution D g S pi) = pi.
+    Theorem peer_retraction : forall I S pi,
+        IsResolution I S pi ->
+        Concurrent.ParentDependency
+          (Concurrent.MkInst (inst_real I) (inst_deps I) (inst_gran I)
+             (inst_root I)) pi ->
+        Concurrent.Reduction.concurrentResolution (inst_gran I)
+          (coreResolution I S pi) = S /\
+        parents I (coreResolution I S pi) = pi.
     Proof.
-      intros R D Th g r S pi Hres Hdep.
+      intros I S pi Hres Hdep.
       split; [apply concurrentResolution_coreResolution |].
       apply ParentRel.ext; intros [[m u] [n v]].
-      rewrite (parents_coreResolution_iff _ _ _ _ _ _ _ Hres).
+      rewrite (parents_coreResolution_iff _ _ _ Hres).
       split; [intros [H _]; exact H | intro H; exact (conj H (Hdep _ _ _ _ H))].
     Qed.
 
     Module Locality.
-      Lemma reduceDeps_mono :
-          forall D D' Th Th' g (y : Reduced.DependencyElt.t),
-          Source.DependencyRel.Subset D' D -> PeerDependencyRel.Subset Th' Th ->
-          Reduced.DependencyRel.In y (reduceDeps D' Th' g) ->
-          Reduced.DependencyRel.In y (reduceDeps D Th g).
+      Lemma reduceDeps_mono : forall I I' (y : Reduced.DependencyElt.t),
+          inst_gran I' = inst_gran I ->
+          Source.DependencyRel.Subset (inst_deps I') (inst_deps I) ->
+          PeerDependencyRel.Subset (inst_peers I') (inst_peers I) ->
+          Reduced.DependencyRel.In y (reduceDeps I') ->
+          Reduced.DependencyRel.In y (reduceDeps I).
       Proof.
-        intros D D' Th Th' g y HD HTh; revert y.
+        intros I I' y Hg HD HTh; revert y.
         unfold reduceDeps, reduceDepsDepToIntermediate,
-          reduceDepsIntermediateToDep, reduceDepsPeer.
+          reduceDepsIntermediateToDep, reduceDepsPeer; rewrite Hg.
         repeat apply SOdtd.union_subset.
         - apply SOdtd.map_mono; [exact HD | intros x; reflexivity].
         - apply SOdtd.unionMap_mono; [exact HD | intros x z Hz; exact Hz].
@@ -735,9 +752,10 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           apply SOetd.filterMap_mono; [exact HTh |].
           intros [q [m ws]] z Hz; cbn beta iota in Hz |- *.
           destruct (Package.eq_dec q (o, u)); [| discriminate Hz].
-          destruct (hasDepOnb D' (n, v) m) eqn:Hb; [| discriminate Hz].
+          destruct (hasDepOnb (inst_deps I') (n, v) m) eqn:Hb;
+            [| discriminate Hz].
           apply hasDepOnb_iff in Hb; destruct Hb as [ws0 Hb].
-          assert (hasDepOnb D (n, v) m = true) as Hb'
+          assert (hasDepOnb (inst_deps I) (n, v) m = true) as Hb'
             by (apply hasDepOnb_iff; exists ws0; exact (HD _ Hb)).
           rewrite Hb'; exact Hz.
       Qed.
@@ -791,49 +809,75 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         tauto.
       Qed.
 
-      Theorem versions_lookupGranular :
-        forall R D Th g (n : N.t) (w : G.t),
-          Reduced.versions (reduceReal R D Th g) (Name.Granular n w) =
-          Reduced.versions
-            (reduceReal (Concurrent.Reduction.Locality.granFibre g R n w)
-               Source.DependencyRel.empty PeerDependencyRel.empty g)
+      Definition granularSubInst (I : Inst) (n : N.t) (w : G.t) : Inst :=
+        {| inst_real :=
+             Concurrent.Reduction.Locality.granFibre (inst_gran I)
+               (inst_real I) n w
+         ; inst_deps := Source.DependencyRel.empty
+         ; inst_peers := PeerDependencyRel.empty
+         ; inst_gran := inst_gran I
+         ; inst_root := inst_root I |}.
+
+      Definition pkgSubInst (I : Inst) (p : Package.t) : Inst :=
+        {| inst_real := PackageSet.empty
+         ; inst_deps := DependencyRelFibred.tailFibre (inst_deps I) p
+         ; inst_peers := PeerDependencyRel.empty
+         ; inst_gran := inst_gran I
+         ; inst_root := inst_root I |}.
+
+      Definition intermediateSubInst (I : Inst) (p : Package.t) (o : N.t) :
+          Inst :=
+        {| inst_real := PackageSet.empty
+         ; inst_deps := DependencyRelFibred.tailFibre (inst_deps I) p
+         ; inst_peers := peersOfDeps (inst_deps I) (inst_peers I) p o
+         ; inst_gran := inst_gran I
+         ; inst_root := inst_root I |}.
+
+      Definition intermediatePkgSubInst (I : Inst) (p q : Package.t) : Inst :=
+        {| inst_real := PackageSet.empty
+         ; inst_deps := DependencyRelFibred.tailFibre (inst_deps I) p
+         ; inst_peers := PeerDependencyRelFibred.tailFibre (inst_peers I) q
+         ; inst_gran := inst_gran I
+         ; inst_root := inst_root I |}.
+
+      Theorem versions_lookupGranular : forall I (n : N.t) (w : G.t),
+          Reduced.versions (reduceReal I) (Name.Granular n w) =
+          Reduced.versions (reduceReal (granularSubInst I n w))
             (Name.Granular n w).
       Proof.
-        intros R D Th g n w; apply Reduced.versions_ext; intro v.
-        rewrite !mem_reduceReal.
+        intros I n w; apply Reduced.versions_ext; intro v.
+        rewrite !mem_reduceReal;
+          cbn [granularSubInst inst_real inst_deps inst_peers inst_gran].
         split; intro H; inversion H as [m u HR | |]; subst; apply PkgEmbed.
         - apply Concurrent.Reduction.Locality.mem_granFibre; auto.
         - apply Concurrent.Reduction.Locality.mem_granFibre in HR; tauto.
       Qed.
 
-      Theorem dependees_lookupGranular : forall D Th g n v,
-          Reduced.dependees (reduceDeps D Th g)
-            (Name.Granular n (g v), Version.Orig v) =
-          Reduced.dependees
-            (reduceDeps (DependencyRelFibred.tailFibre D (n, v))
-              PeerDependencyRel.empty g)
-            (Name.Granular n (g v), Version.Orig v).
+      Theorem dependees_lookupGranular : forall I n v,
+          Reduced.dependees (reduceDeps I)
+            (Name.Granular n (inst_gran I v), Version.Orig v) =
+          Reduced.dependees (reduceDeps (pkgSubInst I (n, v)))
+            (Name.Granular n (inst_gran I v), Version.Orig v).
       Proof.
-        intros D Th g n v; apply Reduced.dependees_ext; intros [m vs'].
-        split; [| intro H; exact (reduceDeps_mono _ _ _ _ _ _
-                    (DependencyRelFibred.tailFibre_subset _ _)
+        intros I n v; apply Reduced.dependees_ext; intros [m vs'].
+        split; [| intro H; exact (reduceDeps_mono I (pkgSubInst I (n, v)) _
+                    eq_refl (DependencyRelFibred.tailFibre_subset _ _)
                     (PeerDependencyRel.empty_subset _) H)].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
+        cbn [pkgSubInst inst_deps inst_peers inst_gran].
         inversion H as [n' v' m' vs HD | |]; subst.
         apply EdgeDepToIntermediate, DependencyRelFibred.mem_tailFibre.
         split; [exact HD | reflexivity].
       Qed.
 
-      Theorem versions_lookupIntermediate : forall R D Th g n v o,
-          Reduced.versions (reduceReal R D Th g) (Name.Intermediate n v o) =
-          Reduced.versions
-            (reduceReal PackageSet.empty
-              (DependencyRelFibred.tailFibre D (n, v))
-               (peersOfDeps D Th (n, v) o) g)
+      Theorem versions_lookupIntermediate : forall I n v o,
+          Reduced.versions (reduceReal I) (Name.Intermediate n v o) =
+          Reduced.versions (reduceReal (intermediateSubInst I (n, v) o))
             (Name.Intermediate n v o).
       Proof.
-        intros R D Th g n v o; apply Reduced.versions_ext; intro u'.
-        rewrite !mem_reduceReal.
+        intros I n v o; apply Reduced.versions_ext; intro u'.
+        rewrite !mem_reduceReal;
+          cbn [intermediateSubInst inst_real inst_deps inst_peers inst_gran].
         split; intro H;
           inversion H as [| n' v' m' vs u HD Hu
                           | n' v' m' vs2 o' us u ws w HD2 HD Hu HTh Hw]; subst.
@@ -855,19 +899,21 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           apply (PkgPeer _ _ _ _ n v o vs2 o' us u ws w); assumption.
       Qed.
 
-      Theorem dependees_lookupIntermediate : forall D Th g n v o u,
-          Reduced.dependees (reduceDeps D Th g)
+      Theorem dependees_lookupIntermediate : forall I n v o u,
+          Reduced.dependees (reduceDeps I)
             (Name.Intermediate n v o, Version.Orig u) =
           Reduced.dependees
-            (reduceDeps (DependencyRelFibred.tailFibre D (n, v))
-                        (PeerDependencyRelFibred.tailFibre Th (o, u)) g)
+            (reduceDeps (intermediatePkgSubInst I (n, v) (o, u)))
             (Name.Intermediate n v o, Version.Orig u).
       Proof.
-        intros D Th g n v o u; apply Reduced.dependees_ext; intros [m vs].
-        split; [| intro H; exact (reduceDeps_mono _ _ _ _ _ _
+        intros I n v o u; apply Reduced.dependees_ext; intros [m vs].
+        split; [| intro H;
+                  exact (reduceDeps_mono I
+                    (intermediatePkgSubInst I (n, v) (o, u)) _ eq_refl
                     (DependencyRelFibred.tailFibre_subset _ _)
                     (PeerDependencyRelFibred.tailFibre_subset _ _) H)].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
+        cbn [intermediatePkgSubInst inst_deps inst_peers inst_gran].
         inversion H as [| n' v' m' vs' u' HD Hu
                         | m'' u' m' vs2 o' us0 u0 ws' HD2 HD1 Hu0 HTh]; subst.
         - apply (EdgeIntermediateToDep _ _ _ n v o vs' u); [| exact Hu].
@@ -882,12 +928,12 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
               [exact HTh | reflexivity].
       Qed.
 
-      Theorem dependees_lookupIntermediateGran : forall D Th g n v o (w : G.t),
-          Reduced.dependees (reduceDeps D Th g)
+      Theorem dependees_lookupIntermediateGran : forall I n v o (w : G.t),
+          Reduced.dependees (reduceDeps I)
             (Name.Intermediate n v o, Version.Gran w) =
           Reduced.DependeeSet.empty.
       Proof.
-        intros D Th g n v o w; apply Reduced.dependees_empty_iff;
+        intros I n v o w; apply Reduced.dependees_empty_iff;
           intros [m vs] H.
         apply mem_reduceDeps in H; inversion H.
       Qed.
@@ -938,25 +984,31 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           PeerDependencyRel.t :=
         SOtde.filterMap tryInvPeer D'.
 
-      Definition lift (g : V.t -> G.t) (R' : Reduced.PackageSet.t)
-          (D' : Reduced.DependencyRel.t) :
-          PackageSet.t * Source.DependencyRel.t * PeerDependencyRel.t :=
-        (liftReal g R', liftDeps D', liftPeer D').
+      Definition lift (g : V.t -> G.t) (I' : Reduced.Inst) : option Inst :=
+        match Concurrent.Reduction.tryInvPkg g (Reduced.inst_root I') with
+        | Some r =>
+            Some {| inst_real := liftReal g (Reduced.inst_real I')
+                  ; inst_deps := liftDeps (Reduced.inst_deps I')
+                  ; inst_peers := liftPeer (Reduced.inst_deps I')
+                  ; inst_gran := g
+                  ; inst_root := r |}
+        | None => None
+        end.
 
-      Theorem liftReal_reduceReal : forall R D Th g,
-          liftReal g (reduceReal R D Th g) = R.
+      Theorem liftReal_reduceReal : forall I,
+          liftReal (inst_gran I) (reduceReal I) = inst_real I.
       Proof.
-        intros R D Th g; apply PackageSet.ext; intros [n v].
+        intro I; apply PackageSet.ext; intros [n v].
         unfold liftReal, CL.liftReal.
         rewrite Concurrent.Reduction.mem_concurrentResolution.
         split; [apply embedPkg_mem_reduceReal |].
-        intro H; apply mem_reduceReal; exact (PkgEmbed R D Th g n v H).
+        intro H; apply mem_reduceReal; exact (PkgEmbed _ _ _ _ n v H).
       Qed.
 
-      Theorem liftDeps_reduceDeps : forall D Th g,
-          liftDeps (reduceDeps D Th g) = D.
+      Theorem liftDeps_reduceDeps : forall I,
+          liftDeps (reduceDeps I) = inst_deps I.
       Proof.
-        intros D Th g; apply Source.DependencyRel.ext; intros [[n v] [m vs]].
+        intro I; apply Source.DependencyRel.ext; intros [[n v] [m vs]].
         unfold liftDeps; rewrite SOtdd.mem_filterMap; split.
         - intros [e [He Hf]]; apply mem_reduceDeps in He.
           destruct He as [n' v' m' vs' HD | n' v' m' vs' u HD Hu
@@ -965,17 +1017,18 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           rewrite CL.decodeVS_embedVS in Hf; injection Hf as -> -> -> ->.
           exact HD.
         - intro HD.
-          exists ((Name.Granular n (g v), Version.Orig v),
+          exists ((Name.Granular n (inst_gran I v), Version.Orig v),
                   (Name.Intermediate n v m, Concurrent.Reduction.embedVS vs)).
           split; [apply mem_reduceDeps, EdgeDepToIntermediate; exact HD |].
           unfold tryInvDep; cbn beta iota.
           rewrite CL.decodeVS_embedVS; reflexivity.
       Qed.
 
-      Theorem liftPeer_reduceDeps : forall D Th g,
-          GroundedIn Th D -> liftPeer (reduceDeps D Th g) = Th.
+      Theorem liftPeer_reduceDeps : forall I,
+          GroundedIn (inst_peers I) (inst_deps I) ->
+          liftPeer (reduceDeps I) = inst_peers I.
       Proof.
-        intros D Th g Hground; apply PeerDependencyRel.ext;
+        intros I Hground; apply PeerDependencyRel.ext;
           intros [[o u] [m ws]].
         unfold liftPeer; rewrite SOtde.mem_filterMap; split.
         - intros [e [He Hf]]; apply mem_reduceDeps in He.
@@ -988,8 +1041,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           destruct (Hground o u m ws HTh) as (n & v & us & HD & Hu & ws' & HDm).
           exists ((Name.Intermediate n v o, Version.Orig u),
                   (Name.Intermediate n v m, Concurrent.Reduction.embedVS ws)).
-          split; [apply mem_reduceDeps; exact (EdgePeer D Th g n v m ws' o us
-                                                  u ws HDm HD Hu HTh) |].
+          split; [apply mem_reduceDeps;
+                  exact (EdgePeer _ _ _ n v m ws' o us u ws HDm HD Hu HTh) |].
           unfold tryInvPeer; cbn beta iota.
           rewrite CL.decodeVS_embedVS; reflexivity.
       Qed.
@@ -1042,27 +1095,31 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         apply mem_restrictGrounded in HTh; exact (proj2 HTh).
       Qed.
 
-      Definition normalForm
-          (I : PackageSet.t * Source.DependencyRel.t * PeerDependencyRel.t) :
-          PackageSet.t * Source.DependencyRel.t * PeerDependencyRel.t :=
-        let '(R, D, Th) := I in (R, D, restrictGrounded D Th).
+      Definition normalForm (I : Inst) : Inst :=
+        {| inst_real := inst_real I
+         ; inst_deps := inst_deps I
+         ; inst_peers := restrictGrounded (inst_deps I) (inst_peers I)
+         ; inst_gran := inst_gran I
+         ; inst_root := inst_root I |}.
 
-      Theorem peer_lift_reduce_id : forall R D Th,
-          GroundedIn Th D -> normalForm (R, D, Th) = (R, D, Th).
+      Theorem peer_lift_reduce_id : forall I,
+          GroundedIn (inst_peers I) (inst_deps I) -> normalForm I = I.
       Proof.
-        intros R D Th Hground; unfold normalForm; cbn beta iota; f_equal.
+        intros [R D Th g r] Hground; unfold normalForm;
+          cbn [inst_real inst_deps inst_peers inst_gran inst_root] in *.
+        f_equal.
         apply PeerDependencyRel.ext; intros [[o u] [m ws]].
         rewrite mem_restrictGrounded; split; [intros [HTh _]; exact HTh |].
         intro HTh; exact (conj HTh (Hground o u m ws HTh)).
       Qed.
 
-      Theorem peer_reduce_lift_reduce : forall R D Th g,
-          let '(R', D', Th') := normalForm (R, D, Th) in
-          reduceReal R' D' Th' g = reduceReal R D Th g /\
-          reduceDeps D' Th' g = reduceDeps D Th g.
+      Theorem peer_reduce_lift_reduce : forall I,
+          reduceReal (normalForm I) = reduceReal I /\
+          reduceDeps (normalForm I) = reduceDeps I.
       Proof.
-        intros R D Th g; unfold normalForm; cbn beta iota; split.
+        intros [R D Th g r]; split.
         - apply Reduced.PackageSet.ext; intro q; rewrite !mem_reduceReal.
+          cbn [normalForm inst_real inst_deps inst_peers inst_gran inst_root].
           split; destruct 1 as [n v Hp | n v m vs u HD Hu
                                | n v m vs o us u ws w HDm HD Hu HTh Hw];
             try (apply PkgEmbed; exact Hp);
@@ -1074,6 +1131,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
                      (restrictGrounded_entry D Th n v m vs o us u ws
                         HDm HD Hu HTh) Hw).
         - apply Reduced.DependencyRel.ext; intro y; rewrite !mem_reduceDeps.
+          cbn [normalForm inst_real inst_deps inst_peers inst_gran inst_root].
           split; destruct 1 as [n v m vs HD | n v m vs u HD Hu
                                | n v m vs o us u ws HDm HD Hu HTh];
             try (eapply EdgeDepToIntermediate; eassumption);
@@ -1085,35 +1143,37 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
                         HDm HD Hu HTh)).
       Qed.
 
-      Theorem peer_lift_reduce : forall R D Th g,
-          lift g (reduceReal R D Th g) (reduceDeps D Th g) =
-          normalForm (R, D, Th).
+      Theorem peer_lift_reduce : forall I,
+          lift (inst_gran I) (reduce I) = Some (normalForm I).
       Proof.
-        intros R D Th g; pose proof (peer_reduce_lift_reduce R D Th g) as H.
-        unfold normalForm in H |- *; cbn beta iota in H |- *.
-        destruct H as [<- <-]; unfold lift.
+        intro I; pose proof (peer_reduce_lift_reduce I) as [Er Ed].
+        unfold lift, reduce.
+        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
+        rewrite Concurrent.Reduction.tryInvPkg_embed, <- Er, <- Ed.
+        change (inst_gran I) with (inst_gran (normalForm I)).
         rewrite liftReal_reduceReal, liftDeps_reduceDeps,
-          (liftPeer_reduceDeps D _ g (restrictGrounded_grounded D Th)).
-        reflexivity.
+          (liftPeer_reduceDeps (normalForm I)
+             (restrictGrounded_grounded (inst_deps I) (inst_peers I))).
+        destruct I; reflexivity.
       Qed.
 
       Theorem peer_lift_reduce_idem : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
-        intros [[R D] Th].
-        change (normalForm (R, D, Th)) with (R, D, restrictGrounded D Th).
-        apply peer_lift_reduce_id, restrictGrounded_grounded.
+        intro I; apply peer_lift_reduce_id, restrictGrounded_grounded.
       Qed.
 
-      Theorem peer_lift_reduce_resolution_iff : forall R D Th g r S pi,
-          Concurrent.ParentDependency (Concurrent.MkInst R D g r) pi ->
-          (let '(R', D', Th') := normalForm (R, D, Th) in
-           IsResolution R' D' Th' g r S pi) <->
-          IsResolution R D Th g r S pi.
+      Theorem peer_lift_reduce_resolution_iff : forall I S pi,
+          Concurrent.ParentDependency
+            (Concurrent.MkInst (inst_real I) (inst_deps I) (inst_gran I)
+               (inst_root I)) pi ->
+          IsResolution (normalForm I) S pi <-> IsResolution I S pi.
       Proof.
-        intros R D Th g r S pi Hdep; unfold normalForm; cbn beta iota.
+        intros [R D Th g r] S pi Hdep; unfold normalForm;
+          cbn [inst_real inst_deps inst_peers inst_gran inst_root] in *.
         split; intros [Hconc Hpsat];
-          constructor; try exact Hconc.
+          constructor; try exact Hconc;
+          cbn [inst_real inst_deps inst_peers inst_gran inst_root] in *.
         - intros [o u] Hp n vs HTh [n' v'] Hq us HD v Hv Hpi.
           destruct (Hdep _ _ _ _ Hq) as (us' & HDo & Hu).
           refine (Hpsat (o, u) Hp n vs _ (n', v') Hq us HD v Hv Hpi).
@@ -1127,4 +1187,52 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
     End Lifting.
   End Reduction.
 
+  Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
+    Definition Inst := Inst.
+    Definition Resolution := (PackageSet.t * ParentRel.t)%type.
+    Definition IsResolution (I : Inst) (Sp : Resolution) :=
+      IsResolution I (fst Sp) (snd Sp).
+    Definition SoundnessHyp (_ : Inst) := True.
+    Definition CompletenessHyp (_ : Inst) := True.
+    Definition RetractionHyp (I : Inst) (Sp : Resolution) :=
+      Concurrent.ParentDependency
+        (Concurrent.MkInst (inst_real I) (inst_deps I) (inst_gran I)
+           (inst_root I)) (snd Sp).
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce := Reduction.reduce.
+    Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
+        Resolution :=
+      (Concurrent.Reduction.concurrentResolution (inst_gran I) S,
+       Reduction.parents I S).
+    Definition encode (I : Inst) (Sp : Resolution) :=
+      Reduction.coreResolution I (fst Sp) (snd Sp).
+    Definition soundness I S (_ : SoundnessHyp I) :=
+      Reduction.peer_soundness I S.
+    Definition completeness I Sp (_ : CompletenessHyp I) :=
+      Reduction.peer_completeness I (fst Sp) (snd Sp).
+    Definition retraction I Sp (H : IsResolution I Sp)
+        (Hd : RetractionHyp I Sp) : ResolutionEq (decode I (encode I Sp)) Sp :=
+      eq_trans
+        (proj2 (pair_equal_spec _ _ _ _)
+           (Reduction.peer_retraction I (fst Sp) (snd Sp) H Hd))
+        (eq_sym (surjective_pairing Sp)).
+  End AsReduction.
+
+  Module AsLift
+      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+    Module L := Reduction.Lifting.
+    Definition LiftInput := (V.t -> G.t)%type.
+    Definition liftInput := inst_gran.
+    Definition LiftReduceHyp (_ : Inst) := True.
+    Definition ResolutionIffHyp (I : Inst) (Sp : AsReduction.Resolution) :=
+      Concurrent.ParentDependency
+        (Concurrent.MkInst (inst_real I) (inst_deps I) (inst_gran I)
+           (inst_root I)) (snd Sp).
+    Definition lift := L.lift.
+    Definition normalForm := L.normalForm.
+    Definition lift_reduce I (_ : LiftReduceHyp I) := L.peer_lift_reduce I.
+    Definition lift_reduce_resolution_iff I Sp (H : ResolutionIffHyp I Sp) :=
+      L.peer_lift_reduce_resolution_iff I (fst Sp) (snd Sp) H.
+    Definition lift_reduce_idem := L.peer_lift_reduce_idem.
+  End AsLift.
 End PeerDependency.

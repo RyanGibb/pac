@@ -334,54 +334,50 @@ module Peer = struct
       [ (("A", "1"), ("B", vs [ "1" ])); (("A", "1"), ("C", vs [ "2"; "3" ])) ]
 
   let th = M.PeerDependencyRel.ofList [ (("B", "1"), ("C", vs [ "1"; "2" ])) ]
-  let root = CR.embedPkg g ("A", "1")
+
+  let i =
+    {
+      M.inst_real = r;
+      inst_deps = d;
+      inst_peers = th;
+      inst_gran = g;
+      inst_root = ("A", "1");
+    }
+
+  let root = CR.embedPkg g i.M.inst_root
 
   let versions n =
     R.Reduced.VSet.elements
       (match n with
       | R.Name.Granular (m, w) ->
-          R.Reduced.versions
-            (R.reduceReal
-               (CR.Locality.granFibre g r m w)
-               M.Source.DependencyRel.empty M.PeerDependencyRel.empty g)
-            n
+          R.Reduced.versions (R.reduceReal (L.granularSubInst i m w)) n
       | R.Name.Intermediate (m, v, o) ->
           R.Reduced.versions
-            (R.reduceReal M.PackageSet.empty
-               (L.DependencyRelFibred.tailFibre d (m, v))
-               (L.peersOfDeps d th (m, v) o)
-               g)
+            (R.reduceReal (L.intermediateSubInst i (m, v) o))
             n)
 
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
       | R.Name.Granular (n, _), R.Version.Orig v ->
-          R.Reduced.dependees
-            (R.reduceDeps
-               (L.DependencyRelFibred.tailFibre d (n, v))
-               M.PeerDependencyRel.empty g)
-            p
+          R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (n, v))) p
       | R.Name.Intermediate (n, v, o), R.Version.Orig u ->
           R.Reduced.dependees
-            (R.reduceDeps
-               (L.DependencyRelFibred.tailFibre d (n, v))
-               (L.PeerDependencyRelFibred.tailFibre th (o, u))
-               g)
+            (R.reduceDeps (L.intermediatePkgSubInst i (n, v) (o, u)))
             p
       | R.Name.Intermediate _, R.Version.Gran _ -> R.Reduced.DependeeSet.empty
       | R.Name.Granular _, R.Version.Gran _ -> unasked ())
 
-  let real = R.Reduced.PackageSet.elements (R.reduceReal r d th g)
+  let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
   let deps =
     rel R.Reduced.VSet.elements R.Reduced.DependencyRel.elements
-      (R.reduceDeps d th g)
+      (R.reduceDeps i)
 
   let decode s =
     let s = R.Reduced.PackageSet.ofList s in
     pkgs (M.PackageSet.elements (CR.concurrentResolution g s));
-    parents (M.ParentRel.elements (R.parents d g s))
+    parents (M.ParentRel.elements (R.parents i s))
 end
 
 module Visibility = struct

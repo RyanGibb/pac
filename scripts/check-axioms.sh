@@ -148,6 +148,7 @@ PeerDependency.Reduction.Locality.versions_lookupIntermediate
 PeerDependency.Reduction.peer_completeness
 PeerDependency.Reduction.peer_retraction
 PeerDependency.Reduction.peer_soundness
+PeerDependency.Reduction.reduce
 PeerDependency.Reduction.reduceDeps
 PeerDependency.Reduction.reduceDepsDepToIntermediate
 PeerDependency.Reduction.reduceDepsIntermediateToDep
