@@ -1,6 +1,7 @@
 From Stdlib Require Import MSets List Bool.
 From PackageCalculus Require Import Prelude Core VersionFormula PackageFormula
   ConflictClass.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_opam.
 Create Rewrite HintDb cmp_opam.
@@ -1753,4 +1754,26 @@ Module Opam (N V X Y E : UsualOrderedType).
     End Locality.
   End Reduction.
 
+  Module AsReduction
+      <: Signatures.Reduction Reduction.PackageFormula.AsReduction.
+    Definition Inst := (Inst * Valuation)%type.
+    Definition Resolution := PackageSet.t.
+    Definition IsResolution (I : Inst) (S : Resolution) :=
+      IsResolution (snd I) (fst I) S.
+    Definition SoundnessHyp (_ : Inst) := True.
+    Definition CompletenessHyp (_ : Inst) := True.
+    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce (I : Inst) :=
+      Reduction.PackageFormula.MkInst (Reduction.reduceReal (snd I) (fst I))
+        (Reduction.reduceDeps (snd I) (fst I)) Reduction.rootPkg.
+    Definition decode (_ : Inst) := Reduction.opamResolution.
+    Definition encode (I : Inst) := Reduction.coreResolution (inst_cls (fst I)).
+    Definition soundness I S (_ : SoundnessHyp I) :=
+      Reduction.opam_soundness (snd I) (fst I) S.
+    Definition completeness I S (_ : CompletenessHyp I) :=
+      Reduction.opam_completeness (snd I) (fst I) S.
+    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :=
+      Reduction.opam_retraction (inst_cls (fst I)) S.
+  End AsReduction.
 End Opam.
