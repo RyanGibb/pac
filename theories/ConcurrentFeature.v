@@ -1978,13 +1978,14 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           split; [exact Hd | reflexivity].
       Qed.
 
-      Definition normalForm (R : PackageSet.t)
-          (support : Feature.SupportRel.t)
-          (Df : Feature.ParameterisedDependencyRel.t)
-          (Da : Feature.AdditionalDependencyRel.t) :
+      Definition normalForm
+          (I : PackageSet.t * Feature.SupportRel.t *
+               Feature.ParameterisedDependencyRel.t *
+               Feature.AdditionalDependencyRel.t) :
           PackageSet.t * Feature.SupportRel.t *
             Feature.ParameterisedDependencyRel.t *
             Feature.AdditionalDependencyRel.t :=
+        let '(R, support, Df, Da) := I in
         (R, restrictReal R support, mergeDepsF Df, mergeDepsA Da).
 
       Theorem liftReal_reduceReal : forall R support Df Da g,
@@ -2085,7 +2086,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
 
       Theorem concurrent_feature_lift_reduce : forall R support Df Da g,
           lift g (reduceReal R support Df Da g) (reduceDeps R support Df Da g)
-          = normalForm R support Df Da.
+          = normalForm (R, support, Df, Da).
       Proof.
         intros R support Df Da g; unfold lift, normalForm.
         rewrite liftReal_reduceReal, liftSupport_reduceReal,
@@ -2095,11 +2096,12 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
 
       Theorem concurrent_feature_lift_reduce_resolution_iff :
         forall R support Df Da g r S pi,
-          IsResolution R (restrictReal R support) (mergeDepsF Df)
-            (mergeDepsA Da) g r S pi <->
+          (let '(R', support', Df', Da') := normalForm (R, support, Df, Da) in
+           IsResolution R' support' Df' Da' g r S pi) <->
           IsResolution R support Df Da g r S pi.
       Proof.
-        intros R support Df Da g r S pi; split;
+        intros R support Df Da g r S pi; unfold normalForm; cbn beta iota.
+        split;
           intros [Hsub Hroot [Hcf Hca] Hfun Hgran Hunif Hsupp Hps];
           constructor; try assumption.
         - split.
@@ -2212,12 +2214,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           split; [exact Hex | reflexivity].
       Qed.
 
-      Theorem concurrent_feature_lift_reduce_idem : forall R support Df Da,
-          normalForm R (restrictReal R support) (mergeDepsF Df)
-            (mergeDepsA Da) =
-          normalForm R support Df Da.
+      Theorem concurrent_feature_lift_reduce_idem : forall I,
+          normalForm (normalForm I) = normalForm I.
       Proof.
-        intros R support Df Da; unfold normalForm.
+        intros [[[R support] Df] Da]; unfold normalForm; cbn beta iota.
         rewrite restrictReal_idem, mergeDepsF_idem, mergeDepsA_idem.
         reflexivity.
       Qed.
@@ -2246,13 +2246,13 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         - intro Hf; exists fs; split; assumption.
       Qed.
 
-      Theorem normalForm_id : forall R support Df Da,
+      Theorem concurrent_feature_lift_reduce_id : forall R support Df Da,
           Feature.Reduction.Lifting.GroundedIn support R ->
           Feature.Reduction.Lifting.ParameterisedFunctionalInName Df ->
           Feature.Reduction.Lifting.AdditionalFunctionalInName Da ->
-          normalForm R support Df Da = (R, support, Df, Da).
+          normalForm (R, support, Df, Da) = (R, support, Df, Da).
       Proof.
-        intros R support Df Da Hg HfF HfA; unfold normalForm.
+        intros R support Df Da Hg HfF HfA; unfold normalForm; cbn beta iota.
         assert (restrictReal R support = support) as ->.
         { apply Feature.SupportRel.ext; intros [p f].
           rewrite mem_restrictReal; split; [tauto |].
@@ -2272,18 +2272,6 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           - intro Hd; split; [exists fs; exact Hd |].
             symmetry; exact (mergedFsA_functional _ _ _ _ _ HfA Hd). }
         reflexivity.
-      Qed.
-
-      Theorem concurrent_feature_lift_reduce_id : forall R support Df Da g,
-          Feature.Reduction.Lifting.GroundedIn support R ->
-          Feature.Reduction.Lifting.ParameterisedFunctionalInName Df ->
-          Feature.Reduction.Lifting.AdditionalFunctionalInName Da ->
-          lift g (reduceReal R support Df Da g) (reduceDeps R support Df Da g)
-          = (R, support, Df, Da).
-      Proof.
-        intros R support Df Da g Hg HfF HfA.
-        rewrite concurrent_feature_lift_reduce.
-        exact (normalForm_id _ _ _ _ Hg HfF HfA).
       Qed.
 
       Lemma mergeDepsF_of : forall Df p m vs fs,
@@ -2340,44 +2328,39 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
               | eapply mergedFsF_of; eassumption
               | eapply mergedFsA_of; eassumption ].
 
-      Theorem reduceReal_normalForm : forall R support Df Da g,
-          reduceReal R (restrictReal R support) (mergeDepsF Df)
-            (mergeDepsA Da) g =
-          reduceReal R support Df Da g.
+      Theorem concurrent_feature_reduce_lift_reduce :
+        forall R support Df Da g,
+          let '(R', support', Df', Da') := normalForm (R, support, Df, Da) in
+          reduceReal R' support' Df' Da' g = reduceReal R support Df Da g /\
+          reduceDeps R' support' Df' Da' g = reduceDeps R support Df Da g.
       Proof.
-        intros R support Df Da g; apply Reduced.PackageSet.ext; intro q.
-        rewrite !mem_reduceReal; split; destruct 1.
-        1, 7: apply RealOrig;
-          rewrite Feature.Reduction.mem_reduceReal_orig in *; assumption.
-        1, 6: apply RealFeaturePackage;
-          rewrite Feature.Reduction.mem_reduceReal_featurePackage,
-            ?mem_restrictReal in *; tauto.
-        all: nf_open.
-        all: first
-          [ eapply RealFIntermediate; nf_close
-          | eapply RealAIntermediate; nf_close
-          | eapply RealFIntermediateF; nf_close
-          | eapply RealAIntermediateA; nf_close ].
-      Qed.
-
-      Theorem reduceDeps_normalForm : forall R support Df Da g,
-          reduceDeps R (restrictReal R support) (mergeDepsF Df)
-            (mergeDepsA Da) g =
-          reduceDeps R support Df Da g.
-      Proof.
-        intros R support Df Da g; apply Reduced.DependencyRel.ext; intro y.
-        rewrite !mem_reduceDeps; split; destruct 1; nf_open;
-          first [ eapply EdgeSupport; nf_close
-                | eapply EdgeFDepToIntermediate; nf_close
-                | eapply EdgeFIntermediateToOrig; nf_close
-                | eapply EdgeFDepToIntermediateFeat; nf_close
-                | eapply EdgeFIntermediateToFeat; nf_close
-                | eapply EdgeFIntermediateFeatToIntermediate; nf_close
-                | eapply EdgeADepToIntermediate; nf_close
-                | eapply EdgeAIntermediateToOrig; nf_close
-                | eapply EdgeADepToIntermediateFeat; nf_close
-                | eapply EdgeAIntermediateToFeat; nf_close
-                | eapply EdgeAIntermediateFeatToIntermediate; nf_close ].
+        intros R support Df Da g; unfold normalForm; cbn beta iota; split.
+        - apply Reduced.PackageSet.ext; intro q.
+          rewrite !mem_reduceReal; split; destruct 1.
+          1, 7: apply RealOrig;
+            rewrite Feature.Reduction.mem_reduceReal_orig in *; assumption.
+          1, 6: apply RealFeaturePackage;
+            rewrite Feature.Reduction.mem_reduceReal_featurePackage,
+              ?mem_restrictReal in *; tauto.
+          all: nf_open.
+          all: first
+            [ eapply RealFIntermediate; nf_close
+            | eapply RealAIntermediate; nf_close
+            | eapply RealFIntermediateF; nf_close
+            | eapply RealAIntermediateA; nf_close ].
+        - apply Reduced.DependencyRel.ext; intro y.
+          rewrite !mem_reduceDeps; split; destruct 1; nf_open;
+            first [ eapply EdgeSupport; nf_close
+                  | eapply EdgeFDepToIntermediate; nf_close
+                  | eapply EdgeFIntermediateToOrig; nf_close
+                  | eapply EdgeFDepToIntermediateFeat; nf_close
+                  | eapply EdgeFIntermediateToFeat; nf_close
+                  | eapply EdgeFIntermediateFeatToIntermediate; nf_close
+                  | eapply EdgeADepToIntermediate; nf_close
+                  | eapply EdgeAIntermediateToOrig; nf_close
+                  | eapply EdgeADepToIntermediateFeat; nf_close
+                  | eapply EdgeAIntermediateToFeat; nf_close
+                  | eapply EdgeAIntermediateFeatToIntermediate; nf_close ].
       Qed.
     End Lifting.
   End Reduction.
