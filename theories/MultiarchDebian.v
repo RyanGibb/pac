@@ -1,5 +1,6 @@
 From Stdlib Require Import MSets.
 From PackageCalculus Require Import Prelude Core VersionFormula Debian.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_debma.
 Create Rewrite HintDb cmp_debma.
@@ -2294,4 +2295,36 @@ Module MultiarchDebian (N V : UsualOrderedType)
       exact (SOmr.mem_map_inj _ _ _ embedPkg_injective).
     Qed.
   End Reduction.
+
+  Module AsReduction
+      <: Signatures.Reduction Debian.Reduction.Reduced.AsCalculus.
+    Definition Inst := Inst.
+    Definition Resolution := PackageSet.t.
+    Definition IsResolution := IsResolution.
+    Definition SoundnessHyp (I : Inst) :=
+      forall p, PackageSet.In p (inst_real I) ->
+        List.In (parch p) Architecture.enum.
+    Definition CompletenessHyp (I : Inst) :=
+      forall p, PackageSet.In p (inst_real I) ->
+        List.In (parch p) Architecture.enum.
+    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce (I : Inst) :=
+      Debian.Reduction.Reduced.MkInst
+        (Debian.Reduction.reduceReal (Reduction.reduceInst I))
+        (Reduction.coreDeps I)
+        (Debian.Reduction.embedPkg (Reduction.embedPkg (inst_root I))).
+    Definition decode (_ : Inst)
+        (S : Debian.Reduction.Reduced.PackageSet.t) :=
+      Reduction.multiarchResolution (Debian.Reduction.debianResolution S).
+    Definition encode (I : Inst) (S : Resolution) :=
+      Debian.Reduction.coreResolution (Reduction.reduceInst I)
+        (Reduction.coreResolution S).
+    Definition soundness I S (H : SoundnessHyp I) :=
+      Reduction.multiarch_debian_soundness I S H.
+    Definition completeness I S (H : CompletenessHyp I) :=
+      Reduction.multiarch_debian_completeness I S H.
+    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :=
+      Reduction.multiarch_debian_retraction I S.
+  End AsReduction.
 End MultiarchDebian.
