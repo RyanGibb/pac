@@ -478,8 +478,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       forall (R : PackageSet.t) (D : Source.DependencyRel.t)
         (Th : PeerDependencyRel.t)
              (g : V.t -> G.t) (r : Package.t) (S : Reduced.PackageSet.t),
-        Reduced.IsResolution (reduceReal R D Th g) (reduceDeps D Th g)
-          (Concurrent.Reduction.embedPkg g r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D Th g) (reduceDeps D Th g)
+             (Concurrent.Reduction.embedPkg g r)) S ->
         IsResolution R D Th g r (Concurrent.Reduction.concurrentResolution g S)
           (parents D g S).
     Proof.
@@ -615,8 +616,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
              (g : V.t -> G.t) (r : Package.t)
              (S : PackageSet.t) (pi : ParentRel.t),
         IsResolution R D Th g r S pi ->
-        Reduced.IsResolution (reduceReal R D Th g) (reduceDeps D Th g)
-          (Concurrent.Reduction.embedPkg g r) (coreResolution D g S pi).
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D Th g) (reduceDeps D Th g)
+             (Concurrent.Reduction.embedPkg g r)) (coreResolution D g S pi).
     Proof.
       intros R D Th g r S pi Hres.
       destruct Hres as [Hconc Hpsat].

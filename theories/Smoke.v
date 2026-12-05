@@ -217,10 +217,11 @@ Qed.
 Example conflictClass_reduction_excludes :
   forall S,
     ConflictClass.Reduction.Reduced.IsResolution
-      (ConflictClass.Reduction.reduceReal clsR clsOm)
-      (ConflictClass.Reduction.reduceDeps
-        ConflictClass.Source.DependencyRel.empty clsOm)
-      (ConflictClass.Reduction.embedPkg (1, 10)) S ->
+      (ConflictClass.Reduction.Reduced.MkInst
+         (ConflictClass.Reduction.reduceReal clsR clsOm)
+         (ConflictClass.Reduction.reduceDeps
+         ConflictClass.Source.DependencyRel.empty clsOm)
+         (ConflictClass.Reduction.embedPkg (1, 10))) S ->
     ~ ConflictClass.Reduction.Reduced.PackageSet.In
       (ConflictClass.Reduction.embedPkg (2, 20)) S.
 Proof.

@@ -16,7 +16,7 @@ Module Conflict (N V : UsualOrderedType).
   Record IsResolution
       (R : PackageSet.t) (D : Source.DependencyRel.t) (G : ConflictRel.t)
       (r : Package.t) (S : PackageSet.t) : Prop :=
-    { res_core : Source.IsResolution R D r S
+    { res_core : Source.IsResolution (Source.MkInst R D r) S
     ; res_conflict_avoidance :
         forall p, PackageSet.In p S ->
         forall (n : N.t) (vs : VSet.t),
@@ -261,8 +261,9 @@ Module Conflict (N V : UsualOrderedType).
     Theorem conflict_soundness :
       forall (R : PackageSet.t) (D : Source.DependencyRel.t) (G : ConflictRel.t)
              (r : Package.t) (S : Reduced.PackageSet.t),
-        Reduced.IsResolution (reduceReal R D G) (reduceDeps R D G)
-          (embedPkg r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D G) (reduceDeps R D G) (embedPkg r))
+          S ->
         IsResolution R D G r (conflictResolution S).
     Proof.
       intros R D G r S [Hsub Hroot Hdep Huniq].
@@ -337,7 +338,8 @@ Module Conflict (N V : UsualOrderedType).
       forall (R : PackageSet.t) (D : Source.DependencyRel.t) (G : ConflictRel.t)
              (r : Package.t) (S : PackageSet.t),
         IsResolution R D G r S ->
-        Reduced.IsResolution (reduceReal R D G) (reduceDeps R D G) (embedPkg r)
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D G) (reduceDeps R D G) (embedPkg r))
           (coreResolution R D G S).
     Proof.
       intros R D G r S [[Hsub Hroot Hdep Huniq] Havoid].
@@ -736,7 +738,7 @@ Module Conflict (N V : UsualOrderedType).
           + exists v; split; [| exact HvS].
             apply VSet.inter_spec; split; [exact Hv |].
             apply Source.mem_versions.
-            exact (Source.res_subset _ _ _ _ Hcore _ HvS).
+            exact (Source.res_subset _ _ Hcore _ HvS).
         - intros p Hp n vs' HG [v [Hv HvS]].
           unfold restrictReal in HG; apply SOcc.mem_map in HG.
           destruct HG as [[q [m vs]] [HG E]]; cbn beta iota in E.

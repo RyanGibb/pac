@@ -214,7 +214,8 @@ Module VersionFormula (N V : UsualOrderedType).
     Qed.
 
     Theorem version_formula_correct : forall R D r S,
-        Source.IsResolution R (reduce R D) r S <-> IsResolution R D r S.
+        Source.IsResolution
+          (Source.MkInst R (reduce R D) r) S <-> IsResolution R D r S.
     Proof.
       intros R D r S; split; intros [Hsub Hroot Hdep Huniq]; constructor;
         try assumption.

@@ -707,7 +707,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         forall (R : Reduced.PackageSet.t) (D : Reduced.DependencyRel.t)
                                     (r : Reduced.Package.t)
                                       (S : Reduced.PackageSet.t) S_Psi,
-        Reduced.IsResolution R D r S -> AgreesOn S S_Psi ->
+        Reduced.IsResolution (Reduced.MkInst R D r) S -> AgreesOn S S_Psi ->
         forall (Vq : N.t -> VSet.t) (q : Reduced.Package.t) (psi : Formula),
           (forall d, Reduced.DependencyRel.In d (encode Vq q psi) ->
             Reduced.DependencyRel.In d D) ->
@@ -873,7 +873,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Theorem package_formula_soundness :
       forall (R : PackageSet.t) (D : DependencyRel.t) (r : Package.t)
         (S : Reduced.PackageSet.t),
-        Reduced.IsResolution (reduceReal R D) (reduceDeps R D) (embedPkg r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D) (reduceDeps R D) (embedPkg r)) S ->
         IsResolution R D r (packageFormulaResolution S).
     Proof.
       intros R D r S Hres.
@@ -898,7 +899,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Lemma package_formula_soundness_agree :
       forall (R : PackageSet.t) (D : DependencyRel.t) (r : Package.t)
         (S : Reduced.PackageSet.t) S_Psi,
-        Reduced.IsResolution (reduceReal R D) (reduceDeps R D) (embedPkg r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D) (reduceDeps R D) (embedPkg r)) S ->
         AgreesOn S S_Psi ->
         forall p psi, PackageSet.In p (packageFormulaResolution S) ->
           DependencyRel.In (p, psi) D -> Satisfies S_Psi psi.
@@ -1826,7 +1828,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         IsResolution R D r S ->
         (forall m, NSet.In m (depNames D) -> AbsentNames.hasAbsent m = false ->
            exists u, PackageSet.In (m, u) S) ->
-        Reduced.IsResolution (reduceReal R D) (reduceDeps R D) (embedPkg r)
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D) (reduceDeps R D) (embedPkg r))
           (coreResolution R D S).
     Proof.
       intros R D r S Hres Htot; destruct Hres as [Hsub Hroot Hclo Huniq].
@@ -3744,8 +3747,9 @@ Module PackageFormula (N V : UsualOrderedType).
     forall (R : PackageSet.t) (D : DependencyRel.t) (r : Package.t)
       (S : PackageSet.t),
       IsResolution R D r S ->
-      Reduction.Reduced.IsResolution (Reduction.reduceReal R D)
-        (Reduction.reduceDeps R D) (Reduction.embedPkg r)
+      Reduction.Reduced.IsResolution
+        (Reduction.Reduced.MkInst (Reduction.reduceReal R D)
+           (Reduction.reduceDeps R D) (Reduction.embedPkg r))
         (Reduction.coreResolution R D S).
   Proof.
     intros R D r S Hres.

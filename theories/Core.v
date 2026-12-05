@@ -1,5 +1,6 @@
 From Stdlib Require Import MSets MSetRBT Sorted.
 From PackageCalculus Require Import Prelude.
+From PackageCalculus Require Signatures.
 
 (* Outside the functor, so that extraction gives the drivers one type to
    report, not one per instantiation. *)
@@ -160,17 +161,26 @@ Module Core (N V : UsualOrderedType).
       DependencyRel.In (p, (n, vs)) D ->
         DependencyRel.In (p, (n, vs')) D -> vs = vs'.
 
-  Record IsResolution
-      (R : PackageSet.t) (D : DependencyRel.t) (r : Package.t)
-        (S : PackageSet.t) : Prop :=
-    { res_subset : PackageSet.Subset S R
-    ; res_root_mem : PackageSet.In r S
+  Record Inst : Type := MkInst
+    { inst_real : PackageSet.t
+    ; inst_deps : DependencyRel.t
+    ; inst_root : Package.t }.
+
+  Record IsResolution (I : Inst) (S : PackageSet.t) : Prop :=
+    { res_subset : PackageSet.Subset S (inst_real I)
+    ; res_root_mem : PackageSet.In (inst_root I) S
     ; res_dep_closure :
         forall p, PackageSet.In p S ->
         forall (n : N.t) (vs : VSet.t),
-          DependencyRel.In (p, (n, vs)) D ->
+          DependencyRel.In (p, (n, vs)) (inst_deps I) ->
           exists v, VSet.In v vs /\ PackageSet.In (n, v) S
     ; res_version_unique : VersionUnique S }.
+
+  Module AsCalculus <: Signatures.Calculus.
+    Definition Inst := Inst.
+    Definition Resolution := PackageSet.t.
+    Definition IsResolution := IsResolution.
+  End AsCalculus.
 
   Inductive Reached (dependees : Package.t -> DependeeSet.t) (Q : DependeeSet.t)
       (S : PackageSet.t) : Package.t -> Prop :=
@@ -842,7 +852,7 @@ Module Core (N V : UsualOrderedType).
       PackageSet.Subset S R /\
       (forall (n : N.t) (vs : VSet.t), DependeeSet.In (n, vs) Q ->
        exists v, VSet.In v vs /\ PackageSet.In (n, v) S) /\
-      (forall r, PackageSet.In r S -> IsResolution R D r S).
+      (forall r, PackageSet.In r S -> IsResolution (MkInst R D r) S).
   Proof.
     intros R D versions dependees Q S HD HQ Hstep Hc.
     apply check_spec in Hc; destruct Hc as [Hv [Hu [Hroot [Hclo Hreach]]]].
@@ -857,19 +867,24 @@ Module Core (N V : UsualOrderedType).
     exact (Hclo p Hp n vs Hd).
   Qed.
 
-  Theorem check_iff : forall R D versions dependees r S,
-      (forall p h, PackageSet.In p R ->
-       DependencyRel.In (p, h) D <-> DependeeSet.In h (dependees p)) ->
-      (forall (n : N.t) (v : V.t), PackageSet.In (n, v) R -> VSet.In v (versions n)) ->
-      (forall p (n : N.t) (vs : VSet.t) (v : V.t), PackageSet.In p R ->
+  Theorem check_iff : forall I versions dependees S,
+      (forall p h, PackageSet.In p (inst_real I) ->
+       DependencyRel.In (p, h) (inst_deps I) <->
+       DependeeSet.In h (dependees p)) ->
+      (forall (n : N.t) (v : V.t), PackageSet.In (n, v) (inst_real I) ->
+       VSet.In v (versions n)) ->
+      (forall p (n : N.t) (vs : VSet.t) (v : V.t),
+       PackageSet.In p (inst_real I) ->
        DependeeSet.In (n, vs) (dependees p) -> VSet.In v vs ->
-       VSet.In v (versions n) -> PackageSet.In (n, v) R) ->
-      PackageSet.In r R ->
-      check versions dependees (rootQuery r) S = None <->
-      IsResolution R D r S /\
-      (forall p, PackageSet.In p S -> Reached dependees (rootQuery r) S p).
+       VSet.In v (versions n) -> PackageSet.In (n, v) (inst_real I)) ->
+      PackageSet.In (inst_root I) (inst_real I) ->
+      check versions dependees (rootQuery (inst_root I)) S = None <->
+      IsResolution I S /\
+      (forall p, PackageSet.In p S ->
+       Reached dependees (rootQuery (inst_root I)) S p).
   Proof.
-    intros R D versions dependees [n_r v_r] S HD HR Hstep Hr.
+    intros [R D [n_r v_r]] versions dependees S HD HR Hstep Hr.
+    cbn [inst_real inst_deps inst_root] in *.
     assert (Hq : forall (n : N.t) (vs : VSet.t),
                DependeeSet.In (n, vs) (rootQuery (n_r, v_r)) ->
                n = n_r /\ forall v, VSet.In v vs <-> v = v_r).
@@ -917,12 +932,14 @@ Module Core (N V : UsualOrderedType).
         exact (reached_dependee dependees Q S p n vs v IH Hd Hvs HS).
   Qed.
 
-  Corollary check_iff_sets : forall R D r S,
-      check (versions R) (dependees D) (rootQuery r) S = None <->
-      IsResolution R D r S /\
-      (forall p, PackageSet.In p S -> Reached (dependees D) (rootQuery r) S p).
+  Corollary check_iff_sets : forall I S,
+      check (versions (inst_real I)) (dependees (inst_deps I))
+        (rootQuery (inst_root I)) S = None <->
+      IsResolution I S /\
+      (forall p, PackageSet.In p S ->
+       Reached (dependees (inst_deps I)) (rootQuery (inst_root I)) S p).
   Proof.
-    intros R D [n_r v_r] S.
+    intros [R D [n_r v_r]] S; cbn [inst_real inst_deps inst_root].
     assert (HD : forall p h, PackageSet.In p R ->
                  DependencyRel.In (p, h) D <-> DependeeSet.In h (dependees D p))
       by (intros p h _; rewrite mem_dependees; reflexivity).
@@ -940,11 +957,12 @@ Module Core (N V : UsualOrderedType).
       destruct (Hroot n_r (VSet.singleton v_r)) as [v [Hvs HS]];
         [apply DependeeSet.singleton_spec; reflexivity |].
       apply VSet.singleton_spec in Hvs; subst v.
-      refine (proj1 (check_iff R D _ _ (n_r, v_r) S HD HR Hstep _) Hc).
+      refine (proj1 (check_iff (MkInst R D (n_r, v_r)) _ _ S HD HR Hstep _)
+                Hc).
       apply mem_versions, Hv; exact HS.
     - intros [Hres Hreach].
-      refine (proj2 (check_iff R D _ _ (n_r, v_r) S HD HR Hstep
-                       (res_subset _ _ _ _ Hres _ (res_root_mem _ _ _ _ Hres)))
+      refine (proj2 (check_iff (MkInst R D (n_r, v_r)) _ _ S HD HR Hstep
+                       (res_subset _ _ Hres _ (res_root_mem _ _ Hres)))
                 _).
       split; [exact Hres | exact Hreach].
   Qed.
@@ -1053,10 +1071,15 @@ Module Core (N V : UsualOrderedType).
       destruct H1 as [_ ->]; destruct H2 as [_ ->]; reflexivity.
     Qed.
 
-    Theorem merge_resolution_iff : forall R D r S,
-        IsResolution R (merge D) r S <-> IsResolution R D r S.
+    Theorem merge_resolution_iff : forall I S,
+        IsResolution
+          {| inst_real := inst_real I
+           ; inst_deps := merge (inst_deps I)
+           ; inst_root := inst_root I |} S <->
+        IsResolution I S.
     Proof.
-      intros R D r S; split; intros [Hsub Hroot Hdep Huniq]; constructor;
+      intros [R D r] S; cbn [inst_real inst_deps inst_root].
+      split; intros [Hsub Hroot Hdep Huniq]; constructor;
         try assumption.
       - intros p Hp m vs HD.
         destruct (Hdep p Hp m (mergedVS D p m)) as [v [Hv HvS]].

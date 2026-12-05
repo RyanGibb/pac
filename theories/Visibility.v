@@ -912,8 +912,9 @@ Module Visibility (N V : UsualOrderedType).
 
     Lemma occurrence_step : forall R D pub r S (n : N.t) (v : V.t) (m : N.t)
         (vs : VSet.t) (q : Package.t),
-        Reduced.IsResolution (reduceReal R D pub r) (reduceDeps R D pub r)
-          (embedRoot r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D pub r) (reduceDeps R D pub r)
+             (embedRoot r)) S ->
         Source.DependencyRel.In ((n, v), (m, vs)) D ->
         PackageSet.In q (origins R D pub r) ->
         Carried pub q (n, v) m ->
@@ -945,8 +946,9 @@ Module Visibility (N V : UsualOrderedType).
 
     Lemma occurrence_step_at : forall R D pub r S (n : N.t) (v : V.t)
         (m : N.t) (vs : VSet.t) (q : Package.t) (u : V.t),
-        Reduced.IsResolution (reduceReal R D pub r) (reduceDeps R D pub r)
-          (embedRoot r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D pub r) (reduceDeps R D pub r)
+             (embedRoot r)) S ->
         Source.DependencyRel.In ((n, v), (m, vs)) D ->
         PackageSet.In q (origins R D pub r) ->
         Carried pub q (n, v) m ->
@@ -964,8 +966,9 @@ Module Visibility (N V : UsualOrderedType).
 
     Lemma self_occurrence :
         forall R D pub r S (n : N.t) (v : V.t) (q : Package.t),
-        Reduced.IsResolution (reduceReal R D pub r) (reduceDeps R D pub r)
-          (embedRoot r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D pub r) (reduceDeps R D pub r)
+             (embedRoot r)) S ->
         PackageSet.In (n, v) R -> PackageSet.In q (origins R D pub r) ->
         Priv D pub (n, v) ->
         Reduced.PackageSet.In (Name.Occurrence n q, v) S ->
@@ -981,8 +984,9 @@ Module Visibility (N V : UsualOrderedType).
     Qed.
 
     Lemma base_occurrence : forall R D pub r S (n : N.t) (v : V.t),
-        Reduced.IsResolution (reduceReal R D pub r) (reduceDeps R D pub r)
-          (embedRoot r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D pub r) (reduceDeps R D pub r)
+             (embedRoot r)) S ->
         PackageSet.In (n, v) (visibilityResolution R D pub r S) ->
         exists q, PackageSet.In q (origins R D pub r) /\
           Reduced.PackageSet.In (Name.Occurrence n q, v) S /\
@@ -1008,8 +1012,9 @@ Module Visibility (N V : UsualOrderedType).
 
     Lemma inSub_occurrence : forall R D pub r S (n : N.t) (v : V.t)
         (q : Package.t) (m : N.t) (u : V.t),
-        Reduced.IsResolution (reduceReal R D pub r) (reduceDeps R D pub r)
-          (embedRoot r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D pub r) (reduceDeps R D pub r)
+             (embedRoot r)) S ->
         PackageSet.In q (origins R D pub r) ->
         Reduced.PackageSet.In (Name.Occurrence n q, v) S ->
         (forall (o : N.t) (vs : VSet.t),
@@ -1040,8 +1045,9 @@ Module Visibility (N V : UsualOrderedType).
       forall (R : PackageSet.t) (D : Source.DependencyRel.t)
         (pub : PublicDependencyRel.t) (r : Package.t)
              (S : Reduced.PackageSet.t),
-        Reduced.IsResolution (reduceReal R D pub r) (reduceDeps R D pub r)
-          (embedRoot r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D pub r) (reduceDeps R D pub r)
+             (embedRoot r)) S ->
         IsResolution R D pub r (visibilityResolution R D pub r S)
           (parents R D pub r S).
     Proof.
@@ -1277,8 +1283,9 @@ Module Visibility (N V : UsualOrderedType).
         (pub : PublicDependencyRel.t) (r : Package.t)
              (S : PackageSet.t) (pi : ParentRel.t),
         IsResolution R D pub r S pi ->
-        Reduced.IsResolution (reduceReal R D pub r) (reduceDeps R D pub r)
-          (embedRoot r) (coreResolution R D pub r S pi).
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D pub r) (reduceDeps R D pub r)
+             (embedRoot r)) (coreResolution R D pub r S pi).
     Proof.
       intros R D pub r S pi Hres.
       destruct Hres as [Hconc Hvv].

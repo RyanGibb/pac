@@ -725,7 +725,8 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Lemma parent_closure_step :
       forall R D r g S pi (q : Reduced.Package.t) n v m vs fs
         (j : F.t -> Name.t),
-        Reduced.IsResolution R D r S -> Reduced.PackageSet.In q S ->
+        Reduced.IsResolution
+          (Reduced.MkInst R D r) S -> Reduced.PackageSet.In q S ->
         (forall u, VSet.In u vs ->
            Reduced.PackageSet.In (Name.Intermediate n v m, u) S ->
            ParentRel.In ((m, u), (n, v)) pi) ->
@@ -773,9 +774,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                (Da : Feature.AdditionalDependencyRel.t)
              (g : V.t -> G.t) (r : Package.t) (S : Reduced.PackageSet.t),
         (forall f, ~ Feature.SupportRel.In (r, f) support) ->
-        Reduced.IsResolution (reduceReal R support Df Da g)
-          (reduceDeps R support Df Da g)
-          (embedOrigPkg g r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R support Df Da g) (reduceDeps R support
+             Df Da g) (embedOrigPkg g r)) S ->
         IsResolution R support Df Da g r
           (concurrentFeatureResolution g S) (parents Df Da g S).
     Proof.
@@ -1049,9 +1050,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
              (g : V.t -> G.t) (r : Package.t)
              (S_CF : Feature.FeaturedSet.t) (pi : ParentRel.t),
         IsResolution R support Df Da g r S_CF pi ->
-        Reduced.IsResolution (reduceReal R support Df Da g)
-          (reduceDeps R support Df Da g)
-          (embedOrigPkg g r) (coreResolution Df Da g S_CF pi).
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R support Df Da g) (reduceDeps R support
+             Df Da g) (embedOrigPkg g r)) (coreResolution Df Da g S_CF pi).
     Proof.
       intros R support Df Da g r S_CF pi Hres.
       destruct Hres as [Hsubset Hrootm [Hpc Hpca] Hpif Hvg Hfu Hsm _].

@@ -131,7 +131,7 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
     Theorem sat_encoding_soundness : forall R D r (sigma : Package.t -> bool),
         PackageSet.In r R ->
         CnfSat sigma (satEncoding R D r) ->
-        Source.IsResolution R D r (PackageSet.filter sigma R).
+        Source.IsResolution (Source.MkInst R D r) (PackageSet.filter sigma R).
     Proof.
       intros R D r sigma Hr Hsat.
       assert (Hin : forall p, PackageSet.In p (PackageSet.filter sigma R) <->
@@ -173,7 +173,7 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
     Qed.
 
     Theorem sat_encoding_completeness : forall R D r S,
-        Source.IsResolution R D r S ->
+        Source.IsResolution (Source.MkInst R D r) S ->
         CnfSat (fun p => PackageSet.mem p S) (satEncoding R D r).
     Proof.
       intros R D r S [Hsub Hroot Hdep Huniq] c Hc.
@@ -393,7 +393,8 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
     Qed.
 
     Theorem three_sat_soundness : forall cs S,
-        Reduced.IsResolution (reduceReal cs) (reduceDeps cs) root S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal cs) (reduceDeps cs) root) S ->
         CnfSat (assignment S) (cnf cs).
     Proof.
       intros cs S [_ Hroot Hdep Huniq] c Hc.
@@ -486,7 +487,8 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
 
     Theorem three_sat_completeness : forall cs sigma,
         CnfSat sigma (cnf cs) ->
-        Reduced.IsResolution (reduceReal cs) (reduceDeps cs) root
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal cs) (reduceDeps cs) root)
           (coreResolution cs sigma).
     Proof.
       intros cs sigma Hsat; constructor.
@@ -529,7 +531,8 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
 
     Theorem three_sat_correct : forall cs,
         (exists sigma, CnfSat sigma (cnf cs)) <->
-        exists S, Reduced.IsResolution (reduceReal cs) (reduceDeps cs) root S.
+        exists S, Reduced.IsResolution
+                    (Reduced.MkInst (reduceReal cs) (reduceDeps cs) root) S.
     Proof.
       intro cs; split.
       - intros [sigma Hs]; exists (coreResolution cs sigma).

@@ -1047,11 +1047,11 @@ Module Opam (N V X Y E : UsualOrderedType).
 
     Corollary opam_core_soundness : forall sigma I S,
         PackageFormula.Reduction.Reduced.IsResolution
-          (PackageFormula.Reduction.reduceReal (reduceReal sigma I)
-            (reduceDeps sigma I))
-          (PackageFormula.Reduction.reduceDeps (reduceReal sigma I)
-            (reduceDeps sigma I))
-          (PackageFormula.Reduction.embedPkg rootPkg) S ->
+          (PackageFormula.Reduction.Reduced.MkInst
+             (PackageFormula.Reduction.reduceReal (reduceReal sigma I)
+             (reduceDeps sigma I)) (PackageFormula.Reduction.reduceDeps
+             (reduceReal sigma I) (reduceDeps sigma I))
+             (PackageFormula.Reduction.embedPkg rootPkg)) S ->
         IsResolution sigma I
           (opamResolution
             (PackageFormula.Reduction.packageFormulaResolution S)).
@@ -1064,11 +1064,11 @@ Module Opam (N V X Y E : UsualOrderedType).
     Corollary opam_core_completeness : forall sigma I S,
         IsResolution sigma I S ->
         PackageFormula.Reduction.Reduced.IsResolution
-          (PackageFormula.Reduction.reduceReal (reduceReal sigma I)
-            (reduceDeps sigma I))
-          (PackageFormula.Reduction.reduceDeps (reduceReal sigma I)
-            (reduceDeps sigma I))
-          (PackageFormula.Reduction.embedPkg rootPkg)
+          (PackageFormula.Reduction.Reduced.MkInst
+             (PackageFormula.Reduction.reduceReal (reduceReal sigma I)
+             (reduceDeps sigma I)) (PackageFormula.Reduction.reduceDeps
+             (reduceReal sigma I) (reduceDeps sigma I))
+             (PackageFormula.Reduction.embedPkg rootPkg))
           (PackageFormula.Reduction.coreResolution (reduceReal sigma I)
              (reduceDeps sigma I) (coreResolution (inst_cls I) S)).
     Proof.

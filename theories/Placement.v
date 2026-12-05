@@ -1298,7 +1298,9 @@ Module Placement (N V : UsualOrderedType).
       match v with Version.Found l u => Some (l, u) | _ => None end.
 
     Lemma walk_decode : forall I depth S,
-        Reduced.IsResolution (reduceReal I depth) (reduceDeps I depth) (rootPkg I) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I))
+          S ->
         forall l a v, Reduced.PackageSet.In (Name.Walk l a, v) S ->
         walk (placementResolution S) l a = walkOf v.
     Proof.
@@ -1353,7 +1355,9 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Lemma holds_decode : forall I depth S l p,
-        Reduced.IsResolution (reduceReal I depth) (reduceDeps I depth) (rootPkg I) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I))
+          S ->
         (forall n' vs', Reduced.DependeeSet.In (n', vs') (edgeAtoms I p l) ->
            exists v, Reduced.VSet.In v vs' /\
              Reduced.PackageSet.In (n', v) S) ->
@@ -1376,7 +1380,9 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Lemma placementResolution_location : forall I depth S,
-        Reduced.IsResolution (reduceReal I depth) (reduceDeps I depth) (rootPkg I) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I))
+          S ->
         forall l a v, LayoutRel.In (l, (a, v)) (placementResolution S) ->
         length l < depth /\ PackageSet.In (a, v) (inst_real I).
     Proof.
@@ -1388,7 +1394,9 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Theorem placement_soundness : forall I depth S,
-        Reduced.IsResolution (reduceReal I depth) (reduceDeps I depth) (rootPkg I) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I))
+          S ->
         IsResolution I (reachable I (placementResolution S)) /\
         Depth depth (reachable I (placementResolution S)).
     Proof.
@@ -1505,8 +1513,8 @@ Module Placement (N V : UsualOrderedType).
 
     Theorem placement_completeness : forall I depth L,
         IsResolution I L -> Depth depth L ->
-        Reduced.IsResolution (reduceReal I depth)
-          (reduceDeps I depth) (rootPkg I)
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I))
           (coreResolution I depth L).
     Proof.
       intros I depth L [Hsub _ _ Hroot Hdeps] Hdepth.
@@ -1690,8 +1698,9 @@ Module Placement (N V : UsualOrderedType).
          forall n vs, Reduced.DependeeSet.In (n, vs) (dependees I q) ->
          exists v, Reduced.VSet.In v vs /\ Reduced.PackageSet.In (n, v) S) ->
         Reduced.VersionUnique S ->
-        Reduced.IsResolution (reduceReal I depth) (reduceDeps I depth)
-          (rootPkg I) S.
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I))
+          S.
     Proof.
       intros I depth S Hreach HrS Hclo Huniq; constructor.
       - intros q Hs; exact (reached_reduceReal I depth q (Hreach q Hs)).

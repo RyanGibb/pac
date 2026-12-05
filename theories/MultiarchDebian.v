@@ -857,8 +857,9 @@ Module MultiarchDebian (N V : UsualOrderedType)
         (forall p, PackageSet.In p (inst_real I) ->
            List.In (parch p) Architecture.enum) ->
         Debian.Reduction.Reduced.IsResolution
-          (Debian.Reduction.reduceReal (reduceInst I)) (coreDeps I)
-          (Debian.Reduction.embedPkg (embedPkg (inst_root I))) S ->
+          (Debian.Reduction.Reduced.MkInst (Debian.Reduction.reduceReal
+             (reduceInst I)) (coreDeps I) (Debian.Reduction.embedPkg (embedPkg
+             (inst_root I)))) S ->
         IsResolution I
           (multiarchResolution (Debian.Reduction.debianResolution S)).
     Proof.
@@ -1004,8 +1005,9 @@ Module MultiarchDebian (N V : UsualOrderedType)
            List.In (parch p) Architecture.enum) ->
         IsResolution I S ->
         Debian.Reduction.Reduced.IsResolution
-          (Debian.Reduction.reduceReal (reduceInst I)) (coreDeps I)
-          (Debian.Reduction.embedPkg (embedPkg (inst_root I)))
+          (Debian.Reduction.Reduced.MkInst (Debian.Reduction.reduceReal
+             (reduceInst I)) (coreDeps I) (Debian.Reduction.embedPkg (embedPkg
+             (inst_root I))))
           (Debian.Reduction.coreResolution (reduceInst I) (coreResolution S)).
     Proof.
       intros I S Henum HS.
@@ -1101,6 +1103,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
                   (coreResolution S) HD)
         as [Hsub Hroot Hdep Huniq].
       constructor; [exact Hsub | exact Hroot | | exact Huniq].
+      cbn [Debian.Reduction.Reduced.inst_deps].
       intros p' Hp' n' vs Hd.
       apply mem_coreDeps in Hd; destruct Hd as [HpR Hh].
       assert (Hp'' := Hp').

@@ -891,8 +891,9 @@ Module Debian (N V : UsualOrderedType).
 
     Theorem debian_soundness :
       forall I (S : Reduced.PackageSet.t),
-        Reduced.IsResolution (reduceReal I) (reduceDeps I)
-          (embedPkg (inst_root I)) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedPkg (inst_root
+             I))) S ->
         IsResolution I (debianResolution S).
     Proof.
       intros I S [Hsub Hroot Hdep Huniq].
@@ -1290,8 +1291,9 @@ Module Debian (N V : UsualOrderedType).
     Theorem debian_completeness :
       forall I (S : PackageSet.t),
         IsResolution I S ->
-        Reduced.IsResolution (reduceReal I) (reduceDeps I)
-          (embedPkg (inst_root I)) (coreResolution I S).
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedPkg (inst_root
+             I))) (coreResolution I S).
     Proof.
       intros I S [Hsub Hroot Hclo Hconf Huniq].
       assert (Hus : forall (q : Package.t) (a : Atom.t),
@@ -1355,7 +1357,7 @@ Module Debian (N V : UsualOrderedType).
             rewrite <- Hfq.
             apply Hsub; exact HqS.
           + rewrite <- Hfq; apply mem_coreResolution, CoreReal; exact HqS. }
-      constructor.
+      constructor; cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros p' Hp'.
         apply mem_coreResolution in Hp'; unfold reduceReal.
         rewrite !Reduced.PackageSet.union_spec, mem_realOrig, mem_realDisjunct,

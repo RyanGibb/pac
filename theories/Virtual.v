@@ -628,8 +628,9 @@ Module Virtual (N V : UsualOrderedType).
       forall (R : PackageSet.t) (D : Source.DependencyRel.t)
         (Pi : ProvidesRel.t)
              (r : Package.t) (S : Reduced.PackageSet.t),
-        Reduced.IsResolution (reduceReal R D Pi) (reduceDeps R D Pi)
-          (embedPkg r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D Pi) (reduceDeps R D Pi) (embedPkg r))
+          S ->
         IsResolution R D Pi r (virtualResolution S) (providers D Pi S).
     Proof.
       intros R D Pi r S [Hsub Hroot Hdep Huniq].
@@ -854,8 +855,9 @@ Module Virtual (N V : UsualOrderedType).
              (r : Package.t) (S_Pi : PackageSet.t) (rho : ProviderRel.t),
         Source.FunctionalInName D ->
         IsResolution R D Pi r S_Pi rho ->
-        Reduced.IsResolution (reduceReal R D Pi) (reduceDeps R D Pi)
-          (embedPkg r) (coreResolution D Pi S_Pi rho).
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D Pi) (reduceDeps R D Pi) (embedPkg r))
+          (coreResolution D Pi S_Pi rho).
     Proof.
       intros R D Pi r S_Pi rho Hfn [Hsub Hroot Hclo Huniq Hps _].
       assert (Hsel : forall (p : Package.t) (n : N.t) vs,

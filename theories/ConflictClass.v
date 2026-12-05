@@ -23,7 +23,7 @@ Module ConflictClass (N V : UsualOrderedType).
       (R : PackageSet.t) (D : Source.DependencyRel.t) (Om : ConflictClassRel.t)
         (r : Package.t)
       (S : PackageSet.t) : Prop :=
-    { res_core : Source.IsResolution R D r S
+    { res_core : Source.IsResolution (Source.MkInst R D r) S
     ; res_class_exclusion : ClassExclusion Om S }.
 
   Module Reduction.
@@ -254,11 +254,12 @@ Module ConflictClass (N V : UsualOrderedType).
 
     Theorem conflict_class_soundness :
       forall R D Om (r : Package.t) (S : Reduced.PackageSet.t),
-        Reduced.IsResolution (reduceReal R Om) (reduceDeps D Om)
-          (embedPkg r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R Om) (reduceDeps D Om) (embedPkg r)) S ->
         IsResolution R D Om r (conflictClassResolution S).
     Proof.
       intros R D Om r S [Hsub Hroot Hdep Huniq].
+      cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root] in *.
       assert (Hcls : forall q k,
                  PackageSet.In q (conflictClassResolution S) ->
                  ConflictClassRel.In (q, k) Om ->
@@ -309,11 +310,13 @@ Module ConflictClass (N V : UsualOrderedType).
     Theorem conflict_class_completeness :
       forall R D Om (r : Package.t) (S : PackageSet.t),
         IsResolution R D Om r S ->
-        Reduced.IsResolution (reduceReal R Om) (reduceDeps D Om) (embedPkg r)
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R Om) (reduceDeps D Om) (embedPkg r))
           (coreResolution Om S).
     Proof.
       intros R D Om r S [[Hsub Hroot Hdep Huniq] Hexcl].
-      unfold coreResolution; constructor.
+      unfold coreResolution; constructor;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros p' Hp'; apply mem_reduceReal in Hp'; apply mem_reduceReal.
         destruct Hp' as [[p [Hp ->]] | [n [v [k [Hc [Hq ->]]]]]].
         + left; exists p; split; [exact (Hsub _ Hp) | reflexivity].

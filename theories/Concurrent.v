@@ -538,8 +538,9 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
         (r : Package.t)
              (S : Reduced.PackageSet.t),
         Source.FunctionalInName D ->
-        Reduced.IsResolution (reduceReal R D g) (reduceDeps D g)
-          (embedPkg g r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D g) (reduceDeps D g) (embedPkg g r))
+          S ->
         IsResolution R D g r (concurrentResolution g S) (parents D g S).
     Proof.
       intros R D g r S Hfunc Hres.
@@ -698,8 +699,9 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
         (r : Package.t)
              (S : PackageSet.t) (pi : ParentRel.t),
         IsResolution R D g r S pi ->
-        Reduced.IsResolution (reduceReal R D g) (reduceDeps D g)
-          (embedPkg g r) (coreResolution D g S pi).
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R D g) (reduceDeps D g) (embedPkg g r))
+          (coreResolution D g S pi).
     Proof.
       intros R D g r S pi Hres.
       destruct Hres as [Hsub Hroot Hpc Hpif Hvg Hps].

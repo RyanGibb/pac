@@ -2168,9 +2168,10 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     Corollary alpine_core_soundness : forall I S,
         WfInstallIf I ->
         PackageFormula.Reduction.Reduced.IsResolution
-          (PackageFormula.Reduction.reduceReal (reduceReal I) (reduceDeps I))
-          (PackageFormula.Reduction.reduceDeps (reduceReal I) (reduceDeps I))
-          (PackageFormula.Reduction.embedPkg rootPkg) S ->
+          (PackageFormula.Reduction.Reduced.MkInst
+             (PackageFormula.Reduction.reduceReal (reduceReal I) (reduceDeps I))
+             (PackageFormula.Reduction.reduceDeps (reduceReal I) (reduceDeps I))
+             (PackageFormula.Reduction.embedPkg rootPkg)) S ->
         IsResolution I
           (alpineResolution
             (PackageFormula.Reduction.packageFormulaResolution S)).
@@ -2183,9 +2184,10 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     Corollary alpine_core_completeness : forall I S,
         WfProvides I -> IsResolution I S ->
         PackageFormula.Reduction.Reduced.IsResolution
-          (PackageFormula.Reduction.reduceReal (reduceReal I) (reduceDeps I))
-          (PackageFormula.Reduction.reduceDeps (reduceReal I) (reduceDeps I))
-          (PackageFormula.Reduction.embedPkg rootPkg)
+          (PackageFormula.Reduction.Reduced.MkInst
+             (PackageFormula.Reduction.reduceReal (reduceReal I) (reduceDeps I))
+             (PackageFormula.Reduction.reduceDeps (reduceReal I) (reduceDeps I))
+             (PackageFormula.Reduction.embedPkg rootPkg))
           (PackageFormula.Reduction.coreResolution (reduceReal I) (reduceDeps I)
              (coreResolution I S)).
     Proof.

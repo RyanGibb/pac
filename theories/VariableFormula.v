@@ -550,8 +550,9 @@ Module VariableFormula (N V : UsualOrderedType)
         (forall x, exists y, YSet.In y (Y_x x)) ->
         forall (R : PackageSet.t) (D : DependencyRel.t) (r : Package.t)
           (S : Reduced.PackageSet.t),
-          Reduced.IsResolution (reduceReal Y_x R D) (reduceDeps Y_x R D)
-            (embedPkg r) S ->
+          Reduced.IsResolution
+            (Reduced.MkInst (reduceReal Y_x R D) (reduceDeps Y_x R D) (embedPkg
+               r)) S ->
           IsResolution Y_x R D r (variableFormulaResolution S)
             (assignment y0 Y_x S).
     Proof.
@@ -631,8 +632,9 @@ Module VariableFormula (N V : UsualOrderedType)
       forall (Y_x : X.t -> YSet.t) (R : PackageSet.t) (D : DependencyRel.t)
              (r : Package.t) (S : PackageSet.t) (sigma : X.t -> Y.t),
         IsResolution Y_x R D r S sigma ->
-        Reduced.IsResolution (reduceReal Y_x R D) (reduceDeps Y_x R D)
-          (embedPkg r)
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal Y_x R D) (reduceDeps Y_x R D) (embedPkg
+             r))
           (coreResolution Y_x R D S sigma).
     Proof.
       intros Y_x R D r S sigma [Hsub Hroot Hclo Huniq Hs].

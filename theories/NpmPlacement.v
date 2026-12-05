@@ -332,9 +332,9 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Placement.Reduction.rootPkg (tr I).
 
     Theorem npm_placement_soundness : forall I depth S,
-        Placement.Reduction.Reduced.IsResolution (reduceReal I depth)
-          (reduceDeps I depth)
-          (rootPkg I) S ->
+        Placement.Reduction.Reduced.IsResolution
+          (Placement.Reduction.Reduced.MkInst (reduceReal I depth) (reduceDeps I
+             depth) (rootPkg I)) S ->
         IsResolution I
           (Placement.reachable (tr I)
             (Placement.Reduction.placementResolution S)) /\
@@ -355,9 +355,9 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         (root, Occupant.Proj) L.
 
     Theorem reachableOf_reachable : forall I depth S edges,
-        Placement.Reduction.Reduced.IsResolution (reduceReal I depth)
-          (reduceDeps I depth)
-          (rootPkg I) S ->
+        Placement.Reduction.Reduced.IsResolution
+          (Placement.Reduction.Reduced.MkInst (reduceReal I depth) (reduceDeps I
+             depth) (rootPkg I)) S ->
         edges Occupant.Proj = edgesOf I Occupant.Proj ->
         (forall l a o,
            Placement.LayoutRel.In (l, (a, o))
@@ -389,9 +389,9 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Theorem npm_placement_soundness_of : forall I depth S edges,
-        Placement.Reduction.Reduced.IsResolution (reduceReal I depth)
-          (reduceDeps I depth)
-          (rootPkg I) S ->
+        Placement.Reduction.Reduced.IsResolution
+          (Placement.Reduction.Reduced.MkInst (reduceReal I depth) (reduceDeps I
+             depth) (rootPkg I)) S ->
         edges Occupant.Proj = edgesOf I Occupant.Proj ->
         (forall l a o,
            Placement.LayoutRel.In (l, (a, o))
@@ -410,9 +410,10 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Theorem npm_placement_completeness : forall I depth L,
         IsResolution I L -> Placement.Depth depth L ->
-        Placement.Reduction.Reduced.IsResolution (reduceReal I depth)
-          (reduceDeps I depth)
-          (rootPkg I) (Placement.Reduction.coreResolution (tr I) depth L).
+        Placement.Reduction.Reduced.IsResolution
+          (Placement.Reduction.Reduced.MkInst (reduceReal I depth) (reduceDeps I
+             depth) (rootPkg I))
+          (Placement.Reduction.coreResolution (tr I) depth L).
     Proof.
       intros I depth L H Hd; apply Placement.Reduction.placement_completeness;
         [apply tr_resolution; exact H | exact Hd].

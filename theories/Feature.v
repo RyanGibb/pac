@@ -385,7 +385,7 @@ Module Feature (N V F : UsualOrderedType).
     Qed.
 
     Lemma dep_closure_step : forall R D r S q n vs fs,
-        Reduced.IsResolution R D r S ->
+        Reduced.IsResolution (Reduced.MkInst R D r) S ->
         (forall m f v, Reduced.PackageSet.In (Name.FeaturePackage m f, v) S ->
            Reduced.PackageSet.In (Name.Orig m, v) S) ->
         Reduced.PackageSet.In q S ->
@@ -423,8 +423,9 @@ Module Feature (N V F : UsualOrderedType).
                (Da : AdditionalDependencyRel.t)
              (r : Package.t) (S : Reduced.PackageSet.t),
         (forall f, ~ SupportRel.In (r, f) support) ->
-        Reduced.IsResolution (reduceReal R support) (reduceDeps R support Df Da)
-          (embedPkg r) S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R support) (reduceDeps R support Df Da)
+             (embedPkg r)) S ->
         IsResolution R support Df Da r (featureResolution S).
     Proof.
       intros R support Df Da r S Hnosupp Hres.
@@ -530,13 +531,14 @@ Module Feature (N V F : UsualOrderedType).
                (Da : AdditionalDependencyRel.t)
              (r : Package.t) (S_f : FeaturedSet.t),
         IsResolution R support Df Da r S_f ->
-        Reduced.IsResolution (reduceReal R support) (reduceDeps R support Df Da)
-          (embedPkg r) (coreResolution S_f).
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal R support) (reduceDeps R support Df Da)
+             (embedPkg r)) (coreResolution S_f).
     Proof.
       intros R support Df Da r S_f Hres.
       destruct Hres as [Hsubset Hrootm Hdepc Haddlc Hfu Hvu Hsm].
       destruct r as [n_r v_r].
-      constructor.
+      constructor; cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros q Hq; rewrite mem_coreResolution in Hq.
         destruct Hq as [[n [v [fs [HS ->]]]] | [n [v [fs [f [HS [Hf ->]]]]]]].
         + apply mem_reduceReal_orig; exact (Hsubset _ _ HS).

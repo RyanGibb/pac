@@ -1423,7 +1423,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
     Theorem cargo_soundness :
       forall I (S : Reduced.PackageSet.t),
         SiteFunctional (inst_slots I) ->
-        Reduced.IsResolution (reduceReal I) (reduceDeps I) rootPkg S ->
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal I) (reduceDeps I) rootPkg) S ->
         IsResolution I (cargoResolution S) (features S) (parents I S).
     Proof.
       intros [R Sigma Df lambda support g default [n_r v_r] fs_r] S
@@ -2007,7 +2008,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       forall I S FS pi,
         SiteFunctional (inst_slots I) ->
         IsResolution I S FS pi ->
-        Reduced.IsResolution (reduceReal I) (reduceDeps I) rootPkg
+        Reduced.IsResolution
+          (Reduced.MkInst (reduceReal I) (reduceDeps I) rootPkg)
           (coreResolution I S FS pi).
     Proof.
       intros [R Sigma Df lambda support g default [n_r v_r] fs_r]
@@ -2021,7 +2023,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         Hdom Htot Hfun Hrootf Hsupp Hpifun _].
       cbn [inst_real inst_support inst_fdefs inst_slots inst_links inst_gran
            inst_default inst_root inst_rootFeats] in *.
-      constructor.
+      constructor; cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros [m v'] Hx; apply core_shape in Hx; apply real_shape.
         destruct m as [| n w | n f w | n w d | n w f d f' | l];
           cbn beta iota in Hx |- *.
