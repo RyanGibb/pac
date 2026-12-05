@@ -268,47 +268,45 @@ module Concurrent = struct
         (("C", "1.0.0"), ("D", vs [ "2.0.0"; "2.0.1"; "3.0.0" ]));
       ]
 
-  let root = R.embedPkg g ("A", "1.0.0")
+  let i =
+    {
+      M.inst_real = r;
+      inst_deps = d;
+      inst_gran = g;
+      inst_root = ("A", "1.0.0");
+    }
+
+  let root = R.embedPkg g i.M.inst_root
 
   let versions n =
     R.Reduced.VSet.elements
       (match n with
       | R.Name.Granular (m, w) ->
-          R.Reduced.versions
-            (R.reduceReal (L.granFibre g r m w) M.Source.DependencyRel.empty g)
-            n
+          R.Reduced.versions (R.reduceReal (L.granularSubInst i m w)) n
       | R.Name.Intermediate (m, v, o) ->
-          R.Reduced.versions
-            (R.reduceReal M.PackageSet.empty
-               (L.DependencyRelFibred.endsFibre d (m, v) o)
-               g)
-            n)
+          R.Reduced.versions (R.reduceReal (L.intermediateSubInst i m v o)) n)
 
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
       | R.Name.Granular (n, _), R.Version.Orig v ->
-          R.Reduced.dependees
-            (R.reduceDeps (L.DependencyRelFibred.tailFibre d (n, v)) g)
-            p
+          R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (n, v))) p
       | R.Name.Intermediate (n, v, m), R.Version.Gran _ ->
-          R.Reduced.dependees
-            (R.reduceDeps (L.DependencyRelFibred.endsFibre d (n, v) m) g)
-            p
+          R.Reduced.dependees (R.reduceDeps (L.intermediateSubInst i n v m)) p
       | R.Name.Granular _, R.Version.Gran _
       | R.Name.Intermediate _, R.Version.Orig _ ->
           R.Reduced.DependeeSet.empty)
 
-  let real = R.Reduced.PackageSet.elements (R.reduceReal r d g)
+  let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
   let deps =
     rel R.Reduced.VSet.elements R.Reduced.DependencyRel.elements
-      (R.reduceDeps d g)
+      (R.reduceDeps i)
 
   let decode s =
     let s = R.Reduced.PackageSet.ofList s in
     pkgs (M.PackageSet.elements (R.concurrentResolution g s));
-    parents (M.ParentRel.elements (R.parents d g s))
+    parents (M.ParentRel.elements (R.parents i s))
 end
 
 module Peer = struct

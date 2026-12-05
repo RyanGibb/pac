@@ -16,7 +16,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       (R : PackageSet.t) (D : Source.DependencyRel.t) (Th : PeerDependencyRel.t)
       (g : V.t -> G.t) (r : Package.t)
       (S : PackageSet.t) (pi : ParentRel.t) : Prop :=
-    { res_concurrent : Concurrent.IsResolution R D g r S pi
+    { res_concurrent :
+        Concurrent.IsResolution (Concurrent.MkInst R D g r) S pi
     ; res_peer_satisfaction :
         forall p, PackageSet.In p S ->
         forall (n : N.t) (vs : VSet.t),
@@ -487,7 +488,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       intros R D Th g r S Hres.
       destruct Hres as [Hsub Hroot Hdep Huniq].
       constructor.
-      - constructor.
+      - constructor;
+          cbn [Concurrent.inst_real Concurrent.inst_deps Concurrent.inst_gran
+            Concurrent.inst_root].
         + intros p Hp;
             apply Concurrent.Reduction.mem_concurrentResolution in Hp.
           exact (embedPkg_mem_reduceReal g p R D Th (Hsub _ Hp)).
@@ -623,6 +626,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       intros R D Th g r S pi Hres.
       destruct Hres as [Hconc Hpsat].
       destruct Hconc as [Hsub Hroot Hpc Hpif Hvg Hps].
+      cbn [Concurrent.inst_real Concurrent.inst_deps Concurrent.inst_gran
+        Concurrent.inst_root] in *.
       constructor.
       - intros q Hq; apply mem_reduceReal; apply mem_coreResolution in Hq.
         destruct Hq as [n v Hnv | n v m vs u HD Hnv Hmu Hu Hpi];
@@ -697,7 +702,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
     Qed.
 
     Theorem peer_retraction : forall R D Th g r S pi,
-        IsResolution R D Th g r S pi -> Concurrent.ParentDependency D pi ->
+        IsResolution R D Th g r S pi ->
+        Concurrent.ParentDependency (Concurrent.MkInst R D g r) pi ->
         Concurrent.Reduction.concurrentResolution g
           (coreResolution D g S pi) = S /\
         parents D g (coreResolution D g S pi) = pi.
@@ -1100,7 +1106,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       Qed.
 
       Theorem peer_lift_reduce_resolution_iff : forall R D Th g r S pi,
-          Concurrent.ParentDependency D pi ->
+          Concurrent.ParentDependency (Concurrent.MkInst R D g r) pi ->
           (let '(R', D', Th') := normalForm (R, D, Th) in
            IsResolution R' D' Th' g r S pi) <->
           IsResolution R D Th g r S pi.

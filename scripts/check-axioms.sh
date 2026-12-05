@@ -122,6 +122,7 @@ Concurrent.Reduction.concurrentResolution
 Concurrent.Reduction.concurrent_completeness
 Concurrent.Reduction.concurrent_retraction
 Concurrent.Reduction.concurrent_soundness
+Concurrent.Reduction.reduce
 Concurrent.Reduction.reduceDeps
 Concurrent.Reduction.reduceDepsDirect
 Concurrent.Reduction.reduceDepsEmpty

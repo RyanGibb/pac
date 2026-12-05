@@ -56,7 +56,8 @@ Module Visibility (N V : UsualOrderedType).
       (R : PackageSet.t) (D : Source.DependencyRel.t)
         (pub : PublicDependencyRel.t) (r : Package.t)
       (S : PackageSet.t) (pi : ParentRel.t) : Prop :=
-    { res_concurrent : Concurrent.IsResolution R D (fun v => v) r S pi
+    { res_concurrent :
+        Concurrent.IsResolution (Concurrent.MkInst R D (fun v => v) r) S pi
     ; res_version_visibility :
         forall p, PackageSet.In p S ->
         forall (n : N.t) (v v' : V.t),
@@ -1290,6 +1291,8 @@ Module Visibility (N V : UsualOrderedType).
       intros R D pub r S pi Hres.
       destruct Hres as [Hconc Hvv].
       destruct Hconc as [Hsub Hroot Hpc Hpif Hvg Hps].
+      cbn [Concurrent.inst_real Concurrent.inst_deps Concurrent.inst_gran
+        Concurrent.inst_root] in *.
       constructor.
       - intros p Hp; apply mem_coreResolution in Hp; apply mem_reduceReal.
         destruct Hp; econstructor; try apply Hsub; eassumption.
@@ -1388,7 +1391,8 @@ Module Visibility (N V : UsualOrderedType).
 
     Theorem visibility_retraction : forall R D pub r S pi,
         IsResolution R D pub r S pi -> OriginVisibility D pub r S pi ->
-        Concurrent.ParentDependency D pi ->
+        Concurrent.ParentDependency (Concurrent.MkInst R D (fun v => v) r)
+          pi ->
         visibilityResolution R D pub r (coreResolution R D pub r S pi) = S /\
         parents R D pub r (coreResolution R D pub r S pi) = pi.
     Proof.
@@ -1400,7 +1404,7 @@ Module Visibility (N V : UsualOrderedType).
         rewrite (parents_coreResolution_iff R D pub r S pi Hres).
         split; [intros [H _]; exact H | intro H].
         split; [exact H | split; [exact (Hdep _ _ _ _ H) | apply Hvis]].
-        exact (proj2 (Concurrent.res_parent_subset _ _ _ _ _ _
+        exact (proj2 (Concurrent.res_parent_subset _ _ _
                         (res_concurrent _ _ _ _ _ _ Hres) _ _ H)).
     Qed.
 
@@ -2165,11 +2169,14 @@ Module Visibility (N V : UsualOrderedType).
       Qed.
 
       Lemma normal_concurrent_iff : forall R D pub r (g : V.t -> V.t) S pi,
-          Concurrent.IsResolution R (normalDeps R D pub r) g r S pi <->
-          Concurrent.IsResolution R D g r S pi.
+          Concurrent.IsResolution
+            (Concurrent.MkInst R (normalDeps R D pub r) g r) S pi <->
+          Concurrent.IsResolution (Concurrent.MkInst R D g r) S pi.
       Proof.
         intros R D pub r g S pi; split;
-          intros [Hsub Hroot Hpc Hpif Hvg Hps]; constructor; try assumption;
+          intros [Hsub Hroot Hpc Hpif Hvg Hps]; constructor;
+          cbn [Concurrent.inst_real Concurrent.inst_deps Concurrent.inst_gran
+            Concurrent.inst_root] in *; try assumption;
           intros p Hp n vs HD; apply (Hpc p Hp n vs);
           apply (normalDeps_real R D pub r p n vs (Hsub _ Hp)); exact HD.
       Qed.
@@ -2198,8 +2205,9 @@ Module Visibility (N V : UsualOrderedType).
       Qed.
 
       Lemma inSub_closed : forall R D pub r S pi,
-          Concurrent.IsResolution R D (fun v => v) r S pi ->
-          Concurrent.ParentDependency D pi ->
+          Concurrent.IsResolution (Concurrent.MkInst R D (fun v => v) r) S pi ->
+          Concurrent.ParentDependency (Concurrent.MkInst R D (fun v => v) r)
+            pi ->
           soleOriginb R D pub r = true ->
           forall y x, InSub pub pi r y -> ParentRel.In (x, y) pi ->
             InSub pub pi r x.
@@ -2213,8 +2221,8 @@ Module Visibility (N V : UsualOrderedType).
         apply (not_priv_pub D pub (m, u) n vs); [| exact HD].
         intro Hpriv; apply Hne.
         apply (soleOriginb_true R D pub r Hs); [| exact Hpriv].
-        apply (Concurrent.res_subset _ _ _ _ _ _ Hconc).
-        exact (proj2 (Concurrent.res_parent_subset _ _ _ _ _ _ Hconc _ _ He)).
+        apply (Concurrent.res_subset _ _ _ Hconc).
+        exact (proj2 (Concurrent.res_parent_subset _ _ _ Hconc _ _ He)).
       Qed.
 
       (* Outside Origin Visibility a package's subgraph can reach r and,
@@ -2222,7 +2230,9 @@ Module Visibility (N V : UsualOrderedType).
          outside Parent Dependency a parent edge reads pub where no
          dependency is. The normal form loses both readings. *)
       Theorem visibility_lift_reduce_resolution_iff : forall R D pub r S pi,
-          OriginVisibility D pub r S pi -> Concurrent.ParentDependency D pi ->
+          OriginVisibility D pub r S pi ->
+          Concurrent.ParentDependency (Concurrent.MkInst R D (fun v => v) r)
+            pi ->
           (let '(R', D', pub', r') := normalForm (R, D, pub, r) in
            IsResolution R' D' pub' r' S pi) <-> IsResolution R D pub r S pi.
       Proof.
@@ -2249,11 +2259,11 @@ Module Visibility (N V : UsualOrderedType).
           + assert (Hrp : InSub pub pi r p).
             { destruct (Hov p Hp) as [q [[-> | [HqS Hpriv]] Hq]]; [exact Hq |].
               rewrite (soleOriginb_true R D pub r Hs q
-                         (Concurrent.res_subset _ _ _ _ _ _ Hconc _ HqS)
+                         (Concurrent.res_subset _ _ _ Hconc _ HqS)
                          Hpriv) in Hq.
               exact Hq. }
             pose proof (inSub_closed R D pub r S pi Hconc Hdep Hs) as Hcl.
-            exact (Hvv r (Concurrent.res_root_mem _ _ _ _ _ _ Hconc) n v v'
+            exact (Hvv r (Concurrent.res_root_mem _ _ _ Hconc) n v v'
                      (inSub_within _ _ _ Hcl p Hrp _ _ H1)
                      (inSub_within _ _ _ Hcl p Hrp _ _ H2)).
           + assert (Hb : forall q n v, ParentRel.In ((n, v), q) pi ->
