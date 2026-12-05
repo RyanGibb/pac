@@ -482,6 +482,7 @@ Cargo.Reduction.evalReqBy
 Cargo.Reduction.features
 Cargo.Reduction.linkRel
 Cargo.Reduction.parents
+Cargo.Reduction.reduce
 Cargo.Reduction.reduceDeps
 Cargo.Reduction.reduceReal
 Cargo.Reduction.versions

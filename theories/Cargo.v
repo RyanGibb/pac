@@ -786,6 +786,9 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
             (dependees I p))
         (reduceReal I).
 
+    Definition reduce (I : Inst) : Reduced.Inst :=
+      Reduced.MkInst (reduceReal I) (reduceDeps I) rootPkg.
+
     Lemma mem_gransOf : forall g vs v,
         Reduced.VSet.In v (gransOf g vs) <->
         exists u, VSet.In u vs /\ v = Version.WClass (g u).
@@ -1427,10 +1430,10 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
     Theorem cargo_soundness :
       forall I (S : Reduced.PackageSet.t),
         SiteFunctional (inst_slots I) ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) rootPkg) S ->
+        Reduced.IsResolution (reduce I) S ->
         IsResolution I (cargoResolution S) (features S) (parents I S).
     Proof.
+      unfold reduce.
       intros [R Sigma Df lambda support g default [n_r v_r] fs_r] S
         Hsite Hres.
       cbn [inst_slots] in Hsite.
@@ -2012,10 +2015,10 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       forall I S FS pi,
         SiteFunctional (inst_slots I) ->
         IsResolution I S FS pi ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) rootPkg)
+        Reduced.IsResolution (reduce I)
           (coreResolution I S FS pi).
     Proof.
+      unfold reduce.
       intros [R Sigma Df lambda support g default [n_r v_r] fs_r]
         S FS pi Hsite Hres.
       assert (HfsAt := fsAt_mem Hres).
@@ -2930,9 +2933,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       Reduction.SiteFunctional (inst_slots I) /\
       ParentDependency I (snd (fst x)) (snd x).
     Definition ResolutionEq := @eq Resolution.
-    Definition reduce (I : Inst) :=
-      Reduction.Reduced.MkInst (Reduction.reduceReal I)
-        (Reduction.reduceDeps I) Reduction.rootPkg.
+    Definition reduce := Reduction.reduce.
     Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
         Resolution :=
       (Reduction.cargoResolution S, Reduction.features S,
