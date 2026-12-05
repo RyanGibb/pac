@@ -997,39 +997,71 @@ Module VariableFormula (N V : UsualOrderedType)
 
     Module Lifting.
       Module FCLifting := FormulaCalculus.Reduction.Lifting.
-      Module AtomElt := PairUOT Package FormulaCalculus.PackageFormulaOT.
-      Module AtomRel := FSetUOT AtomElt.
+      Module YFacts := UOTCompareFacts Y.
 
       Definition liftReal (R' : Reduced.PackageSet.t) : PackageSet.t :=
         SOtp.filterMap tryInvPkg R'.
 
+      Module SOvd := SetOps VY V FormulaCalculus.VSet VSet.
+      Definition decodeVS (ws : FormulaCalculus.VSet.t) : VSet.t :=
+        SOvd.filterMap (fun w =>
+          match w with inl v => Some v | inr _ => None end) ws.
+
+      Module SOyd := SetOps VY Y FormulaCalculus.VSet YSet.
+      Definition decodeYS (ws : FormulaCalculus.VSet.t) : YSet.t :=
+        SOyd.filterMap (fun w =>
+          match w with inl _ => None | inr y => Some y end) ws.
+
+      (* The calculus has no false constant; m at no version serves. *)
+      Fixpoint valuesFormula (m : N.t) (x : X.t) (ys : list Y.t) : Formula :=
+        match ys with
+        | nil => FAtom m VSet.empty
+        | y :: nil => FVarCmp x OpEq y
+        | y :: ys' => FDisj (FVarCmp x OpEq y) (valuesFormula m x ys')
+        end.
+
+      Fixpoint decodeFormula (Y_x : X.t -> YSet.t) (m : N.t)
+          (chi : FormulaCalculus.Formula) : Formula :=
+        match chi with
+        | FormulaCalculus.FAtom (inl n) ws => FAtom n (decodeVS ws)
+        | FormulaCalculus.FAtom (inr x) ws =>
+            valuesFormula m x
+              (YSet.elements (YSet.inter (decodeYS ws) (Y_x x)))
+        | FormulaCalculus.FConj chiL chiR =>
+            FConj (decodeFormula Y_x m chiL) (decodeFormula Y_x m chiR)
+        | FormulaCalculus.FDisj chiL chiR =>
+            FDisj (decodeFormula Y_x m chiL) (decodeFormula Y_x m chiR)
+        | FormulaCalculus.FNeg chi' => FNeg (decodeFormula Y_x m chi')
+        end.
+
       Module SOal :=
-        SetOps FormulaCalculus.DependencyElt AtomElt
-        FormulaCalculus.DependencyRel AtomRel.
-      Definition liftAtoms (R' : Reduced.PackageSet.t)
-          (D' : Reduced.DependencyRel.t) : AtomRel.t :=
+        SetOps FormulaCalculus.DependencyElt DependencyElt
+        FormulaCalculus.DependencyRel DependencyRel.
+      Definition liftAtoms (Y_x : X.t -> YSet.t) (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) : DependencyRel.t :=
         SOal.filterMap (fun '(q, chi) =>
             match q with
-            | (inl m, inl v) => Some ((m, v), chi)
+            | (inl m, inl v) => Some ((m, v), decodeFormula Y_x m chi)
             | _ => None
             end) (FCLifting.liftAtoms R' D').
 
-      Definition lift (R' : Reduced.PackageSet.t)
-          (D' : Reduced.DependencyRel.t) : PackageSet.t * AtomRel.t :=
-        (liftReal R', liftAtoms R' D').
+      (* Y_x is an input: the one R' encodes equals it only pointwise. *)
+      Definition lift (Y_x : X.t -> YSet.t) (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) :
+          (X.t -> YSet.t) * PackageSet.t * DependencyRel.t :=
+        (Y_x, liftReal R', liftAtoms Y_x R' D').
 
-      Module SOda := SetOps DependencyElt AtomElt DependencyRel AtomRel.
-      Module SOfa :=
-        SetOps FormulaCalculus.PackageFormulaOT AtomElt
-        FormulaCalculus.PackageFormulaSet AtomRel.
-      (* At lift's type: the atoms are package formulas, without
-         variables, not this calculus's formulas. *)
+      Module SOdd :=
+        SetOps DependencyElt DependencyElt DependencyRel DependencyRel.
+      Module SOfd :=
+        SetOps FormulaCalculus.PackageFormulaOT DependencyElt
+        FormulaCalculus.PackageFormulaSet DependencyRel.
       Definition normalForm
           (I : (X.t -> YSet.t) * PackageSet.t * DependencyRel.t) :
-          PackageSet.t * AtomRel.t :=
+          (X.t -> YSet.t) * PackageSet.t * DependencyRel.t :=
         let '(Y_x, R, D) := I in
-        (R, SOda.unionMap (fun '(p, psi) =>
-              SOfa.map (fun chi => (p, chi))
+        (Y_x, R, SOdd.unionMap (fun '(p, psi) =>
+              SOfd.map (fun chi => (p, decodeFormula Y_x (fst p) chi))
                 (FCLifting.atoms (liftOracle Y_x (Source.versions R))
                    (liftFormula Y_x psi))) D).
 
@@ -1040,6 +1072,216 @@ Module VariableFormula (N V : UsualOrderedType)
         unfold liftReal.
         exact (SOtp.mem_filterMap_inv tryInvPkg embedPkg tryInvPkg_embed
                  tryInvPkg_some).
+      Qed.
+
+      Lemma mem_decodeVS : forall ws v,
+          VSet.In v (decodeVS ws) <-> FormulaCalculus.VSet.In (inl v) ws.
+      Proof.
+        intros ws v; unfold decodeVS; rewrite SOvd.mem_filterMap; split.
+        - intros [[v' | y] [Hw E]]; [| discriminate E].
+          injection E as <-; exact Hw.
+        - intro Hw; exists (inl v); split; [exact Hw | reflexivity].
+      Qed.
+
+      Lemma mem_decodeYS : forall ws y,
+          YSet.In y (decodeYS ws) <-> FormulaCalculus.VSet.In (inr y) ws.
+      Proof.
+        intros ws y; unfold decodeYS; rewrite SOyd.mem_filterMap; split.
+        - intros [[v | y'] [Hw E]]; [discriminate E |].
+          injection E as <-; exact Hw.
+        - intro Hw; exists (inr y); split; [exact Hw | reflexivity].
+      Qed.
+
+      Lemma decodeVS_liftVS : forall vs, decodeVS (liftVS vs) = vs.
+      Proof.
+        intro vs; apply VSet.ext; intro v; rewrite mem_decodeVS, mem_liftVS.
+        split; [intros [v' [Hv E]]; injection E as <-; exact Hv |].
+        intro Hv; exists v; auto.
+      Qed.
+
+      Lemma decodeVS_inter : forall ws ws',
+          decodeVS (FormulaCalculus.VSet.inter ws
+                      (liftVS (decodeVS (FormulaCalculus.VSet.inter ws ws'))))
+          = decodeVS (FormulaCalculus.VSet.inter ws ws').
+      Proof.
+        intros ws ws'; apply VSet.ext; intro v.
+        rewrite !mem_decodeVS, FormulaCalculus.VSet.inter_spec, mem_liftVS.
+        split.
+        - intros [_ [v' [Hv E]]]; injection E as ->.
+          apply mem_decodeVS in Hv; exact Hv.
+        - intro Hv; split; [exact (proj1 (proj1
+            (FormulaCalculus.VSet.inter_spec _ _ _) Hv)) |].
+          exists v; split; [apply mem_decodeVS; exact Hv | reflexivity].
+      Qed.
+
+      Lemma opEvalY_eq : forall y' y, opEvalY OpEq y' y = true <-> y' = y.
+      Proof.
+        intros y' y; unfold opEvalY, cmpOpEvalBy.
+        rewrite <- YFacts.compare_eq_iff.
+        destruct (Y.compare y' y); split; intro H; congruence.
+      Qed.
+
+      Lemma valuesFormula_cons2 : forall m x y y' ys,
+          valuesFormula m x (y :: y' :: ys) =
+          FDisj (FVarCmp x OpEq y) (valuesFormula m x (y' :: ys)).
+      Proof. reflexivity. Qed.
+
+      Lemma sat_valuesFormula : forall S sigma m x ys,
+          Satisfies S sigma (valuesFormula m x ys) <-> List.In (sigma x) ys.
+      Proof.
+        intros S sigma m x ys; induction ys as [| y ys IH].
+        - cbn [valuesFormula Satisfies List.In]; split; [| intros []].
+          intros [v [Hv _]]; exact (VSet.empty_spec Hv).
+        - destruct ys as [| y' ys].
+          + cbn [valuesFormula Satisfies]; rewrite opEvalY_eq.
+            split; [intros ->; left; reflexivity |].
+            intros [<- | []]; reflexivity.
+          + rewrite valuesFormula_cons2; cbn [Satisfies].
+            rewrite opEvalY_eq, IH; split.
+            * intros [-> | H]; [left; reflexivity | right; exact H].
+            * intros [<- | H]; [left; reflexivity | right; exact H].
+      Qed.
+
+      Lemma sat_decodeFormula : forall Y_x S sigma m chi,
+          (forall x, YSet.In (sigma x) (Y_x x)) ->
+          Satisfies S sigma (decodeFormula Y_x m chi) <->
+          FormulaCalculus.Satisfies (liftModel S sigma) chi.
+      Proof.
+        intros Y_x S sigma m chi Hs;
+          induction chi as [n ws | chiL IHL chiR IHR | chiL IHL chiR IHR
+                           | chi' IH].
+        - destruct n as [n | x]; cbn [decodeFormula].
+          + cbn [Satisfies FormulaCalculus.Satisfies]; split.
+            * intros [v [Hv HS]]; exists (inl v); split;
+                [apply mem_decodeVS; exact Hv |].
+              apply mem_liftModel_inl; exists v; auto.
+            * intros [w [Hw HS]]; apply mem_liftModel_inl in HS.
+              destruct HS as [v [-> HS]]; exists v; split; [| exact HS].
+              apply mem_decodeVS; exact Hw.
+          + rewrite sat_valuesFormula, SOyl.elements_in, YSet.inter_spec,
+              mem_decodeYS; cbn [FormulaCalculus.Satisfies]; split.
+            * intros [Hw _]; exists (inr (sigma x)); split; [exact Hw |].
+              apply mem_liftModel_inr; reflexivity.
+            * intros [w [Hw HS]]; apply mem_liftModel_inr in HS; subst w.
+              split; [exact Hw | apply Hs].
+        - cbn [decodeFormula Satisfies FormulaCalculus.Satisfies].
+          rewrite IHL, IHR; reflexivity.
+        - cbn [decodeFormula Satisfies FormulaCalculus.Satisfies].
+          rewrite IHL, IHR; reflexivity.
+        - cbn [decodeFormula Satisfies FormulaCalculus.Satisfies].
+          rewrite IH; reflexivity.
+      Qed.
+      Lemma decodeFormula_valuesFormula : forall Y_x m x ys,
+          (forall y, List.In y ys -> YSet.In y (Y_x x)) ->
+          decodeFormula Y_x m (liftFormula Y_x (valuesFormula m x ys)) =
+          valuesFormula m x ys.
+      Proof.
+        intros Y_x m x ys Hys; induction ys as [| y ys IH].
+        - cbn [valuesFormula liftFormula decodeFormula].
+          rewrite decodeVS_liftVS; reflexivity.
+        - assert (Hy : decodeFormula Y_x m (liftFormula Y_x (FVarCmp x OpEq y))
+                       = FVarCmp x OpEq y).
+          { cbn [liftFormula decodeFormula].
+            replace (YSet.inter (decodeYS (cmpVersionSet Y_x x OpEq y))
+                       (Y_x x)) with (YSet.singleton y); [reflexivity |].
+            apply YSet.ext; intro y'.
+            rewrite YSet.singleton_spec, YSet.inter_spec, mem_decodeYS,
+              mem_cmpVersionSet; split.
+            - intro E; hnf in E; subst y'.
+              assert (Hy : YSet.In y (Y_x x)) by (apply Hys; left; reflexivity).
+              split; [| exact Hy].
+              exists y; split; [exact Hy |]; split; [| reflexivity].
+              apply opEvalY_eq; reflexivity.
+            - intros [[y'' [_ [Ho E]]] _]; injection E as <-.
+              apply opEvalY_eq; exact Ho. }
+          destruct ys as [| y' ys]; [exact Hy |].
+          rewrite valuesFormula_cons2.
+          change (FDisj
+                    (decodeFormula Y_x m (liftFormula Y_x (FVarCmp x OpEq y)))
+                    (decodeFormula Y_x m
+                       (liftFormula Y_x (valuesFormula m x (y' :: ys)))) =
+                  FDisj (FVarCmp x OpEq y) (valuesFormula m x (y' :: ys))).
+          rewrite Hy, IH; [reflexivity |].
+          intros y'' H; apply Hys; right; exact H.
+      Qed.
+
+      Lemma decodeFormula_liftFormula : forall Y_x m chi,
+          decodeFormula Y_x m (liftFormula Y_x (decodeFormula Y_x m chi)) =
+          decodeFormula Y_x m chi.
+      Proof.
+        intros Y_x m chi;
+          induction chi as [n ws | chiL IHL chiR IHR | chiL IHL chiR IHR
+                           | chi' IH].
+        - destruct n as [n | x]; cbn [decodeFormula].
+          + cbn [liftFormula decodeFormula]; rewrite decodeVS_liftVS.
+            reflexivity.
+          + apply decodeFormula_valuesFormula; intros y Hy.
+            apply SOyl.elements_in, YSet.inter_spec in Hy; exact (proj2 Hy).
+        - cbn [decodeFormula liftFormula]; rewrite IHL, IHR; reflexivity.
+        - cbn [decodeFormula liftFormula]; rewrite IHL, IHR; reflexivity.
+        - cbn [decodeFormula liftFormula]; rewrite IH; reflexivity.
+      Qed.
+
+      Lemma atoms_decodeFormula_single : forall Y_x Vq m chi,
+          (exists n ws, chi = FormulaCalculus.FAtom n ws) \/
+          (exists chiL chiR, chi = FormulaCalculus.FDisj chiL chiR) ->
+          exists b,
+            FCLifting.atoms Vq (liftFormula Y_x (decodeFormula Y_x m chi)) =
+            FormulaCalculus.PackageFormulaSet.singleton b /\
+            decodeFormula Y_x m b = decodeFormula Y_x m chi.
+      Proof.
+        intros Y_x Vq m chi Hchi.
+        exists (liftFormula Y_x (decodeFormula Y_x m chi)).
+        split; [| apply decodeFormula_liftFormula].
+        destruct Hchi as [[[n | x] [ws ->]] | [chiL [chiR ->]]];
+          cbn [decodeFormula]; [reflexivity | | reflexivity].
+        destruct (YSet.elements _) as [| y [| y' ys]]; reflexivity.
+      Qed.
+
+      Lemma atoms_decodeFormula : forall Y_x R m psi,
+          let Vq := liftOracle Y_x (Source.versions R) in
+          (forall chi, FormulaCalculus.PackageFormulaSet.In chi
+             (FCLifting.atoms Vq (liftFormula Y_x psi)) ->
+           exists b,
+             FCLifting.atoms Vq (liftFormula Y_x (decodeFormula Y_x m chi)) =
+             FormulaCalculus.PackageFormulaSet.singleton b /\
+             decodeFormula Y_x m b = decodeFormula Y_x m chi) /\
+          (forall chi, FormulaCalculus.PackageFormulaSet.In chi
+             (FCLifting.atomsNeg Vq (liftFormula Y_x psi)) ->
+           exists b,
+             FCLifting.atoms Vq (liftFormula Y_x (decodeFormula Y_x m chi)) =
+             FormulaCalculus.PackageFormulaSet.singleton b /\
+             decodeFormula Y_x m b = decodeFormula Y_x m chi).
+      Proof.
+        intros Y_x R m psi Vq.
+        induction psi as [n vs | psiL [IHL1 IHL2] psiR [IHR1 IHR2]
+                         | psiL [IHL1 IHL2] psiR [IHR1 IHR2] | psi' [IH1 IH2]
+                         | x omega y];
+          cbn [liftFormula FCLifting.atoms FCLifting.atomsNeg];
+          split; intros chi Hchi;
+          rewrite ?FormulaCalculus.PackageFormulaSet.union_spec,
+            ?FormulaCalculus.PackageFormulaSet.singleton_spec in Hchi.
+        - hnf in Hchi; subst chi; apply atoms_decodeFormula_single.
+          left; do 2 eexists; reflexivity.
+        - hnf in Hchi; subst chi; cbv [Absent.hasAbsent].
+          eexists; split; [reflexivity |].
+          cbv [Absent.hasAbsent]; cbn [decodeFormula].
+          rewrite decodeVS_inter; reflexivity.
+        - destruct Hchi as [Hchi | Hchi]; [apply IHL1 | apply IHR1]; exact Hchi.
+        - hnf in Hchi; subst chi; apply atoms_decodeFormula_single.
+          right; destruct (FormulaCalculus.Reduction.negSpine
+                             (liftFormula Y_x psiR)) as [| chi chis] eqn:E.
+          + destruct (liftFormula Y_x psiR); discriminate E.
+          + do 2 eexists; reflexivity.
+        - hnf in Hchi; subst chi; apply atoms_decodeFormula_single.
+          right; do 2 eexists; reflexivity.
+        - destruct Hchi as [Hchi | Hchi]; [apply IHL2 | apply IHR2]; exact Hchi.
+        - apply IH2; exact Hchi.
+        - apply IH1; exact Hchi.
+        - hnf in Hchi; subst chi; apply atoms_decodeFormula_single.
+          left; do 2 eexists; reflexivity.
+        - hnf in Hchi; subst chi; cbv [Absent.hasAbsent].
+          apply atoms_decodeFormula_single; left; do 2 eexists; reflexivity.
       Qed.
 
       Theorem liftReal_reduceReal : forall Y_x R D,
@@ -1058,23 +1300,23 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
 
       Theorem liftAtoms_reduceDeps : forall Y_x R D,
-          liftAtoms (reduceReal Y_x R D) (reduceDeps Y_x R D) =
-          SOda.unionMap (fun '(p, psi) =>
-              SOfa.map (fun chi => (p, chi))
+          liftAtoms Y_x (reduceReal Y_x R D) (reduceDeps Y_x R D) =
+          SOdd.unionMap (fun '(p, psi) =>
+              SOfd.map (fun chi => (p, decodeFormula Y_x (fst p) chi))
                 (FCLifting.atoms (liftOracle Y_x (Source.versions R))
                    (liftFormula Y_x psi))) D.
       Proof.
-        intros Y_x R D; apply AtomRel.ext; intros [[m v] chi].
+        intros Y_x R D; apply DependencyRel.ext; intros [[m v] phi].
         assert (Ea := fun psi => proj1 (FCLifting.atoms_ext _ _ psi
                                           (versions_liftReal Y_x R))).
         unfold liftAtoms, reduceReal, reduceDeps.
         rewrite FCLifting.liftAtoms_reduceDeps, SOal.mem_filterMap,
-          SOda.mem_unionMap.
+          SOdd.mem_unionMap.
         split.
-        - intros [[q chi'] [Hin Hf]].
+        - intros [[q chi] [Hin Hf]].
           destruct q as [[m' | x] [v' | y]]; cbn beta iota in Hf;
             try discriminate Hf.
-          injection Hf as -> -> ->.
+          injection Hf as -> -> <-.
           apply FCLifting.SOda.mem_unionMap in Hin.
           destruct Hin as [[p0 psi0] [Hd Hin]].
           apply mem_liftDeps in Hd; destruct Hd as [p1 [psi [Hd E]]].
@@ -1084,9 +1326,9 @@ Module VariableFormula (N V : UsualOrderedType)
           destruct Hin as [a [Ha E]]; destruct p1 as [m1 v1].
           unfold liftPkg in E; cbn [fst snd] in E; injection E as -> -> ->.
           exists ((m1, v1), psi); split; [exact Hd |].
-          apply SOfa.mem_map; exists a; split; [| reflexivity].
+          apply SOfd.mem_map; exists a; split; [| reflexivity].
           rewrite <- Ea; exact Ha.
-        - intros [[p1 psi] [Hd Hin]]; apply SOfa.mem_map in Hin.
+        - intros [[p1 psi] [Hd Hin]]; apply SOfd.mem_map in Hin.
           destruct Hin as [a [Ha E]]; injection E as <- ->.
           exists ((inl m, inl v), a); split; [| reflexivity].
           apply FCLifting.SOda.mem_unionMap.
@@ -1097,7 +1339,7 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
 
       Theorem variable_formula_lift_reduce : forall Y_x R D,
-          lift (reduceReal Y_x R D) (reduceDeps Y_x R D) =
+          lift Y_x (reduceReal Y_x R D) (reduceDeps Y_x R D) =
           normalForm (Y_x, R, D).
       Proof.
         intros Y_x R D; unfold lift.
@@ -1127,36 +1369,60 @@ Module VariableFormula (N V : UsualOrderedType)
           exists (inr (sigma x)); intro w; apply mem_liftModel_inr.
       Qed.
 
-      Module SOaa := SetOps AtomElt AtomElt AtomRel AtomRel.
-      Theorem variable_formula_lift_reduce_idem : forall Y_x R D,
-          let '(_, A) := normalForm (Y_x, R, D) in
-          SOaa.unionMap (fun '(p, chi) =>
-              SOfa.map (fun chi' => (p, chi'))
-                (FCLifting.atoms (liftOracle Y_x (Source.versions R)) chi)) A
-          = A.
+      Theorem variable_formula_lift_reduce_resolution_iff :
+          forall Y_x R D r S sigma,
+          (let '(Y_x', R', D') := normalForm (Y_x, R, D) in
+           IsResolution Y_x' R' D' r S sigma) <->
+          IsResolution Y_x R D r S sigma.
       Proof.
-        intros Y_x R D; cbn [normalForm]; set (A := SOda.unionMap _ D).
-        assert (Hfix : forall p chi, AtomRel.In (p, chi) A ->
-                  FCLifting.atoms (liftOracle Y_x (Source.versions R)) chi =
-                  FormulaCalculus.PackageFormulaSet.singleton chi).
-        { intros p chi H; subst A; apply SOda.mem_unionMap in H.
+        intros Y_x R D r S sigma; cbn [normalForm].
+        split; intros [Hsub Hroot Hclo Huniq Hs]; constructor; try assumption.
+        - intros p Hp psi Hd.
+          apply (proj2 (satisfies_iff_atoms Y_x R S sigma psi Hsub Hs)).
+          intros chi Hchi.
+          apply (sat_decodeFormula Y_x S sigma (fst p) chi Hs).
+          apply (Hclo p Hp), SOdd.mem_unionMap.
+          exists (p, psi); split; [exact Hd | cbn beta iota].
+          apply SOfd.mem_map; exists chi; auto.
+        - intros p Hp phi Hphi; apply SOdd.mem_unionMap in Hphi.
+          destruct Hphi as [[q psi] [Hd Hphi]]; cbn beta iota in Hphi.
+          apply SOfd.mem_map in Hphi; destruct Hphi as [chi [Hchi E]].
+          injection E as -> ->.
+          apply (sat_decodeFormula Y_x S sigma (fst q) chi Hs).
+          exact (proj1 (satisfies_iff_atoms Y_x R S sigma psi Hsub Hs)
+                   (Hclo q Hp psi Hd) chi Hchi).
+      Qed.
+
+      Theorem variable_formula_lift_reduce_idem : forall I,
+          normalForm (normalForm I) = normalForm I.
+      Proof.
+        intros [[Y_x R] D]; unfold normalForm; cbn beta iota; f_equal.
+        set (D' := SOdd.unionMap _ D).
+        assert (Hfix : forall p phi, DependencyRel.In (p, phi) D' ->
+                  exists b,
+                    FCLifting.atoms (liftOracle Y_x (Source.versions R))
+                      (liftFormula Y_x phi) =
+                    FormulaCalculus.PackageFormulaSet.singleton b /\
+                    decodeFormula Y_x (fst p) b = phi).
+        { intros p phi H; subst D'; apply SOdd.mem_unionMap in H.
           destruct H as [[p1 psi] [_ H]]; cbn beta iota in H.
-          apply SOfa.mem_map in H.
-          destruct H as [a1 [Ha1 E]]; injection E as E; subst a1.
-          exact (proj1 (FCLifting.atoms_atoms _ _) chi Ha1). }
-        apply AtomRel.ext; intros [p chi].
-        rewrite SOaa.mem_unionMap; split.
-        - intros [[p0 chi0] [H Hin]]; cbn beta iota in Hin.
-          rewrite (Hfix p0 chi0 H) in Hin.
-          apply SOfa.mem_map in Hin; destruct Hin as [a1 [Ha1 E]].
-          apply FormulaCalculus.PackageFormulaSet.singleton_spec in Ha1.
-          hnf in Ha1; subst a1.
-          injection E as E1 E2; subst; exact H.
-        - intro H; exists (p, chi); split; [exact H | cbn beta iota].
-          rewrite (Hfix p chi H); apply SOfa.mem_map.
-          exists chi; split;
-            [apply FormulaCalculus.PackageFormulaSet.singleton_spec |];
-            reflexivity.
+          apply SOfd.mem_map in H; destruct H as [chi [Hchi E]].
+          injection E as -> ->.
+          exact (proj1 (atoms_decodeFormula Y_x R (fst p1) psi) chi Hchi). }
+        apply DependencyRel.ext; intros [p phi].
+        rewrite SOdd.mem_unionMap; split.
+        - intros [[p0 phi0] [H Hin]]; cbn beta iota in Hin.
+          destruct (Hfix p0 phi0 H) as [b [Hb Eb]]; rewrite Hb in Hin.
+          apply SOfd.mem_map in Hin; destruct Hin as [b' [Hb' E]].
+          apply FormulaCalculus.PackageFormulaSet.singleton_spec in Hb'.
+          hnf in Hb'; subst b'.
+          injection E as -> ->; rewrite Eb; exact H.
+        - intro H; exists (p, phi); split; [exact H | cbn beta iota].
+          destruct (Hfix p phi H) as [b [Hb Eb]]; rewrite Hb.
+          apply SOfd.mem_map; exists b; split;
+            [apply FormulaCalculus.PackageFormulaSet.singleton_spec;
+             reflexivity |].
+          rewrite Eb; reflexivity.
       Qed.
     End Lifting.
   End Reduction.
