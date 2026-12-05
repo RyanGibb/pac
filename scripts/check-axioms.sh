@@ -101,9 +101,12 @@ ConflictClass.Reduction.reduceDeps
 ConflictClass.Reduction.reduceReal
 
 Concurrent.Reduction.Lifting.concurrent_lift_reduce
+Concurrent.Reduction.Lifting.concurrent_lift_reduce_idem
+Concurrent.Reduction.Lifting.concurrent_lift_reduce_resolution_iff
 Concurrent.Reduction.Lifting.lift
 Concurrent.Reduction.Lifting.liftDeps_reduceDeps
 Concurrent.Reduction.Lifting.liftReal_reduceReal
+Concurrent.Reduction.Lifting.normalForm
 Concurrent.Reduction.Locality.dependees_lookupGranular
 Concurrent.Reduction.Locality.dependees_lookupGranularGran
 Concurrent.Reduction.Locality.dependees_lookupIntermediate

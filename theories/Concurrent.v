@@ -1076,14 +1076,27 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
               rewrite decodeVS_embedVS; reflexivity.
       Qed.
 
+      Definition normalForm (I : PackageSet.t * Source.DependencyRel.t) :
+          PackageSet.t * Source.DependencyRel.t :=
+        I.
+
       Theorem concurrent_lift_reduce : forall R D g,
           Source.FunctionalInName D ->
-          lift g (reduceReal R D g) (reduceDeps D g) = (R, D).
+          lift g (reduceReal R D g) (reduceDeps D g) = normalForm (R, D).
       Proof.
-        intros R D g Hfunc; unfold lift.
+        intros R D g Hfunc; unfold lift, normalForm.
         rewrite liftReal_reduceReal, (liftDeps_reduceDeps D g Hfunc).
         reflexivity.
       Qed.
+
+      Theorem concurrent_lift_reduce_resolution_iff : forall R D g r S pi,
+          (let '(R', D') := normalForm (R, D) in
+           IsResolution R' D' g r S pi) <-> IsResolution R D g r S pi.
+      Proof. intros R D g r S pi; apply iff_refl. Qed.
+
+      Theorem concurrent_lift_reduce_idem : forall I,
+          normalForm (normalForm I) = normalForm I.
+      Proof. intro I; reflexivity. Qed.
     End Lifting.
   End Reduction.
 
