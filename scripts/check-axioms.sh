@@ -59,6 +59,7 @@ VersionFormula.Reduction.Locality.dependees_lookup
 VersionFormula.Reduction.Locality.reduce_glue
 VersionFormula.Reduction.Locality.versions_lookup
 VersionFormula.Reduction.reduce
+VersionFormula.Reduction.reduceDeps
 VersionFormula.Reduction.version_formula_correct
 
 Conflict.Reduction.Lifting.conflict_lift_reduce

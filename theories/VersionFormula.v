@@ -1,5 +1,6 @@
 From Stdlib Require Import MSets List Sorted.
 From PackageCalculus Require Import Prelude Core.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_vers.
 Create Rewrite HintDb cmp_vers.
@@ -178,15 +179,18 @@ Module VersionFormula (N V : UsualOrderedType).
   Module DependencyElt := PairUOT Package Dependee.
   Module DependencyRel := FSetUOT DependencyElt.
 
-  Record IsResolution
-      (R : PackageSet.t) (D : DependencyRel.t) (r : Package.t)
-        (S : PackageSet.t) : Prop :=
-    { res_subset : PackageSet.Subset S R
-    ; res_root_mem : PackageSet.In r S
+  Record Inst : Type := MkInst
+    { inst_real : PackageSet.t
+    ; inst_deps : DependencyRel.t
+    ; inst_root : Package.t }.
+
+  Record IsResolution (I : Inst) (S : PackageSet.t) : Prop :=
+    { res_subset : PackageSet.Subset S (inst_real I)
+    ; res_root_mem : PackageSet.In (inst_root I) S
     ; res_dep_closure :
         forall p, PackageSet.In p S ->
         forall (n : N.t) (phi : Formula),
-          DependencyRel.In (p, (n, phi)) D ->
+          DependencyRel.In (p, (n, phi)) (inst_deps I) ->
           exists v, Satisfies v phi /\ PackageSet.In (n, v) S
     ; res_version_unique : Source.VersionUnique S }.
 
@@ -194,17 +198,16 @@ Module VersionFormula (N V : UsualOrderedType).
     Module SOvd :=
       SetOps DependencyElt Source.DependencyElt DependencyRel
       Source.DependencyRel.
-    Definition reduce (R : PackageSet.t) (D : DependencyRel.t) :
-        Source.DependencyRel.t :=
+    Definition reduceDeps (I : Inst) : Source.DependencyRel.t :=
       SOvd.map (fun '(p, (m, phi)) =>
-        (p, (m, eval phi (Source.versions R m)))) D.
+        (p, (m, eval phi (Source.versions (inst_real I) m)))) (inst_deps I).
 
-    Lemma mem_reduce : forall R D (p : Package.t) (n : N.t) (vs : VSet.t),
-        Source.DependencyRel.In (p, (n, vs)) (reduce R D) <->
-        exists phi, DependencyRel.In (p, (n, phi)) D /\ vs =
-          eval phi (Source.versions R n).
+    Lemma mem_reduceDeps : forall I (p : Package.t) (n : N.t) (vs : VSet.t),
+        Source.DependencyRel.In (p, (n, vs)) (reduceDeps I) <->
+        exists phi, DependencyRel.In (p, (n, phi)) (inst_deps I) /\ vs =
+          eval phi (Source.versions (inst_real I) n).
     Proof.
-      intros R D p n vs; unfold reduce; rewrite SOvd.mem_map.
+      intros I p n vs; unfold reduceDeps; rewrite SOvd.mem_map.
       split.
       - intros [[q [m phi]] [HeD He]]; cbn beta iota in He.
         injection He as -> -> ->.
@@ -213,18 +216,23 @@ Module VersionFormula (N V : UsualOrderedType).
         exists (p, (n, phi)); split; [exact HD | reflexivity].
     Qed.
 
-    Theorem version_formula_correct : forall R D r S,
-        Source.IsResolution
-          (Source.MkInst R (reduce R D) r) S <-> IsResolution R D r S.
+    Definition reduce (I : Inst) : Source.Inst :=
+      Source.MkInst (inst_real I) (reduceDeps I) (inst_root I).
+
+    Theorem version_formula_correct : forall I S,
+        Source.IsResolution (reduce I) S <-> IsResolution I S.
     Proof.
-      intros R D r S; split; intros [Hsub Hroot Hdep Huniq]; constructor;
+      intros I S; unfold reduce;
+        split; intros [Hsub Hroot Hdep Huniq]; constructor;
+        cbn [Source.inst_real Source.inst_deps Source.inst_root] in *;
         try assumption.
       - intros p Hp m phi HD.
-        destruct (Hdep p Hp m (eval phi (Source.versions R m))) as [v [Hv HvS]].
-        + apply mem_reduce; exists phi; split; [exact HD | reflexivity].
+        destruct (Hdep p Hp m (eval phi (Source.versions (inst_real I) m)))
+          as [v [Hv HvS]].
+        + apply mem_reduceDeps; exists phi; split; [exact HD | reflexivity].
         + apply mem_eval in Hv; exists v; split; [apply Hv | exact HvS].
       - intros p Hp m vs Hmem.
-        apply mem_reduce in Hmem; destruct Hmem as [phi [HD ->]].
+        apply mem_reduceDeps in Hmem; destruct Hmem as [phi [HD ->]].
         destruct (Hdep p Hp m phi HD) as [v [Hv HvS]].
         exists v; split; [| exact HvS].
         apply mem_eval; split; [| exact Hv].
@@ -237,11 +245,19 @@ Module VersionFormula (N V : UsualOrderedType).
         DependencyRel.
       Module DependencyRelKeys := RelKeys N DependencyElt DependencyRel.
       Module PackageSetPreimage := Preimage Package PackageSet.
+      Module PackageSetFibred := FibredRel N V Package PackageSet.
 
       Definition realPreimage (R : PackageSet.t) (Dp : DependencyRel.t) :
           PackageSet.t :=
         PackageSetPreimage.preimage fst
           (DependencyRelKeys.hasKey DependencyRelFibred.node Dp) R.
+
+      Definition pkgSubInst (I : Inst) (p : Package.t) : Inst :=
+        {| inst_real :=
+             realPreimage (inst_real I)
+               (DependencyRelFibred.tailFibre (inst_deps I) p)
+         ; inst_deps := DependencyRelFibred.tailFibre (inst_deps I) p
+         ; inst_root := inst_root I |}.
 
       Lemma versions_realPreimage : forall R Dp n,
           (exists q phi, DependencyRel.In (q, (n, phi)) Dp) ->
@@ -258,23 +274,25 @@ Module VersionFormula (N V : UsualOrderedType).
           exists (q, (m, phi)); split; [exact He | reflexivity].
       Qed.
 
-      Lemma dependees_fibre : forall R D (p : Package.t),
-          Source.dependees (reduce R D) p =
-          Source.dependees (reduce R (DependencyRelFibred.tailFibre D p)) p.
+      Lemma dependees_fibre : forall R D r (p : Package.t),
+          Source.dependees (reduceDeps (MkInst R D r)) p =
+          Source.dependees
+            (reduceDeps (MkInst R (DependencyRelFibred.tailFibre D p) r)) p.
       Proof.
-        intros R D p; apply Source.dependees_ext; intros [n vs];
-          rewrite !mem_reduce.
+        intros R D r p; apply Source.dependees_ext; intros [n vs];
+          rewrite !mem_reduceDeps; cbn [inst_real inst_deps].
         split; intros [phi [HD ->]]; exists phi; split; try reflexivity.
         - apply DependencyRelFibred.mem_tailFibre; split;
             [exact HD | reflexivity].
         - exact (DependencyRelFibred.tailFibre_subset _ _ _ HD).
       Qed.
 
-      Lemma reduce_realPreimage : forall R Dp,
-          reduce (realPreimage R Dp) Dp = reduce R Dp.
+      Lemma reduce_realPreimage : forall R Dp r,
+          reduceDeps (MkInst (realPreimage R Dp) Dp r) =
+          reduceDeps (MkInst R Dp r).
       Proof.
-        intros R Dp; apply Source.DependencyRel.ext; intros [q [n vs]].
-        rewrite !mem_reduce.
+        intros R Dp r; apply Source.DependencyRel.ext; intros [q [n vs]].
+        rewrite !mem_reduceDeps; cbn [inst_real inst_deps].
         split; intros [phi [HD ->]]; exists phi; split;
           [exact HD | | exact HD |];
           rewrite (versions_realPreimage R Dp n);
@@ -282,22 +300,21 @@ Module VersionFormula (N V : UsualOrderedType).
                 | exists q, phi; exact HD].
       Qed.
 
-      Module PackageSetFibred := FibredRel N V Package PackageSet.
-      Theorem versions_lookup : forall R (n : N.t),
-          Source.versions R n =
-            Source.versions (PackageSetFibred.tailFibre R n) n.
+      Theorem versions_lookup : forall I (n : N.t),
+          Source.versions (inst_real I) n =
+            Source.versions (PackageSetFibred.tailFibre (inst_real I) n) n.
       Proof.
-        intros R n; apply Source.versions_ext; intro v.
+        intros I n; apply Source.versions_ext; intro v.
         rewrite PackageSetFibred.mem_tailFibre; tauto.
       Qed.
 
-      Theorem dependees_lookup : forall R D (p : Package.t),
-        let Dp := DependencyRelFibred.tailFibre D p in
-        Source.dependees (reduce R D) p =
-        Source.dependees (reduce (realPreimage R Dp) Dp) p.
+      Theorem dependees_lookup : forall I (p : Package.t),
+        Source.dependees (reduceDeps I) p =
+        Source.dependees (reduceDeps (pkgSubInst I p)) p.
       Proof.
-        intros R D p; cbv zeta;
-          rewrite reduce_realPreimage; apply dependees_fibre.
+        intros [R D r] p; unfold pkgSubInst;
+          cbn [inst_real inst_deps inst_root].
+        rewrite reduce_realPreimage; apply dependees_fibre.
       Qed.
 
       Module SOdp := SetOps DependencyElt Package DependencyRel PackageSet.
@@ -315,25 +332,25 @@ Module VersionFormula (N V : UsualOrderedType).
 
       Module SOpcd :=
         SetOps Package Source.DependencyElt PackageSet Source.DependencyRel.
-      Corollary reduce_glue : forall R D,
-          reduce R D =
-          SOpcd.unionMap
-            (fun p => reduce
-              (realPreimage R (DependencyRelFibred.tailFibre D p))
-                             (DependencyRelFibred.tailFibre D p))
-            (tails D).
+      Corollary reduce_glue : forall I,
+          reduceDeps I =
+          SOpcd.unionMap (fun p => reduceDeps (pkgSubInst I p))
+            (tails (inst_deps I)).
       Proof.
-        intros R D; apply Source.DependencyRel.ext; intros [q [n vs]].
-        rewrite SOpcd.mem_unionMap, mem_reduce.
+        intros [R D r]; apply Source.DependencyRel.ext; intros [q [n vs]].
+        unfold pkgSubInst; cbn [inst_real inst_deps inst_root].
+        rewrite SOpcd.mem_unionMap, mem_reduceDeps; cbn [inst_real inst_deps].
         split.
         - intros [phi [HD ->]].
           exists q; split; [apply mem_tails; eauto |].
-          rewrite reduce_realPreimage, mem_reduce.
+          rewrite reduce_realPreimage, mem_reduceDeps;
+            cbn [inst_real inst_deps].
           exists phi; split; [| reflexivity].
           apply DependencyRelFibred.mem_tailFibre; split;
             [exact HD | reflexivity].
         - intros [p [_ Hy]].
-          rewrite reduce_realPreimage, mem_reduce in Hy.
+          rewrite reduce_realPreimage, mem_reduceDeps in Hy;
+            cbn [inst_real inst_deps] in Hy.
           destruct Hy as [phi [Hf ->]].
           apply DependencyRelFibred.mem_tailFibre in Hf; destruct Hf as [HD _].
           exists phi; split; [exact HD | reflexivity].
@@ -386,18 +403,21 @@ Module VersionFormula (N V : UsualOrderedType).
         SOld.map (fun '(p, (m, vs)) =>
           (p, (m, rangesFormula (Source.versions R m) vs))) D.
 
-      Definition lift (R : PackageSet.t) (D' : Source.DependencyRel.t) :
-          PackageSet.t * DependencyRel.t :=
-        (R, liftDeps R D').
+      Definition lift (I' : Source.Inst) : Inst :=
+        {| inst_real := Source.inst_real I'
+         ; inst_deps := liftDeps (Source.inst_real I') (Source.inst_deps I')
+         ; inst_root := Source.inst_root I' |}.
 
       Module SOdd :=
         SetOps DependencyElt DependencyElt DependencyRel DependencyRel.
-      Definition normalForm (I : PackageSet.t * DependencyRel.t) :
-          PackageSet.t * DependencyRel.t :=
-        let '(R, D) := I in
-        (R, SOdd.map (fun '(p, (m, phi)) =>
-              (p, (m, rangesFormula (Source.versions R m)
-                        (eval phi (Source.versions R m))))) D).
+      Definition normalForm (I : Inst) : Inst :=
+        {| inst_real := inst_real I
+         ; inst_deps :=
+             SOdd.map (fun '(p, (m, phi)) =>
+               (p, (m, rangesFormula (Source.versions (inst_real I) m)
+                         (eval phi (Source.versions (inst_real I) m)))))
+               (inst_deps I)
+         ; inst_root := inst_root I |}.
 
       Module SOrr :=
         SetOps Source.DependencyElt Source.DependencyElt Source.DependencyRel
@@ -613,11 +633,15 @@ Module VersionFormula (N V : UsualOrderedType).
                    Hvs).
       Qed.
 
-      Theorem version_formula_reduce_lift : forall R D,
-          reduce R (liftDeps R D) = restrictReal R D.
+      Theorem version_formula_reduce_lift : forall I',
+          reduceDeps (lift I') =
+          restrictReal (Source.inst_real I') (Source.inst_deps I').
       Proof.
-        intros R D; apply Source.DependencyRel.ext; intros [p [n vs]].
-        rewrite mem_reduce; unfold restrictReal; rewrite SOrr.mem_map.
+        intros [R D r]; unfold lift;
+          cbn [Source.inst_real Source.inst_deps Source.inst_root].
+        apply Source.DependencyRel.ext; intros [p [n vs]].
+        rewrite mem_reduceDeps; cbn [inst_real inst_deps].
+        unfold restrictReal; rewrite SOrr.mem_map.
         split.
         - intros [phi [Hphi ->]].
           unfold liftDeps in Hphi; apply SOld.mem_map in Hphi.
@@ -640,57 +664,99 @@ Module VersionFormula (N V : UsualOrderedType).
         rewrite VSet.inter_spec, mem_eval; tauto.
       Qed.
 
-      Theorem version_formula_lift_reduce : forall R D,
-          lift R (reduce R D) = normalForm (R, D).
+      Theorem version_formula_lift_reduce : forall I,
+          lift (reduce I) = normalForm I.
       Proof.
-        intros R D; unfold lift, normalForm; cbn beta iota; f_equal.
+        intros [R D r]; unfold lift, reduce, normalForm;
+          cbn [Source.inst_real Source.inst_deps Source.inst_root
+               inst_real inst_deps inst_root].
+        f_equal.
         apply DependencyRel.ext; intros [p [n phi]].
         unfold liftDeps; rewrite SOld.mem_map, SOdd.mem_map; split.
         - intros [[q [m vs]] [Hd E]]; cbn beta iota in E.
           injection E as -> -> ->.
-          apply mem_reduce in Hd; destruct Hd as [psi [Hd ->]].
+          apply mem_reduceDeps in Hd; destruct Hd as [psi [Hd ->]].
           exists (q, (m, psi)); split; [exact Hd | reflexivity].
         - intros [[q [m psi]] [Hd E]]; cbn beta iota in E.
           injection E as -> -> ->.
           exists (q, (m, eval psi (Source.versions R m))); split;
-            [apply mem_reduce; exists psi; auto | reflexivity].
+            [apply mem_reduceDeps; exists psi; auto | reflexivity].
       Qed.
 
-      Theorem version_formula_reduce_lift_reduce : forall R D,
-          let '(R', D') := normalForm (R, D) in reduce R' D' = reduce R D.
+      Theorem version_formula_reduce_lift_reduce : forall I,
+          reduceDeps (normalForm I) = reduceDeps I.
       Proof.
-        intros R D; rewrite <- version_formula_lift_reduce; cbn [lift].
-        rewrite version_formula_reduce_lift.
+        intros [R D r]; rewrite <- version_formula_lift_reduce.
+        rewrite version_formula_reduce_lift; unfold reduce;
+          cbn [Source.inst_real Source.inst_deps].
         apply Source.DependencyRel.ext; intros [p [n vs]].
-        unfold restrictReal; rewrite SOrr.mem_map, mem_reduce; split.
+        unfold restrictReal; rewrite SOrr.mem_map, mem_reduceDeps;
+          cbn [inst_real inst_deps]; split.
         - intros [[q [m ws]] [Hd E]]; cbn beta iota in E.
           injection E as E1 E2 E3; subst.
-          apply mem_reduce in Hd; destruct Hd as [phi [Hd ->]].
+          apply mem_reduceDeps in Hd; destruct Hd as [phi [Hd ->]].
           exists phi; split; [exact Hd | apply inter_eval].
         - intros [phi [Hd ->]].
           exists (p, (n, eval phi (Source.versions R n))); split;
-            [apply mem_reduce; exists phi; auto |].
+            [apply mem_reduceDeps; exists phi; auto |].
           cbn beta iota; rewrite inter_eval; reflexivity.
+      Qed.
+
+      Lemma reduce_normalForm : forall I, reduce (normalForm I) = reduce I.
+      Proof.
+        intro I; unfold reduce; rewrite version_formula_reduce_lift_reduce.
+        destruct I; reflexivity.
       Qed.
 
       Theorem version_formula_lift_reduce_idem : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
-        intros [R D]; assert (H := version_formula_reduce_lift_reduce R D).
-        rewrite <- (version_formula_lift_reduce R D) in H |- *.
-        cbn [lift] in H; unfold lift at 1.
-        rewrite <- version_formula_lift_reduce, H; reflexivity.
+        intro I; rewrite <- (version_formula_lift_reduce (normalForm I)),
+          reduce_normalForm.
+        apply version_formula_lift_reduce.
       Qed.
 
-      Theorem version_formula_lift_reduce_resolution_iff : forall R D r S,
-          (let '(R', D') := normalForm (R, D) in IsResolution R' D' r S) <->
-          IsResolution R D r S.
+      Theorem version_formula_lift_reduce_resolution_iff : forall I S,
+          IsResolution (normalForm I) S <-> IsResolution I S.
       Proof.
-        intros R D r S; assert (H := version_formula_reduce_lift_reduce R D).
-        rewrite <- (version_formula_lift_reduce R D) in H |- *.
-        cbn [lift] in H |- *.
-        rewrite <- !version_formula_correct, H; reflexivity.
+        intros I S; rewrite <- !version_formula_correct, reduce_normalForm.
+        reflexivity.
       Qed.
     End Lifting.
   End Reduction.
+
+  Module AsReduction <: Signatures.Reduction Source.AsCalculus.
+    Definition Inst := Inst.
+    Definition Resolution := PackageSet.t.
+    Definition IsResolution := IsResolution.
+    Definition SoundnessHyp (_ : Inst) := True.
+    Definition CompletenessHyp (_ : Inst) := True.
+    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce := Reduction.reduce.
+    Definition decode (_ : Inst) (S : PackageSet.t) := S.
+    Definition encode (_ : Inst) (S : Resolution) := S.
+    Definition soundness I S (_ : SoundnessHyp I) :=
+      proj1 (Reduction.version_formula_correct I S).
+    Definition completeness I S (_ : CompletenessHyp I) :=
+      proj2 (Reduction.version_formula_correct I S).
+    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :
+        ResolutionEq (decode I (encode I S)) S :=
+      eq_refl.
+  End AsReduction.
+
+  Module AsLift <: Signatures.Lift Source.AsCalculus AsReduction.
+    Module L := Reduction.Lifting.
+    Definition LiftInput := unit.
+    Definition liftInput (_ : Inst) := tt.
+    Definition LiftReduceHyp (_ : Inst) := True.
+    Definition ResolutionIffHyp (_ : Inst) (_ : PackageSet.t) := True.
+    Definition lift (_ : LiftInput) (I' : Source.Inst) := Some (L.lift I').
+    Definition normalForm := L.normalForm.
+    Definition lift_reduce I (_ : LiftReduceHyp I) :=
+      f_equal Some (L.version_formula_lift_reduce I).
+    Definition lift_reduce_resolution_iff I S (_ : ResolutionIffHyp I S) :=
+      L.version_formula_lift_reduce_resolution_iff I S.
+    Definition lift_reduce_idem := L.version_formula_lift_reduce_idem.
+  End AsLift.
 End VersionFormula.

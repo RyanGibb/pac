@@ -128,9 +128,11 @@ Definition verD : VersionFormula.DependencyRel.t :=
   VersionFormula.DependencyRel.add ((1, 2), (1, VersionFormula.FTop))
     VersionFormula.DependencyRel.empty.
 
+Definition verI : VersionFormula.Inst := VersionFormula.MkInst verR verD (1, 2).
+
 Example versions_reduce_computes :
   VersionFormula.Source.DependencyRel.cardinal
-    (VersionFormula.Reduction.reduce verR verD) = 1.
+    (VersionFormula.Reduction.reduceDeps verI) = 1.
 Proof. reflexivity. Qed.
 
 Example versions_realPreimage_computes :
