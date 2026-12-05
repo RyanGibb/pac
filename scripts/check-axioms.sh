@@ -261,12 +261,15 @@ Virtual.Reduction.virtual_completeness
 Virtual.Reduction.virtual_retraction
 Virtual.Reduction.virtual_soundness
 
+PackageFormula.Reduction.Lifting.lift
 PackageFormula.Reduction.Lifting.liftAtoms
 PackageFormula.Reduction.Lifting.liftAtoms_reduceDeps
 PackageFormula.Reduction.Lifting.liftReal
 PackageFormula.Reduction.Lifting.liftReal_reduceReal
+PackageFormula.Reduction.Lifting.normalForm
 PackageFormula.Reduction.Lifting.package_formula_lift_reduce
 PackageFormula.Reduction.Lifting.package_formula_lift_reduce_idem
+PackageFormula.Reduction.Lifting.package_formula_lift_reduce_resolution_iff
 PackageFormula.Reduction.Lifting.satisfies_iff_atoms
 PackageFormula.Reduction.Locality.dependees_lookupAbsent
 PackageFormula.Reduction.Locality.dependees_lookupDisjunct

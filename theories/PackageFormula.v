@@ -3265,6 +3265,10 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             | _, _ => None
             end) D'.
 
+      Definition lift (R' : Reduced.PackageSet.t)
+          (D' : Reduced.DependencyRel.t) : PackageSet.t * DependencyRel.t :=
+        (liftReal R', liftAtoms R' D').
+
       Fixpoint atoms (Vq : N.t -> VSet.t) (psi : Formula) :
           PackageFormulaSet.t :=
         match psi with
@@ -3291,6 +3295,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
       Module SOda := SetOps DependencyElt DependencyElt DependencyRel
         DependencyRel.
+      Definition normalForm (I : PackageSet.t * DependencyRel.t) :
+          PackageSet.t * DependencyRel.t :=
+        let '(R, D) := I in
+        (R, SOda.unionMap (fun '(p, psi) =>
+              depEdges p (atoms (Source.versions R) psi)) D).
 
       Theorem liftReal_reduceReal : forall R D, liftReal (reduceReal R D) = R.
       Proof.
@@ -3502,13 +3511,10 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Theorem package_formula_lift_reduce : forall R D,
-          liftReal (reduceReal R D) = R /\
-          liftAtoms (reduceReal R D) (reduceDeps R D) =
-          SOda.unionMap (fun '(p, psi) =>
-              depEdges p (atoms (Source.versions R) psi)) D.
+          lift (reduceReal R D) (reduceDeps R D) = normalForm (R, D).
       Proof.
-        intros R D; split;
-          [apply liftReal_reduceReal | apply liftAtoms_reduceDeps].
+        intros R D; unfold lift.
+        rewrite liftReal_reduceReal, liftAtoms_reduceDeps; reflexivity.
       Qed.
 
       Lemma sat_unspine_negSpine : forall S psiR chi,
@@ -3639,6 +3645,39 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           intros H Hn; exact (Hn H).
       Qed.
 
+      Theorem package_formula_lift_reduce_resolution_iff : forall R D r S,
+          (forall m, NSet.In m (depNames D) ->
+             AbsentNames.hasAbsent m = false ->
+             exists u, PackageSet.In (m, u) S) ->
+          (let '(R', D') := normalForm (R, D) in IsResolution R' D' r S) <->
+          IsResolution R D r S.
+      Proof.
+        intros R D r S Htot; cbn [normalForm].
+        assert (Ht : forall p psi, DependencyRel.In (p, psi) D ->
+                  Source.VersionUnique S ->
+                  forall m, NSet.In m (fnames psi) ->
+                  AbsentNames.hasAbsent m = false ->
+                  exists u, forall u', PackageSet.In (m, u') S <-> u' = u).
+        { intros p psi Hd Huniq m Hm Ha.
+          assert (Hn : NSet.In m (depNames D))
+            by (apply mem_depNames; exists p, psi; auto).
+          destruct (Htot m Hn Ha) as [u Hu]; exists u; intro u'; split;
+            [intro H; exact (Huniq m u' u H Hu) | intros ->; exact Hu]. }
+        split; intros [Hsub Hroot Hclo Huniq]; constructor; try assumption.
+        - intros p Hp psi Hd.
+          apply (proj2 (satisfies_iff_atoms R S psi Hsub
+                          (Ht p psi Hd Huniq))).
+          intros a Ha; apply (Hclo p Hp a), SOda.mem_unionMap.
+          exists (p, psi); split; [exact Hd | cbn beta iota].
+          unfold depEdges; apply SOfd.mem_map; exists a; auto.
+        - intros p Hp a Ha; apply SOda.mem_unionMap in Ha.
+          destruct Ha as [[q psi] [Hd Ha]]; cbn beta iota in Ha.
+          unfold depEdges in Ha; apply SOfd.mem_map in Ha.
+          destruct Ha as [b [Hb E]]; injection E as -> ->.
+          exact (proj1 (satisfies_iff_atoms R S psi Hsub (Ht q psi Hd Huniq))
+                   (Hclo q Hp psi Hd) b Hb).
+      Qed.
+
       Lemma atoms_atoms : forall Vq psi,
           (forall a, PackageFormulaSet.In a (atoms Vq psi) ->
              atoms Vq a = PackageFormulaSet.singleton a) /\
@@ -3665,13 +3704,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         - apply IH1; exact Ha.
       Qed.
 
-      Theorem package_formula_lift_reduce_idem : forall R D,
-          let D' := SOda.unionMap (fun '(p, psi) =>
-              depEdges p (atoms (Source.versions R) psi)) D in
-          liftReal (reduceReal R D') = R /\
-          liftAtoms (reduceReal R D') (reduceDeps R D') = D'.
+      Theorem package_formula_lift_reduce_idem : forall I,
+          normalForm (normalForm I) = normalForm I.
       Proof.
-        intros R D D'; split; [apply liftReal_reduceReal |].
+        intros [R D]; unfold normalForm; cbn beta iota; f_equal.
+        set (D' := SOda.unionMap _ D).
         assert (Hfix : forall p a, DependencyRel.In (p, a) D' ->
                   atoms (Source.versions R) a = PackageFormulaSet.singleton a).
         { intros p a H; subst D'; apply SOda.mem_unionMap in H.
@@ -3679,7 +3716,6 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           unfold depEdges in H; apply SOfd.mem_map in H.
           destruct H as [a1 [Ha1 E]]; injection E as _ E; subst a1.
           exact (proj1 (atoms_atoms _ psi) a Ha1). }
-        rewrite liftAtoms_reduceDeps.
         apply DependencyRel.ext; intros [p a].
         rewrite SOda.mem_unionMap; split.
         - intros [[p0 a0] [H Hin]]; cbn beta iota in Hin.
