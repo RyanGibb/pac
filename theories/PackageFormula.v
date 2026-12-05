@@ -3822,15 +3822,17 @@ Module PackageFormula (N V : UsualOrderedType).
     Definition LiftInput := unit.
     Definition liftInput (_ : Inst) := tt.
     Definition RoundTripHyp (_ : Inst) := True.
-    Definition ResolutionsHyp (I : Inst) (S : PackageSet.t) :=
-      forall m, Reduction.NSet.In m (Reduction.depNames (inst_deps I)) ->
-        Absent.hasAbsent m = false -> exists u, PackageSet.In (m, u) S.
+    Definition ResolutionsHyp (_ : Inst) (_ : PackageSet.t) := True.
     Definition lift (_ : LiftInput) := L.lift.
     Definition normalForm := L.normalForm.
     Definition lift_round_trip I (_ : RoundTripHyp I) :=
       L.package_formula_lift_round_trip I.
-    Definition lift_resolutions I S (H : ResolutionsHyp I S) :=
-      L.package_formula_lift_resolutions I S H.
+    (* Every name has the absent version, so the functor's hypothesis on
+       names without one holds vacuously. *)
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      L.package_formula_lift_resolutions I S
+        (fun m _ (H : Absent.hasAbsent m = false) =>
+           False_ind _ (Bool.diff_true_false H)).
     Definition lift_idempotent := L.package_formula_lift_idempotent.
   End AsLift.
 End PackageFormula.
