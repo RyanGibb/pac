@@ -382,6 +382,11 @@ Module MultiarchDebian (N V : UsualOrderedType)
         (fun p => Debian.Reduction.depEdges p (dependees I p))
         (Debian.Reduction.reduceReal (reduceInst I)).
 
+    Definition reduce (I : Inst) : Debian.Reduction.Reduced.Inst :=
+      Debian.Reduction.Reduced.MkInst
+        (Debian.Reduction.reduceReal (reduceInst I)) (coreDeps I)
+        (Debian.Reduction.embedPkg (embedPkg (inst_root I))).
+
     Definition tryInvPkg (p : Debian.VersionFormula.Source.Package.t) :
         option Package.t :=
       match p with
@@ -857,13 +862,11 @@ Module MultiarchDebian (N V : UsualOrderedType)
     Theorem multiarch_debian_soundness : forall I S,
         (forall p, PackageSet.In p (inst_real I) ->
            List.In (parch p) Architecture.enum) ->
-        Debian.Reduction.Reduced.IsResolution
-          (Debian.Reduction.Reduced.MkInst (Debian.Reduction.reduceReal
-             (reduceInst I)) (coreDeps I) (Debian.Reduction.embedPkg (embedPkg
-             (inst_root I)))) S ->
+        Debian.Reduction.Reduced.IsResolution (reduce I) S ->
         IsResolution I
           (multiarchResolution (Debian.Reduction.debianResolution S)).
     Proof.
+      unfold reduce.
       intros I S Henum HC.
       assert (HT : Debian.IsResolution (reduceInst I)
                      (Debian.Reduction.debianResolution S)).
@@ -1005,12 +1008,10 @@ Module MultiarchDebian (N V : UsualOrderedType)
         (forall p, PackageSet.In p (inst_real I) ->
            List.In (parch p) Architecture.enum) ->
         IsResolution I S ->
-        Debian.Reduction.Reduced.IsResolution
-          (Debian.Reduction.Reduced.MkInst (Debian.Reduction.reduceReal
-             (reduceInst I)) (coreDeps I) (Debian.Reduction.embedPkg (embedPkg
-             (inst_root I))))
+        Debian.Reduction.Reduced.IsResolution (reduce I)
           (Debian.Reduction.coreResolution (reduceInst I) (coreResolution S)).
     Proof.
+      unfold reduce.
       intros I S Henum HS.
       assert (HD : Debian.IsResolution (reduceInst I) (coreResolution S)).
       { revert I S Henum HS.
@@ -2309,11 +2310,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
         List.In (parch p) Architecture.enum.
     Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
     Definition ResolutionEq := @eq Resolution.
-    Definition reduce (I : Inst) :=
-      Debian.Reduction.Reduced.MkInst
-        (Debian.Reduction.reduceReal (Reduction.reduceInst I))
-        (Reduction.coreDeps I)
-        (Debian.Reduction.embedPkg (Reduction.embedPkg (inst_root I))).
+    Definition reduce := Reduction.reduce.
     Definition decode (_ : Inst)
         (S : Debian.Reduction.Reduced.PackageSet.t) :=
       Reduction.multiarchResolution (Debian.Reduction.debianResolution S).

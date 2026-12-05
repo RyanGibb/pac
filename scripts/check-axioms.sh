@@ -394,6 +394,7 @@ MultiarchDebian.Reduction.dependees
 MultiarchDebian.Reduction.multiarch_debian_completeness
 MultiarchDebian.Reduction.multiarch_debian_retraction
 MultiarchDebian.Reduction.multiarch_debian_soundness
+MultiarchDebian.Reduction.reduce
 MultiarchDebian.Reduction.reduceAtom
 MultiarchDebian.Reduction.reduceClause
 MultiarchDebian.Reduction.reduceConf
