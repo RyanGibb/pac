@@ -781,47 +781,32 @@ module Virtual = struct
         (("F", "1"), ("E", M.VTVal "1"));
       ]
 
-  let root = R.embedPkg ("A", "1")
+  let i =
+    { M.inst_real = r; inst_deps = d; inst_prov = pi; inst_root = ("A", "1") }
+
+  let root = R.embedPkg i.M.inst_root
 
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig m ->
-          R.Reduced.versions
-            (R.reduceReal
-               (L.PackageSetFibred.tailFibre r m)
-               M.Source.DependencyRel.empty M.ProvidesRel.empty)
-            n
+      | R.Name.Orig m -> R.Reduced.versions (R.reduceReal (L.nameSubInst i m)) n
       | R.Name.Selector (q, m) ->
-          R.Reduced.versions
-            (R.reduceReal
-               (L.PackageSetFibred.tailFibre r m)
-               (L.DependencyRelFibred.endsFibre d q m)
-               (L.ProvidesRelFibred.nodeFibre pi m))
-            n)
+          R.Reduced.versions (R.reduceReal (L.selectorSubInst i q m)) n)
 
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
       | R.Name.Orig n, R.Version.Orig v ->
-          let dp = L.DependencyRelFibred.tailFibre d (n, v) in
-          R.Reduced.dependees
-            (R.reduceDeps (L.realPreimage r dp) dp (L.provPreimage pi dp))
-            p
+          R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (n, v))) p
       | R.Name.Selector (q, m), _ ->
-          R.Reduced.dependees
-            (R.reduceDeps
-               (L.PackageSetFibred.tailFibre r m)
-               (L.DependencyRelFibred.tailFibre d q)
-               (L.ProvidesRelFibred.nodeFibre pi m))
-            p
+          R.Reduced.dependees (R.reduceDeps (L.selectorPkgSubInst i q m)) p
       | R.Name.Orig _, R.Version.Provider _ -> unasked ())
 
-  let real = R.Reduced.PackageSet.elements (R.reduceReal r d pi)
+  let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
   let deps =
     rel R.Reduced.VSet.elements R.Reduced.DependencyRel.elements
-      (R.reduceDeps r d pi)
+      (R.reduceDeps i)
 
   let decode s =
     let s = R.Reduced.PackageSet.ofList s in
@@ -830,7 +815,7 @@ module Virtual = struct
       (List.map
          (fun ((m, u), (n, (p, v))) ->
            Printf.sprintf "%s %s for %s <- %s %s" m u n p v)
-         (M.ProviderRel.elements (R.providers d pi s)))
+         (M.ProviderRel.elements (R.providers i s)))
 end
 
 module Concurrent_features = struct

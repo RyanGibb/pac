@@ -256,6 +256,7 @@ Virtual.Reduction.Locality.dependees_lookupOrig
 Virtual.Reduction.Locality.dependees_lookupSelector
 Virtual.Reduction.Locality.versions_lookupOrig
 Virtual.Reduction.Locality.versions_lookupSelector
+Virtual.Reduction.reduce
 Virtual.Reduction.reduceDeps
 Virtual.Reduction.reduceReal
 Virtual.Reduction.selectorVersions

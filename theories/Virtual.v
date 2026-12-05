@@ -1,5 +1,6 @@
 From Stdlib Require Import MSets.
 From PackageCalculus Require Import Prelude Core.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_virt.
 Create Rewrite HintDb cmp_virt.
@@ -68,18 +69,24 @@ Module Virtual (N V : UsualOrderedType).
     - split; [intros _; exact I | reflexivity].
   Qed.
 
-  Record IsResolution
-      (R : PackageSet.t) (D : Source.DependencyRel.t) (Pi : ProvidesRel.t)
-      (r : Package.t) (S : PackageSet.t) (rho : ProviderRel.t) : Prop :=
-    { res_subset : PackageSet.Subset S R
-    ; res_root_mem : PackageSet.In r S
+  Record Inst : Type := MkInst
+    { inst_real : PackageSet.t
+    ; inst_deps : Source.DependencyRel.t
+    ; inst_prov : ProvidesRel.t
+    ; inst_root : Package.t }.
+
+  Record IsResolution (I : Inst) (S : PackageSet.t) (rho : ProviderRel.t) :
+      Prop :=
+    { res_subset : PackageSet.Subset S (inst_real I)
+    ; res_root_mem : PackageSet.In (inst_root I) S
     ; res_virtual_dep_closure :
         forall p, PackageSet.In p S ->
         forall (n : N.t) (vs : VSet.t),
-          Source.DependencyRel.In (p, (n, vs)) D ->
+          Source.DependencyRel.In (p, (n, vs)) (inst_deps I) ->
           (exists v, VSet.In v vs /\ PackageSet.In (n, v) S) \/
           (exists m w, PackageSet.In (m, w) S /\
-             exists v, MemTop v vs /\ ProvidesRel.In ((m, w), (n, v)) Pi /\
+             exists v, MemTop v vs /\
+               ProvidesRel.In ((m, w), (n, v)) (inst_prov I) /\
                ProviderRel.In ((m, w), (n, p)) rho)
     ; res_version_unique : Source.VersionUnique S
     ; res_provider_subset :
@@ -268,19 +275,17 @@ Module Virtual (N V : UsualOrderedType).
     Module SOdp :=
       SetOps Source.DependencyElt Reduced.Package Source.DependencyRel
       Reduced.PackageSet.
-    Definition reduceReal (R : PackageSet.t) (D : Source.DependencyRel.t)
-        (Pi : ProvidesRel.t) :
-        Reduced.PackageSet.t :=
-      Reduced.PackageSet.union (embedSet R)
+    Definition reduceReal (I : Inst) : Reduced.PackageSet.t :=
+      Reduced.PackageSet.union (embedSet (inst_real I))
         (Reduced.PackageSet.union
            (SOdp.unionMap (fun '(p, (n, vs)) =>
-                realProviderBlock Pi p n vs)
-              D)
+                realProviderBlock (inst_prov I) p n vs)
+              (inst_deps I))
            (SOdp.unionMap (fun '(p, (n, vs)) =>
-                if provb Pi n vs
-                then realDirectBlock R p n vs
+                if provb (inst_prov I) n vs
+                then realDirectBlock (inst_real I) p n vs
                 else Reduced.PackageSet.empty)
-              D)).
+              (inst_deps I))).
 
     Inductive RealSpec (R : PackageSet.t) (D : Source.DependencyRel.t)
         (Pi : ProvidesRel.t)
@@ -298,15 +303,16 @@ Module Virtual (N V : UsualOrderedType).
         PackageSet.In (n, u) R ->
         RealSpec R D Pi (Name.Selector p n, Version.Orig u).
 
-    Lemma mem_reduceReal : forall R D Pi q,
-        Reduced.PackageSet.In q (reduceReal R D Pi) <-> RealSpec R D Pi q.
+    Lemma mem_reduceReal : forall I q,
+        Reduced.PackageSet.In q (reduceReal I) <->
+        RealSpec (inst_real I) (inst_deps I) (inst_prov I) q.
     Proof.
-      intros R D Pi q; unfold reduceReal, embedSet.
+      intros I q; unfold reduceReal, embedSet.
       rewrite !Reduced.PackageSet.union_spec, SOsp.mem_map, !SOdp.mem_unionMap.
       split.
       - intros [([n v] & HR & ->) | [([p [n vs]] & HD & He)
                                    | ([p [n vs]] & HD & He)]].
-        + exact (RealOrig R D Pi n v HR).
+        + exact (RealOrig _ _ _ n v HR).
         + cbn beta iota in He; apply mem_realProviderBlock in He.
           mem_destruct; eapply RealProvider; eassumption.
         + cbn beta iota in He; apply SOdp.in_if_empty in He.
@@ -417,30 +423,29 @@ Module Virtual (N V : UsualOrderedType).
     Module SOdd :=
       SetOps Source.DependencyElt Reduced.DependencyElt Source.DependencyRel
       Reduced.DependencyRel.
-    Definition reduceDeps (R : PackageSet.t) (D : Source.DependencyRel.t)
-        (Pi : ProvidesRel.t) :
-        Reduced.DependencyRel.t :=
+    Definition reduceDeps (I : Inst) : Reduced.DependencyRel.t :=
       Reduced.DependencyRel.union
         (SOdd.filterMap (fun '(p, (n, vs)) =>
-             if provb Pi n vs then None
+             if provb (inst_prov I) n vs then None
              else Some (embedPkg p, (Name.Orig n, embedVS vs)))
-           D)
+           (inst_deps I))
         (Reduced.DependencyRel.union
            (SOdd.filterMap (fun '(p, (n, vs)) =>
-                if provb Pi n vs
+                if provb (inst_prov I) n vs
                 then Some (embedPkg p,
-                           (Name.Selector p n, selectorVersions R Pi n vs))
+                           (Name.Selector p n,
+                            selectorVersions (inst_real I) (inst_prov I) n vs))
                 else None)
-              D)
+              (inst_deps I))
            (Reduced.DependencyRel.union
               (SOdd.unionMap (fun '(p, (n, vs)) =>
-                   depsProviderBlock Pi p n vs)
-                 D)
+                   depsProviderBlock (inst_prov I) p n vs)
+                 (inst_deps I))
               (SOdd.unionMap (fun '(p, (n, vs)) =>
-                   if provb Pi n vs
-                   then depsDirectBlock R p n vs
+                   if provb (inst_prov I) n vs
+                   then depsDirectBlock (inst_real I) p n vs
                    else Reduced.DependencyRel.empty)
-                 D))).
+                 (inst_deps I)))).
 
     (* Embedded packages are written as pairs of constructors so that
        inversion can tell the four kinds of edge apart by their source. *)
@@ -471,10 +476,11 @@ Module Virtual (N V : UsualOrderedType).
           ((Name.Selector p n, Version.Orig u),
            (Name.Orig n, Reduced.VSet.singleton (Version.Orig u))).
 
-    Lemma mem_reduceDeps : forall R D Pi y,
-        Reduced.DependencyRel.In y (reduceDeps R D Pi) <-> DepsSpec R D Pi y.
+    Lemma mem_reduceDeps : forall I y,
+        Reduced.DependencyRel.In y (reduceDeps I) <->
+        DepsSpec (inst_real I) (inst_deps I) (inst_prov I) y.
     Proof.
-      intros R D Pi y; unfold reduceDeps.
+      intros I y; unfold reduceDeps.
       rewrite !Reduced.DependencyRel.union_spec, !SOdd.mem_filterMap,
         !SOdd.mem_unionMap.
       split.
@@ -482,10 +488,10 @@ Module Virtual (N V : UsualOrderedType).
                | [([[n' v] [n vs]] & HD & He)
                  | [([p [n vs]] & HD & He) | ([p [n vs]] & HD & He)]]];
           cbn beta iota in He.
-        + destruct (provb Pi n vs) eqn:Hb; [discriminate |].
+        + destruct (provb (inst_prov I) n vs) eqn:Hb; [discriminate |].
           injection He as <-; apply DepsOrig; [exact HD |].
           rewrite <- provb_iff, Hb; discriminate.
-        + destruct (provb Pi n vs) eqn:Hb; [| discriminate].
+        + destruct (provb (inst_prov I) n vs) eqn:Hb; [| discriminate].
           injection He as <-; apply provb_iff in Hb.
           apply DepsSelector; assumption.
         + apply mem_depsProviderBlock in He; mem_destruct.
@@ -496,7 +502,7 @@ Module Virtual (N V : UsualOrderedType).
       - destruct 1 as [n' v n vs HD Hb | n' v n vs HD Hb
                       | p n vs m w v HD HP Hm | p n vs u HD Hb Hu HR].
         + left; exists ((n', v), (n, vs)); split; [exact HD | cbn beta iota].
-          destruct (provb Pi n vs) eqn:Hb'; [| reflexivity].
+          destruct (provb (inst_prov I) n vs) eqn:Hb'; [| reflexivity].
           apply provb_iff in Hb'; contradiction.
         + right; left; exists ((n', v), (n, vs)).
           split; [exact HD | cbn beta iota].
@@ -509,6 +515,9 @@ Module Virtual (N V : UsualOrderedType).
           apply SOdd.in_if_empty; rewrite provb_iff.
           split; [exact Hb | apply mem_depsDirectBlock; exists u; auto].
     Qed.
+
+    Definition reduce (I : Inst) : Reduced.Inst :=
+      Reduced.MkInst (reduceReal I) (reduceDeps I) (embedPkg (inst_root I)).
 
     Definition tryInvPkg (p' : Reduced.Package.t) : option Package.t :=
       match p' with
@@ -545,11 +554,11 @@ Module Virtual (N V : UsualOrderedType).
                tryInvPkg_some).
     Qed.
 
-    Lemma embedPkg_mem_real : forall (p : Package.t) R D Pi,
-        Reduced.PackageSet.In (embedPkg p) (reduceReal R D Pi) ->
-          PackageSet.In p R.
+    Lemma embedPkg_mem_real : forall (p : Package.t) I,
+        Reduced.PackageSet.In (embedPkg p) (reduceReal I) ->
+          PackageSet.In p (inst_real I).
     Proof.
-      intros [n v] R D Pi H; apply mem_reduceReal in H.
+      intros [n v] I H; apply mem_reduceReal in H.
       cbn [embedPkg] in H; inversion H; assumption.
     Qed.
 
@@ -596,20 +605,22 @@ Module Virtual (N V : UsualOrderedType).
 
     Module SOdr :=
       SetOps Source.DependencyElt ProviderElt Source.DependencyRel ProviderRel.
-    Definition providers (D : Source.DependencyRel.t) (Pi : ProvidesRel.t)
-        (S : Reduced.PackageSet.t) : ProviderRel.t :=
-      SOdr.unionMap (fun '(p, (n, vs)) => rhoBlock Pi S p n vs) D.
+    Definition providers (I : Inst) (S : Reduced.PackageSet.t) :
+        ProviderRel.t :=
+      SOdr.unionMap (fun '(p, (n, vs)) => rhoBlock (inst_prov I) S p n vs)
+        (inst_deps I).
 
     Lemma mem_providers :
-      forall D Pi S (m : N.t) (w : V.t) (p : Package.t) (n : N.t),
-        ProviderRel.In ((m, w), (n, p)) (providers D Pi S) <->
-        exists vs, Source.DependencyRel.In (p, (n, vs)) D /\
-          exists v, MemTop v vs /\ ProvidesRel.In ((m, w), (n, v)) Pi /\
+      forall I S (m : N.t) (w : V.t) (p : Package.t) (n : N.t),
+        ProviderRel.In ((m, w), (n, p)) (providers I S) <->
+        exists vs, Source.DependencyRel.In (p, (n, vs)) (inst_deps I) /\
+          exists v, MemTop v vs /\
+            ProvidesRel.In ((m, w), (n, v)) (inst_prov I) /\
             Reduced.PackageSet.In (embedPkg p) S /\
             Reduced.PackageSet.In
               (Name.Selector p n, Version.Provider m w v) S.
     Proof.
-      intros D Pi S m w p n; unfold providers; rewrite SOdr.mem_unionMap.
+      intros I S m w p n; unfold providers; rewrite SOdr.mem_unionMap.
       split.
       - intros [[p0 [n0 vs]] [HeD He]]; cbn beta iota in He.
         apply mem_rhoBlock in He.
@@ -625,19 +636,18 @@ Module Virtual (N V : UsualOrderedType).
     Qed.
 
     Theorem virtual_soundness :
-      forall (R : PackageSet.t) (D : Source.DependencyRel.t)
-        (Pi : ProvidesRel.t)
-             (r : Package.t) (S : Reduced.PackageSet.t),
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R D Pi) (reduceDeps R D Pi) (embedPkg r))
-          S ->
-        IsResolution R D Pi r (virtualResolution S) (providers D Pi S).
+      forall I (S : Reduced.PackageSet.t),
+        Reduced.IsResolution (reduce I) S ->
+        IsResolution I (virtualResolution S) (providers I S).
     Proof.
-      intros R D Pi r S [Hsub Hroot Hdep Huniq].
+      intros I S [Hsub Hroot Hdep Huniq].
+      unfold reduce in *;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root] in *.
       assert (Hsel_emb : forall (m0 : N.t) (u0 : V.t) (p0 : Package.t)
                                 (n0 : N.t) v0 vs0,
-          Source.DependencyRel.In (p0, (n0, vs0)) D ->
-          ProvidesRel.In ((m0, u0), (n0, v0)) Pi -> MemTop v0 vs0 ->
+          Source.DependencyRel.In (p0, (n0, vs0)) (inst_deps I) ->
+          ProvidesRel.In ((m0, u0), (n0, v0)) (inst_prov I) ->
+          MemTop v0 vs0 ->
           Reduced.PackageSet.In
             (Name.Selector p0 n0, Version.Provider m0 u0 v0) S ->
           Reduced.PackageSet.In (embedPkg (m0, u0)) S).
@@ -645,23 +655,24 @@ Module Virtual (N V : UsualOrderedType).
         assert (Hd3 : Reduced.DependencyRel.In
             ((Name.Selector p0 n0, Version.Provider m0 u0 v0),
              (Name.Orig m0, Reduced.VSet.singleton (Version.Orig u0)))
-            (reduceDeps R D Pi))
+            (reduceDeps I))
           by (apply mem_reduceDeps; eapply DepsProvider; eassumption).
         destruct (Hdep _ HselS _ _ Hd3) as [w [Hw HwS]].
         apply Reduced.VSet.singleton_spec in Hw; rewrite Hw in HwS.
         exact HwS. }
       constructor.
       - intros p Hp; apply mem_virtualResolution in Hp.
-        exact (embedPkg_mem_real _ _ _ _ (Hsub _ Hp)).
+        exact (embedPkg_mem_real _ _ (Hsub _ Hp)).
       - apply mem_virtualResolution; exact Hroot.
       - intros [n' v'] Hp n vs HD.
         apply mem_virtualResolution in Hp.
-        destruct (provb Pi n vs) eqn:Hb.
+        destruct (provb (inst_prov I) n vs) eqn:Hb.
         + apply provb_iff in Hb.
           assert (Hd2 : Reduced.DependencyRel.In
               (embedPkg (n', v'),
-               (Name.Selector (n', v') n, selectorVersions R Pi n vs))
-              (reduceDeps R D Pi))
+               (Name.Selector (n', v') n,
+                selectorVersions (inst_real I) (inst_prov I) n vs))
+              (reduceDeps I))
             by (apply mem_reduceDeps; apply DepsSelector; assumption).
           destruct (Hdep _ Hp _ _ Hd2) as [u' [Hu' Hu'S]].
           apply mem_selectorVersions in Hu'.
@@ -678,7 +689,7 @@ Module Virtual (N V : UsualOrderedType).
             assert (Hd4 : Reduced.DependencyRel.In
                 ((Name.Selector (n', v') n, Version.Orig u),
                  (Name.Orig n, Reduced.VSet.singleton (Version.Orig u)))
-                (reduceDeps R D Pi))
+                (reduceDeps I))
               by (apply mem_reduceDeps; eapply DepsDirect; eassumption).
             destruct (Hdep _ Hu'S _ _ Hd4) as [w [Hw HwS]].
             apply Reduced.VSet.singleton_spec in Hw; rewrite Hw in HwS.
@@ -686,7 +697,7 @@ Module Virtual (N V : UsualOrderedType).
               [exact Hu | apply mem_virtualResolution; exact HwS].
         + assert (Hd1 : Reduced.DependencyRel.In
               (embedPkg (n', v'), (Name.Orig n, embedVS vs))
-              (reduceDeps R D Pi)).
+              (reduceDeps I)).
           { apply mem_reduceDeps; apply DepsOrig; [exact HD |].
             rewrite <- provb_iff, Hb; discriminate. }
           destruct (Hdep _ Hp _ _ Hd1) as [w [Hw HwS]].
@@ -791,14 +802,15 @@ Module Virtual (N V : UsualOrderedType).
             split; [exact Hu | apply PackageSet.mem_spec; exact HuS].
     Qed.
 
-    Definition coreResolution (D : Source.DependencyRel.t) (Pi : ProvidesRel.t)
-        (S_Pi : PackageSet.t) (rho : ProviderRel.t) : Reduced.PackageSet.t :=
+    Definition coreResolution (I : Inst) (S_Pi : PackageSet.t)
+        (rho : ProviderRel.t) : Reduced.PackageSet.t :=
       Reduced.PackageSet.union (embedSet S_Pi)
         (SOdp.filterMap (fun '(p, (n, vs)) =>
-             if andb (PackageSet.mem p S_Pi) (provb Pi n vs)
-             then Some (Name.Selector p n, chooseSelector S_Pi rho Pi p n vs)
+             if andb (PackageSet.mem p S_Pi) (provb (inst_prov I) n vs)
+             then Some (Name.Selector p n,
+                        chooseSelector S_Pi rho (inst_prov I) p n vs)
              else None)
-           D).
+           (inst_deps I)).
 
     Inductive CoreSpec (D : Source.DependencyRel.t) (Pi : ProvidesRel.t)
         (S_Pi : PackageSet.t) (rho : ProviderRel.t) :
@@ -812,15 +824,15 @@ Module Virtual (N V : UsualOrderedType).
         CoreSpec D Pi S_Pi rho
           (Name.Selector p n, chooseSelector S_Pi rho Pi p n vs).
 
-    Lemma mem_coreResolution : forall D Pi S_Pi rho (q : Reduced.Package.t),
-        Reduced.PackageSet.In q (coreResolution D Pi S_Pi rho) <->
-        CoreSpec D Pi S_Pi rho q.
+    Lemma mem_coreResolution : forall I S_Pi rho (q : Reduced.Package.t),
+        Reduced.PackageSet.In q (coreResolution I S_Pi rho) <->
+        CoreSpec (inst_deps I) (inst_prov I) S_Pi rho q.
     Proof.
-      intros D Pi S_Pi rho q; unfold coreResolution, embedSet.
+      intros I S_Pi rho q; unfold coreResolution, embedSet.
       rewrite Reduced.PackageSet.union_spec, SOsp.mem_map, SOdp.mem_filterMap.
       split.
       - intros [([n v] & HS & ->) | ([p [n vs]] & HD & He)].
-        + exact (CoreOrig D Pi S_Pi rho n v HS).
+        + exact (CoreOrig _ _ S_Pi rho n v HS).
         + cbn beta iota in He; apply if_some_iff in He.
           destruct He as [Hc <-].
           rewrite Bool.andb_true_iff, PackageSet.mem_spec, provb_iff in Hc.
@@ -832,41 +844,41 @@ Module Virtual (N V : UsualOrderedType).
             provb_iff; auto.
     Qed.
 
-    Lemma mem_coreResolution_embed : forall D Pi S_Pi rho (p : Package.t),
+    Lemma mem_coreResolution_embed : forall I S_Pi rho (p : Package.t),
         PackageSet.In p S_Pi ->
-        Reduced.PackageSet.In (embedPkg p) (coreResolution D Pi S_Pi rho).
+        Reduced.PackageSet.In (embedPkg p) (coreResolution I S_Pi rho).
     Proof.
-      intros D Pi S_Pi rho [n v] Hp.
-      apply mem_coreResolution; exact (CoreOrig D Pi S_Pi rho n v Hp).
+      intros I S_Pi rho [n v] Hp.
+      apply mem_coreResolution; exact (CoreOrig _ _ S_Pi rho n v Hp).
     Qed.
 
     Lemma mem_coreResolution_selector :
-      forall D Pi S_Pi rho (p : Package.t) n vs,
-        PackageSet.In p S_Pi -> Source.DependencyRel.In (p, (n, vs)) D ->
-          Prov Pi n vs ->
+      forall I S_Pi rho (p : Package.t) n vs,
+        PackageSet.In p S_Pi ->
+        Source.DependencyRel.In (p, (n, vs)) (inst_deps I) ->
+        Prov (inst_prov I) n vs ->
         Reduced.PackageSet.In
-          (Name.Selector p n, chooseSelector S_Pi rho Pi p n vs)
-          (coreResolution D Pi S_Pi rho).
+          (Name.Selector p n, chooseSelector S_Pi rho (inst_prov I) p n vs)
+          (coreResolution I S_Pi rho).
     Proof. intros; apply mem_coreResolution; constructor; assumption. Qed.
 
     Theorem virtual_completeness :
-      forall (R : PackageSet.t) (D : Source.DependencyRel.t)
-        (Pi : ProvidesRel.t)
-             (r : Package.t) (S_Pi : PackageSet.t) (rho : ProviderRel.t),
-        Source.FunctionalInName D ->
-        IsResolution R D Pi r S_Pi rho ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R D Pi) (reduceDeps R D Pi) (embedPkg r))
-          (coreResolution D Pi S_Pi rho).
+      forall I (S_Pi : PackageSet.t) (rho : ProviderRel.t),
+        Source.FunctionalInName (inst_deps I) ->
+        IsResolution I S_Pi rho ->
+        Reduced.IsResolution (reduce I) (coreResolution I S_Pi rho).
     Proof.
-      intros R D Pi r S_Pi rho Hfn [Hsub Hroot Hclo Huniq Hps _].
+      intros I S_Pi rho Hfn [Hsub Hroot Hclo Huniq Hps _].
       assert (Hsel : forall (p : Package.t) (n : N.t) vs,
-          PackageSet.In p S_Pi -> Source.DependencyRel.In (p, (n, vs)) D ->
+          PackageSet.In p S_Pi ->
+          Source.DependencyRel.In (p, (n, vs)) (inst_deps I) ->
           (exists m w v,
-             chooseSelector S_Pi rho Pi p n vs = Version.Provider m w v /\
+             chooseSelector S_Pi rho (inst_prov I) p n vs =
+               Version.Provider m w v /\
              PackageSet.In (m, w) S_Pi /\ MemTop v vs /\
-             ProvidesRel.In ((m, w), (n, v)) Pi) \/
-          (exists u, chooseSelector S_Pi rho Pi p n vs = Version.Orig u /\
+             ProvidesRel.In ((m, w), (n, v)) (inst_prov I)) \/
+          (exists u,
+             chooseSelector S_Pi rho (inst_prov I) p n vs = Version.Orig u /\
              VSet.In u vs /\ PackageSet.In (n, u) S_Pi)).
       { intros p n vs HpS HD.
         apply chooseSelector_spec.
@@ -875,7 +887,8 @@ Module Virtual (N V : UsualOrderedType).
         - right; exists v; split; assumption.
         - left; exists m, w; split; [exact HqS |].
           exists v; repeat split; assumption. }
-      constructor.
+      unfold reduce; constructor;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros p' Hp'; apply mem_coreResolution in Hp'; apply mem_reduceReal.
         destruct Hp' as [n v HpS | p n vs HD HpS Hb].
         + constructor; apply Hsub; exact HpS.
@@ -895,9 +908,9 @@ Module Virtual (N V : UsualOrderedType).
               [| exfalso; apply Hb; exists (m, w), v; split; assumption].
             exists (Version.Orig v); split.
             -- unfold embedVS; apply SOvv.mem_map; exists v; auto.
-            -- exact (mem_coreResolution_embed _ _ _ _ _ HvS).
+            -- exact (mem_coreResolution_embed _ _ _ _ HvS).
           * eexists; split;
-              [| exact (mem_coreResolution_selector _ _ _ _ _ _ _ HpS HD Hb)].
+              [| exact (mem_coreResolution_selector _ _ _ _ _ _ HpS HD Hb)].
             destruct (Hsel _ _ _ HpS HD)
               as [(m & w & v & -> & HmwS & Hm & HP) | (u & -> & Hu & HuS)];
               apply mem_selectorVersions;
@@ -907,8 +920,8 @@ Module Virtual (N V : UsualOrderedType).
             as [(m0 & w & v & Heqv & HmwS & _) | (u & Heqv & _ & HuS)];
             rewrite Heqv in Hd; inversion Hd; subst;
             (eexists; split; [apply SOvv.singleton_in; reflexivity |]).
-          * exact (mem_coreResolution_embed _ _ _ _ _ HmwS).
-          * exact (mem_coreResolution_embed _ _ _ _ _ HuS).
+          * exact (mem_coreResolution_embed _ _ _ _ HmwS).
+          * exact (mem_coreResolution_embed _ _ _ _ HuS).
       - intros n v v' H1 H2.
         apply mem_coreResolution in H1; apply mem_coreResolution in H2.
         inversion H1 as [n1 v1 HS1 | p1 n1 vs1 HD1 _ _]; subst;
@@ -917,24 +930,25 @@ Module Virtual (N V : UsualOrderedType).
         + rewrite (Hfn _ _ _ _ HD1 HD2); reflexivity.
     Qed.
 
-    Lemma virtualResolution_coreResolution : forall D Pi S_Pi rho,
-        virtualResolution (coreResolution D Pi S_Pi rho) = S_Pi.
+    Lemma virtualResolution_coreResolution : forall I S_Pi rho,
+        virtualResolution (coreResolution I S_Pi rho) = S_Pi.
     Proof.
-      intros D Pi S_Pi rho; apply PackageSet.ext; intros [n v].
+      intros I S_Pi rho; apply PackageSet.ext; intros [n v].
       rewrite mem_virtualResolution, mem_coreResolution; cbn [embedPkg].
       split; [intro H; inversion H; assumption | apply CoreOrig].
     Qed.
 
-    Lemma providers_coreResolution_iff : forall R D Pi r S_Pi rho,
-        IsResolution R D Pi r S_Pi rho ->
+    Lemma providers_coreResolution_iff : forall I S_Pi rho,
+        IsResolution I S_Pi rho ->
         forall m w n p,
           ProviderRel.In ((m, w), (n, p))
-            (providers D Pi (coreResolution D Pi S_Pi rho))
+            (providers I (coreResolution I S_Pi rho))
           <-> ProviderRel.In ((m, w), (n, p)) rho /\
-              exists vs, Source.DependencyRel.In (p, (n, vs)) D /\
-                exists v, MemTop v vs /\ ProvidesRel.In ((m, w), (n, v)) Pi.
+              exists vs, Source.DependencyRel.In (p, (n, vs)) (inst_deps I) /\
+                exists v, MemTop v vs /\
+                  ProvidesRel.In ((m, w), (n, v)) (inst_prov I).
     Proof.
-      intros R D Pi r S_Pi rho [_ _ _ _ Hps Hfun] m w n p.
+      intros I S_Pi rho [_ _ _ _ Hps Hfun] m w n p.
       rewrite mem_providers; split.
       - intros (vs & HD & v & Hm & HP & _ & Hsel).
         split; [| exists vs; split; [exact HD | exists v; split; assumption]].
@@ -953,29 +967,31 @@ Module Virtual (N V : UsualOrderedType).
       - intros [Hr (vs & HD & v & Hm & HP)].
         destruct (Hps _ _ _ _ Hr) as [HqS HpS].
         exists vs; split; [exact HD |].
-        assert (Hsel := mem_coreResolution_selector D Pi S_Pi rho p n vs HpS HD
+        assert (Hsel := mem_coreResolution_selector I S_Pi rho p n vs HpS HD
                           (ex_intro _ (m, w) (ex_intro _ v (conj HP Hm)))).
         unfold chooseSelector in Hsel.
-        destruct (ProvidesRel.min_elt (rhoProvides S_Pi rho Pi p n vs))
+        destruct (ProvidesRel.min_elt
+                    (rhoProvides S_Pi rho (inst_prov I) p n vs))
           as [[[m1 w1] [n1 v1]] |] eqn:H1.
         + apply ProvidesRel.min_elt_spec1, mem_rhoProvides in H1.
           destruct H1 as (HP1 & _ & -> & Hm1 & Hq).
           injection (Hfun _ _ _ _ _ _ Hq Hr) as -> ->.
           exists v1; split; [exact Hm1 | split; [exact HP1 |]].
-          split; [exact (mem_coreResolution_embed _ _ _ _ _ HpS) | exact Hsel].
+          split; [exact (mem_coreResolution_embed _ _ _ _ HpS) | exact Hsel].
         + exfalso; pose proof (ProvidesRel.min_elt_spec3 H1) as Hemp.
           apply (Hemp ((m, w), (n, v))), mem_rhoProvides; auto.
     Qed.
 
-    Theorem virtual_retraction : forall R D Pi r S_Pi rho,
-        IsResolution R D Pi r S_Pi rho -> ProviderDependency D Pi rho ->
-        virtualResolution (coreResolution D Pi S_Pi rho) = S_Pi /\
-        providers D Pi (coreResolution D Pi S_Pi rho) = rho.
+    Theorem virtual_retraction : forall I S_Pi rho,
+        IsResolution I S_Pi rho ->
+        ProviderDependency (inst_deps I) (inst_prov I) rho ->
+        virtualResolution (coreResolution I S_Pi rho) = S_Pi /\
+        providers I (coreResolution I S_Pi rho) = rho.
     Proof.
-      intros R D Pi r S_Pi rho Hres Hdep.
+      intros I S_Pi rho Hres Hdep.
       split; [apply virtualResolution_coreResolution |].
       apply ProviderRel.ext; intros [[m w] [n p]].
-      rewrite (providers_coreResolution_iff R D Pi r S_Pi rho Hres).
+      rewrite (providers_coreResolution_iff I S_Pi rho Hres).
       split;
         [intros [H _]; exact H | intro H; exact (conj H (Hdep _ _ _ _ H))].
     Qed.
@@ -1073,70 +1089,94 @@ Module Virtual (N V : UsualOrderedType).
       Qed.
 
       Module PackageSetFibred := FibredRel N V Package PackageSet.
-      Theorem versions_lookupOrig : forall R D Pi (n : N.t),
-          Reduced.versions (reduceReal R D Pi) (Name.Orig n) =
-          Reduced.versions
-            (reduceReal (PackageSetFibred.tailFibre R n)
-              Source.DependencyRel.empty
-               ProvidesRel.empty)
-            (Name.Orig n).
+
+      Definition nameSubInst (I : Inst) (n : N.t) : Inst :=
+        {| inst_real := PackageSetFibred.tailFibre (inst_real I) n
+         ; inst_deps := Source.DependencyRel.empty
+         ; inst_prov := ProvidesRel.empty
+         ; inst_root := inst_root I |}.
+
+      Definition pkgSubInst (I : Inst) (p : Package.t) : Inst :=
+        {| inst_real :=
+             realPreimage (inst_real I)
+               (DependencyRelFibred.tailFibre (inst_deps I) p)
+         ; inst_deps := DependencyRelFibred.tailFibre (inst_deps I) p
+         ; inst_prov :=
+             provPreimage (inst_prov I)
+               (DependencyRelFibred.tailFibre (inst_deps I) p)
+         ; inst_root := inst_root I |}.
+
+      Definition selectorSubInst (I : Inst) (p : Package.t) (n : N.t) :
+          Inst :=
+        {| inst_real := PackageSetFibred.tailFibre (inst_real I) n
+         ; inst_deps := DependencyRelFibred.endsFibre (inst_deps I) p n
+         ; inst_prov := ProvidesRelFibred.nodeFibre (inst_prov I) n
+         ; inst_root := inst_root I |}.
+
+      Definition selectorPkgSubInst (I : Inst) (p : Package.t) (n : N.t) :
+          Inst :=
+        {| inst_real := PackageSetFibred.tailFibre (inst_real I) n
+         ; inst_deps := DependencyRelFibred.tailFibre (inst_deps I) p
+         ; inst_prov := ProvidesRelFibred.nodeFibre (inst_prov I) n
+         ; inst_root := inst_root I |}.
+
+      Theorem versions_lookupOrig : forall I (n : N.t),
+          Reduced.versions (reduceReal I) (Name.Orig n) =
+          Reduced.versions (reduceReal (nameSubInst I n)) (Name.Orig n).
       Proof.
-        intros R D Pi n; apply Reduced.versions_ext; intro v.
+        intros I n; apply Reduced.versions_ext; intro v.
         rewrite !mem_reduceReal.
+        cbn [nameSubInst inst_real inst_deps inst_prov].
         split; intro H; inversion H as [n1 v1 HR | |]; subst; constructor.
         - apply PackageSetFibred.mem_tailFibre; split; [exact HR | reflexivity].
         - exact (PackageSetFibred.tailFibre_subset _ _ _ HR).
       Qed.
 
-      Theorem dependees_lookupOrig : forall R D Pi (p : Package.t),
-          let Dp := DependencyRelFibred.tailFibre D p in
-          Reduced.dependees (reduceDeps R D Pi) (embedPkg p) =
-          Reduced.dependees
-            (reduceDeps (realPreimage R Dp) Dp (provPreimage Pi Dp))
-            (embedPkg p).
+      Theorem dependees_lookupOrig : forall I (p : Package.t),
+          Reduced.dependees (reduceDeps I) (embedPkg p) =
+          Reduced.dependees (reduceDeps (pkgSubInst I p)) (embedPkg p).
       Proof.
-        intros R D Pi [n' v]; cbv zeta; cbn [embedPkg].
+        intros I [n' v]; cbn [embedPkg].
         assert (Hn : forall n vs,
-          Source.DependencyRel.In ((n', v), (n, vs)) D ->
-                  hasDepNameb (DependencyRelFibred.tailFibre D
+          Source.DependencyRel.In ((n', v), (n, vs)) (inst_deps I) ->
+                  hasDepNameb (DependencyRelFibred.tailFibre (inst_deps I)
                     (n', v)) n = true).
         { intros n vs HD; apply hasDepNameb_iff; exists (n', v), vs.
           apply DependencyRelFibred.mem_tailFibre; split;
             [exact HD | reflexivity]. }
         apply Reduced.dependees_ext; intros [m vs']; rewrite !mem_reduceDeps.
+        cbn [pkgSubInst inst_real inst_deps inst_prov].
         split; intro H;
           inversion H as [pn1 pv1 n vs HD Hb | pn1 pv1 n vs HD Hb | |]; subst.
         - apply DepsOrig;
             [apply DependencyRelFibred.mem_tailFibre; split;
               [exact HD | reflexivity]
             |].
-          rewrite (prov_provPreimage Pi _ n vs (Hn _ _ HD)); exact Hb.
-        - rewrite <- (selectorVersions_preimage R Pi _ n vs (Hn _ _ HD)).
+          rewrite (prov_provPreimage _ _ n vs (Hn _ _ HD)); exact Hb.
+        - rewrite <- (selectorVersions_preimage _ _ _ n vs (Hn _ _ HD)).
           apply DepsSelector;
             [apply DependencyRelFibred.mem_tailFibre; split;
               [exact HD | reflexivity]
             |].
-          apply (prov_provPreimage Pi _ n vs (Hn _ _ HD)); exact Hb.
+          apply (prov_provPreimage _ _ n vs (Hn _ _ HD)); exact Hb.
         - pose proof (DependencyRelFibred.tailFibre_subset _ _ _ HD) as HD'.
           apply DepsOrig; [exact HD' |].
-          rewrite <- (prov_provPreimage Pi _ n vs (Hn _ _ HD')).
+          rewrite <- (prov_provPreimage _ _ n vs (Hn _ _ HD')).
           exact Hb.
         - pose proof (DependencyRelFibred.tailFibre_subset _ _ _ HD) as HD'.
-          rewrite (selectorVersions_preimage R Pi _ n vs (Hn _ _ HD')).
+          rewrite (selectorVersions_preimage _ _ _ n vs (Hn _ _ HD')).
           apply DepsSelector; [exact HD' |].
-          apply (prov_provPreimage Pi _ n vs (Hn _ _ HD')); exact Hb.
+          apply (prov_provPreimage _ _ n vs (Hn _ _ HD')); exact Hb.
       Qed.
 
-      Theorem versions_lookupSelector : forall R D Pi (p : Package.t) (n : N.t),
-          Reduced.versions (reduceReal R D Pi) (Name.Selector p n) =
-          Reduced.versions
-            (reduceReal (PackageSetFibred.tailFibre R n)
-               (DependencyRelFibred.endsFibre D p n)
-                 (ProvidesRelFibred.nodeFibre Pi n))
+      Theorem versions_lookupSelector : forall I (p : Package.t) (n : N.t),
+          Reduced.versions (reduceReal I) (Name.Selector p n) =
+          Reduced.versions (reduceReal (selectorSubInst I p n))
             (Name.Selector p n).
       Proof.
-        intros R D Pi p n; apply Reduced.versions_ext; intro u'.
+        intros I p n; apply Reduced.versions_ext; intro u'.
         rewrite !mem_reduceReal.
+        cbn [selectorSubInst inst_real inst_deps inst_prov].
         split; intro H;
           inversion H as [| q n' vs m w v HD HP Hm | q n' vs u HD Hb Hu HuR];
           subst.
@@ -1160,16 +1200,14 @@ Module Virtual (N V : UsualOrderedType).
             | exact Hu | exact (PackageSetFibred.tailFibre_subset _ _ _ HuR)].
       Qed.
 
-      Theorem dependees_lookupSelector : forall R D Pi (p : Package.t) n u',
-          Reduced.dependees (reduceDeps R D Pi) (Name.Selector p n, u') =
-          Reduced.dependees
-            (reduceDeps (PackageSetFibred.tailFibre R n)
-              (DependencyRelFibred.tailFibre D p)
-                        (ProvidesRelFibred.nodeFibre Pi n))
+      Theorem dependees_lookupSelector : forall I (p : Package.t) n u',
+          Reduced.dependees (reduceDeps I) (Name.Selector p n, u') =
+          Reduced.dependees (reduceDeps (selectorPkgSubInst I p n))
             (Name.Selector p n, u').
       Proof.
-        intros R D Pi p n u'; apply Reduced.dependees_ext; intros [m' vs'];
+        intros I p n u'; apply Reduced.dependees_ext; intros [m' vs'];
           rewrite !mem_reduceDeps.
+        cbn [selectorPkgSubInst inst_real inst_deps inst_prov].
         split; intro H;
           inversion H as [| | q n' vs m w v HD HP Hm
                          | q n' vs u HD Hb Hu HuR]; subst.
@@ -1368,29 +1406,36 @@ Module Virtual (N V : UsualOrderedType).
             end)
           D'.
 
-      Definition lift (R' : Reduced.PackageSet.t)
-          (D' : Reduced.DependencyRel.t) :
-          PackageSet.t * Source.DependencyRel.t * ProvidesRel.t :=
-        (liftReal R', liftDeps D', liftProvides D').
+      Definition lift (I' : Reduced.Inst) : option Inst :=
+        match tryInvPkg (Reduced.inst_root I') with
+        | Some r =>
+            Some {| inst_real := liftReal (Reduced.inst_real I')
+                  ; inst_deps := liftDeps (Reduced.inst_deps I')
+                  ; inst_prov := liftProvides (Reduced.inst_deps I')
+                  ; inst_root := r |}
+        | None => None
+        end.
 
-      Definition normalForm
-          (I : PackageSet.t * Source.DependencyRel.t * ProvidesRel.t) :
-          PackageSet.t * Source.DependencyRel.t * ProvidesRel.t :=
-        let '(R, D, Pi) := I in
-        (R, restrictProvided R Pi D, restrictRead D Pi).
+      Definition normalForm (I : Inst) : Inst :=
+        {| inst_real := inst_real I
+         ; inst_deps :=
+             restrictProvided (inst_real I) (inst_prov I) (inst_deps I)
+         ; inst_prov := restrictRead (inst_deps I) (inst_prov I)
+         ; inst_root := inst_root I |}.
 
-      Theorem liftReal_reduceReal : forall R D Pi,
-          liftReal (reduceReal R D Pi) = R.
+      Theorem liftReal_reduceReal : forall I,
+          liftReal (reduceReal I) = inst_real I.
       Proof.
-        intros R D Pi; apply PackageSet.ext; intros [n v].
+        intro I; apply PackageSet.ext; intros [n v].
         rewrite mem_liftReal; split; [apply embedPkg_mem_real |].
-        intro H; apply mem_reduceReal; exact (RealOrig R D Pi n v H).
+        intro H; apply mem_reduceReal; exact (RealOrig _ _ _ n v H).
       Qed.
 
-      Theorem liftDeps_reduceDeps : forall R D Pi,
-          liftDeps (reduceDeps R D Pi) = restrictProvided R Pi D.
+      Theorem liftDeps_reduceDeps : forall I,
+          liftDeps (reduceDeps I) =
+          restrictProvided (inst_real I) (inst_prov I) (inst_deps I).
       Proof.
-        intros R D Pi; apply Source.DependencyRel.ext.
+        intro I; apply Source.DependencyRel.ext.
         intros [[n' v] [n vs]]; unfold liftDeps.
         rewrite SOld.mem_filterMap, mem_restrictProvided; split.
         - intros [[[[a | a b] [x | x y z]] [[c | c d] ws]] [Hy E]];
@@ -1398,16 +1443,17 @@ Module Virtual (N V : UsualOrderedType).
             injection E as <- <- <- <-; apply mem_reduceDeps in Hy.
           + inversion Hy as [a0 x0 c0 vs0 HD Hb | | |]; subst.
             exists vs0; split; [exact HD |].
-            unfold restrictVS; destruct (provb Pi c vs0) eqn:Hp;
+            unfold restrictVS; destruct (provb (inst_prov I) c vs0) eqn:Hp;
               [apply provb_iff in Hp; contradiction |].
             apply liftVS_embedVS.
           + inversion Hy as [| a0 x0 c0 vs0 HD Hb | |]; subst.
             exists vs0; split; [exact HD |].
             unfold restrictVS; apply provb_iff in Hb; rewrite Hb.
             apply liftVS_selectorVersions.
-        - intros (vs0 & HD & ->); destruct (provb Pi n vs0) eqn:Hb.
+        - intros (vs0 & HD & ->); destruct (provb (inst_prov I) n vs0) eqn:Hb.
           + exists ((Name.Orig n', Version.Orig v),
-                    (Name.Selector (n', v) n, selectorVersions R Pi n vs0)).
+                    (Name.Selector (n', v) n,
+                     selectorVersions (inst_real I) (inst_prov I) n vs0)).
             split; [apply mem_reduceDeps, DepsSelector;
                     [exact HD | apply provb_iff; exact Hb] |].
             cbn beta iota; unfold restrictVS; rewrite Hb,
@@ -1419,10 +1465,11 @@ Module Virtual (N V : UsualOrderedType).
                 reflexivity.
       Qed.
 
-      Theorem liftProvides_reduceDeps : forall R D Pi,
-          liftProvides (reduceDeps R D Pi) = restrictRead D Pi.
+      Theorem liftProvides_reduceDeps : forall I,
+          liftProvides (reduceDeps I) =
+          restrictRead (inst_deps I) (inst_prov I).
       Proof.
-        intros R D Pi; apply ProvidesRel.ext; intros [[m w] [n v]].
+        intro I; apply ProvidesRel.ext; intros [[m w] [n v]].
         unfold liftProvides; rewrite SOlp.mem_filterMap, mem_restrictRead.
         split.
         - intros [[[[a | a b] [x | x y z]] h] [Hy E]]; cbn beta iota in E;
@@ -1437,11 +1484,12 @@ Module Virtual (N V : UsualOrderedType).
           reflexivity.
       Qed.
 
-      Theorem virtual_lift_reduce : forall R D Pi,
-          lift (reduceReal R D Pi) (reduceDeps R D Pi) = normalForm (R, D, Pi).
+      Theorem virtual_lift_reduce : forall I,
+          lift (reduce I) = Some (normalForm I).
       Proof.
-        intros R D Pi; unfold lift.
-        rewrite liftReal_reduceReal, liftDeps_reduceDeps,
+        intro I; unfold lift, reduce, normalForm.
+        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
+        rewrite tryInvPkg_embed, liftReal_reduceReal, liftDeps_reduceDeps,
           liftProvides_reduceDeps.
         reflexivity.
       Qed.
@@ -1547,13 +1595,13 @@ Module Virtual (N V : UsualOrderedType).
             split; [exact (restrictVS_real _ _ _ _ _ Hu HR) | auto].
       Qed.
 
-      Theorem virtual_reduce_lift_reduce : forall R D Pi,
-          let '(R', D', Pi') := normalForm (R, D, Pi) in
-          reduceReal R' D' Pi' = reduceReal R D Pi /\
-          reduceDeps R' D' Pi' = reduceDeps R D Pi.
+      Theorem virtual_reduce_lift_reduce : forall I,
+          reduceReal (normalForm I) = reduceReal I /\
+          reduceDeps (normalForm I) = reduceDeps I.
       Proof.
-        intros R D Pi; cbn [normalForm]; split.
+        intros [R D Pi r]; split.
         - apply Reduced.PackageSet.ext; intro q; rewrite !mem_reduceReal.
+          cbn [normalForm inst_real inst_deps inst_prov].
           split; intro H.
           + destruct H as [n v HR | p n vs m w v HD HP Hm
                           | p n vs u HD Hb Hu HR].
@@ -1583,6 +1631,7 @@ Module Virtual (N V : UsualOrderedType).
                 | apply (prov_restrict R D Pi p n vs HD); exact Hb
                 | exact (restrictVS_real _ _ _ _ _ Hu HR) | exact HR].
         - apply Reduced.DependencyRel.ext; intro y; rewrite !mem_reduceDeps.
+          cbn [normalForm inst_real inst_deps inst_prov].
           split; intro H.
           + destruct H as [n' v n vs HD Hb | n' v n vs HD Hb
                           | p n vs m w v HD HP Hm | p n vs u HD Hb Hu HR].
@@ -1631,13 +1680,14 @@ Module Virtual (N V : UsualOrderedType).
                 | exact (restrictVS_real _ _ _ _ _ Hu HR) | exact HR].
       Qed.
 
-      Theorem virtual_lift_reduce_resolution_iff : forall R D Pi r S rho,
-          (let '(R', D', Pi') := normalForm (R, D, Pi) in
-           IsResolution R' D' Pi' r S rho) <-> IsResolution R D Pi r S rho.
+      Theorem virtual_lift_reduce_resolution_iff : forall I S rho,
+          IsResolution (normalForm I) S rho <-> IsResolution I S rho.
       Proof.
-        intros R D Pi r S rho; cbn [normalForm].
+        intros [R D Pi r] S rho.
         split; intros [Hsub Hroot Hclo Huniq Hps Hfun];
-          constructor; try assumption.
+          constructor;
+          cbn [normalForm inst_real inst_deps inst_prov inst_root] in *;
+          try assumption.
         - intros p Hp n vs HD.
           destruct (Hclo p Hp n (restrictVS R Pi n vs))
             as [(u & Hu & HuS) | (m & w & HqS & v & Hm & HP & Hr)].
@@ -1664,7 +1714,8 @@ Module Virtual (N V : UsualOrderedType).
       Theorem virtual_lift_reduce_idem : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
-        intros [[R D] Pi]; cbn [normalForm].
+        intros [R D Pi r]; unfold normalForm;
+          cbn [inst_real inst_deps inst_prov inst_root].
         assert (HD : restrictProvided R (restrictRead D Pi)
                        (restrictProvided R Pi D) = restrictProvided R Pi D).
         { apply Source.DependencyRel.ext; intros [p [n vs]].
@@ -1690,4 +1741,47 @@ Module Virtual (N V : UsualOrderedType).
     End Lifting.
   End Reduction.
 
+  Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
+    Definition Inst := Inst.
+    Definition Resolution := (PackageSet.t * ProviderRel.t)%type.
+    Definition IsResolution (I : Inst) (S : Resolution) :=
+      IsResolution I (fst S) (snd S).
+    Definition SoundnessHyp (_ : Inst) := True.
+    Definition CompletenessHyp (I : Inst) :=
+      Source.FunctionalInName (inst_deps I).
+    Definition RetractionHyp (I : Inst) (S : Resolution) :=
+      ProviderDependency (inst_deps I) (inst_prov I) (snd S).
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce := Reduction.reduce.
+    Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
+        Resolution :=
+      (Reduction.virtualResolution S, Reduction.providers I S).
+    Definition encode (I : Inst) (S : Resolution) :=
+      Reduction.coreResolution I (fst S) (snd S).
+    Definition soundness I S (_ : SoundnessHyp I) :=
+      Reduction.virtual_soundness I S.
+    Definition completeness I S (H : CompletenessHyp I) :=
+      Reduction.virtual_completeness I (fst S) (snd S) H.
+    Definition retraction I S (H : IsResolution I S) (H' : RetractionHyp I S) :
+        ResolutionEq (decode I (encode I S)) S :=
+      let (E1, E2) := Reduction.virtual_retraction I (fst S) (snd S) H H' in
+      eq_trans (f_equal2 pair E1 E2) (eq_sym (surjective_pairing S)).
+  End AsReduction.
+
+  Module AsLift
+      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+    Module L := Reduction.Lifting.
+    Definition LiftInput := unit.
+    Definition liftInput (_ : Inst) := tt.
+    Definition LiftReduceHyp (_ : Inst) := True.
+    Definition ResolutionIffHyp (_ : Inst) (_ : AsReduction.Resolution) :=
+      True.
+    Definition lift (_ : LiftInput) := L.lift.
+    Definition normalForm := L.normalForm.
+    Definition lift_reduce I (_ : LiftReduceHyp I) :=
+      L.virtual_lift_reduce I.
+    Definition lift_reduce_resolution_iff I S (_ : ResolutionIffHyp I S) :=
+      L.virtual_lift_reduce_resolution_iff I (fst S) (snd S).
+    Definition lift_reduce_idem := L.virtual_lift_reduce_idem.
+  End AsLift.
 End Virtual.
