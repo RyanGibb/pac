@@ -986,16 +986,6 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           rewrite CL.decodeVS_embedVS; reflexivity.
       Qed.
 
-      Theorem peer_lift_reduce : forall R D Th g,
-          GroundedIn Th D ->
-          lift g (reduceReal R D Th g) (reduceDeps D Th g) = (R, D, Th).
-      Proof.
-        intros R D Th g Hground; unfold lift.
-        rewrite liftReal_reduceReal, liftDeps_reduceDeps,
-          (liftPeer_reduceDeps D Th g Hground).
-        reflexivity.
-      Qed.
-
       Definition restrictGrounded (D : Source.DependencyRel.t)
           (Th : PeerDependencyRel.t) : PeerDependencyRel.t :=
         PeerDependencyRel.filter (fun '((o, u), (m, _)) =>
@@ -1037,11 +1027,33 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         exists vs; exact HDm.
       Qed.
 
-      Theorem peer_reduce_lift_reduce : forall R D Th g,
-          reduceReal R D (restrictGrounded D Th) g = reduceReal R D Th g /\
-          reduceDeps D (restrictGrounded D Th) g = reduceDeps D Th g.
+      Lemma restrictGrounded_grounded : forall D Th,
+          GroundedIn (restrictGrounded D Th) D.
       Proof.
-        intros R D Th g; split.
+        intros D Th o u m ws HTh.
+        apply mem_restrictGrounded in HTh; exact (proj2 HTh).
+      Qed.
+
+      Definition normalForm
+          (I : PackageSet.t * Source.DependencyRel.t * PeerDependencyRel.t) :
+          PackageSet.t * Source.DependencyRel.t * PeerDependencyRel.t :=
+        let '(R, D, Th) := I in (R, D, restrictGrounded D Th).
+
+      Theorem peer_lift_reduce_id : forall R D Th,
+          GroundedIn Th D -> normalForm (R, D, Th) = (R, D, Th).
+      Proof.
+        intros R D Th Hground; unfold normalForm; cbn beta iota; f_equal.
+        apply PeerDependencyRel.ext; intros [[o u] [m ws]].
+        rewrite mem_restrictGrounded; split; [intros [HTh _]; exact HTh |].
+        intro HTh; exact (conj HTh (Hground o u m ws HTh)).
+      Qed.
+
+      Theorem peer_reduce_lift_reduce : forall R D Th g,
+          let '(R', D', Th') := normalForm (R, D, Th) in
+          reduceReal R' D' Th' g = reduceReal R D Th g /\
+          reduceDeps D' Th' g = reduceDeps D Th g.
+      Proof.
+        intros R D Th g; unfold normalForm; cbn beta iota; split.
         - apply Reduced.PackageSet.ext; intro q; rewrite !mem_reduceReal.
           split; destruct 1 as [n v Hp | n v m vs u HD Hu
                                | n v m vs o us u ws w HDm HD Hu HTh Hw];
@@ -1065,32 +1077,34 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
                         HDm HD Hu HTh)).
       Qed.
 
-      Theorem peer_lift_reduce_nf : forall R D Th g,
+      Theorem peer_lift_reduce : forall R D Th g,
           lift g (reduceReal R D Th g) (reduceDeps D Th g) =
-          (R, D, restrictGrounded D Th).
+          normalForm (R, D, Th).
       Proof.
-        intros R D Th g.
-        destruct (peer_reduce_lift_reduce R D Th g) as [<- <-].
-        apply peer_lift_reduce; intros o u m ws HTh.
-        apply mem_restrictGrounded in HTh; exact (proj2 HTh).
+        intros R D Th g; pose proof (peer_reduce_lift_reduce R D Th g) as H.
+        unfold normalForm in H |- *; cbn beta iota in H |- *.
+        destruct H as [<- <-]; unfold lift.
+        rewrite liftReal_reduceReal, liftDeps_reduceDeps,
+          (liftPeer_reduceDeps D _ g (restrictGrounded_grounded D Th)).
+        reflexivity.
       Qed.
 
-      Theorem peer_lift_reduce_idem : forall R D Th g,
-          lift g (reduceReal R D (restrictGrounded D Th) g)
-            (reduceDeps D (restrictGrounded D Th) g) =
-          (R, D, restrictGrounded D Th).
+      Theorem peer_lift_reduce_idem : forall I,
+          normalForm (normalForm I) = normalForm I.
       Proof.
-        intros R D Th g.
-        destruct (peer_reduce_lift_reduce R D Th g) as [-> ->].
-        apply peer_lift_reduce_nf.
+        intros [[R D] Th].
+        change (normalForm (R, D, Th)) with (R, D, restrictGrounded D Th).
+        apply peer_lift_reduce_id, restrictGrounded_grounded.
       Qed.
 
       Theorem peer_lift_reduce_resolution_iff : forall R D Th g r S pi,
           Concurrent.ParentDependency D pi ->
-          IsResolution R D (restrictGrounded D Th) g r S pi <->
+          (let '(R', D', Th') := normalForm (R, D, Th) in
+           IsResolution R' D' Th' g r S pi) <->
           IsResolution R D Th g r S pi.
       Proof.
-        intros R D Th g r S pi Hdep; split; intros [Hconc Hpsat];
+        intros R D Th g r S pi Hdep; unfold normalForm; cbn beta iota.
+        split; intros [Hconc Hpsat];
           constructor; try exact Hconc.
         - intros [o u] Hp n vs HTh [n' v'] Hq us HD v Hv Hpi.
           destruct (Hdep _ _ _ _ Hq) as (us' & HDo & Hu).

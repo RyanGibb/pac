@@ -128,9 +128,10 @@ PeerDependency.Reduction.Lifting.lift
 PeerDependency.Reduction.Lifting.liftDeps_reduceDeps
 PeerDependency.Reduction.Lifting.liftPeer_reduceDeps
 PeerDependency.Reduction.Lifting.liftReal_reduceReal
+PeerDependency.Reduction.Lifting.normalForm
 PeerDependency.Reduction.Lifting.peer_lift_reduce
+PeerDependency.Reduction.Lifting.peer_lift_reduce_id
 PeerDependency.Reduction.Lifting.peer_lift_reduce_idem
-PeerDependency.Reduction.Lifting.peer_lift_reduce_nf
 PeerDependency.Reduction.Lifting.peer_lift_reduce_resolution_iff
 PeerDependency.Reduction.Lifting.peer_reduce_lift_reduce
 PeerDependency.Reduction.Locality.dependees_lookupGranular
