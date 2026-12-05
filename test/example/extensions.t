@@ -281,17 +281,17 @@ and F 1 provides E 1.  The reduction has 6 edges.
 
   $ ./extensions/extensions.exe virtual
   core: 9 packages, 6 edges
-  <(A,1),D> <B,1>
+  <(A,1),D> <B,1,1>
     -> B {1}
-  <(A,1),D> <C,1>
+  <(A,1),D> <C,1,1>
     -> C {1}
   <(A,1),E> 1
     -> E {1}
-  <(A,1),E> <F,1>
+  <(A,1),E> <F,1,1>
     -> F {1}
   A 1
-    -> <(A,1),D> {<B,1>, <C,1>}
-    -> <(A,1),E> {1, <F,1>}
+    -> <(A,1),D> {<B,1,1>, <C,1,1>}
+    -> <(A,1),E> {1, <F,1,1>}
   B 1
   C 1
   E 1

@@ -769,7 +769,9 @@ module Virtual = struct
 
   let pp_version f = function
     | R.Version.Orig v -> str f v
-    | R.Version.Provider (m, w) -> Format.fprintf f "<%s,%s>" m w
+    | R.Version.Provider (m, w, M.VTVal v) ->
+        Format.fprintf f "<%s,%s,%s>" m w v
+    | R.Version.Provider (m, w, M.VTTop) -> Format.fprintf f "<%s,%s,⊤>" m w
 
   let vs l = M.VSet.ofList l
 
