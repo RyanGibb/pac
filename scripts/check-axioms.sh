@@ -146,6 +146,7 @@ Visibility.Reduction.Lifting.lift
 Visibility.Reduction.Lifting.liftDeps_reduceDeps
 Visibility.Reduction.Lifting.liftPub_reduceDeps
 Visibility.Reduction.Lifting.liftReal_reduceReal
+Visibility.Reduction.Lifting.normalForm
 Visibility.Reduction.Lifting.visibility_lift_reduce
 Visibility.Reduction.Lifting.visibility_lift_reduce_idem
 Visibility.Reduction.Lifting.visibility_lift_reduce_resolution_iff

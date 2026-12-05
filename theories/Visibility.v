@@ -1782,6 +1782,14 @@ Module Visibility (N V : UsualOrderedType).
           cbn beta iota; apply publicb_iff in Hb; rewrite Hb; reflexivity.
       Qed.
 
+      Definition normalForm
+          (I : PackageSet.t * Source.DependencyRel.t *
+               PublicDependencyRel.t * Package.t) :
+          PackageSet.t * Source.DependencyRel.t * PublicDependencyRel.t *
+            Package.t :=
+        let '(R, D, pub, r) := I in
+        (R, normalDeps R D pub r, normalPub R D pub r, r).
+
       Definition tryInvRoot (r' : Reduced.Package.t) : option Package.t :=
         match r' with
         | (Name.Occurrence _ q, _) => Some q
@@ -2130,7 +2138,7 @@ Module Visibility (N V : UsualOrderedType).
 
       Theorem visibility_lift_reduce : forall R D pub r,
           lift (embedRoot r) (reduceReal R D pub r) (reduceDeps R D pub r) =
-          Some (R, normalDeps R D pub r, normalPub R D pub r, r).
+          Some (normalForm (R, D, pub, r)).
       Proof.
         intros R D pub r; unfold lift, embedRoot, tryInvRoot; cbn beta iota.
         rewrite liftReal_reduceReal, liftDeps_reduceDeps, liftPub_reduceDeps;
@@ -2208,10 +2216,11 @@ Module Visibility (N V : UsualOrderedType).
          dependency is. The normal form loses both readings. *)
       Theorem visibility_lift_reduce_resolution_iff : forall R D pub r S pi,
           OriginVisibility D pub r S pi -> Concurrent.ParentDependency D pi ->
-          IsResolution R (normalDeps R D pub r) (normalPub R D pub r) r S pi
-          <-> IsResolution R D pub r S pi.
+          (let '(R', D', pub', r') := normalForm (R, D, pub, r) in
+           IsResolution R' D' pub' r' S pi) <-> IsResolution R D pub r S pi.
       Proof.
-        intros R D pub r S pi Hov Hdep; split.
+        intros R D pub r S pi Hov Hdep; unfold normalForm; cbn beta iota.
+        split.
         - intros [Hconc Hvv].
           constructor;
             [exact (proj1 (normal_concurrent_iff _ _ _ _ _ _ _) Hconc) |].
@@ -2316,14 +2325,13 @@ Module Visibility (N V : UsualOrderedType).
            apply (priv_normal R D pub r p HR Hne)]; exact Hpriv.
       Qed.
 
-      Theorem visibility_lift_reduce_idem : forall R D pub r,
-          normalDeps R (normalDeps R D pub r) (normalPub R D pub r) r =
-            normalDeps R D pub r /\
-          normalPub R (normalDeps R D pub r) (normalPub R D pub r) r =
-            normalPub R D pub r.
+      Theorem visibility_lift_reduce_idem : forall I,
+          normalForm (normalForm I) = normalForm I.
       Proof.
-        intros R D pub r.
+        intros [[[R D] pub] r]; unfold normalForm; cbn beta iota.
         set (Dn := normalDeps R D pub r); set (Pn := normalPub R D pub r).
+        enough (E : normalDeps R Dn Pn r = Dn /\ normalPub R Dn Pn r = Pn)
+          by (destruct E as [-> ->]; reflexivity).
         split.
         - apply Source.DependencyRel.ext; intros [p [m vs]].
           rewrite (mem_normalDeps R Dn Pn r p m vs).
