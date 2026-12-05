@@ -331,16 +331,17 @@ Definition visD : Visibility.Source.DependencyRel.t :=
   Visibility.Source.DependencyRel.add ((1, 1), (2, Visibility.VSet.singleton 1))
     Visibility.Source.DependencyRel.empty.
 
+Definition visI : Visibility.Inst :=
+  Visibility.MkInst visR visD Visibility.PublicDependencyRel.empty (1, 1).
+
 Example visibility_reduceReal_computes :
   Visibility.Reduction.Reduced.PackageSet.cardinal
-    (Visibility.Reduction.reduceReal visR visD
-      Visibility.PublicDependencyRel.empty (1, 1)) = 4.
+    (Visibility.Reduction.reduceReal visI) = 4.
 Proof. reflexivity. Qed.
 
 Example visibility_reduceDeps_computes :
   Visibility.Reduction.Reduced.DependencyRel.cardinal
-    (Visibility.Reduction.reduceDeps visR visD
-      Visibility.PublicDependencyRel.empty (1, 1)) = 3.
+    (Visibility.Reduction.reduceDeps visI) = 3.
 Proof. reflexivity. Qed.
 
 Example visibility_sub_computes :

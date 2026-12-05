@@ -425,8 +425,10 @@ module Visibility = struct
         (("D", "1"), "E");
       ]
 
-  let rc = ("A", "1")
-  let root = R.embedRoot rc
+  let i =
+    { M.inst_real = r; inst_deps = d; inst_pub = pub; inst_root = ("A", "1") }
+
+  let root = R.embedRoot i.M.inst_root
 
   let versions n =
     R.Reduced.VSet.elements
@@ -434,42 +436,31 @@ module Visibility = struct
       | R.Name.Occurrence (m, _) -> R.embedVS (M.Source.versions r m)
       | R.Name.Intermediate (m, v, o, _) -> R.embedVS (L.depRange d (m, v) o)
       | R.Name.Agreement (m, v, o) ->
-          R.Reduced.versions
-            (R.reduceReal M.PackageSet.empty
-               (L.DependencyRelFibred.endsFibre d (m, v) o)
-               M.PublicDependencyRel.empty rc)
-            n)
+          R.Reduced.versions (R.reduceReal (L.agreementSubInst i m v o)) n)
 
   let dependees ((n, v) as p) =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match n with
       | R.Name.Occurrence (m, q) ->
           R.Reduced.dependees
-            (R.reduceDeps
-               (M.PackageSet.singleton (m, v))
-               (L.DependencyRelFibred.tailFibre d (m, v))
-               (L.PublicDependencyRelFibred.tailFibre pub (m, v))
-               q)
+            (R.reduceDeps (L.occurrencePkgSubInst i (m, v) q))
             p
       | R.Name.Intermediate (m, u, _, q) ->
           R.Reduced.dependees
-            (R.reduceDeps M.PackageSet.empty
-               (L.DependencyRelFibred.tailFibre d (m, u))
-               (L.PublicDependencyRelFibred.tailFibre pub (m, u))
-               q)
+            (R.reduceDeps (L.intermediatePkgSubInst i (m, u) q))
             p
       | R.Name.Agreement _ -> R.Reduced.DependeeSet.empty)
 
-  let real = R.Reduced.PackageSet.elements (R.reduceReal r d pub rc)
+  let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
   let deps =
     rel R.Reduced.VSet.elements R.Reduced.DependencyRel.elements
-      (R.reduceDeps r d pub rc)
+      (R.reduceDeps i)
 
   let decode s =
     let s = R.Reduced.PackageSet.ofList s in
-    pkgs (M.PackageSet.elements (R.visibilityResolution r d pub rc s));
-    parents (M.ParentRel.elements (R.parents r d pub rc s))
+    pkgs (M.PackageSet.elements (R.visibilityResolution i s));
+    parents (M.ParentRel.elements (R.parents i s))
 end
 
 module Features = struct

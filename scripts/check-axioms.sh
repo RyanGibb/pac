@@ -171,6 +171,7 @@ Visibility.Reduction.Locality.dependees_lookupOccurrence
 Visibility.Reduction.Locality.versions_lookupAgreement
 Visibility.Reduction.Locality.versions_lookupIntermediate
 Visibility.Reduction.Locality.versions_lookupOccurrence
+Visibility.Reduction.reduce
 Visibility.Reduction.reduceDeps
 Visibility.Reduction.reduceDepsIntermediateToAgreement
 Visibility.Reduction.reduceDepsIntermediateToOccurrence
