@@ -130,7 +130,10 @@ struct
         PF.DependencyRel.ofList (List.map (fun f -> (q, f)) (dependees ()))
       in
       record_deprel st (Reduction.reduceDepsBy (oracle st) d_q);
-      record_synthetic st (Reduction.reduceReal (PF.PackageSet.singleton q) d_q)
+      record_synthetic st
+        (Reduction.reduceReal
+           { PF.inst_real = PF.PackageSet.singleton q; inst_deps = d_q;
+             inst_root = q })
     end
 
   let dependees st (p : Reduced.Package.t) : Reduced.Dependee.t list =

@@ -1,5 +1,6 @@
 From Stdlib Require Import MSets List Lia.
 From PackageCalculus Require Import Prelude Core.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_pkgf.
 Create Rewrite HintDb cmp_pkgf.
@@ -162,14 +163,18 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       DependencyRel.t :=
     SOfd.map (fun psi => (q, psi)) psis.
 
-  Record IsResolution
-      (R : PackageSet.t) (D : DependencyRel.t) (r : Package.t)
-        (S : PackageSet.t) : Prop :=
-    { res_subset : PackageSet.Subset S R
-    ; res_root_mem : PackageSet.In r S
+  Record Inst : Type := MkInst
+    { inst_real : PackageSet.t
+    ; inst_deps : DependencyRel.t
+    ; inst_root : Package.t }.
+
+  Record IsResolution (I : Inst) (S : PackageSet.t) : Prop :=
+    { res_subset : PackageSet.Subset S (inst_real I)
+    ; res_root_mem : PackageSet.In (inst_root I) S
     ; res_formula_closure :
         forall p, PackageSet.In p S ->
-        forall psi : Formula, DependencyRel.In (p, psi) D -> Satisfies S psi
+        forall psi : Formula, DependencyRel.In (p, psi) (inst_deps I) ->
+          Satisfies S psi
     ; res_version_unique : Source.VersionUnique S }.
 
   Module Reduction.
@@ -432,12 +437,12 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Module SOpt := SetOps Package Reduced.Package PackageSet Reduced.PackageSet.
     Module SOet :=
       SetOps DependencyElt Reduced.Package DependencyRel Reduced.PackageSet.
-    Definition reduceReal (R : PackageSet.t) (D : DependencyRel.t) :
-        Reduced.PackageSet.t :=
-      Reduced.PackageSet.union (SOpt.map embedPkg R)
+    Definition reduceReal (I : Inst) : Reduced.PackageSet.t :=
+      Reduced.PackageSet.union (SOpt.map embedPkg (inst_real I))
         (Reduced.PackageSet.union
-           (SOet.unionMap (fun '(p, psi) => arisingPkgs (embedPkg p) psi) D)
-           (absentPkgs (instNames R D))).
+           (SOet.unionMap (fun '(p, psi) => arisingPkgs (embedPkg p) psi)
+              (inst_deps I))
+           (absentPkgs (instNames (inst_real I) (inst_deps I)))).
 
     Module SOed :=
       SetOps DependencyElt Reduced.DependencyElt DependencyRel
@@ -446,9 +451,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         Reduced.DependencyRel.t :=
       SOed.unionMap (fun '(p, psi) => encode Vq (embedPkg p) psi) D.
 
-    Definition reduceDeps (R : PackageSet.t) (D : DependencyRel.t) :
-        Reduced.DependencyRel.t :=
-      reduceDepsBy (Source.versions R) D.
+    Definition reduceDeps (I : Inst) : Reduced.DependencyRel.t :=
+      reduceDepsBy (Source.versions (inst_real I)) (inst_deps I).
 
     Lemma mem_idxSet : forall k v,
         Reduced.VSet.In v (idxSet k) <-> exists i, i < k /\ v = Version.Idx i.
@@ -533,16 +537,16 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         rewrite Ha; reflexivity.
     Qed.
 
-    Lemma mem_reduceReal : forall R D (p' : Reduced.Package.t),
-        Reduced.PackageSet.In p' (reduceReal R D) <->
-        (exists p, PackageSet.In p R /\ p' = embedPkg p) \/
-        (exists p psi, DependencyRel.In (p, psi) D /\
+    Lemma mem_reduceReal : forall I (p' : Reduced.Package.t),
+        Reduced.PackageSet.In p' (reduceReal I) <->
+        (exists p, PackageSet.In p (inst_real I) /\ p' = embedPkg p) \/
+        (exists p psi, DependencyRel.In (p, psi) (inst_deps I) /\
                      Reduced.PackageSet.In p' (arisingPkgs (embedPkg p) psi)) \/
-        (exists n, NSet.In n (instNames R D) /\
+        (exists n, NSet.In n (instNames (inst_real I) (inst_deps I)) /\
           AbsentNames.hasAbsent n = true /\
                    p' = (Name.Orig n, Version.Bot)).
     Proof.
-      intros R D p'; unfold reduceReal.
+      intros I p'; unfold reduceReal.
       rewrite !Reduced.PackageSet.union_spec, SOpt.mem_map, SOet.mem_unionMap,
         mem_absentPkgs.
       split.
@@ -565,12 +569,15 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       - intros [q [psi [Hq Hd]]]; exists (q, psi); split; [exact Hq | exact Hd].
     Qed.
 
-    Lemma mem_reduceDeps : forall R D (d : Reduced.DependencyElt.t),
-        Reduced.DependencyRel.In d (reduceDeps R D) <->
-        exists p psi, DependencyRel.In (p, psi) D /\
+    Lemma mem_reduceDeps : forall I (d : Reduced.DependencyElt.t),
+        Reduced.DependencyRel.In d (reduceDeps I) <->
+        exists p psi, DependencyRel.In (p, psi) (inst_deps I) /\
                     Reduced.DependencyRel.In d
-                      (encode (Source.versions R) (embedPkg p) psi).
-    Proof. intros R D d; apply mem_reduceDepsBy. Qed.
+                      (encode (Source.versions (inst_real I)) (embedPkg p) psi).
+    Proof. intros I d; apply mem_reduceDepsBy. Qed.
+
+    Definition reduce (I : Inst) : Reduced.Inst :=
+      Reduced.MkInst (reduceReal I) (reduceDeps I) (embedPkg (inst_root I)).
 
     Definition tryInvPkg (p' : Reduced.Package.t) : option Package.t :=
       match p' with
@@ -678,11 +685,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         discriminate.
     Qed.
 
-    Lemma embedPkg_mem_reduceReal : forall (p : Package.t) R D,
-        Reduced.PackageSet.In (embedPkg p) (reduceReal R D) ->
-          PackageSet.In p R.
+    Lemma embedPkg_mem_reduceReal : forall (p : Package.t) I,
+        Reduced.PackageSet.In (embedPkg p) (reduceReal I) ->
+          PackageSet.In p (inst_real I).
     Proof.
-      intros [n' v] R D H; apply mem_reduceReal in H.
+      intros [n' v] I H; apply mem_reduceReal in H.
       destruct H as [[q [HqR Hq]] | [[q [psi [_ Hp']]] | [n [_ [_ Hp']]]]].
       - apply embedPkg_injective in Hq as ->; exact HqR.
       - exfalso; exact (arisingPkgs_not_orig _ _ _ _ Hp').
@@ -871,22 +878,23 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Qed.
 
     Theorem package_formula_soundness :
-      forall (R : PackageSet.t) (D : DependencyRel.t) (r : Package.t)
-        (S : Reduced.PackageSet.t),
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R D) (reduceDeps R D) (embedPkg r)) S ->
-        IsResolution R D r (packageFormulaResolution S).
+      forall I (S : Reduced.PackageSet.t),
+        Reduced.IsResolution (reduce I) S ->
+        IsResolution I (packageFormulaResolution S).
     Proof.
-      intros R D r S Hres.
+      intros I S Hres.
       assert (H := Hres); destruct H as [Hsub Hroot Hdep Huniq].
+      unfold reduce in *;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root] in *.
       constructor.
       - intros p Hp; apply mem_packageFormulaResolution in Hp.
-        exact (embedPkg_mem_reduceReal p R D (Hsub _ Hp)).
+        exact (embedPkg_mem_reduceReal p I (Hsub _ Hp)).
       - apply mem_packageFormulaResolution; exact Hroot.
       - intros p Hp psi Hdf.
         apply mem_packageFormulaResolution in Hp.
         apply (encode_satisfies _ _ _ _ _ Hres (agreesOn_resolution S)
-                 (Source.versions R) (embedPkg p) psi); [| exact Hp].
+                 (Source.versions (inst_real I)) (embedPkg p) psi);
+          [| exact Hp].
         intros d Hd; apply mem_reduceDeps;
           exists p, psi; split; [exact Hdf | exact Hd].
       - intros m v v' Hv Hv'.
@@ -897,17 +905,15 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Qed.
 
     Lemma package_formula_soundness_agree :
-      forall (R : PackageSet.t) (D : DependencyRel.t) (r : Package.t)
-        (S : Reduced.PackageSet.t) S_Psi,
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R D) (reduceDeps R D) (embedPkg r)) S ->
+      forall I (S : Reduced.PackageSet.t) S_Psi,
+        Reduced.IsResolution (reduce I) S ->
         AgreesOn S S_Psi ->
         forall p psi, PackageSet.In p (packageFormulaResolution S) ->
-          DependencyRel.In (p, psi) D -> Satisfies S_Psi psi.
+          DependencyRel.In (p, psi) (inst_deps I) -> Satisfies S_Psi psi.
     Proof.
-      intros R D r S S_Psi Hres HM p psi Hp Hdf.
+      intros I S S_Psi Hres HM p psi Hp Hdf.
       apply mem_packageFormulaResolution in Hp.
-      apply (encode_satisfies _ _ _ _ _ Hres HM (Source.versions R)
+      apply (encode_satisfies _ _ _ _ _ Hres HM (Source.versions (inst_real I))
                (embedPkg p) psi); [| exact Hp].
       intros d Hd; apply mem_reduceDeps; exists p, psi.
       split; [exact Hdf | exact Hd].
@@ -1088,16 +1094,16 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         intros p Hp; simpl; rewrite Ea; exact Hp.
     Qed.
 
-    Definition coreResolution (R : PackageSet.t) (D : DependencyRel.t)
-        (S : PackageSet.t)
+    Definition coreResolution (I : Inst) (S : PackageSet.t)
       : Reduced.PackageSet.t :=
       Reduced.PackageSet.union (SOpt.map embedPkg S)
         (Reduced.PackageSet.union
            (SOet.unionMap (fun '(p, psi) =>
                 if PackageSet.mem p S then witnessSet S psi else
                   Reduced.PackageSet.empty)
-              D)
-           (absentPkgs (Source.absentIn S (instNames R D)))).
+              (inst_deps I))
+           (absentPkgs
+              (Source.absentIn S (instNames (inst_real I) (inst_deps I))))).
 
     Lemma witnessSet_subset_arisingPkgs_aux : forall S psi,
         (forall p : Reduced.Package.t,
@@ -1312,17 +1318,18 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         discriminate.
     Qed.
 
-    Lemma mem_coreResolution : forall S R D (p' : Reduced.Package.t),
-        Reduced.PackageSet.In p' (coreResolution R D S) <->
+    Lemma mem_coreResolution : forall S I (p' : Reduced.Package.t),
+        Reduced.PackageSet.In p' (coreResolution I S) <->
         (exists p, PackageSet.In p S /\ p' = embedPkg p) \/
-        (exists p psi, DependencyRel.In (p, psi) D /\ PackageSet.In p S /\
+        (exists p psi, DependencyRel.In (p, psi) (inst_deps I) /\
+                     PackageSet.In p S /\
                      Reduced.PackageSet.In p' (witnessSet S psi)) \/
-        (exists n, NSet.In n (instNames R D) /\
+        (exists n, NSet.In n (instNames (inst_real I) (inst_deps I)) /\
           AbsentNames.hasAbsent n = true /\
                    (forall u, ~ PackageSet.In (n, u) S) /\
                    p' = (Name.Orig n, Version.Bot)).
     Proof.
-      intros S R D p'; unfold coreResolution.
+      intros S I p'; unfold coreResolution.
       rewrite !Reduced.PackageSet.union_spec, SOpt.mem_map, SOet.mem_unionMap,
         mem_absentPkgs.
       split.
@@ -1345,10 +1352,10 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           apply Source.mem_absentIn; auto.
     Qed.
 
-    Theorem package_formula_retraction : forall S R D,
-        packageFormulaResolution (coreResolution R D S) = S.
+    Theorem package_formula_retraction : forall I S,
+        packageFormulaResolution (coreResolution I S) = S.
     Proof.
-      intros S R D; apply PackageSet.ext; intro p.
+      intros I S; apply PackageSet.ext; intro p.
       rewrite mem_packageFormulaResolution, mem_coreResolution.
       split.
       - intros [[q [Hq E]] | [[q [psi [_ [_ Hw]]]] | [n [_ [_ E]]]]].
@@ -1359,11 +1366,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       - intro Hp; left; exists p; split; [exact Hp | reflexivity].
     Qed.
 
-    Lemma witnessSet_subset_coreResolution : forall S R D p psi,
-        DependencyRel.In (p, psi) D -> PackageSet.In p S ->
-        Reduced.PackageSet.Subset (witnessSet S psi) (coreResolution R D S).
+    Lemma witnessSet_subset_coreResolution : forall S I p psi,
+        DependencyRel.In (p, psi) (inst_deps I) -> PackageSet.In p S ->
+        Reduced.PackageSet.Subset (witnessSet S psi) (coreResolution I S).
     Proof.
-      intros S R D p psi Hd HpS q Hq; apply mem_coreResolution; right; left.
+      intros S I p psi Hd HpS q Hq; apply mem_coreResolution; right; left.
       exists p, psi; auto.
     Qed.
 
@@ -1484,15 +1491,16 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         + exact (IHa1 (satisfies_double_neg S psi' Hyp) chis i).
     Qed.
 
-    Lemma coreResolution_disj : forall S R D chis i,
+    Lemma coreResolution_disj : forall S I chis i,
         (forall p, PackageSet.In p S ->
-         forall psi, DependencyRel.In (p, psi) D -> Satisfies S psi) ->
+         forall psi, DependencyRel.In (p, psi) (inst_deps I) ->
+           Satisfies S psi) ->
         Reduced.PackageSet.In (Name.Disjunct chis, Version.Idx i)
-          (coreResolution R D S) ->
+          (coreResolution I S) ->
         exists chi, List.nth_error chis i = Some chi /\ Satisfies S chi /\
-          Reduced.PackageSet.Subset (witnessSet S chi) (coreResolution R D S).
+          Reduced.PackageSet.Subset (witnessSet S chi) (coreResolution I S).
     Proof.
-      intros S R D chis i Hclo H; apply mem_coreResolution in H.
+      intros S I chis i Hclo H; apply mem_coreResolution in H.
       destruct H
         as [[p [_ Hp]] | [[p [psi [Hd [HpS Hw]]]] | [n [_ [_ [_ Hn]]]]]].
       - destruct p as [n v]; unfold embedPkg in Hp; discriminate.
@@ -1501,7 +1509,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           as [chi [Hchi [Hschi Hsubchi]]].
         exists chi; split; [exact Hchi |]; split; [exact Hschi |].
         intros q Hq;
-          apply (witnessSet_subset_coreResolution S R D p psi Hd HpS), Hsubchi;
+          apply (witnessSet_subset_coreResolution S I p psi Hd HpS), Hsubchi;
           exact Hq.
       - discriminate Hn.
     Qed.
@@ -1823,18 +1831,18 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Qed.
 
     Theorem formula_calculus_completeness :
-      forall (R : PackageSet.t) (D : DependencyRel.t) (r : Package.t)
-        (S : PackageSet.t),
-        IsResolution R D r S ->
-        (forall m, NSet.In m (depNames D) -> AbsentNames.hasAbsent m = false ->
+      forall I (S : PackageSet.t),
+        IsResolution I S ->
+        (forall m, NSet.In m (depNames (inst_deps I)) ->
+           AbsentNames.hasAbsent m = false ->
            exists u, PackageSet.In (m, u) S) ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R D) (reduceDeps R D) (embedPkg r))
-          (coreResolution R D S).
+        Reduced.IsResolution (reduce I) (coreResolution I S).
     Proof.
-      intros R D r S Hres Htot; destruct Hres as [Hsub Hroot Hclo Huniq].
+      intros [R D r] S Hres Htot; destruct Hres as [Hsub Hroot Hclo Huniq].
+      unfold reduce; cbn [inst_real inst_deps inst_root] in *.
+      set (I := MkInst R D r).
       assert (Hemb : forall p, PackageSet.In p S ->
-          Reduced.PackageSet.In (embedPkg p) (coreResolution R D S)).
+          Reduced.PackageSet.In (embedPkg p) (coreResolution I S)).
       { intros p Hp; apply mem_coreResolution; left.
         exists p; split; [exact Hp | reflexivity]. }
       assert (HVq : forall m u, PackageSet.In (m, u) S ->
@@ -1844,12 +1852,12 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           AbsentNames.hasAbsent m = true ->
             (forall u, ~ PackageSet.In (m, u) S) ->
           Reduced.PackageSet.In (Name.Orig m, Version.Bot)
-            (coreResolution R D S)).
+            (coreResolution I S)).
       { intros m Hm Ha Hnone; apply mem_coreResolution; right; right.
         exists m; split; [apply mem_instNames; right; exact Hm |]; auto. }
       assert (Horig : forall m v,
           Reduced.PackageSet.In (Name.Orig m, Version.Orig v)
-            (coreResolution R D S) ->
+            (coreResolution I S) ->
           PackageSet.In (m, v) S).
       { intros m v Hv; apply mem_coreResolution in Hv.
         destruct Hv as [[[n v'] [Hp Hpe]] | [[p [psi [_ [_ Hw]]]]
@@ -1857,8 +1865,9 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         - unfold embedPkg in Hpe; injection Hpe as -> ->; exact Hp.
         - exfalso; exact (witnessSet_not_orig _ _ _ _ Hw).
         - discriminate Hn. }
-      assert (Hdisj := fun chis i => coreResolution_disj S R D chis i Hclo).
-      constructor.
+      assert (Hdisj := fun chis i => coreResolution_disj S I chis i Hclo).
+      constructor;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros p' Hp'; apply mem_coreResolution in Hp'.
         apply mem_reduceReal.
         destruct Hp' as [[p [Hp ->]] | [[p [psi [Hd [_ Hw]]]]
@@ -1878,7 +1887,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         destruct (PackageSet.mem p S) eqn:Ep.
         + apply PackageSet.mem_spec in Ep.
           right; split; [exact (Hclo p Ep psi Hppsi) |].
-          exact (witnessSet_subset_coreResolution S R D p psi Hppsi Ep).
+          exact (witnessSet_subset_coreResolution S I p psi Hppsi Ep).
         + left; intro Hin; destruct p as [n v].
           apply Horig, PackageSet.mem_spec in Hin; congruence.
       - intros n v v' Hv Hv'.
@@ -2174,6 +2183,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Module DependencyRelFibred :=
         FibredRel Package Dependee DependencyElt DependencyRel.
 
+      Definition nameSubInst (I : Inst) (n : N.t) : Inst :=
+        {| inst_real := PackageSetFibred.tailFibre (inst_real I) n
+         ; inst_deps := DependencyRel.empty
+         ; inst_root := inst_root I |}.
+
       Definition syntheticPkgs (n : Name.t) : Reduced.PackageSet.t :=
         match n with
         | Name.Orig _ => Reduced.PackageSet.empty
@@ -2338,12 +2352,13 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           + intros n i q m vs H; simpl in H; exact (IHa1 _ _ _ _ H).
       Qed.
 
-      Lemma reachable_instNames : forall R D (m : N.t),
+      Lemma reachable_instNames : forall I (m : N.t),
           (exists p vs,
-            Reduced.DependencyRel.In (p, (Name.Orig m, vs)) (reduceDeps R D)) ->
-          NSet.In m (instNames R D).
+            Reduced.DependencyRel.In (p, (Name.Orig m, vs)) (reduceDeps I)) ->
+          NSet.In m (instNames (inst_real I) (inst_deps I)).
       Proof.
-        intros R D m [p [vs Hd]]; apply mem_reduceDeps in Hd.
+        intros [R D r] m [p [vs Hd]]; apply mem_reduceDeps in Hd;
+          cbn [inst_real inst_deps] in *.
         destruct Hd as [q [psi [Hq He]]].
         apply mem_instNames; right; apply mem_depNames; exists q, psi.
         split; [exact Hq |].
@@ -2351,13 +2366,15 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             (encode_dependee_orig_aux (Source.versions R) psi) _ _ _ _ He).
       Qed.
 
-      Lemma versions_reduceReal_bot : forall R D (n : N.t),
+      Lemma versions_reduceReal_bot : forall I (n : N.t),
           Reduced.VSet.add Version.Bot
-            (Reduced.versions (reduceReal R D) (Name.Orig n)) =
-          Reduced.VSet.add Version.Bot (embedVS (Source.versions R n)).
+            (Reduced.versions (reduceReal I) (Name.Orig n)) =
+          Reduced.VSet.add Version.Bot
+            (embedVS (Source.versions (inst_real I) n)).
       Proof.
-        intros R D n; apply Reduced.VSet.ext; intro w.
-        rewrite !SOvv.add_in, Reduced.mem_versions, mem_reduceReal.
+        intros [R D r] n; apply Reduced.VSet.ext; intro w.
+        rewrite !SOvv.add_in, Reduced.mem_versions, mem_reduceReal;
+          cbn [inst_real inst_deps].
         unfold embedVS; rewrite SOvv.mem_map.
         split.
         - intros [-> | [[[m u] [HR Hq]] | [[p [psi [_ Hw]]]
@@ -2374,26 +2391,25 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Theorem versions_lookupOrig :
-        forall R D (m : N.t) (u : V.t) (n : N.t),
-          PackageSet.In (m, u) R ->
+        forall I (m : N.t) (u : V.t) (n : N.t),
+          PackageSet.In (m, u) (inst_real I) ->
           (exists p vs,
-            Reduced.DependencyRel.In (p, (Name.Orig n, vs)) (reduceDeps R D)) \/
+            Reduced.DependencyRel.In (p, (Name.Orig n, vs)) (reduceDeps I)) \/
           n = m ->
           AbsentNames.hasAbsent n = true ->
-          Reduced.versions (reduceReal R D) (Name.Orig n) =
+          Reduced.versions (reduceReal I) (Name.Orig n) =
           Reduced.VSet.add Version.Bot
-            (Reduced.versions
-              (reduceReal (PackageSetFibred.tailFibre R n) DependencyRel.empty)
-               (Name.Orig n)).
+            (Reduced.versions (reduceReal (nameSubInst I n)) (Name.Orig n)).
       Proof.
-        intros R D m u n Hr Hreach Ha.
+        intros [R D r] m u n Hr Hreach Ha.
         rewrite versions_reduceReal_bot.
         assert (Hm : NSet.In n (instNames R D)).
         { destruct Hreach as [Hreach | ->];
-            [exact (reachable_instNames R D n Hreach) |].
+            [exact (reachable_instNames (MkInst R D r) n Hreach) |].
           apply mem_instNames; left; exists u; exact Hr. }
         apply Reduced.VSet.ext; intro w.
         rewrite Reduced.mem_versions, mem_reduceReal, SOvv.add_in.
+        cbn [nameSubInst inst_real inst_deps].
         unfold embedVS; rewrite SOvv.mem_map.
         split.
         - intros [[[m' u'] [HR Hq]] | [[p [psi [_ Hw]]] | [m' [_ [_ Hp']]]]].
@@ -2409,13 +2425,15 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             left; exists (n, v); split; [exact Hv | reflexivity].
       Qed.
 
-      Theorem versions_lookupOrigPresent : forall R D (n : N.t),
+      Theorem versions_lookupOrigPresent : forall I (n : N.t),
           AbsentNames.hasAbsent n = false ->
-          Reduced.versions (reduceReal R D) (Name.Orig n) =
-          embedVS (Source.versions (PackageSetFibred.tailFibre R n) n).
+          Reduced.versions (reduceReal I) (Name.Orig n) =
+          embedVS
+            (Source.versions (PackageSetFibred.tailFibre (inst_real I) n) n).
       Proof.
-        intros R D n Ha; apply Reduced.VSet.ext; intro w.
-        rewrite Reduced.mem_versions, mem_reduceReal.
+        intros [R D r] n Ha; apply Reduced.VSet.ext; intro w.
+        rewrite Reduced.mem_versions, mem_reduceReal;
+          cbn [inst_real inst_deps].
         unfold embedVS; rewrite SOvv.mem_map.
         split.
         - intros [[[m u] [HR Hq]] | [[p [psi [_ Hw]]] | [m [_ [Hn Hp']]]]].
@@ -2460,6 +2478,13 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         - intros [q [psi [Hq Hn]]]; exists (q, psi); split;
             [exact Hq | exact Hn].
       Qed.
+
+      Definition pkgSubInst (I : Inst) (p : Package.t) : Inst :=
+        {| inst_real :=
+             Source.namePreimage (inst_real I)
+               (ownNegDepNames (DependencyRelFibred.tailFibre (inst_deps I) p))
+         ; inst_deps := DependencyRelFibred.tailFibre (inst_deps I) p
+         ; inst_root := inst_root I |}.
 
       Lemma encode_agreeOwn_aux : forall Vq Vq' psi,
           ((forall m, NSet.In m (ownNegNames psi) -> Vq m = Vq' m) ->
@@ -2554,61 +2579,59 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           exists (m, v), psi; split; [exact HD | exact He].
       Qed.
 
-      Theorem dependees_lookupOrigBy : forall R D Vq n v,
+      Theorem dependees_lookupOrigBy : forall I Vq n v,
           (forall m,
              NSet.In m (ownNegDepNames
-               (DependencyRelFibred.tailFibre D (n, v))) ->
-             Vq m = Source.versions R m) ->
-          Reduced.dependees (reduceDeps R D) (Name.Orig n, Version.Orig v) =
+               (DependencyRelFibred.tailFibre (inst_deps I) (n, v))) ->
+             Vq m = Source.versions (inst_real I) m) ->
+          Reduced.dependees (reduceDeps I) (Name.Orig n, Version.Orig v) =
           Reduced.dependees
-            (reduceDepsBy Vq (DependencyRelFibred.tailFibre D (n, v)))
+            (reduceDepsBy Vq
+               (DependencyRelFibred.tailFibre (inst_deps I) (n, v)))
             (Name.Orig n, Version.Orig v).
       Proof.
-        intros R D Vq n v HVq; unfold reduceDeps.
+        intros I Vq n v HVq; unfold reduceDeps.
         rewrite dependees_tailFibreBy; apply dependees_origAgree.
         intros p psi m Hpf Hm; symmetry; apply HVq.
         apply mem_ownNegDepNames; exists p, psi; auto.
       Qed.
 
-      Theorem dependees_lookupOrig : forall R D n v,
-          Reduced.dependees (reduceDeps R D) (Name.Orig n, Version.Orig v) =
-          Reduced.dependees
-            (reduceDeps
-               (Source.namePreimage R
-                  (ownNegDepNames (DependencyRelFibred.tailFibre D (n, v))))
-               (DependencyRelFibred.tailFibre D (n, v)))
+      Theorem dependees_lookupOrig : forall I n v,
+          Reduced.dependees (reduceDeps I) (Name.Orig n, Version.Orig v) =
+          Reduced.dependees (reduceDeps (pkgSubInst I (n, v)))
             (Name.Orig n, Version.Orig v).
       Proof.
-        intros R D n v; rewrite (dependees_lookupOrigBy R D
+        intros [R D r] n v; rewrite (dependees_lookupOrigBy (MkInst R D r)
           (Source.versions (Source.namePreimage R
              (ownNegDepNames (DependencyRelFibred.tailFibre D (n, v)))))).
         - reflexivity.
         - intros m Hn; apply Source.versions_namePreimage; exact Hn.
       Qed.
 
-      Theorem dependees_lookupAbsent : forall R D n,
-          Reduced.dependees (reduceDeps R D) (Name.Orig n, Version.Bot) =
+      Theorem dependees_lookupAbsent : forall I n,
+          Reduced.dependees (reduceDeps I) (Name.Orig n, Version.Bot) =
           Reduced.DependeeSet.empty.
       Proof.
-        intros R D n; apply Reduced.dependees_empty_iff; intros h H.
+        intros I n; apply Reduced.dependees_empty_iff; intros h H.
         apply mem_reduceDeps in H.
         destruct H as [[n' v] [psi [_ He]]].
-        assert (E := proj1 (encode_depender_orig_aux (Source.versions R) psi)
+        assert (E := proj1 (encode_depender_orig_aux
+                              (Source.versions (inst_real I)) psi)
                        _ _ _ _ He).
         unfold embedPkg in E; discriminate.
       Qed.
 
-      Theorem versions_lookupDisjunct : forall R D (chis : list Formula),
+      Theorem versions_lookupDisjunct : forall I (chis : list Formula),
           (exists p vs,
               Reduced.DependencyRel.In (p, (Name.Disjunct chis, vs))
-                (reduceDeps R D)) ->
-          Reduced.versions (reduceReal R D) (Name.Disjunct chis) =
+                (reduceDeps I)) ->
+          Reduced.versions (reduceReal I) (Name.Disjunct chis) =
           idxSet (List.length chis).
       Proof.
-        intros R D chis [p [vs Hd]].
+        intros I chis [p [vs Hd]].
         apply mem_reduceDeps in Hd; destruct Hd as [q [psi [HD He]]].
         pose proof (proj1
-          (encode_dependee_synthetic_aux (Source.versions R) psi)
+          (encode_dependee_synthetic_aux (Source.versions (inst_real I)) psi)
                       (embedPkg q) p (Name.Disjunct chis) vs He) as Hsub.
         cbn [fst snd] in Hsub.
         apply Reduced.VSet.ext; intro w.
@@ -2990,18 +3013,20 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             exact H.
       Qed.
 
-      Theorem dependees_lookupDisjunct : forall R D chis (i : Version.t),
-          Reduced.PackageSet.In (Name.Disjunct chis, i) (reduceReal R D) ->
-          Reduced.dependees (reduceDeps R D) (Name.Disjunct chis, i) =
+      Theorem dependees_lookupDisjunct : forall I chis (i : Version.t),
+          Reduced.PackageSet.In (Name.Disjunct chis, i) (reduceReal I) ->
+          Reduced.dependees (reduceDeps I) (Name.Disjunct chis, i) =
           match disjAlt chis i with
           | Some chi =>
               Reduced.dependees
-                (encode (Source.versions R) (Name.Disjunct chis, i) chi)
+                (encode (Source.versions (inst_real I))
+                   (Name.Disjunct chis, i) chi)
                 (Name.Disjunct chis, i)
           | None => Reduced.DependeeSet.empty
           end.
       Proof.
-        intros R D chis i H; apply mem_reduceReal in H.
+        intros [R D r] chis i H; apply mem_reduceReal in H;
+          cbn [inst_real inst_deps] in *.
         destruct H as [[[n v] [_ Hq]] | [[p [psi [HD Hw]]] | [n [_ [_ Hp']]]]];
           [unfold embedPkg in Hq; discriminate Hq | | discriminate Hp'].
         pose proof (proj1 (arisingPkgs_synthetic_aux psi) _ _ _ Hw) as Hgd.
@@ -3188,21 +3213,23 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           exact (proj1 (arisingPkgs_alt_aux Vq psi) _ _ _ _ _ Hw E Hin).
       Qed.
 
-      Theorem dependees_lookupDisjunctBy : forall R D R' D' Vq chis i,
-          DependencyRel.Subset D' D ->
-          Reduced.PackageSet.In (Name.Disjunct chis, i) (reduceReal R' D') ->
+      Theorem dependees_lookupDisjunctBy : forall I R' D' Vq chis i,
+          DependencyRel.Subset D' (inst_deps I) ->
+          Reduced.PackageSet.In (Name.Disjunct chis, i)
+            (reduceReal {| inst_real := R'; inst_deps := D'
+                         ; inst_root := inst_root I |}) ->
           (forall p psi m, DependencyRel.In (p, psi) D' ->
             NSet.In m (negNames psi) ->
-                         Vq m = Source.versions R m) ->
-          Reduced.dependees (reduceDeps R D) (Name.Disjunct chis, i) =
+                         Vq m = Source.versions (inst_real I) m) ->
+          Reduced.dependees (reduceDeps I) (Name.Disjunct chis, i) =
           Reduced.dependees (reduceDepsBy Vq D') (Name.Disjunct chis, i).
       Proof.
-        intros R D R' D' Vq chis i Hsub Hin HVq.
-        apply mem_reduceReal in Hin.
+        intros [R D r] R' D' Vq chis i Hsub Hin HVq.
+        apply mem_reduceReal in Hin; cbn [inst_real inst_deps] in *.
         destruct Hin as [[[n v] [_ Hq]] | [[p [psi [HD Hw]]]
                         | [n [_ [_ Hp']]]]];
           [unfold embedPkg in Hq; discriminate Hq | | discriminate Hp'].
-        unfold reduceDeps.
+        unfold reduceDeps; cbn [inst_real inst_deps].
         rewrite (dependees_disjunctBy (Source.versions R) D chis i)
           by (exists p, psi; split; [exact (Hsub _ HD) | exact Hw]).
         rewrite (dependees_disjunctBy Vq D' chis i)
@@ -3268,9 +3295,15 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             | _, _ => None
             end) D'.
 
-      Definition lift (R' : Reduced.PackageSet.t)
-          (D' : Reduced.DependencyRel.t) : PackageSet.t * DependencyRel.t :=
-        (liftReal R', liftAtoms R' D').
+      Definition lift (I' : Reduced.Inst) : option Inst :=
+        match tryInvPkg (Reduced.inst_root I') with
+        | Some r =>
+            Some {| inst_real := liftReal (Reduced.inst_real I')
+                  ; inst_deps :=
+                      liftAtoms (Reduced.inst_real I') (Reduced.inst_deps I')
+                  ; inst_root := r |}
+        | None => None
+        end.
 
       Fixpoint atoms (Vq : N.t -> VSet.t) (psi : Formula) :
           PackageFormulaSet.t :=
@@ -3298,15 +3331,18 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
       Module SOda := SetOps DependencyElt DependencyElt DependencyRel
         DependencyRel.
-      Definition normalForm (I : PackageSet.t * DependencyRel.t) :
-          PackageSet.t * DependencyRel.t :=
-        let '(R, D) := I in
-        (R, SOda.unionMap (fun '(p, psi) =>
-              depEdges p (atoms (Source.versions R) psi)) D).
+      Definition normalForm (I : Inst) : Inst :=
+        {| inst_real := inst_real I
+         ; inst_deps :=
+             SOda.unionMap (fun '(p, psi) =>
+               depEdges p (atoms (Source.versions (inst_real I)) psi))
+               (inst_deps I)
+         ; inst_root := inst_root I |}.
 
-      Theorem liftReal_reduceReal : forall R D, liftReal (reduceReal R D) = R.
+      Theorem liftReal_reduceReal : forall I,
+          liftReal (reduceReal I) = inst_real I.
       Proof.
-        intros R D; apply PackageSet.ext; intro p; rewrite mem_liftReal.
+        intro I; apply PackageSet.ext; intro p; rewrite mem_liftReal.
         split; [apply embedPkg_mem_reduceReal |].
         intro Hp; apply mem_reduceReal; left; exists p; auto.
       Qed.
@@ -3478,13 +3514,15 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           + exact IHa3.
       Qed.
 
-      Theorem liftAtoms_reduceDeps : forall R D,
-          liftAtoms (reduceReal R D) (reduceDeps R D) =
+      Theorem liftAtoms_reduceDeps : forall I,
+          liftAtoms (reduceReal I) (reduceDeps I) =
           SOda.unionMap (fun '(p, psi) =>
-              depEdges p (atoms (Source.versions R) psi)) D.
+              depEdges p (atoms (Source.versions (inst_real I)) psi))
+            (inst_deps I).
       Proof.
-        intros R D; apply DependencyRel.ext; intros [p a].
-        unfold liftAtoms; rewrite liftReal_reduceReal; cbv zeta.
+        intros [R D r]; apply DependencyRel.ext; intros [p a].
+        unfold liftAtoms; rewrite liftReal_reduceReal; cbv zeta;
+          cbn [inst_real inst_deps].
         rewrite SOdl.mem_filterMap, SOda.mem_unionMap.
         split.
         - intros [[q' h] [He Hf]].
@@ -3493,6 +3531,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             [| discriminate Hf].
           injection Hf as -> ->; apply tryInvPkg_some in Hq; subst q'.
           apply mem_reduceDeps in He; destruct He as [p0 [psi [Hd He]]].
+          cbn [inst_real inst_deps] in Hd, He.
           destruct p as [m v]; cbn [embedPkg] in He.
           assert (E := proj1 (Locality.encode_depender_orig_aux _ psi)
                          _ _ _ _ He).
@@ -3513,11 +3552,13 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           + cbn beta iota; rewrite tryInvPkg_embed, Hh; reflexivity.
       Qed.
 
-      Theorem package_formula_lift_reduce : forall R D,
-          lift (reduceReal R D) (reduceDeps R D) = normalForm (R, D).
+      Theorem package_formula_lift_reduce : forall I,
+          lift (reduce I) = Some (normalForm I).
       Proof.
-        intros R D; unfold lift.
-        rewrite liftReal_reduceReal, liftAtoms_reduceDeps; reflexivity.
+        intro I; unfold lift, reduce, normalForm.
+        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
+        rewrite tryInvPkg_embed, liftReal_reduceReal, liftAtoms_reduceDeps.
+        reflexivity.
       Qed.
 
       Lemma sat_unspine_negSpine : forall S psiR chi,
@@ -3648,14 +3689,14 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           intros H Hn; exact (Hn H).
       Qed.
 
-      Theorem package_formula_lift_reduce_resolution_iff : forall R D r S,
-          (forall m, NSet.In m (depNames D) ->
+      Theorem package_formula_lift_reduce_resolution_iff : forall I S,
+          (forall m, NSet.In m (depNames (inst_deps I)) ->
              AbsentNames.hasAbsent m = false ->
              exists u, PackageSet.In (m, u) S) ->
-          (let '(R', D') := normalForm (R, D) in IsResolution R' D' r S) <->
-          IsResolution R D r S.
+          IsResolution (normalForm I) S <-> IsResolution I S.
       Proof.
-        intros R D r S Htot; cbn [normalForm].
+        intros [R D r] S Htot; unfold normalForm;
+          cbn [inst_real inst_deps inst_root] in *.
         assert (Ht : forall p psi, DependencyRel.In (p, psi) D ->
                   Source.VersionUnique S ->
                   forall m, NSet.In m (fnames psi) ->
@@ -3666,7 +3707,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             by (apply mem_depNames; exists p, psi; auto).
           destruct (Htot m Hn Ha) as [u Hu]; exists u; intro u'; split;
             [intro H; exact (Huniq m u' u H Hu) | intros ->; exact Hu]. }
-        split; intros [Hsub Hroot Hclo Huniq]; constructor; try assumption.
+        split; intros [Hsub Hroot Hclo Huniq]; constructor;
+          cbn [inst_real inst_deps inst_root] in *; try assumption.
         - intros p Hp psi Hd.
           apply (proj2 (satisfies_iff_atoms R S psi Hsub
                           (Ht p psi Hd Huniq))).
@@ -3710,7 +3752,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Theorem package_formula_lift_reduce_idem : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
-        intros [R D]; unfold normalForm; cbn beta iota; f_equal.
+        intros [R D r]; unfold normalForm;
+          cbn [inst_real inst_deps inst_root]; f_equal.
         set (D' := SOda.unionMap _ D).
         assert (Hfix : forall p a, DependencyRel.In (p, a) D' ->
                   atoms (Source.versions R) a = PackageFormulaSet.singleton a).
@@ -3744,16 +3787,50 @@ Module PackageFormula (N V : UsualOrderedType).
   Include FormulaCalculus N V Absent.
 
   Theorem package_formula_completeness :
-    forall (R : PackageSet.t) (D : DependencyRel.t) (r : Package.t)
-      (S : PackageSet.t),
-      IsResolution R D r S ->
-      Reduction.Reduced.IsResolution
-        (Reduction.Reduced.MkInst (Reduction.reduceReal R D)
-           (Reduction.reduceDeps R D) (Reduction.embedPkg r))
-        (Reduction.coreResolution R D S).
+    forall I (S : PackageSet.t),
+      IsResolution I S ->
+      Reduction.Reduced.IsResolution (Reduction.reduce I)
+        (Reduction.coreResolution I S).
   Proof.
-    intros R D r S Hres.
-    apply (Reduction.formula_calculus_completeness R D r S Hres).
+    intros I S Hres.
+    apply (Reduction.formula_calculus_completeness I S Hres).
     intros m _ Ha; discriminate Ha.
   Qed.
+
+  Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
+    Definition Inst := Inst.
+    Definition Resolution := PackageSet.t.
+    Definition IsResolution := IsResolution.
+    Definition SoundnessHyp (_ : Inst) := True.
+    Definition CompletenessHyp (_ : Inst) := True.
+    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce := Reduction.reduce.
+    Definition decode (_ : Inst) := Reduction.packageFormulaResolution.
+    Definition encode := Reduction.coreResolution.
+    Definition soundness I S (_ : SoundnessHyp I) :=
+      Reduction.package_formula_soundness I S.
+    Definition completeness I S (_ : CompletenessHyp I) :=
+      package_formula_completeness I S.
+    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :=
+      Reduction.package_formula_retraction I S.
+  End AsReduction.
+
+  Module AsLift
+      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+    Module L := Reduction.Lifting.
+    Definition LiftInput := unit.
+    Definition liftInput (_ : Inst) := tt.
+    Definition LiftReduceHyp (_ : Inst) := True.
+    Definition ResolutionIffHyp (I : Inst) (S : PackageSet.t) :=
+      forall m, Reduction.NSet.In m (Reduction.depNames (inst_deps I)) ->
+        Absent.hasAbsent m = false -> exists u, PackageSet.In (m, u) S.
+    Definition lift (_ : LiftInput) := L.lift.
+    Definition normalForm := L.normalForm.
+    Definition lift_reduce I (_ : LiftReduceHyp I) :=
+      L.package_formula_lift_reduce I.
+    Definition lift_reduce_resolution_iff I S (H : ResolutionIffHyp I S) :=
+      L.package_formula_lift_reduce_resolution_iff I S H.
+    Definition lift_reduce_idem := L.package_formula_lift_reduce_idem.
+  End AsLift.
 End PackageFormula.

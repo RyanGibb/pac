@@ -291,6 +291,7 @@ PackageFormula.Reduction.Locality.versions_lookupOrigPresent
 PackageFormula.Reduction.formula_calculus_completeness
 PackageFormula.Reduction.package_formula_retraction
 PackageFormula.Reduction.package_formula_soundness
+PackageFormula.Reduction.reduce
 PackageFormula.Reduction.reduceDeps
 PackageFormula.Reduction.reduceDepsBy
 PackageFormula.Reduction.reduceReal
@@ -316,6 +317,7 @@ VariableFormula.Reduction.Locality.versions_lookupDisjunct
 VariableFormula.Reduction.Locality.versions_lookupOrig
 VariableFormula.Reduction.Locality.versions_lookupVar
 VariableFormula.Reduction.assignment
+VariableFormula.Reduction.reduce
 VariableFormula.Reduction.reduceDeps
 VariableFormula.Reduction.reduceDepsBy
 VariableFormula.Reduction.reduceReal

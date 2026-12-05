@@ -974,12 +974,15 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     Qed.
 
     Lemma prov_selected : forall I S' m q u,
-        PackageFormula.IsResolution (reduceReal I) (reduceDeps I) rootPkg S' ->
+        PackageFormula.IsResolution
+          (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg) S' ->
         PackageFormula.PackageSet.In (Name.Orig m, Version.Prov q u) S' ->
         ProvidesRel.In (q, (m, PVer u)) (inst_prov I) /\
         PackageFormula.PackageSet.In (embedPkg q) S'.
     Proof.
       intros I S' m q u [Hsub Hroot Hclo Huniq] Hm.
+      cbn [PackageFormula.inst_real PackageFormula.inst_deps
+           PackageFormula.inst_root] in Hsub, Hroot, Hclo.
       assert (Ht := Hsub _ Hm).
       rewrite reduceReal_coreResolution, coreResolution_prov in Ht.
       split; [exact (proj1 Ht) |].
@@ -1001,12 +1004,15 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     Qed.
 
     Lemma reg_edge : forall I S' p m u,
-        PackageFormula.IsResolution (reduceReal I) (reduceDeps I) rootPkg S' ->
+        PackageFormula.IsResolution
+          (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg) S' ->
         PackageFormula.PackageSet.In (embedPkg p) S' ->
         ProvidesRel.In (p, (m, PVer u)) (inst_prov I) ->
         PackageFormula.PackageSet.In (Name.Orig m, Version.Prov p u) S'.
     Proof.
       intros I S' [n v] m u [Hsub Hroot Hclo Huniq] HpS Hprov.
+      cbn [PackageFormula.inst_real PackageFormula.inst_deps
+           PackageFormula.inst_root] in Hsub, Hroot, Hclo.
       assert (Hf : PackageFormulaSet.In
                      (PackageFormula.FAtom (Name.Orig m)
                         (PackageFormula.VSet.singleton (Version.Prov (n, v) u)))
@@ -1030,7 +1036,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     Qed.
 
     Lemma base_decode : forall I S' n zeta,
-        PackageFormula.IsResolution (reduceReal I) (reduceDeps I) rootPkg S' ->
+        PackageFormula.IsResolution
+          (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg) S' ->
         ((exists w, PackageFormula.VSet.In w (versionsAt I n zeta) /\
             PackageFormula.PackageSet.In (Name.Orig n, w) S') <->
          (exists v, PackageSet.In (n, v) (alpineResolution S') /\
@@ -1040,7 +1047,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
               constrMatch zeta u = true)).
     Proof.
       intros I S' n zeta Hres.
-      assert (Hsub := PackageFormula.res_subset _ _ _ _ Hres).
+      assert (Hsub := PackageFormula.res_subset _ _ Hres).
+      cbn [PackageFormula.inst_real] in Hsub.
       split.
       - intros [w [Hw Hm]].
         apply mem_versionsAt in Hw.
@@ -1067,12 +1075,14 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     Qed.
 
     Lemma match_decode : forall I S' n zeta,
-        PackageFormula.IsResolution (reduceReal I) (reduceDeps I) rootPkg S' ->
+        PackageFormula.IsResolution
+          (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg) S' ->
         (PackageFormula.Satisfies S' (encPos I n zeta) <->
          Match I (alpineResolution S') n zeta).
     Proof.
       intros I S' n zeta Hres.
-      assert (Hsub := PackageFormula.res_subset _ _ _ _ Hres).
+      assert (Hsub := PackageFormula.res_subset _ _ Hres).
+      cbn [PackageFormula.inst_real] in Hsub.
       rewrite satisfies_encPos, (base_decode I S' n zeta Hres).
       unfold Match; rewrite or_assoc.
       apply or_iff_compat_l, or_iff_compat_l, and_iff_compat_l; split.
@@ -1086,12 +1096,14 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     Qed.
 
     Lemma req_decode : forall I S' n zeta,
-        PackageFormula.IsResolution (reduceReal I) (reduceDeps I) rootPkg S' ->
+        PackageFormula.IsResolution
+          (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg) S' ->
         (PackageFormula.Satisfies S' (encReq I n zeta) <->
          Req I (alpineResolution S') n zeta).
     Proof.
       intros I S' n zeta Hres.
-      assert (Hsub := PackageFormula.res_subset _ _ _ _ Hres).
+      assert (Hsub := PackageFormula.res_subset _ _ Hres).
+      cbn [PackageFormula.inst_real] in Hsub.
       rewrite satisfies_encReq, (base_decode I S' n zeta Hres).
       unfold Req; rewrite or_assoc.
       apply or_iff_compat_l, or_iff_compat_l, and_iff_compat_l; split.
@@ -1107,7 +1119,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     Qed.
 
     Lemma cond_decode : forall I S' d,
-        PackageFormula.IsResolution (reduceReal I) (reduceDeps I) rootPkg S' ->
+        PackageFormula.IsResolution
+          (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg) S' ->
         (PackageFormula.Satisfies S' (encCond I d) <->
          MatchCond I (alpineResolution S') d).
     Proof.
@@ -1122,11 +1135,14 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
 
     Theorem alpine_soundness : forall I S,
         WfInstallIf I ->
-        PackageFormula.IsResolution (reduceReal I) (reduceDeps I) rootPkg S ->
+        PackageFormula.IsResolution
+          (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg) S ->
         IsResolution I (alpineResolution S).
     Proof.
       intros I S Hwf Hres.
       assert (Hres' := Hres); destruct Hres' as [Hsub Hroot Hclo Huniq].
+      cbn [PackageFormula.inst_real PackageFormula.inst_deps
+           PackageFormula.inst_root] in Hsub, Hroot, Hclo.
       constructor.
       - intros p Hp; apply mem_alpineResolution in Hp.
         exact (embed_reduceReal _ _ (Hsub _ Hp)).
@@ -1294,7 +1310,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
 
     Theorem alpine_completeness : forall I S,
         WfProvides I -> IsResolution I S ->
-        PackageFormula.IsResolution (reduceReal I) (reduceDeps I) rootPkg
+        PackageFormula.IsResolution
+          (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg)
           (coreResolution I S).
     Proof.
       intros I S [Wf1 Wf2] Hres.
@@ -1307,7 +1324,9 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
       { intros [[n zeta] | [n zeta]];
           cbn [encCond MatchCond PackageFormula.Satisfies];
           rewrite (Hiff n zeta); reflexivity. }
-      constructor.
+      constructor;
+        cbn [PackageFormula.inst_real PackageFormula.inst_deps
+             PackageFormula.inst_root].
       - intros [[| n] w] Hy.
         + apply coreResolution_at_root in Hy; subst w; apply root_reduceReal.
         + rewrite reduceReal_coreResolution; apply coreResolution_at_orig in Hy.
@@ -1982,7 +2001,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           Vq Name.Root = PackageFormula.VSet.singleton Version.UnitV ->
           (forall m, Vq (Name.Orig m) = versions I m) ->
           PackageFormula.Reduction.Reduced.dependees
-            (PackageFormula.Reduction.reduceDeps (reduceReal I) (reduceDeps I))
+            (PackageFormula.Reduction.reduceDeps
+               (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg))
             (PackageFormula.Reduction.Name.Orig n,
              PackageFormula.Reduction.Version.Orig v) =
           PackageFormula.Reduction.Reduced.dependees
@@ -1993,11 +2013,12 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
       Proof.
         intros I Vq n v Hq HR HO.
         rewrite (PackageFormula.Reduction.Locality.dependees_lookupOrigBy
-                   _ _ Vq)
-          by (intros [| m] _;
+                   _ Vq)
+          by (intros [| m] _; cbn [PackageFormula.inst_real];
               [rewrite HR, versions_reduceReal_root
                | rewrite HO, versions_reduceReal];
               reflexivity).
+        cbn [PackageFormula.inst_deps].
         rewrite (reduceDeps_tailFibre I (n, v) Hq); reflexivity.
       Qed.
 
@@ -2006,7 +2027,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           Vq Name.Root = PackageFormula.VSet.singleton Version.UnitV ->
           (forall m, Vq (Name.Orig m) = versions I m) ->
           PackageFormula.Reduction.Reduced.dependees
-            (PackageFormula.Reduction.reduceDeps (reduceReal I) (reduceDeps I))
+            (PackageFormula.Reduction.reduceDeps
+               (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg))
             (PackageFormula.Reduction.embedPkg (embedPkg (n, v))) =
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDepsBy Vq
@@ -2025,7 +2047,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           Vq Name.Root = PackageFormula.VSet.singleton Version.UnitV ->
           (forall m, Vq (Name.Orig m) = versions I m) ->
           PackageFormula.Reduction.Reduced.dependees
-            (PackageFormula.Reduction.reduceDeps (reduceReal I) (reduceDeps I))
+            (PackageFormula.Reduction.reduceDeps
+               (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg))
             (PackageFormula.Reduction.embedPkg rootPkg) =
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDepsBy Vq
@@ -2043,7 +2066,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           Vq Name.Root = PackageFormula.VSet.singleton Version.UnitV ->
           (forall m, Vq (Name.Orig m) = versions I m) ->
           PackageFormula.Reduction.Reduced.dependees
-            (PackageFormula.Reduction.reduceDeps (reduceReal I) (reduceDeps I))
+            (PackageFormula.Reduction.reduceDeps
+               (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg))
             (PackageFormula.Reduction.embedPkg
               (Name.Orig m, Version.Prov (n, v) u)) =
           PackageFormula.Reduction.Reduced.dependees
@@ -2070,10 +2094,11 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           PackageFormula.Reduction.Reduced.PackageSet.In
             (PackageFormula.Reduction.Name.Disjunct chis, i)
             (PackageFormula.Reduction.reduceReal
-              (PackageFormula.PackageSet.singleton q)
-               (PackageFormula.depEdges q (dependees I' q))) ->
+              (PackageFormula.MkInst (PackageFormula.PackageSet.singleton q)
+                 (PackageFormula.depEdges q (dependees I' q)) rootPkg)) ->
           PackageFormula.Reduction.Reduced.dependees
-            (PackageFormula.Reduction.reduceDeps (reduceReal I) (reduceDeps I))
+            (PackageFormula.Reduction.reduceDeps
+               (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg))
             (PackageFormula.Reduction.Name.Disjunct chis, i) =
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDepsBy Vq
@@ -2087,9 +2112,9 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
                          (reduceDeps I)).
         { rewrite <- (reduceDeps_tailFibre I q Hq).
           apply PackageFormula.Reduction.Locality.DependencyRelFibred.tailFibre_subset. }
-        apply (PackageFormula.Reduction.Locality.dependees_lookupDisjunctBy
-                 _ _ _ _ _ _ _ Hsub Hin).
-        intros p psi [| m] _ _;
+        eapply PackageFormula.Reduction.Locality.dependees_lookupDisjunctBy;
+          [exact Hsub | exact Hin |].
+        intros p psi [| m] _ _; cbn [PackageFormula.inst_real];
           [rewrite HR, versions_reduceReal_root
           | rewrite HO, versions_reduceReal];
           reflexivity.
@@ -2100,10 +2125,12 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           (exists p vs,
               PackageFormula.Reduction.Reduced.DependencyRel.In
                 (p, (PackageFormula.Reduction.Name.Orig n, vs))
-                (PackageFormula.Reduction.reduceDeps (reduceReal I)
-                  (reduceDeps I))) ->
+                (PackageFormula.Reduction.reduceDeps
+                   (PackageFormula.MkInst (reduceReal I)
+                      (reduceDeps I)  rootPkg))) ->
           PackageFormula.Reduction.Reduced.versions
-            (PackageFormula.Reduction.reduceReal (reduceReal I) (reduceDeps I))
+            (PackageFormula.Reduction.reduceReal
+               (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg))
             (PackageFormula.Reduction.Name.Orig n) =
           PackageFormula.Reduction.Reduced.VSet.add
             PackageFormula.Reduction.Version.Bot
@@ -2113,11 +2140,16 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
         intros I n Hreach.
         destruct Hreach as [[v Hv] | Hreach];
           [rewrite (PackageFormula.Reduction.Locality.versions_lookupOrig
-            _ _ n v n Hv
-                      (or_intror eq_refl) eq_refl)
-          | rewrite (PackageFormula.Reduction.Locality.versions_lookupOrig _ _ _ _ n
-                       (root_reduceReal I) (or_introl Hreach) eq_refl)];
+                      (PackageFormula.MkInst (reduceReal I) (reduceDeps I)
+                         rootPkg)
+                      n v n Hv (or_intror eq_refl) eq_refl)
+          | rewrite (PackageFormula.Reduction.Locality.versions_lookupOrig
+                       (PackageFormula.MkInst (reduceReal I) (reduceDeps I)
+                          rootPkg)
+                       _ _ n (root_reduceReal I) (or_introl Hreach) eq_refl)];
           rewrite PackageFormula.Reduction.Locality.versions_reduceReal_bot;
+          cbn [PackageFormula.Reduction.Locality.nameSubInst
+               PackageFormula.inst_real];
           do 2 f_equal; apply PackageFormula.Source.versions_ext; intro u;
           rewrite PackageFormula.Reduction.Locality.PackageSetFibred.mem_tailFibre; tauto.
       Qed.
@@ -2127,10 +2159,12 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           (exists p vs,
               PackageFormula.Reduction.Reduced.DependencyRel.In
                 (p, (PackageFormula.Reduction.Name.Orig (Name.Orig n), vs))
-                (PackageFormula.Reduction.reduceDeps (reduceReal I)
-                  (reduceDeps I))) ->
+                (PackageFormula.Reduction.reduceDeps
+                   (PackageFormula.MkInst (reduceReal I)
+                      (reduceDeps I)  rootPkg))) ->
           PackageFormula.Reduction.Reduced.versions
-            (PackageFormula.Reduction.reduceReal (reduceReal I) (reduceDeps I))
+            (PackageFormula.Reduction.reduceReal
+               (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg))
             (PackageFormula.Reduction.Name.Orig (Name.Orig n)) =
           PackageFormula.Reduction.Reduced.VSet.add
             PackageFormula.Reduction.Version.Bot
@@ -2146,7 +2180,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
 
       Theorem versions_lookupRootCore : forall I,
           PackageFormula.Reduction.Reduced.versions
-            (PackageFormula.Reduction.reduceReal (reduceReal I) (reduceDeps I))
+            (PackageFormula.Reduction.reduceReal
+               (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg))
             (PackageFormula.Reduction.Name.Orig Name.Root) =
           PackageFormula.Reduction.Reduced.VSet.add
             PackageFormula.Reduction.Version.Bot
@@ -2168,39 +2203,36 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     Corollary alpine_core_soundness : forall I S,
         WfInstallIf I ->
         PackageFormula.Reduction.Reduced.IsResolution
-          (PackageFormula.Reduction.Reduced.MkInst
-             (PackageFormula.Reduction.reduceReal (reduceReal I) (reduceDeps I))
-             (PackageFormula.Reduction.reduceDeps (reduceReal I) (reduceDeps I))
-             (PackageFormula.Reduction.embedPkg rootPkg)) S ->
+          (PackageFormula.Reduction.reduce
+             (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg)) S ->
         IsResolution I
           (alpineResolution
             (PackageFormula.Reduction.packageFormulaResolution S)).
     Proof.
       intros I S Hwf H.
       exact (alpine_soundness I _ Hwf
-               (PackageFormula.Reduction.package_formula_soundness _ _ _ S H)).
+               (PackageFormula.Reduction.package_formula_soundness _ S H)).
     Qed.
 
     Corollary alpine_core_completeness : forall I S,
         WfProvides I -> IsResolution I S ->
         PackageFormula.Reduction.Reduced.IsResolution
-          (PackageFormula.Reduction.Reduced.MkInst
-             (PackageFormula.Reduction.reduceReal (reduceReal I) (reduceDeps I))
-             (PackageFormula.Reduction.reduceDeps (reduceReal I) (reduceDeps I))
-             (PackageFormula.Reduction.embedPkg rootPkg))
-          (PackageFormula.Reduction.coreResolution (reduceReal I) (reduceDeps I)
+          (PackageFormula.Reduction.reduce
+             (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg))
+          (PackageFormula.Reduction.coreResolution
+             (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg)
              (coreResolution I S)).
     Proof.
       intros I S Hwf H.
-      exact (PackageFormula.package_formula_completeness _ _ _ _
+      exact (PackageFormula.package_formula_completeness _ _
                (alpine_completeness I S Hwf H)).
     Qed.
 
     Corollary alpine_core_retraction : forall I S,
         alpineResolution
           (PackageFormula.Reduction.packageFormulaResolution
-             (PackageFormula.Reduction.coreResolution (reduceReal I)
-               (reduceDeps I)
+             (PackageFormula.Reduction.coreResolution
+                (PackageFormula.MkInst (reduceReal I) (reduceDeps I) rootPkg)
                 (coreResolution I S)))
         = S.
     Proof.

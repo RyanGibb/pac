@@ -584,7 +584,8 @@ module Package_formula = struct
               M.FConj (dep "B" [ "1" ], M.FNeg (dep "C" [ "1" ])) ) );
       ]
 
-  let root = R.embedPkg ("A", "1")
+  let i = { M.inst_real = r; inst_deps = d; inst_root = ("A", "1") }
+  let root = R.embedPkg i.M.inst_root
 
   let versions n =
     R.Reduced.VSet.elements
@@ -598,10 +599,7 @@ module Package_formula = struct
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
       | R.Name.Orig m, R.Version.Orig v ->
-          let dp = L.DependencyRelFibred.tailFibre d (m, v) in
-          R.Reduced.dependees
-            (R.reduceDeps (M.Source.namePreimage r (L.ownNegDepNames dp)) dp)
-            p
+          R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (m, v))) p
       | R.Name.Orig _, R.Version.Bot -> R.Reduced.DependeeSet.empty
       | R.Name.Disjunct fs, i -> (
           match L.disjAlt fs i with
@@ -609,11 +607,11 @@ module Package_formula = struct
           | None -> R.Reduced.DependeeSet.empty)
       | R.Name.Orig _, R.Version.Idx _ -> unasked ())
 
-  let real = R.Reduced.PackageSet.elements (R.reduceReal r d)
+  let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
   let deps =
     rel R.Reduced.VSet.elements R.Reduced.DependencyRel.elements
-      (R.reduceDeps r d)
+      (R.reduceDeps i)
 
   let decode s =
     pkgs
@@ -670,7 +668,10 @@ module Variable_formula = struct
               M.FAtom ("B", M.VSet.ofList [ "1" ]) ) );
       ]
 
-  let root = R.embedPkg ("A", "1")
+  let i =
+    { M.inst_real = r; inst_deps = d; inst_dom = yx; inst_root = ("A", "1") }
+
+  let root = R.embedPkg i.M.inst_root
 
   let versions n =
     R.Reduced.VSet.elements
@@ -679,10 +680,7 @@ module Variable_formula = struct
           R.Reduced.VSet.add R.Version.Bot
             (R.embedVS (M.Source.versions (L.PackageSetFibred.tailFibre r m) m))
       | R.Name.Orig (E.Inr x) ->
-          R.Reduced.versions
-            (R.reduceReal (L.valuesAt yx x) M.PackageSet.empty
-               M.DependencyRel.empty)
-            n
+          R.Reduced.versions (R.reduceReal (L.varSubInst i x)) n
       | R.Name.Disjunct fs ->
           PF.Reduction.idxSet (Pac_common.Ot.int_nat (List.length fs)))
 
@@ -690,10 +688,7 @@ module Variable_formula = struct
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
       | R.Name.Orig (E.Inl m), R.Version.Orig (E.Inl v) ->
-          let dp = L.DependencyRelFibred.tailFibre d (m, v) in
-          R.Reduced.dependees
-            (R.reduceDeps yx (M.Source.namePreimage r (L.ownNegDepNames dp)) dp)
-            p
+          R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (m, v))) p
       | R.Name.Orig (E.Inl _), R.Version.Bot | R.Name.Orig (E.Inr _), _ ->
           R.Reduced.DependeeSet.empty
       | R.Name.Disjunct fs, i -> (
@@ -707,11 +702,11 @@ module Variable_formula = struct
           | None -> R.Reduced.DependeeSet.empty)
       | R.Name.Orig (E.Inl _), _ -> unasked ())
 
-  let real = R.Reduced.PackageSet.elements (R.reduceReal yx r d)
+  let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
   let deps =
     rel R.Reduced.VSet.elements R.Reduced.DependencyRel.elements
-      (R.reduceDeps yx r d)
+      (R.reduceDeps i)
 
   let decode s =
     let s = R.Reduced.PackageSet.ofList s in

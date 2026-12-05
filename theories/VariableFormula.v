@@ -1,5 +1,6 @@
 From Stdlib Require Import MSets List.
 From PackageCalculus Require Import Prelude Core VersionFormula PackageFormula.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_varf.
 Create Rewrite HintDb cmp_varf.
@@ -168,18 +169,22 @@ Module VariableFormula (N V : UsualOrderedType)
   Module DependencyRel := FSetUOT DependencyElt.
   Module YSet := FSetUOT Y.
 
-  Record IsResolution
-      (Y_x : X.t -> YSet.t) (R : PackageSet.t) (D : DependencyRel.t)
-        (r : Package.t)
-      (S : PackageSet.t) (sigma : X.t -> Y.t) : Prop :=
-    { res_subset : PackageSet.Subset S R
-    ; res_root_mem : PackageSet.In r S
+  Record Inst : Type := MkInst
+    { inst_real : PackageSet.t
+    ; inst_deps : DependencyRel.t
+    ; inst_dom : X.t -> YSet.t
+    ; inst_root : Package.t }.
+
+  Record IsResolution (I : Inst) (S : PackageSet.t) (sigma : X.t -> Y.t) :
+      Prop :=
+    { res_subset : PackageSet.Subset S (inst_real I)
+    ; res_root_mem : PackageSet.In (inst_root I) S
     ; res_formula_closure :
         forall p, PackageSet.In p S ->
-        forall psi : Formula, DependencyRel.In (p, psi) D ->
+        forall psi : Formula, DependencyRel.In (p, psi) (inst_deps I) ->
           Satisfies S sigma psi
     ; res_version_unique : Source.VersionUnique S
-    ; res_assignment_mem : forall x, YSet.In (sigma x) (Y_x x) }.
+    ; res_assignment_mem : forall x, YSet.In (sigma x) (inst_dom I x) }.
 
   Module NX := SumUOT N X.
   Module VY := SumUOT V Y.
@@ -258,20 +263,20 @@ Module VariableFormula (N V : UsualOrderedType)
       | inr x => SOyl.map inr (Y_x x)
       end.
 
-    Definition reduceReal (Y_x : X.t -> YSet.t) (R : PackageSet.t)
-        (D : DependencyRel.t)
-      : Reduced.PackageSet.t :=
-      FormulaCalculus.Reduction.reduceReal (liftReal Y_x R) (liftDeps Y_x D).
+    Definition reduceReal (I : Inst) : Reduced.PackageSet.t :=
+      FormulaCalculus.Reduction.reduceReal
+        (FormulaCalculus.MkInst (liftReal (inst_dom I) (inst_real I))
+           (liftDeps (inst_dom I) (inst_deps I)) (liftPkg (inst_root I))).
 
     Definition reduceDepsBy (Y_x : X.t -> YSet.t) (Vq : N.t -> VSet.t)
         (D : DependencyRel.t) : Reduced.DependencyRel.t :=
       FormulaCalculus.Reduction.reduceDepsBy (liftOracle Y_x Vq)
         (liftDeps Y_x D).
 
-    Definition reduceDeps (Y_x : X.t -> YSet.t) (R : PackageSet.t)
-        (D : DependencyRel.t)
-      : Reduced.DependencyRel.t :=
-      FormulaCalculus.Reduction.reduceDeps (liftReal Y_x R) (liftDeps Y_x D).
+    Definition reduceDeps (I : Inst) : Reduced.DependencyRel.t :=
+      FormulaCalculus.Reduction.reduceDeps
+        (FormulaCalculus.MkInst (liftReal (inst_dom I) (inst_real I))
+           (liftDeps (inst_dom I) (inst_deps I)) (liftPkg (inst_root I))).
 
     Lemma mem_liftVS : forall vs u,
         FormulaCalculus.VSet.In u (liftVS vs) <-> exists v,
@@ -364,11 +369,13 @@ Module VariableFormula (N V : UsualOrderedType)
         + intros [y [Hy ->]]; right; exists x, y; auto.
     Qed.
 
-    Lemma reduceDeps_by : forall Y_x R D,
-        reduceDeps Y_x R D = reduceDepsBy Y_x (Source.versions R) D.
+    Lemma reduceDeps_by : forall I,
+        reduceDeps I =
+        reduceDepsBy (inst_dom I) (Source.versions (inst_real I)) (inst_deps I).
     Proof.
-      intros Y_x R D;
-        unfold reduceDeps, reduceDepsBy, FormulaCalculus.Reduction.reduceDeps.
+      intros I;
+        unfold reduceDeps, reduceDepsBy, FormulaCalculus.Reduction.reduceDeps;
+        cbn [FormulaCalculus.inst_real FormulaCalculus.inst_deps].
       apply FormulaCalculus.Reduction.Locality.reduceDepsBy_agree; intros n _.
       apply versions_liftReal.
     Qed.
@@ -389,6 +396,9 @@ Module VariableFormula (N V : UsualOrderedType)
         try discriminate.
       injection H as <-; reflexivity.
     Qed.
+
+    Definition reduce (I : Inst) : Reduced.Inst :=
+      Reduced.MkInst (reduceReal I) (reduceDeps I) (embedPkg (inst_root I)).
 
     Module SOtp := SetOps Reduced.Package Package Reduced.PackageSet PackageSet.
     Definition variableFormulaResolution (S : Reduced.PackageSet.t) :
@@ -546,24 +556,24 @@ Module VariableFormula (N V : UsualOrderedType)
     Qed.
 
     Theorem variable_formula_soundness :
-      forall (y0 : Y.t) (Y_x : X.t -> YSet.t),
-        (forall x, exists y, YSet.In y (Y_x x)) ->
-        forall (R : PackageSet.t) (D : DependencyRel.t) (r : Package.t)
-          (S : Reduced.PackageSet.t),
-          Reduced.IsResolution
-            (Reduced.MkInst (reduceReal Y_x R D) (reduceDeps Y_x R D) (embedPkg
-               r)) S ->
-          IsResolution Y_x R D r (variableFormulaResolution S)
-            (assignment y0 Y_x S).
+      forall (y0 : Y.t) I,
+        (forall x, exists y, YSet.In y (inst_dom I x)) ->
+        forall (S : Reduced.PackageSet.t),
+          Reduced.IsResolution (reduce I) S ->
+          IsResolution I (variableFormulaResolution S)
+            (assignment y0 (inst_dom I) S).
     Proof.
-      intros y0 Y_x Hne R D r S Hres.
+      intros y0 [R D Y_x r] Hne S Hres; cbn [inst_dom] in *.
       set (sigma := assignment y0 Y_x S).
       assert (Hres' := Hres); destruct Hres' as [Hsub Hroot Hdep Huniq].
+      unfold reduce in Hsub, Hroot, Hdep;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root]
+          in Hsub, Hroot, Hdep.
       assert (Hreal : forall n w,
                  Reduced.PackageSet.In (Name.Orig n, Version.Orig w) S ->
                  FormulaCalculus.PackageSet.In (n, w) (liftReal Y_x R)).
       { intros n w H.
-        exact (FormulaCalculus.Reduction.embedPkg_mem_reduceReal (n, w) _ _
+        exact (FormulaCalculus.Reduction.embedPkg_mem_reduceReal (n, w) _
           (Hsub _ H)). }
       assert (Hsig : forall x, YSet.In (sigma x) (Y_x x)).
       { intro x; unfold sigma, assignment.
@@ -600,7 +610,7 @@ Module VariableFormula (N V : UsualOrderedType)
           + intros ->; exact Hu.
           + intro Hw; assert (E := Huniq _ _ _ Hu Hw).
             injection E as E'; exact (eq_sym E'). }
-      constructor.
+      constructor; cbn [inst_real inst_deps inst_dom inst_root].
       - intros [m v] Hp; apply mem_variableFormulaResolution in Hp.
         apply (Hreal (inl m) (inl v)), mem_liftReal in Hp.
         destruct Hp as [[m' [v' [Hp E]]] | [x [y [_ E]]]]; [| discriminate E].
@@ -609,8 +619,9 @@ Module VariableFormula (N V : UsualOrderedType)
       - intros p Hp psi Hdf.
         apply (satisfies_liftFormula Y_x _ sigma psi Hsig).
         apply (FormulaCalculus.Reduction.package_formula_soundness_agree
-                 (liftReal Y_x R) (liftDeps Y_x D) (liftPkg r) S S_Psi Hres HM
-                 (liftPkg p) (liftFormula Y_x psi)).
+                 (FormulaCalculus.MkInst (liftReal Y_x R) (liftDeps Y_x D)
+                    (liftPkg r))
+                 S S_Psi Hres HM (liftPkg p) (liftFormula Y_x psi)).
         + apply FormulaCalculus.Reduction.mem_packageFormulaResolution.
           apply mem_variableFormulaResolution in Hp; exact Hp.
         + apply mem_liftDeps; exists p, psi; auto.
@@ -622,24 +633,27 @@ Module VariableFormula (N V : UsualOrderedType)
       - exact Hsig.
     Qed.
 
-    Definition coreResolution (Y_x : X.t -> YSet.t) (R : PackageSet.t)
-        (D : DependencyRel.t) (S : PackageSet.t) (sigma : X.t -> Y.t) :
-          Reduced.PackageSet.t :=
-      FormulaCalculus.Reduction.coreResolution (liftReal Y_x R) (liftDeps Y_x D)
+    Definition coreResolution (I : Inst) (S : PackageSet.t)
+        (sigma : X.t -> Y.t) : Reduced.PackageSet.t :=
+      FormulaCalculus.Reduction.coreResolution
+        (FormulaCalculus.MkInst (liftReal (inst_dom I) (inst_real I))
+           (liftDeps (inst_dom I) (inst_deps I)) (liftPkg (inst_root I)))
         (liftModel S sigma).
 
     Theorem variable_formula_completeness :
-      forall (Y_x : X.t -> YSet.t) (R : PackageSet.t) (D : DependencyRel.t)
-             (r : Package.t) (S : PackageSet.t) (sigma : X.t -> Y.t),
-        IsResolution Y_x R D r S sigma ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal Y_x R D) (reduceDeps Y_x R D) (embedPkg
-             r))
-          (coreResolution Y_x R D S sigma).
+      forall I (S : PackageSet.t) (sigma : X.t -> Y.t),
+        IsResolution I S sigma ->
+        Reduced.IsResolution (reduce I) (coreResolution I S sigma).
     Proof.
-      intros Y_x R D r S sigma [Hsub Hroot Hclo Huniq Hs].
-      apply FormulaCalculus.Reduction.formula_calculus_completeness.
-      - constructor.
+      intros [R D Y_x r] S sigma [Hsub Hroot Hclo Huniq Hs];
+        cbn [inst_real inst_deps inst_dom inst_root] in *.
+      apply (FormulaCalculus.Reduction.formula_calculus_completeness
+               (FormulaCalculus.MkInst (liftReal Y_x R) (liftDeps Y_x D)
+                  (liftPkg r))
+               (liftModel S sigma)).
+      - constructor;
+          cbn [FormulaCalculus.inst_real FormulaCalculus.inst_deps
+               FormulaCalculus.inst_root].
         + intros [[m | x] w] Hq; apply mem_liftReal.
           * apply mem_liftModel_inl in Hq; destruct Hq as [v [-> Hv]].
             left; exists m, v; split; [exact (Hsub _ Hv) | reflexivity].
@@ -666,12 +680,12 @@ Module VariableFormula (N V : UsualOrderedType)
         exists (inr (sigma x)); apply mem_liftModel_inr; reflexivity.
     Qed.
 
-    Theorem variable_formula_retraction : forall y0 Y_x S R D sigma,
-        variableFormulaResolution (coreResolution Y_x R D S sigma) = S /\
+    Theorem variable_formula_retraction : forall y0 I S sigma,
+        variableFormulaResolution (coreResolution I S sigma) = S /\
         forall x,
-          assignment y0 Y_x (coreResolution Y_x R D S sigma) x = sigma x.
+          assignment y0 (inst_dom I) (coreResolution I S sigma) x = sigma x.
     Proof.
-      intros y0 Y_x S R D sigma; split.
+      intros y0 I S sigma; split.
       { apply PackageSet.ext; intros [m v].
         rewrite mem_variableFormulaResolution; unfold embedPkg, coreResolution.
         rewrite <- FormulaCalculus.Reduction.mem_packageFormulaResolution,
@@ -681,7 +695,7 @@ Module VariableFormula (N V : UsualOrderedType)
         - intro Hv; exists v; split; [reflexivity | exact Hv]. }
       intro x.
       assert (Hc : forall y,
-                 YSet.In y (assignCand (coreResolution Y_x R D S sigma) x) <->
+                 YSet.In y (assignCand (coreResolution I S sigma) x) <->
                  y = sigma x).
       { intro y; rewrite mem_assignCand; unfold coreResolution.
         change (Name.Orig (inr x), Version.Orig (inr y))
@@ -691,7 +705,7 @@ Module VariableFormula (N V : UsualOrderedType)
           mem_liftModel_inr.
         split; [intro E; injection E as -> | intros ->]; reflexivity. }
       unfold assignment.
-      destruct (YSet.min_elt (assignCand (coreResolution Y_x R D S sigma) x))
+      destruct (YSet.min_elt (assignCand (coreResolution I S sigma) x))
         as [y |] eqn:E.
       - apply YSet.min_elt_spec1, Hc in E; exact E.
       - exfalso; apply YSet.min_elt_spec3 in E.
@@ -727,6 +741,26 @@ Module VariableFormula (N V : UsualOrderedType)
 
       Definition valuesAt (Y_x : X.t -> YSet.t) (x : X.t) : X.t -> YSet.t :=
         fun x' => if X.eq_dec x x' then Y_x x else YSet.empty.
+
+      Definition nameSubInst (I : Inst) (n : N.t) : Inst :=
+        {| inst_real := PackageSetFibred.tailFibre (inst_real I) n
+         ; inst_deps := DependencyRel.empty
+         ; inst_dom := fun _ => YSet.empty
+         ; inst_root := inst_root I |}.
+
+      Definition varSubInst (I : Inst) (x : X.t) : Inst :=
+        {| inst_real := PackageSet.empty
+         ; inst_deps := DependencyRel.empty
+         ; inst_dom := valuesAt (inst_dom I) x
+         ; inst_root := inst_root I |}.
+
+      Definition pkgSubInst (I : Inst) (p : Package.t) : Inst :=
+        {| inst_real :=
+             Source.namePreimage (inst_real I)
+               (ownNegDepNames (DependencyRelFibred.tailFibre (inst_deps I) p))
+         ; inst_deps := DependencyRelFibred.tailFibre (inst_deps I) p
+         ; inst_dom := inst_dom I
+         ; inst_root := inst_root I |}.
 
       Lemma ownNegNames_liftFormula : forall Y_x psi m,
           (FormulaCalculus.Reduction.NSet.In (inl m)
@@ -801,29 +835,31 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
 
       Theorem versions_lookupOrig :
-        forall Y_x R D (m : N.t) (u : V.t) (n : N.t),
-          PackageSet.In (m, u) R ->
+        forall I (m : N.t) (u : V.t) (n : N.t),
+          PackageSet.In (m, u) (inst_real I) ->
           (exists p vs,
               Reduced.DependencyRel.In (p, (Name.Orig (inl n), vs))
-                (reduceDeps Y_x R D)) \/
+                (reduceDeps I)) \/
           n = m ->
-          Reduced.versions (reduceReal Y_x R D) (Name.Orig (inl n)) =
+          Reduced.versions (reduceReal I) (Name.Orig (inl n)) =
           Reduced.VSet.add Version.Bot
-            (Reduced.versions
-               (reduceReal (fun _ => YSet.empty)
-                 (PackageSetFibred.tailFibre R n)
-                  DependencyRel.empty)
+            (Reduced.versions (reduceReal (nameSubInst I n))
                (Name.Orig (inl n))).
       Proof.
-        intros Y_x R D m u n Hr Hreach.
+        intros [R D Y_x r] m u n Hr Hreach; unfold nameSubInst;
+          cbn [inst_real inst_deps inst_dom inst_root] in *.
         assert (Hr' :
           FormulaCalculus.PackageSet.In (inl m, inl u) (liftReal Y_x R))
           by (apply mem_liftReal; left; exists m, u;
               split; [exact Hr | reflexivity]).
-        unfold reduceReal;
-          rewrite (FormulaCalculus.Reduction.Locality.versions_lookupOrig
-                                      _ _ (inl m) (inl u) (inl n) Hr').
+        unfold reduceReal; cbn [inst_real inst_deps inst_dom inst_root].
+        rewrite (FormulaCalculus.Reduction.Locality.versions_lookupOrig
+                   (FormulaCalculus.MkInst (liftReal Y_x R) (liftDeps Y_x D)
+                      (liftPkg r))
+                   (inl m) (inl u) (inl n) Hr').
         - rewrite !FormulaCalculus.Reduction.Locality.versions_reduceReal_bot.
+          cbn [FormulaCalculus.Reduction.Locality.nameSubInst
+               FormulaCalculus.inst_real FormulaCalculus.inst_root].
           do 2 f_equal; apply FormulaCalculus.Source.versions_ext; intro w.
           rewrite FormulaCalculus.Reduction.Locality.PackageSetFibred.mem_tailFibre, !mem_liftReal.
           split.
@@ -841,15 +877,15 @@ Module VariableFormula (N V : UsualOrderedType)
         - reflexivity.
       Qed.
 
-      Theorem versions_lookupVar : forall Y_x R D (x : X.t),
-          Reduced.versions (reduceReal Y_x R D) (Name.Orig (inr x)) =
-          Reduced.versions
-            (reduceReal (valuesAt Y_x x) PackageSet.empty DependencyRel.empty)
-            (Name.Orig (inr x)).
+      Theorem versions_lookupVar : forall I (x : X.t),
+          Reduced.versions (reduceReal I) (Name.Orig (inr x)) =
+          Reduced.versions (reduceReal (varSubInst I x)) (Name.Orig (inr x)).
       Proof.
-        intros Y_x R D x; unfold reduceReal.
+        intros [R D Y_x r] x; unfold reduceReal, varSubInst;
+          cbn [inst_real inst_deps inst_dom inst_root].
         rewrite !FormulaCalculus.Reduction.Locality.versions_lookupOrigPresent
           by reflexivity.
+        cbn [FormulaCalculus.inst_real].
         f_equal; apply FormulaCalculus.VSet.ext; intro w.
         rewrite !FormulaCalculus.Source.mem_versions,
           !FormulaCalculus.Reduction.Locality.PackageSetFibred.mem_tailFibre,
@@ -868,20 +904,23 @@ Module VariableFormula (N V : UsualOrderedType)
             [intro Hy; exact Hy | contradiction NE; reflexivity].
       Qed.
 
-      Theorem dependees_lookupOrigBy : forall Y_x R D Vq n v,
+      Theorem dependees_lookupOrigBy : forall I Vq n v,
           (forall m,
              NSet.In m (ownNegDepNames
-               (DependencyRelFibred.tailFibre D (n, v))) ->
-             Vq m = Source.versions R m) ->
-          Reduced.dependees (reduceDeps Y_x R D)
+               (DependencyRelFibred.tailFibre (inst_deps I) (n, v))) ->
+             Vq m = Source.versions (inst_real I) m) ->
+          Reduced.dependees (reduceDeps I)
             (Name.Orig (inl n), Version.Orig (inl v)) =
           Reduced.dependees
-            (reduceDepsBy Y_x Vq (DependencyRelFibred.tailFibre D (n, v)))
+            (reduceDepsBy (inst_dom I) Vq
+               (DependencyRelFibred.tailFibre (inst_deps I) (n, v)))
             (Name.Orig (inl n), Version.Orig (inl v)).
       Proof.
-        intros Y_x R D Vq n v HVq; unfold reduceDeps, reduceDepsBy.
-        rewrite (FormulaCalculus.Reduction.Locality.dependees_lookupOrigBy _ _
-                   (liftOracle Y_x Vq)).
+        intros [R D Y_x r] Vq n v HVq; unfold reduceDeps, reduceDepsBy;
+          cbn [inst_real inst_deps inst_dom inst_root] in *.
+        rewrite (FormulaCalculus.Reduction.Locality.dependees_lookupOrigBy _
+                   (liftOracle Y_x Vq));
+          cbn [FormulaCalculus.inst_real FormulaCalculus.inst_deps].
         - rewrite liftDeps_tailFibre; reflexivity.
         - rewrite liftDeps_tailFibre; intros [m' | x] Hn;
             rewrite versions_liftReal; [| reflexivity].
@@ -889,18 +928,14 @@ Module VariableFormula (N V : UsualOrderedType)
           exact (ownNegDepNames_liftDeps Y_x _ m' Hn).
       Qed.
 
-      Theorem dependees_lookupOrig : forall Y_x R D n v,
-          Reduced.dependees (reduceDeps Y_x R D)
+      Theorem dependees_lookupOrig : forall I n v,
+          Reduced.dependees (reduceDeps I)
             (Name.Orig (inl n), Version.Orig (inl v)) =
-          Reduced.dependees
-            (reduceDeps Y_x
-               (Source.namePreimage R
-                  (ownNegDepNames (DependencyRelFibred.tailFibre D (n, v))))
-               (DependencyRelFibred.tailFibre D (n, v)))
+          Reduced.dependees (reduceDeps (pkgSubInst I (n, v)))
             (Name.Orig (inl n), Version.Orig (inl v)).
       Proof.
-        intros Y_x R D n v.
-        rewrite (dependees_lookupOrigBy Y_x R D
+        intros [R D Y_x r] n v.
+        rewrite (dependees_lookupOrigBy (MkInst R D Y_x r)
                    (Source.versions (Source.namePreimage R
                       (ownNegDepNames
                         (DependencyRelFibred.tailFibre D (n, v)))))),
@@ -909,22 +944,23 @@ Module VariableFormula (N V : UsualOrderedType)
         reflexivity.
       Qed.
 
-      Theorem dependees_lookupAbsent : forall Y_x R D n,
-          Reduced.dependees (reduceDeps Y_x R D)
+      Theorem dependees_lookupAbsent : forall I n,
+          Reduced.dependees (reduceDeps I)
             (Name.Orig (inl n), Version.Bot) =
           Reduced.DependeeSet.empty.
       Proof.
-        intros Y_x R D n;
+        intros I n;
           apply FormulaCalculus.Reduction.Locality.dependees_lookupAbsent.
       Qed.
 
-      Theorem dependees_lookupVar : forall Y_x R D x (y : Version.t),
-          Reduced.dependees (reduceDeps Y_x R D) (Name.Orig (inr x), y) =
+      Theorem dependees_lookupVar : forall I x (y : Version.t),
+          Reduced.dependees (reduceDeps I) (Name.Orig (inr x), y) =
           Reduced.DependeeSet.empty.
       Proof.
-        intros Y_x R D x y; apply Reduced.dependees_empty_iff; intros h H.
+        intros I x y; apply Reduced.dependees_empty_iff; intros h H.
         apply FormulaCalculus.Reduction.mem_reduceDeps in H.
-        destruct H as [p' [psi' [Hpsi' He]]].
+        destruct H as [p' [psi' [Hpsi' He]]];
+          cbn [FormulaCalculus.inst_deps] in Hpsi'.
         assert (E := proj1
                        (FormulaCalculus.Reduction.Locality.encode_depender_orig_aux
                           _ psi')
@@ -936,33 +972,35 @@ Module VariableFormula (N V : UsualOrderedType)
         discriminate E.
       Qed.
 
-      Theorem versions_lookupDisjunct : forall Y_x R D chis,
+      Theorem versions_lookupDisjunct : forall I chis,
           (exists p vs, Reduced.DependencyRel.In (p, (Name.Disjunct chis, vs))
-                         (reduceDeps Y_x R D)) ->
-          Reduced.versions (reduceReal Y_x R D) (Name.Disjunct chis) =
+                         (reduceDeps I)) ->
+          Reduced.versions (reduceReal I) (Name.Disjunct chis) =
           FormulaCalculus.Reduction.idxSet (List.length chis).
       Proof.
-        intros Y_x R D chis H;
+        intros I chis H;
           exact (FormulaCalculus.Reduction.Locality.versions_lookupDisjunct
-            _ _ chis H).
+            _ chis H).
       Qed.
 
-      Theorem dependees_lookupDisjunct : forall Y_x R D chis (i : Version.t),
-          Reduced.PackageSet.In (Name.Disjunct chis, i) (reduceReal Y_x R D) ->
-          Reduced.dependees (reduceDeps Y_x R D) (Name.Disjunct chis, i) =
+      Theorem dependees_lookupDisjunct : forall I chis (i : Version.t),
+          Reduced.PackageSet.In (Name.Disjunct chis, i) (reduceReal I) ->
+          Reduced.dependees (reduceDeps I) (Name.Disjunct chis, i) =
           match FormulaCalculus.Reduction.Locality.disjAlt chis i with
           | Some chi =>
               Reduced.dependees
                 (FormulaCalculus.Reduction.encode
-                  (liftOracle Y_x (Source.versions R))
+                  (liftOracle (inst_dom I) (Source.versions (inst_real I)))
                    (Name.Disjunct chis, i) chi)
                 (Name.Disjunct chis, i)
           | None => Reduced.DependeeSet.empty
           end.
       Proof.
-        intros Y_x R D chis i H; unfold reduceDeps.
+        intros [R D Y_x r] chis i H; unfold reduceDeps, reduceReal in *;
+          cbn [inst_real inst_deps inst_dom inst_root] in *.
         rewrite (FormulaCalculus.Reduction.Locality.dependees_lookupDisjunct _
-          _ chis i H).
+          chis i H).
+        cbn [FormulaCalculus.inst_real].
         destruct (FormulaCalculus.Reduction.Locality.disjAlt chis i) as [chi |];
           [| reflexivity].
         f_equal.
@@ -971,22 +1009,28 @@ Module VariableFormula (N V : UsualOrderedType)
         intros n _; apply versions_liftReal.
       Qed.
 
-      Theorem dependees_lookupDisjunctBy : forall Y_x R D R' D' Vq chis i,
-          DependencyRel.Subset D' D ->
+      Theorem dependees_lookupDisjunctBy : forall I R' D' Vq chis i,
+          DependencyRel.Subset D' (inst_deps I) ->
           Reduced.PackageSet.In (Name.Disjunct chis, i)
-            (reduceReal Y_x R' D') ->
+            (reduceReal {| inst_real := R'; inst_deps := D'
+                         ; inst_dom := inst_dom I
+                         ; inst_root := inst_root I |}) ->
           (forall p psi m, DependencyRel.In (p, psi) D' ->
              FormulaCalculus.Reduction.NSet.In m
                (FormulaCalculus.Reduction.Locality.negNames
-                 (liftFormula Y_x psi)) ->
-             liftOracle Y_x Vq m = liftOracle Y_x (Source.versions R) m) ->
-          Reduced.dependees (reduceDeps Y_x R D) (Name.Disjunct chis, i) =
-          Reduced.dependees (reduceDepsBy Y_x Vq D') (Name.Disjunct chis, i).
+                 (liftFormula (inst_dom I) psi)) ->
+             liftOracle (inst_dom I) Vq m =
+             liftOracle (inst_dom I) (Source.versions (inst_real I)) m) ->
+          Reduced.dependees (reduceDeps I) (Name.Disjunct chis, i) =
+          Reduced.dependees (reduceDepsBy (inst_dom I) Vq D')
+            (Name.Disjunct chis, i).
       Proof.
-        intros Y_x R D R' D' Vq chis i Hsub Hin HVq.
-        unfold reduceDeps, reduceDepsBy.
-        apply (FormulaCalculus.Reduction.Locality.dependees_lookupDisjunctBy _ _
-                 (liftReal Y_x R') (liftDeps Y_x D')).
+        intros [R D Y_x r] R' D' Vq chis i Hsub Hin HVq.
+        unfold reduceDeps, reduceDepsBy, reduceReal in *;
+          cbn [inst_real inst_deps inst_dom inst_root] in *.
+        apply (FormulaCalculus.Reduction.Locality.dependees_lookupDisjunctBy _
+                 (liftReal Y_x R') (liftDeps Y_x D'));
+          cbn [FormulaCalculus.inst_real FormulaCalculus.inst_deps].
         - intros e He; apply mem_liftDeps in He; apply mem_liftDeps.
           destruct He as [p [psi [Hd ->]]]; exists p, psi.
           split; [exact (Hsub _ Hd) | reflexivity].
@@ -1047,25 +1091,34 @@ Module VariableFormula (N V : UsualOrderedType)
             | _ => None
             end) (FCLifting.liftAtoms R' D').
 
-      (* Y_x is an input: the one R' encodes equals it only pointwise. *)
-      Definition lift (Y_x : X.t -> YSet.t) (R' : Reduced.PackageSet.t)
-          (D' : Reduced.DependencyRel.t) :
-          (X.t -> YSet.t) * PackageSet.t * DependencyRel.t :=
-        (Y_x, liftReal R', liftAtoms Y_x R' D').
+      (* Y_x is an input: the one I' encodes equals it only pointwise. *)
+      Definition lift (Y_x : X.t -> YSet.t) (I' : Reduced.Inst) : option Inst :=
+        match tryInvPkg (Reduced.inst_root I') with
+        | Some r =>
+            Some {| inst_real := liftReal (Reduced.inst_real I')
+                  ; inst_deps :=
+                      liftAtoms Y_x (Reduced.inst_real I')
+                        (Reduced.inst_deps I')
+                  ; inst_dom := Y_x
+                  ; inst_root := r |}
+        | None => None
+        end.
 
       Module SOdd :=
         SetOps DependencyElt DependencyElt DependencyRel DependencyRel.
       Module SOfd :=
         SetOps FormulaCalculus.PackageFormulaOT DependencyElt
         FormulaCalculus.PackageFormulaSet DependencyRel.
-      Definition normalForm
-          (I : (X.t -> YSet.t) * PackageSet.t * DependencyRel.t) :
-          (X.t -> YSet.t) * PackageSet.t * DependencyRel.t :=
-        let '(Y_x, R, D) := I in
-        (Y_x, R, SOdd.unionMap (fun '(p, psi) =>
-              SOfd.map (fun chi => (p, decodeFormula Y_x (fst p) chi))
-                (FCLifting.atoms (liftOracle Y_x (Source.versions R))
-                   (liftFormula Y_x psi))) D).
+      Definition normalForm (I : Inst) : Inst :=
+        {| inst_real := inst_real I
+         ; inst_deps :=
+             SOdd.unionMap (fun '(p, psi) =>
+               SOfd.map (fun chi => (p, decodeFormula (inst_dom I) (fst p) chi))
+                 (FCLifting.atoms
+                    (liftOracle (inst_dom I) (Source.versions (inst_real I)))
+                    (liftFormula (inst_dom I) psi))) (inst_deps I)
+         ; inst_dom := inst_dom I
+         ; inst_root := inst_root I |}.
 
       Lemma mem_liftReal : forall R' (p : Package.t),
           PackageSet.In p (liftReal R') <->
@@ -1286,13 +1339,15 @@ Module VariableFormula (N V : UsualOrderedType)
           apply atoms_decodeFormula_single; left; do 2 eexists; reflexivity.
       Qed.
 
-      Theorem liftReal_reduceReal : forall Y_x R D,
-          liftReal (reduceReal Y_x R D) = R.
+      Theorem liftReal_reduceReal : forall I,
+          liftReal (reduceReal I) = inst_real I.
       Proof.
-        intros Y_x R D; apply PackageSet.ext; intros [m v].
-        rewrite mem_liftReal; unfold reduceReal, embedPkg; split.
+        intros [R D Y_x r]; apply PackageSet.ext; intros [m v].
+        rewrite mem_liftReal; unfold reduceReal, embedPkg;
+          cbn [inst_real inst_deps inst_dom inst_root]; split.
         - intro H;
             apply FormulaCalculus.Reduction.embedPkg_mem_reduceReal in H.
+          cbn [FormulaCalculus.inst_real] in H.
           apply Reduction.mem_liftReal in H.
           destruct H as [[n [u [Hp E]]] | [x [y [_ E]]]]; [| discriminate E].
           injection E as -> ->; exact Hp.
@@ -1301,19 +1356,22 @@ Module VariableFormula (N V : UsualOrderedType)
           apply Reduction.mem_liftReal; left; exists m, v; auto.
       Qed.
 
-      Theorem liftAtoms_reduceDeps : forall Y_x R D,
-          liftAtoms Y_x (reduceReal Y_x R D) (reduceDeps Y_x R D) =
+      Theorem liftAtoms_reduceDeps : forall I,
+          liftAtoms (inst_dom I) (reduceReal I) (reduceDeps I) =
           SOdd.unionMap (fun '(p, psi) =>
-              SOfd.map (fun chi => (p, decodeFormula Y_x (fst p) chi))
-                (FCLifting.atoms (liftOracle Y_x (Source.versions R))
-                   (liftFormula Y_x psi))) D.
+              SOfd.map (fun chi => (p, decodeFormula (inst_dom I) (fst p) chi))
+                (FCLifting.atoms
+                   (liftOracle (inst_dom I) (Source.versions (inst_real I)))
+                   (liftFormula (inst_dom I) psi))) (inst_deps I).
       Proof.
-        intros Y_x R D; apply DependencyRel.ext; intros [[m v] phi].
+        intros [R D Y_x r]; apply DependencyRel.ext; intros [[m v] phi].
         assert (Ea := fun psi => proj1 (FCLifting.atoms_ext _ _ psi
                                           (versions_liftReal Y_x R))).
-        unfold liftAtoms, reduceReal, reduceDeps.
-        rewrite FCLifting.liftAtoms_reduceDeps, SOal.mem_filterMap,
-          SOdd.mem_unionMap.
+        unfold liftAtoms, reduceReal, reduceDeps;
+          cbn [inst_real inst_deps inst_dom inst_root].
+        rewrite FCLifting.liftAtoms_reduceDeps;
+          cbn [FormulaCalculus.inst_real FormulaCalculus.inst_deps].
+        rewrite SOal.mem_filterMap, SOdd.mem_unionMap.
         split.
         - intros [[q chi] [Hin Hf]].
           destruct q as [[m' | x] [v' | y]]; cbn beta iota in Hf;
@@ -1340,12 +1398,13 @@ Module VariableFormula (N V : UsualOrderedType)
             exists a; split; [rewrite Ea; exact Ha | reflexivity].
       Qed.
 
-      Theorem variable_formula_lift_reduce : forall Y_x R D,
-          lift Y_x (reduceReal Y_x R D) (reduceDeps Y_x R D) =
-          normalForm (Y_x, R, D).
+      Theorem variable_formula_lift_reduce : forall I,
+          lift (inst_dom I) (reduce I) = Some (normalForm I).
       Proof.
-        intros Y_x R D; unfold lift.
-        rewrite liftReal_reduceReal, liftAtoms_reduceDeps; reflexivity.
+        intro I; unfold lift, reduce, normalForm.
+        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
+        rewrite tryInvPkg_embed, liftReal_reduceReal, liftAtoms_reduceDeps.
+        reflexivity.
       Qed.
 
       Theorem satisfies_iff_atoms : forall Y_x R S sigma psi,
@@ -1372,13 +1431,13 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
 
       Theorem variable_formula_lift_reduce_resolution_iff :
-          forall Y_x R D r S sigma,
-          (let '(Y_x', R', D') := normalForm (Y_x, R, D) in
-           IsResolution Y_x' R' D' r S sigma) <->
-          IsResolution Y_x R D r S sigma.
+          forall I S sigma,
+          IsResolution (normalForm I) S sigma <-> IsResolution I S sigma.
       Proof.
-        intros Y_x R D r S sigma; cbn [normalForm].
-        split; intros [Hsub Hroot Hclo Huniq Hs]; constructor; try assumption.
+        intros [R D Y_x r] S sigma; unfold normalForm;
+          cbn [inst_real inst_deps inst_dom inst_root].
+        split; intros [Hsub Hroot Hclo Huniq Hs]; constructor;
+          cbn [inst_real inst_deps inst_dom inst_root] in *; try assumption.
         - intros p Hp psi Hd.
           apply (proj2 (satisfies_iff_atoms Y_x R S sigma psi Hsub Hs)).
           intros chi Hchi.
@@ -1398,7 +1457,8 @@ Module VariableFormula (N V : UsualOrderedType)
       Theorem variable_formula_lift_reduce_idem : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
-        intros [[Y_x R] D]; unfold normalForm; cbn beta iota; f_equal.
+        intros [R D Y_x r]; unfold normalForm;
+          cbn [inst_real inst_deps inst_dom inst_root]; f_equal.
         set (D' := SOdd.unionMap _ D).
         assert (Hfix : forall p phi, DependencyRel.In (p, phi) D' ->
                   exists b,
@@ -1428,4 +1488,57 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
     End Lifting.
   End Reduction.
+
+  Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
+    Definition Inst := (Inst * Y.t)%type.
+    Definition Resolution := (PackageSet.t * (X.t -> Y.t))%type.
+    Definition IsResolution (I : Inst) (S : Resolution) :=
+      IsResolution (fst I) (fst S) (snd S).
+    Definition SoundnessHyp (I : Inst) :=
+      forall x, exists y, YSet.In y (inst_dom (fst I) x).
+    Definition CompletenessHyp (_ : Inst) := True.
+    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
+    Definition ResolutionEq (S S' : Resolution) :=
+      fst S = fst S' /\ forall x, snd S x = snd S' x.
+    Definition reduce (I : Inst) := Reduction.reduce (fst I).
+    Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
+        Resolution :=
+      (Reduction.variableFormulaResolution S,
+       Reduction.assignment (snd I) (inst_dom (fst I)) S).
+    Definition encode (I : Inst) (S : Resolution) :=
+      Reduction.coreResolution (fst I) (fst S) (snd S).
+    Definition soundness I S (H : SoundnessHyp I) :=
+      Reduction.variable_formula_soundness (snd I) (fst I) H S.
+    Definition completeness I S (_ : CompletenessHyp I) :=
+      Reduction.variable_formula_completeness (fst I) (fst S) (snd S).
+    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :
+        ResolutionEq (decode I (encode I S)) S :=
+      Reduction.variable_formula_retraction (snd I) (fst I) (fst S) (snd S).
+  End AsReduction.
+
+  Module AsLift
+      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+    Module L := Reduction.Lifting.
+    Definition LiftInput := ((X.t -> YSet.t) * Y.t)%type.
+    Definition liftInput (I : AsReduction.Inst) : LiftInput :=
+      (inst_dom (fst I), snd I).
+    Definition LiftReduceHyp (_ : AsReduction.Inst) := True.
+    Definition ResolutionIffHyp (_ : AsReduction.Inst)
+        (_ : AsReduction.Resolution) := True.
+    Definition lift (J : LiftInput) (I' : Reduction.Reduced.Inst) :
+        option AsReduction.Inst :=
+      option_map (fun I => (I, snd J)) (L.lift (fst J) I').
+    Definition normalForm (I : AsReduction.Inst) : AsReduction.Inst :=
+      (L.normalForm (fst I), snd I).
+    Definition lift_reduce I (_ : LiftReduceHyp I) :
+        lift (liftInput I) (AsReduction.reduce I) = Some (normalForm I) :=
+      f_equal (option_map (fun J => (J, snd I)))
+        (L.variable_formula_lift_reduce (fst I)).
+    Definition lift_reduce_resolution_iff I S (_ : ResolutionIffHyp I S) :=
+      L.variable_formula_lift_reduce_resolution_iff (fst I) (fst S) (snd S).
+    Definition lift_reduce_idem I :
+        normalForm (normalForm I) = normalForm I :=
+      f_equal (fun J => (J, snd I))
+        (L.variable_formula_lift_reduce_idem (fst I)).
+  End AsLift.
 End VariableFormula.

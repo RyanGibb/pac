@@ -142,20 +142,23 @@ Proof. reflexivity. Qed.
 
 Example packageFormula_reduceDeps_computes :
   PackageFormula.Reduction.Reduced.DependencyRel.cardinal
-    (PackageFormula.Reduction.reduceDeps PackageFormula.PackageSet.empty
-       (PackageFormula.DependencyRel.add
-         ((1, 2), PackageFormula.FAtom 3 (PackageFormula.VSet.singleton 4))
-          PackageFormula.DependencyRel.empty)) = 1.
+    (PackageFormula.Reduction.reduceDeps
+      (PackageFormula.MkInst PackageFormula.PackageSet.empty
+         (PackageFormula.DependencyRel.add
+           ((1, 2), PackageFormula.FAtom 3 (PackageFormula.VSet.singleton 4))
+            PackageFormula.DependencyRel.empty)
+         (1, 2))) = 1.
 Proof. reflexivity. Qed.
 
 Example variableFormula_reduceDeps_computes :
   VariableFormula.Reduction.Reduced.DependencyRel.cardinal
     (VariableFormula.Reduction.reduceDeps
-      (fun _ => VariableFormula.YSet.singleton 0)
-       VariableFormula.PackageSet.empty
-       (VariableFormula.DependencyRel.add
-         ((1, 2), VariableFormula.FAtom 3 (VariableFormula.VSet.singleton 4))
-          VariableFormula.DependencyRel.empty)) = 1.
+      (VariableFormula.MkInst VariableFormula.PackageSet.empty
+         (VariableFormula.DependencyRel.add
+           ((1, 2), VariableFormula.FAtom 3 (VariableFormula.VSet.singleton 4))
+            VariableFormula.DependencyRel.empty)
+         (fun _ => VariableFormula.YSet.singleton 0)
+         (1, 2))) = 1.
 Proof. reflexivity. Qed.
 
 Example feature_reduceDeps_computes :
