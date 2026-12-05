@@ -3552,7 +3552,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           + cbn beta iota; rewrite tryInvPkg_embed, Hh; reflexivity.
       Qed.
 
-      Theorem package_formula_lift_reduce : forall I,
+      Theorem package_formula_lift_round_trip : forall I,
           lift (reduce I) = Some (normalForm I).
       Proof.
         intro I; unfold lift, reduce, normalForm.
@@ -3689,7 +3689,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           intros H Hn; exact (Hn H).
       Qed.
 
-      Theorem package_formula_lift_reduce_resolution_iff : forall I S,
+      Theorem package_formula_lift_resolutions : forall I S,
           (forall m, NSet.In m (depNames (inst_deps I)) ->
              AbsentNames.hasAbsent m = false ->
              exists u, PackageSet.In (m, u) S) ->
@@ -3749,7 +3749,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         - apply IH1; exact Ha.
       Qed.
 
-      Theorem package_formula_lift_reduce_idem : forall I,
+      Theorem package_formula_lift_idempotent : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
         intros [R D r]; unfold normalForm;
@@ -3817,20 +3817,20 @@ Module PackageFormula (N V : UsualOrderedType).
   End AsReduction.
 
   Module AsLift
-      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
     Definition LiftInput := unit.
     Definition liftInput (_ : Inst) := tt.
-    Definition LiftReduceHyp (_ : Inst) := True.
-    Definition ResolutionIffHyp (I : Inst) (S : PackageSet.t) :=
+    Definition RoundTripHyp (_ : Inst) := True.
+    Definition ResolutionsHyp (I : Inst) (S : PackageSet.t) :=
       forall m, Reduction.NSet.In m (Reduction.depNames (inst_deps I)) ->
         Absent.hasAbsent m = false -> exists u, PackageSet.In (m, u) S.
     Definition lift (_ : LiftInput) := L.lift.
     Definition normalForm := L.normalForm.
-    Definition lift_reduce I (_ : LiftReduceHyp I) :=
-      L.package_formula_lift_reduce I.
-    Definition lift_reduce_resolution_iff I S (H : ResolutionIffHyp I S) :=
-      L.package_formula_lift_reduce_resolution_iff I S H.
-    Definition lift_reduce_idem := L.package_formula_lift_reduce_idem.
+    Definition lift_round_trip I (_ : RoundTripHyp I) :=
+      L.package_formula_lift_round_trip I.
+    Definition lift_resolutions I S (H : ResolutionsHyp I S) :=
+      L.package_formula_lift_resolutions I S H.
+    Definition lift_idempotent := L.package_formula_lift_idempotent.
   End AsLift.
 End PackageFormula.

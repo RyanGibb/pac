@@ -1232,7 +1232,7 @@ Module Feature (N V F : UsualOrderedType).
                (baseDeps (inst_real I) (inst_support I))
          ; inst_root := inst_root I |}.
 
-      Theorem feature_lift_reduce : forall I,
+      Theorem feature_lift_round_trip : forall I,
           ParameterisedFunctionalInName (inst_depsF I) ->
           AdditionalFunctionalInName (inst_depsA I) ->
           lift (reduce I) = Some (normalForm I).
@@ -1339,7 +1339,7 @@ Module Feature (N V F : UsualOrderedType).
             congruence.
       Qed.
 
-      Theorem feature_lift_reduce_idem : forall I,
+      Theorem feature_lift_idempotent : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
         intro I; apply feature_lift_reduce_id;
@@ -1351,7 +1351,7 @@ Module Feature (N V F : UsualOrderedType).
           apply mem_restrictSupport in Hs; exact (proj1 Hs).
       Qed.
 
-      Theorem feature_lift_reduce_resolution_iff : forall I S,
+      Theorem feature_lift_resolutions : forall I S,
           IsResolution (normalForm I) S <-> IsResolution I S.
       Proof.
         intros [R support Df Da r] S; split;
@@ -1407,20 +1407,20 @@ Module Feature (N V F : UsualOrderedType).
   End AsReduction.
 
   Module AsLift
-      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
     Definition LiftInput := unit.
     Definition liftInput (_ : Inst) := tt.
-    Definition LiftReduceHyp (I : Inst) :=
+    Definition RoundTripHyp (I : Inst) :=
       L.ParameterisedFunctionalInName (inst_depsF I) /\
       L.AdditionalFunctionalInName (inst_depsA I).
-    Definition ResolutionIffHyp (_ : Inst) (_ : FeaturedSet.t) := True.
+    Definition ResolutionsHyp (_ : Inst) (_ : FeaturedSet.t) := True.
     Definition lift (_ : LiftInput) := L.lift.
     Definition normalForm := L.normalForm.
-    Definition lift_reduce I (H : LiftReduceHyp I) :=
-      L.feature_lift_reduce I (proj1 H) (proj2 H).
-    Definition lift_reduce_resolution_iff I S (_ : ResolutionIffHyp I S) :=
-      L.feature_lift_reduce_resolution_iff I S.
-    Definition lift_reduce_idem := L.feature_lift_reduce_idem.
+    Definition lift_round_trip I (H : RoundTripHyp I) :=
+      L.feature_lift_round_trip I (proj1 H) (proj2 H).
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      L.feature_lift_resolutions I S.
+    Definition lift_idempotent := L.feature_lift_idempotent.
   End AsLift.
 End Feature.

@@ -1132,7 +1132,7 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
 
       Definition normalForm (I : Inst) : Inst := I.
 
-      Theorem concurrent_lift_reduce : forall I,
+      Theorem concurrent_lift_round_trip : forall I,
           Source.FunctionalInName (inst_deps I) ->
           lift (inst_gran I) (reduce I) = Some (normalForm I).
       Proof.
@@ -1143,11 +1143,11 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
         destruct I; reflexivity.
       Qed.
 
-      Theorem concurrent_lift_reduce_resolution_iff : forall I S pi,
+      Theorem concurrent_lift_resolutions : forall I S pi,
           IsResolution (normalForm I) S pi <-> IsResolution I S pi.
       Proof. intros I S pi; apply iff_refl. Qed.
 
-      Theorem concurrent_lift_reduce_idem : forall I,
+      Theorem concurrent_lift_idempotent : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof. intro I; reflexivity. Qed.
     End Lifting.
@@ -1182,21 +1182,21 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
   End AsReduction.
 
   Module AsLift
-      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
     Definition LiftInput := (V.t -> G.t)%type.
     Definition liftInput := inst_gran.
-    Definition LiftReduceHyp (I : Inst) :=
+    Definition RoundTripHyp (I : Inst) :=
       Source.FunctionalInName (inst_deps I).
-    Definition ResolutionIffHyp (_ : Inst) (_ : AsReduction.Resolution) :=
+    Definition ResolutionsHyp (_ : Inst) (_ : AsReduction.Resolution) :=
       True.
     Definition lift := L.lift.
     Definition normalForm := L.normalForm.
-    Definition lift_reduce I (H : LiftReduceHyp I) :=
-      L.concurrent_lift_reduce I H.
-    Definition lift_reduce_resolution_iff I Sp
-        (_ : ResolutionIffHyp I Sp) :=
-      L.concurrent_lift_reduce_resolution_iff I (fst Sp) (snd Sp).
-    Definition lift_reduce_idem := L.concurrent_lift_reduce_idem.
+    Definition lift_round_trip I (H : RoundTripHyp I) :=
+      L.concurrent_lift_round_trip I H.
+    Definition lift_resolutions I Sp
+        (_ : ResolutionsHyp I Sp) :=
+      L.concurrent_lift_resolutions I (fst Sp) (snd Sp).
+    Definition lift_idempotent := L.concurrent_lift_idempotent.
   End AsLift.
 End Concurrent.

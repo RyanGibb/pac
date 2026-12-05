@@ -2155,7 +2155,7 @@ Module Visibility (N V : UsualOrderedType).
           + unfold tryInvPub; cbn beta iota; rewrite Hb'; reflexivity.
       Qed.
 
-      Theorem visibility_lift_reduce : forall I,
+      Theorem visibility_lift_round_trip : forall I,
           lift (reduce I) = Some (normalForm I).
       Proof.
         intro I; unfold lift, reduce.
@@ -2246,7 +2246,7 @@ Module Visibility (N V : UsualOrderedType).
          through r, the children that r's private dependencies hide; and
          outside Parent Dependency a parent edge reads pub where no
          dependency is. The normal form loses both readings. *)
-      Theorem visibility_lift_reduce_resolution_iff : forall I S pi,
+      Theorem visibility_lift_resolutions : forall I S pi,
           OriginVisibility I S pi ->
           Concurrent.ParentDependency
             (Concurrent.MkInst (inst_real I) (inst_deps I) (fun v => v)
@@ -2361,7 +2361,7 @@ Module Visibility (N V : UsualOrderedType).
            apply (priv_normal I p HR Hne)]; exact Hpriv.
       Qed.
 
-      Theorem visibility_lift_reduce_idem : forall I,
+      Theorem visibility_lift_idempotent : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
         intro I.
@@ -2460,23 +2460,23 @@ Module Visibility (N V : UsualOrderedType).
   End AsReduction.
 
   Module AsLift
-      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
     Definition LiftInput := unit.
     Definition liftInput (_ : Inst) := tt.
-    Definition LiftReduceHyp (_ : Inst) := True.
-    Definition ResolutionIffHyp (I : Inst) (Sp : AsReduction.Resolution) :=
+    Definition RoundTripHyp (_ : Inst) := True.
+    Definition ResolutionsHyp (I : Inst) (Sp : AsReduction.Resolution) :=
       OriginVisibility I (fst Sp) (snd Sp) /\
       Concurrent.ParentDependency
         (Concurrent.MkInst (inst_real I) (inst_deps I) (fun v => v)
            (inst_root I)) (snd Sp).
     Definition lift (_ : LiftInput) := L.lift.
     Definition normalForm := L.normalForm.
-    Definition lift_reduce I (_ : LiftReduceHyp I) :=
-      L.visibility_lift_reduce I.
-    Definition lift_reduce_resolution_iff I Sp (H : ResolutionIffHyp I Sp) :=
-      L.visibility_lift_reduce_resolution_iff I (fst Sp) (snd Sp)
+    Definition lift_round_trip I (_ : RoundTripHyp I) :=
+      L.visibility_lift_round_trip I.
+    Definition lift_resolutions I Sp (H : ResolutionsHyp I Sp) :=
+      L.visibility_lift_resolutions I (fst Sp) (snd Sp)
         (proj1 H) (proj2 H).
-    Definition lift_reduce_idem := L.visibility_lift_reduce_idem.
+    Definition lift_idempotent := L.visibility_lift_idempotent.
   End AsLift.
 End Visibility.

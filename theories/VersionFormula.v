@@ -664,7 +664,7 @@ Module VersionFormula (N V : UsualOrderedType).
         rewrite VSet.inter_spec, mem_eval; tauto.
       Qed.
 
-      Theorem version_formula_lift_reduce : forall I,
+      Theorem version_formula_lift_round_trip : forall I,
           lift (reduce I) = normalForm I.
       Proof.
         intros [R D r]; unfold lift, reduce, normalForm;
@@ -686,7 +686,7 @@ Module VersionFormula (N V : UsualOrderedType).
       Theorem version_formula_reduce_lift_reduce : forall I,
           reduceDeps (normalForm I) = reduceDeps I.
       Proof.
-        intros [R D r]; rewrite <- version_formula_lift_reduce.
+        intros [R D r]; rewrite <- version_formula_lift_round_trip.
         rewrite version_formula_reduce_lift; unfold reduce;
           cbn [Source.inst_real Source.inst_deps].
         apply Source.DependencyRel.ext; intros [p [n vs]].
@@ -708,15 +708,15 @@ Module VersionFormula (N V : UsualOrderedType).
         destruct I; reflexivity.
       Qed.
 
-      Theorem version_formula_lift_reduce_idem : forall I,
+      Theorem version_formula_lift_idempotent : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
-        intro I; rewrite <- (version_formula_lift_reduce (normalForm I)),
+        intro I; rewrite <- (version_formula_lift_round_trip (normalForm I)),
           reduce_normalForm.
-        apply version_formula_lift_reduce.
+        apply version_formula_lift_round_trip.
       Qed.
 
-      Theorem version_formula_lift_reduce_resolution_iff : forall I S,
+      Theorem version_formula_lift_resolutions : forall I S,
           IsResolution (normalForm I) S <-> IsResolution I S.
       Proof.
         intros I S; rewrite <- !version_formula_correct, reduce_normalForm.
@@ -745,18 +745,18 @@ Module VersionFormula (N V : UsualOrderedType).
       eq_refl.
   End AsReduction.
 
-  Module AsLift <: Signatures.Lift Source.AsCalculus AsReduction.
+  Module AsLift <: Signatures.IsLift Source.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
     Definition LiftInput := unit.
     Definition liftInput (_ : Inst) := tt.
-    Definition LiftReduceHyp (_ : Inst) := True.
-    Definition ResolutionIffHyp (_ : Inst) (_ : PackageSet.t) := True.
+    Definition RoundTripHyp (_ : Inst) := True.
+    Definition ResolutionsHyp (_ : Inst) (_ : PackageSet.t) := True.
     Definition lift (_ : LiftInput) (I' : Source.Inst) := Some (L.lift I').
     Definition normalForm := L.normalForm.
-    Definition lift_reduce I (_ : LiftReduceHyp I) :=
-      f_equal Some (L.version_formula_lift_reduce I).
-    Definition lift_reduce_resolution_iff I S (_ : ResolutionIffHyp I S) :=
-      L.version_formula_lift_reduce_resolution_iff I S.
-    Definition lift_reduce_idem := L.version_formula_lift_reduce_idem.
+    Definition lift_round_trip I (_ : RoundTripHyp I) :=
+      f_equal Some (L.version_formula_lift_round_trip I).
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      L.version_formula_lift_resolutions I S.
+    Definition lift_idempotent := L.version_formula_lift_idempotent.
   End AsLift.
 End VersionFormula.

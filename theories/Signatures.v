@@ -25,19 +25,19 @@ Module Type Reduction (Target : Calculus).
       ResolutionEq (decode I (encode I S)) S.
 End Reduction.
 
-Module Type Lift (Target : Calculus) (Source : Reduction Target).
+Module Type IsLift (Target : Calculus) (Source : Reduction Target).
   Parameter LiftInput : Type.
   Parameter liftInput : Source.Inst -> LiftInput.
-  Parameter LiftReduceHyp : Source.Inst -> Prop.
-  Parameter ResolutionIffHyp : Source.Inst -> Source.Resolution -> Prop.
+  Parameter RoundTripHyp : Source.Inst -> Prop.
+  Parameter ResolutionsHyp : Source.Inst -> Source.Resolution -> Prop.
 
   Parameter lift : LiftInput -> Target.Inst -> option Source.Inst.
   Parameter normalForm : Source.Inst -> Source.Inst.
 
-  Parameter lift_reduce : forall I, LiftReduceHyp I ->
+  Parameter lift_round_trip : forall I, RoundTripHyp I ->
       lift (liftInput I) (Source.reduce I) = Some (normalForm I).
-  Parameter lift_reduce_resolution_iff : forall I S, ResolutionIffHyp I S ->
+  Parameter lift_resolutions : forall I S, ResolutionsHyp I S ->
       Source.IsResolution (normalForm I) S <-> Source.IsResolution I S.
-  Parameter lift_reduce_idem : forall I,
+  Parameter lift_idempotent : forall I,
       normalForm (normalForm I) = normalForm I.
-End Lift.
+End IsLift.

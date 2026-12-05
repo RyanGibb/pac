@@ -1398,7 +1398,7 @@ Module VariableFormula (N V : UsualOrderedType)
             exists a; split; [rewrite Ea; exact Ha | reflexivity].
       Qed.
 
-      Theorem variable_formula_lift_reduce : forall I,
+      Theorem variable_formula_lift_round_trip : forall I,
           lift (inst_dom I) (reduce I) = Some (normalForm I).
       Proof.
         intro I; unfold lift, reduce, normalForm.
@@ -1430,7 +1430,7 @@ Module VariableFormula (N V : UsualOrderedType)
           exists (inr (sigma x)); intro w; apply mem_liftModel_inr.
       Qed.
 
-      Theorem variable_formula_lift_reduce_resolution_iff :
+      Theorem variable_formula_lift_resolutions :
           forall I S sigma,
           IsResolution (normalForm I) S sigma <-> IsResolution I S sigma.
       Proof.
@@ -1454,7 +1454,7 @@ Module VariableFormula (N V : UsualOrderedType)
                    (Hclo q Hp psi Hd) chi Hchi).
       Qed.
 
-      Theorem variable_formula_lift_reduce_idem : forall I,
+      Theorem variable_formula_lift_idempotent : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
         intros [R D Y_x r]; unfold normalForm;
@@ -1517,28 +1517,28 @@ Module VariableFormula (N V : UsualOrderedType)
   End AsReduction.
 
   Module AsLift
-      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
     Definition LiftInput := ((X.t -> YSet.t) * Y.t)%type.
     Definition liftInput (I : AsReduction.Inst) : LiftInput :=
       (inst_dom (fst I), snd I).
-    Definition LiftReduceHyp (_ : AsReduction.Inst) := True.
-    Definition ResolutionIffHyp (_ : AsReduction.Inst)
+    Definition RoundTripHyp (_ : AsReduction.Inst) := True.
+    Definition ResolutionsHyp (_ : AsReduction.Inst)
         (_ : AsReduction.Resolution) := True.
     Definition lift (J : LiftInput) (I' : Reduction.Reduced.Inst) :
         option AsReduction.Inst :=
       option_map (fun I => (I, snd J)) (L.lift (fst J) I').
     Definition normalForm (I : AsReduction.Inst) : AsReduction.Inst :=
       (L.normalForm (fst I), snd I).
-    Definition lift_reduce I (_ : LiftReduceHyp I) :
+    Definition lift_round_trip I (_ : RoundTripHyp I) :
         lift (liftInput I) (AsReduction.reduce I) = Some (normalForm I) :=
       f_equal (option_map (fun J => (J, snd I)))
-        (L.variable_formula_lift_reduce (fst I)).
-    Definition lift_reduce_resolution_iff I S (_ : ResolutionIffHyp I S) :=
-      L.variable_formula_lift_reduce_resolution_iff (fst I) (fst S) (snd S).
-    Definition lift_reduce_idem I :
+        (L.variable_formula_lift_round_trip (fst I)).
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      L.variable_formula_lift_resolutions (fst I) (fst S) (snd S).
+    Definition lift_idempotent I :
         normalForm (normalForm I) = normalForm I :=
       f_equal (fun J => (J, snd I))
-        (L.variable_formula_lift_reduce_idem (fst I)).
+        (L.variable_formula_lift_idempotent (fst I)).
   End AsLift.
 End VariableFormula.

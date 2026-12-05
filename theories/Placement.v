@@ -1980,7 +1980,7 @@ Module Placement (N V : UsualOrderedType).
           exact (H peer0 optional n vs Hin).
       Qed.
 
-      Theorem placement_lift_reduce_resolution_iff : forall I L,
+      Theorem placement_lift_resolutions : forall I L,
           IsResolution (normalForm I) L <-> IsResolution I L.
       Proof.
         intros I L; split; intros [Hsub Hu Ht Hroot Hdep];
@@ -1995,7 +1995,7 @@ Module Placement (N V : UsualOrderedType).
             [left; exact (Hsub _ _ Hin) | exact (Hdep _ _ _ Hin)].
       Qed.
 
-      Theorem placement_lift_reduce_idem : forall I,
+      Theorem placement_lift_idempotent : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
         intro I.
@@ -2366,7 +2366,7 @@ Module Placement (N V : UsualOrderedType).
       (* At depth 0 no location holds an occupant, so the image keeps no
          real package, and lift_reduce_realAt returns the normal form of I
          with no real packages. *)
-      Theorem placement_lift_reduce : forall I depth, 0 < depth ->
+      Theorem placement_lift_round_trip : forall I depth, 0 < depth ->
           lift (fst (inst_root I)) (reduce I depth) = Some (normalForm I).
       Proof.
         intros I depth Hd; rewrite lift_reduce_realAt.
@@ -2407,13 +2407,13 @@ Module Placement (N V : UsualOrderedType).
   End AsReduction.
 
   Module AsLift
-      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
     Definition LiftInput := (N.t * nat)%type.
     Definition liftInput (I : AsReduction.Inst) : LiftInput :=
       (fst (inst_root (fst I)), snd I).
-    Definition LiftReduceHyp (I : AsReduction.Inst) := 0 < snd I.
-    Definition ResolutionIffHyp (_ : AsReduction.Inst)
+    Definition RoundTripHyp (I : AsReduction.Inst) := 0 < snd I.
+    Definition ResolutionsHyp (_ : AsReduction.Inst)
         (_ : AsReduction.Resolution) := True.
     Definition lift (x : LiftInput) (I' : Reduction.Reduced.Inst) :
         option AsReduction.Inst :=
@@ -2423,19 +2423,19 @@ Module Placement (N V : UsualOrderedType).
       end.
     Definition normalForm (I : AsReduction.Inst) : AsReduction.Inst :=
       (L.normalForm (fst I), snd I).
-    Definition lift_reduce I (H : LiftReduceHyp I) :
+    Definition lift_round_trip I (H : RoundTripHyp I) :
         lift (liftInput I) (AsReduction.reduce I) = Some (normalForm I) :=
       f_equal
         (fun o => match o with Some J => Some (J, snd I) | None => None end)
-        (L.placement_lift_reduce (fst I) (snd I) H).
-    Definition lift_reduce_resolution_iff I S (_ : ResolutionIffHyp I S) :
+        (L.placement_lift_round_trip (fst I) (snd I) H).
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :
         AsReduction.IsResolution (normalForm I) S <->
         AsReduction.IsResolution I S :=
       and_iff_compat_r (Depth (snd I) S)
-        (L.placement_lift_reduce_resolution_iff (fst I) S).
-    Definition lift_reduce_idem I :
+        (L.placement_lift_resolutions (fst I) S).
+    Definition lift_idempotent I :
         normalForm (normalForm I) = normalForm I :=
-      f_equal (fun J => (J, snd I)) (L.placement_lift_reduce_idem (fst I)).
+      f_equal (fun J => (J, snd I)) (L.placement_lift_idempotent (fst I)).
   End AsLift.
 End Placement.
 

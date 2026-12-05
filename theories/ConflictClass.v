@@ -619,7 +619,7 @@ Module ConflictClass (N V : UsualOrderedType).
 
       Definition normalForm (I : Inst) : Inst := I.
 
-      Theorem conflict_class_lift_reduce : forall I,
+      Theorem conflict_class_lift_round_trip : forall I,
           lift (reduce I) = Some (normalForm I).
       Proof.
         intro I; unfold lift, reduce, normalForm.
@@ -629,11 +629,11 @@ Module ConflictClass (N V : UsualOrderedType).
         destruct I; reflexivity.
       Qed.
 
-      Theorem conflict_class_lift_reduce_resolution_iff : forall I S,
+      Theorem conflict_class_lift_resolutions : forall I S,
           IsResolution (normalForm I) S <-> IsResolution I S.
       Proof. intros I S; apply iff_refl. Qed.
 
-      Theorem conflict_class_lift_reduce_idem : forall I,
+      Theorem conflict_class_lift_idempotent : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof. intro I; reflexivity. Qed.
     End Lifting.
@@ -659,18 +659,18 @@ Module ConflictClass (N V : UsualOrderedType).
   End AsReduction.
 
   Module AsLift
-      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
     Definition LiftInput := unit.
     Definition liftInput (_ : Inst) := tt.
-    Definition LiftReduceHyp (_ : Inst) := True.
-    Definition ResolutionIffHyp (_ : Inst) (_ : PackageSet.t) := True.
+    Definition RoundTripHyp (_ : Inst) := True.
+    Definition ResolutionsHyp (_ : Inst) (_ : PackageSet.t) := True.
     Definition lift (_ : LiftInput) := L.lift.
     Definition normalForm := L.normalForm.
-    Definition lift_reduce I (_ : LiftReduceHyp I) :=
-      L.conflict_class_lift_reduce I.
-    Definition lift_reduce_resolution_iff I S (_ : ResolutionIffHyp I S) :=
-      L.conflict_class_lift_reduce_resolution_iff I S.
-    Definition lift_reduce_idem := L.conflict_class_lift_reduce_idem.
+    Definition lift_round_trip I (_ : RoundTripHyp I) :=
+      L.conflict_class_lift_round_trip I.
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      L.conflict_class_lift_resolutions I S.
+    Definition lift_idempotent := L.conflict_class_lift_idempotent.
   End AsLift.
 End ConflictClass.

@@ -1143,7 +1143,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
                         HDm HD Hu HTh)).
       Qed.
 
-      Theorem peer_lift_reduce : forall I,
+      Theorem peer_lift_round_trip : forall I,
           lift (inst_gran I) (reduce I) = Some (normalForm I).
       Proof.
         intro I; pose proof (peer_reduce_lift_reduce I) as [Er Ed].
@@ -1157,13 +1157,13 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         destruct I; reflexivity.
       Qed.
 
-      Theorem peer_lift_reduce_idem : forall I,
+      Theorem peer_lift_idempotent : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
         intro I; apply peer_lift_reduce_id, restrictGrounded_grounded.
       Qed.
 
-      Theorem peer_lift_reduce_resolution_iff : forall I S pi,
+      Theorem peer_lift_resolutions : forall I S pi,
           Concurrent.ParentDependency
             (Concurrent.MkInst (inst_real I) (inst_deps I) (inst_gran I)
                (inst_root I)) pi ->
@@ -1219,20 +1219,21 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
   End AsReduction.
 
   Module AsLift
-      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
     Definition LiftInput := (V.t -> G.t)%type.
     Definition liftInput := inst_gran.
-    Definition LiftReduceHyp (_ : Inst) := True.
-    Definition ResolutionIffHyp (I : Inst) (Sp : AsReduction.Resolution) :=
+    Definition RoundTripHyp (_ : Inst) := True.
+    Definition ResolutionsHyp (I : Inst) (Sp : AsReduction.Resolution) :=
       Concurrent.ParentDependency
         (Concurrent.MkInst (inst_real I) (inst_deps I) (inst_gran I)
            (inst_root I)) (snd Sp).
     Definition lift := L.lift.
     Definition normalForm := L.normalForm.
-    Definition lift_reduce I (_ : LiftReduceHyp I) := L.peer_lift_reduce I.
-    Definition lift_reduce_resolution_iff I Sp (H : ResolutionIffHyp I Sp) :=
-      L.peer_lift_reduce_resolution_iff I (fst Sp) (snd Sp) H.
-    Definition lift_reduce_idem := L.peer_lift_reduce_idem.
+    Definition lift_round_trip I (_ : RoundTripHyp I) :=
+      L.peer_lift_round_trip I.
+    Definition lift_resolutions I Sp (H : ResolutionsHyp I Sp) :=
+      L.peer_lift_resolutions I (fst Sp) (snd Sp) H.
+    Definition lift_idempotent := L.peer_lift_idempotent.
   End AsLift.
 End PeerDependency.

@@ -1484,7 +1484,7 @@ Module Virtual (N V : UsualOrderedType).
           reflexivity.
       Qed.
 
-      Theorem virtual_lift_reduce : forall I,
+      Theorem virtual_lift_round_trip : forall I,
           lift (reduce I) = Some (normalForm I).
       Proof.
         intro I; unfold lift, reduce, normalForm.
@@ -1680,7 +1680,7 @@ Module Virtual (N V : UsualOrderedType).
                 | exact (restrictVS_real _ _ _ _ _ Hu HR) | exact HR].
       Qed.
 
-      Theorem virtual_lift_reduce_resolution_iff : forall I S rho,
+      Theorem virtual_lift_resolutions : forall I S rho,
           IsResolution (normalForm I) S rho <-> IsResolution I S rho.
       Proof.
         intros [R D Pi r] S rho.
@@ -1711,7 +1711,7 @@ Module Virtual (N V : UsualOrderedType).
             apply mem_restrictRead; split; [exact HP | exists p, vs0; auto].
       Qed.
 
-      Theorem virtual_lift_reduce_idem : forall I,
+      Theorem virtual_lift_idempotent : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
         intros [R D Pi r]; unfold normalForm;
@@ -1769,19 +1769,19 @@ Module Virtual (N V : UsualOrderedType).
   End AsReduction.
 
   Module AsLift
-      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
     Definition LiftInput := unit.
     Definition liftInput (_ : Inst) := tt.
-    Definition LiftReduceHyp (_ : Inst) := True.
-    Definition ResolutionIffHyp (_ : Inst) (_ : AsReduction.Resolution) :=
+    Definition RoundTripHyp (_ : Inst) := True.
+    Definition ResolutionsHyp (_ : Inst) (_ : AsReduction.Resolution) :=
       True.
     Definition lift (_ : LiftInput) := L.lift.
     Definition normalForm := L.normalForm.
-    Definition lift_reduce I (_ : LiftReduceHyp I) :=
-      L.virtual_lift_reduce I.
-    Definition lift_reduce_resolution_iff I S (_ : ResolutionIffHyp I S) :=
-      L.virtual_lift_reduce_resolution_iff I (fst S) (snd S).
-    Definition lift_reduce_idem := L.virtual_lift_reduce_idem.
+    Definition lift_round_trip I (_ : RoundTripHyp I) :=
+      L.virtual_lift_round_trip I.
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      L.virtual_lift_resolutions I (fst S) (snd S).
+    Definition lift_idempotent := L.virtual_lift_idempotent.
   End AsLift.
 End Virtual.
