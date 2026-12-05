@@ -66,6 +66,7 @@ Conflict.Reduction.Lifting.lift
 Conflict.Reduction.Lifting.liftConf_reduceDeps
 Conflict.Reduction.Lifting.liftDeps_reduceDeps
 Conflict.Reduction.Lifting.liftReal_reduceReal
+Conflict.Reduction.Lifting.normalForm
 Conflict.Reduction.Locality.dependees_lookupAbsent
 Conflict.Reduction.Locality.dependees_lookupOrig
 Conflict.Reduction.Locality.versions_lookupOrig

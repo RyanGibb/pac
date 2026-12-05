@@ -595,6 +595,11 @@ Module Conflict (N V : UsualOrderedType).
         SOcc.map (fun '(p, (n, vs)) =>
             (p, (n, VSet.inter vs (Source.versions R n)))) G.
 
+      Definition normalForm
+          (I : PackageSet.t * Source.DependencyRel.t * ConflictRel.t) :
+          PackageSet.t * Source.DependencyRel.t * ConflictRel.t :=
+        let '(R, D, G) := I in (R, D, restrictReal R G).
+
       Lemma decodeVS_embedVS : forall vs, decodeVS (embedVS vs) = vs.
       Proof.
         intro vs; apply VSet.ext; intro v.
@@ -710,18 +715,19 @@ Module Conflict (N V : UsualOrderedType).
       Qed.
 
       Theorem conflict_lift_reduce : forall R D G,
-          lift (reduceReal R D G) (reduceDeps R D G) =
-          (R, D, restrictReal R G).
+          lift (reduceReal R D G) (reduceDeps R D G) = normalForm (R, D, G).
       Proof.
-        intros R D G; unfold lift.
+        intros R D G; unfold lift, normalForm.
         rewrite liftReal_reduceReal, liftDeps_reduceDeps, liftConf_reduceDeps.
         reflexivity.
       Qed.
 
       Theorem conflict_lift_reduce_resolution_iff : forall R D G r S,
-          IsResolution R D (restrictReal R G) r S <-> IsResolution R D G r S.
+          (let '(R', D', G') := normalForm (R, D, G) in
+           IsResolution R' D' G' r S) <-> IsResolution R D G r S.
       Proof.
-        intros R D G r S; split; intros [Hcore Havoid];
+        intros R D G r S; unfold normalForm; cbn beta iota.
+        split; intros [Hcore Havoid];
           constructor; try exact Hcore.
         - intros p Hp n vs HG [v [Hv HvS]].
           apply (Havoid p Hp n (VSet.inter vs (Source.versions R n))).
@@ -749,10 +755,11 @@ Module Conflict (N V : UsualOrderedType).
       Qed.
 
       Theorem conflict_reduce_lift_reduce : forall R D G,
-          reduceReal R D (restrictReal R G) = reduceReal R D G /\
-          reduceDeps R D (restrictReal R G) = reduceDeps R D G.
+          let '(R', D', G') := normalForm (R, D, G) in
+          reduceReal R' D' G' = reduceReal R D G /\
+          reduceDeps R' D' G' = reduceDeps R D G.
       Proof.
-        intros R D G; split.
+        intros R D G; unfold normalForm; cbn beta iota; split.
         - assert (Hn : forall n, NSet.In n (instNames R D (restrictReal R G))
                                  <-> NSet.In n (instNames R D G)).
           { intro n; rewrite !mem_instNames; unfold restrictReal.
@@ -780,12 +787,26 @@ Module Conflict (N V : UsualOrderedType).
             exists (p, (n, vs)); auto.
       Qed.
 
-      Theorem conflict_lift_reduce_idem : forall R D G,
-          lift (reduceReal R D (restrictReal R G))
-            (reduceDeps R D (restrictReal R G)) = (R, D, restrictReal R G).
+      Theorem conflict_lift_reduce_idem : forall I,
+          normalForm (normalForm I) = normalForm I.
       Proof.
-        intros R D G; destruct (conflict_reduce_lift_reduce R D G) as [-> ->].
-        apply conflict_lift_reduce.
+        intros [[R D] G]; unfold normalForm; cbn beta iota; f_equal.
+        apply ConflictRel.ext; intros [p [n vs]]; unfold restrictReal.
+        rewrite !SOcc.mem_map; split.
+        - intros [[q [m us]] [HG E]]; cbn beta iota in E.
+          injection E as -> -> ->.
+          apply SOcc.mem_map in HG.
+          destruct HG as [[q' [m' us']] [HG E]]; cbn beta iota in E.
+          injection E as -> -> ->.
+          exists (q', (m', us')); split; [exact HG | cbn beta iota].
+          do 2 f_equal; apply VSet.ext; intro v.
+          rewrite !VSet.inter_spec; tauto.
+        - intros [[q [m us]] [HG E]]; cbn beta iota in E.
+          injection E as -> -> ->.
+          exists (q, (m, VSet.inter us (Source.versions R m))); split.
+          + apply SOcc.mem_map; exists (q, (m, us)); auto.
+          + cbn beta iota; do 2 f_equal; apply VSet.ext; intro v.
+            rewrite !VSet.inter_spec; tauto.
       Qed.
     End Lifting.
   End Reduction.
