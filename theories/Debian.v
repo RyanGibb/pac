@@ -456,6 +456,9 @@ Module Debian (N V : UsualOrderedType).
     Definition reduceDeps (I : Inst) : Reduced.DependencyRel.t :=
       SOse.unionMap (fun p => depEdges p (dependees I p)) (reduceReal I).
 
+    Definition reduce (I : Inst) : Reduced.Inst :=
+      Reduced.MkInst (reduceReal I) (reduceDeps I) (embedPkg (inst_root I)).
+
     Lemma mem_selectorVersions :
         forall R Pi (n : N.t) (phi : VersionFormula.Formula) u',
         Reduced.VSet.In u' (selectorVersions R Pi (n, phi)) <->
@@ -892,11 +895,10 @@ Module Debian (N V : UsualOrderedType).
 
     Theorem debian_soundness :
       forall I (S : Reduced.PackageSet.t),
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedPkg (inst_root
-             I))) S ->
+        Reduced.IsResolution (reduce I) S ->
         IsResolution I (debianResolution S).
     Proof.
+      unfold reduce.
       intros I S [Hsub Hroot Hdep Huniq].
       assert (Hdependee : forall (p : Reduced.Package.t) (a : Atom.t),
           Reduced.PackageSet.In p S ->
@@ -1292,10 +1294,9 @@ Module Debian (N V : UsualOrderedType).
     Theorem debian_completeness :
       forall I (S : PackageSet.t),
         IsResolution I S ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal I) (reduceDeps I) (embedPkg (inst_root
-             I))) (coreResolution I S).
+        Reduced.IsResolution (reduce I) (coreResolution I S).
     Proof.
+      unfold reduce.
       intros I S [Hsub Hroot Hclo Hconf Huniq].
       assert (Hus : forall (q : Package.t) (a : Atom.t),
           PackageSet.In q S -> Match (inst_prov I) q a ->
@@ -1980,9 +1981,7 @@ Module Debian (N V : UsualOrderedType).
     Definition CompletenessHyp (_ : Inst) := True.
     Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
     Definition ResolutionEq := @eq Resolution.
-    Definition reduce (I : Inst) :=
-      Reduction.Reduced.MkInst (Reduction.reduceReal I)
-        (Reduction.reduceDeps I) (Reduction.embedPkg (inst_root I)).
+    Definition reduce := Reduction.reduce.
     Definition decode (_ : Inst) := Reduction.debianResolution.
     Definition encode := Reduction.coreResolution.
     Definition soundness I S (_ : SoundnessHyp I) :=

@@ -368,6 +368,7 @@ Debian.Reduction.debian_soundness
 Debian.Reduction.dependees
 Debian.Reduction.matchb_nodeFibre
 Debian.Reduction.provb_iff
+Debian.Reduction.reduce
 Debian.Reduction.reduceDeps
 Debian.Reduction.reduceReal
 Debian.Reduction.versions
