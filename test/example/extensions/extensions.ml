@@ -149,38 +149,30 @@ module Conflict_class = struct
     M.ConflictClassRel.ofList
       [ (("B", "1"), "k"); (("C", "1"), "k"); (("D", "1"), "k") ]
 
-  let root = R.embedPkg ("A", "1")
+  let i =
+    { M.inst_real = r; inst_deps = d; inst_cls = om; inst_root = ("A", "1") }
+
+  let root = R.embedPkg i.M.inst_root
 
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig m ->
-          R.Reduced.versions
-            (R.reduceReal
-               (L.PackageSetFibred.tailFibre r m)
-               M.ConflictClassRel.empty)
-            n
+      | R.Name.Orig m -> R.Reduced.versions (R.reduceReal (L.nameSubInst i m)) n
       | R.Name.Class k ->
-          R.Reduced.versions
-            (R.reduceReal (L.inClass r om k) (L.classRelAt om k))
-            n)
+          R.Reduced.versions (R.reduceReal (L.classSubInst i k)) n)
 
   let dependees = function
     | (R.Name.Orig n, R.Version.Orig v) as p ->
         edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
-          (R.Reduced.dependees
-             (R.reduceDeps
-                (L.DependencyRelFibred.tailFibre d (n, v))
-                (L.ConflictClassRelFibred.tailFibre om (n, v)))
-             p)
+          (R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (n, v))) p)
     | R.Name.Class _, _ -> []
     | R.Name.Orig _, R.Version.Name _ -> unasked ()
 
-  let real = R.Reduced.PackageSet.elements (R.reduceReal r om)
+  let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
   let deps =
     rel R.Reduced.VSet.elements R.Reduced.DependencyRel.elements
-      (R.reduceDeps d om)
+      (R.reduceDeps i)
 
   let decode s =
     pkgs

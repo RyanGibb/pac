@@ -100,6 +100,7 @@ ConflictClass.Reduction.conflict_class_completeness
 ConflictClass.Reduction.conflict_class_retraction
 ConflictClass.Reduction.conflict_class_soundness
 ConflictClass.Reduction.coreResolution
+ConflictClass.Reduction.reduce
 ConflictClass.Reduction.reduceDeps
 ConflictClass.Reduction.reduceReal
 

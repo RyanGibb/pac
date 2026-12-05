@@ -1280,17 +1280,20 @@ Module Opam (N V X Y E : UsualOrderedType).
       Definition declarers (cls : ConflictClassRel.t) : PackageSet.t :=
           SOcd.map fst cls.
 
-      Lemma clsVersions_reduceReal : forall cls R k v,
-          (forall q k', ConflictClassRel.In (q, k') cls -> PackageSet.In q R) ->
-          PackageFormula.VSet.In v (clsVersions cls k) <->
+      Lemma clsVersions_reduceReal : forall J k v,
+          (forall q k',
+             ConflictClassRel.In (q, k') (ConflictClass.inst_cls J) ->
+             PackageSet.In q (ConflictClass.inst_real J)) ->
+          PackageFormula.VSet.In v
+            (clsVersions (ConflictClass.inst_cls J) k) <->
           exists n, v = Version.NV n /\
             ConflictClass.Reduction.Reduced.VSet.In
               (ConflictClass.Reduction.Version.Name n)
               (ConflictClass.Reduction.Reduced.versions
-                (ConflictClass.Reduction.reduceReal R cls)
+                (ConflictClass.Reduction.reduceReal J)
                  (ConflictClass.Reduction.Name.Class k)).
       Proof.
-        intros cls R k v HR.
+        intros J k v HR.
         rewrite mem_clsVersions, ConflictClass.Reduction.Locality.versions_cls.
         split.
         - intros [n [u [Hq ->]]]; exists n; split; [reflexivity |].
@@ -1316,14 +1319,31 @@ Module Opam (N V X Y E : UsualOrderedType).
           by (intros q k' H; apply SOcd.mem_map; exists (q, k');
               split; [exact H | reflexivity]).
         apply PackageFormula.VSet.ext; intro v.
-        rewrite (clsVersions_reduceReal (inst_cls I) _ _ _ HD),
-          (ConflictClass.Reduction.Locality.versions_lookupClass
-            (declarers (inst_cls I))).
-        apply clsVersions_reduceReal; intros q k' H.
-        apply ConflictClass.Reduction.Locality.mem_classRelAt in H;
-          destruct H as [H ->].
-        apply ConflictClass.Reduction.Locality.mem_inClass; split;
-          [exact (HD _ _ H) | exact H].
+        assert (E : forall r : Package.t,
+                   PackageFormula.VSet.In v
+                     (clsVersions
+                        (ConflictClass.Reduction.Locality.classRelAt
+                           (inst_cls I) k) k) <->
+                   PackageFormula.VSet.In v (clsVersions (inst_cls I) k)).
+        { intro r.
+          pose (J := ConflictClass.MkInst (declarers (inst_cls I))
+                       Source.DependencyRel.empty (inst_cls I) r).
+          pose (J' := ConflictClass.Reduction.Locality.classSubInst J k).
+          pose proof (clsVersions_reduceReal J k v HD) as E1.
+          rewrite (ConflictClass.Reduction.Locality.versions_lookupClass J k)
+            in E1.
+          assert (HD' : forall q k',
+                     ConflictClassRel.In (q, k') (ConflictClass.inst_cls J') ->
+                     PackageSet.In q (ConflictClass.inst_real J')).
+          { intros q k' H.
+            apply ConflictClass.Reduction.Locality.mem_classRelAt in H;
+              destruct H as [H ->].
+            apply ConflictClass.Reduction.Locality.mem_inClass; split;
+              [exact (HD _ _ H) | exact H]. }
+          pose proof (clsVersions_reduceReal J' k v HD') as E2.
+          exact (iff_trans E2 (iff_sym E1)). }
+        split; intro Hv; pose proof Hv as Hw; rewrite mem_clsVersions in Hw;
+          destruct Hw as [n [u _]]; apply (E (n, u)); exact Hv.
       Qed.
 
       Lemma versions_class_mono : forall sigma I' I k,

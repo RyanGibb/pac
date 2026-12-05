@@ -200,6 +200,10 @@ Definition clsOm : ConflictClass.ConflictClassRel.t :=
        (ConflictClass.ConflictClassRel.add ((2, 20), 0)
          ConflictClass.ConflictClassRel.empty)).
 
+Definition clsI : ConflictClass.Inst :=
+  ConflictClass.MkInst clsR ConflictClass.Source.DependencyRel.empty clsOm
+    (1, 10).
+
 Example conflictClass_excludes :
   ~ ConflictClass.ClassExclusion clsOm
       (ConflictClass.PackageSet.add (1, 10)
@@ -217,11 +221,7 @@ Qed.
 Example conflictClass_reduction_excludes :
   forall S,
     ConflictClass.Reduction.Reduced.IsResolution
-      (ConflictClass.Reduction.Reduced.MkInst
-         (ConflictClass.Reduction.reduceReal clsR clsOm)
-         (ConflictClass.Reduction.reduceDeps
-         ConflictClass.Source.DependencyRel.empty clsOm)
-         (ConflictClass.Reduction.embedPkg (1, 10))) S ->
+      (ConflictClass.Reduction.reduce clsI) S ->
     ~ ConflictClass.Reduction.Reduced.PackageSet.In
       (ConflictClass.Reduction.embedPkg (2, 20)) S.
 Proof.
@@ -246,14 +246,14 @@ Qed.
 Example conflictClass_reduceReal_computes :
   ConflictClass.Reduction.Reduced.VSet.cardinal
     (ConflictClass.Reduction.Reduced.versions
-      (ConflictClass.Reduction.reduceReal clsR clsOm)
+      (ConflictClass.Reduction.reduceReal clsI)
        (ConflictClass.Reduction.Name.Class 0)) = 2.
 Proof. reflexivity. Qed.
 
 Example conflictClass_retraction_computes :
   ConflictClass.Source.PackageSet.equal
     (ConflictClass.Reduction.conflictClassResolution
-       (ConflictClass.Reduction.coreResolution clsOm clsR))
+       (ConflictClass.Reduction.coreResolution clsI clsR))
     clsR = true.
 Proof. reflexivity. Qed.
 

@@ -19,12 +19,17 @@ Module ConflictClass (N V : UsualOrderedType).
       PackageSet.In q S ->
       ConflictClassRel.In (p, k) Om -> ConflictClassRel.In (q, k) Om -> p = q.
 
-  Record IsResolution
-      (R : PackageSet.t) (D : Source.DependencyRel.t) (Om : ConflictClassRel.t)
-        (r : Package.t)
-      (S : PackageSet.t) : Prop :=
-    { res_core : Source.IsResolution (Source.MkInst R D r) S
-    ; res_class_exclusion : ClassExclusion Om S }.
+  Record Inst : Type := MkInst
+    { inst_real : PackageSet.t
+    ; inst_deps : Source.DependencyRel.t
+    ; inst_cls : ConflictClassRel.t
+    ; inst_root : Package.t }.
+
+  Record IsResolution (I : Inst) (S : PackageSet.t) : Prop :=
+    { res_core :
+        Source.IsResolution
+          (Source.MkInst (inst_real I) (inst_deps I) (inst_root I)) S
+    ; res_class_exclusion : ClassExclusion (inst_cls I) S }.
 
   Module Reduction.
     Module NFacts := UOTCompareFacts N.
@@ -129,15 +134,15 @@ Module ConflictClass (N V : UsualOrderedType).
         rewrite (proj2 (PackageSet.mem_spec _ _) Hq); reflexivity.
     Qed.
 
-    Definition reduceReal (R : PackageSet.t) (Om : ConflictClassRel.t) :
-        Reduced.PackageSet.t :=
-      Reduced.PackageSet.union (embedSet R) (classPkgs R Om).
+    Definition reduceReal (I : Inst) : Reduced.PackageSet.t :=
+      Reduced.PackageSet.union (embedSet (inst_real I))
+        (classPkgs (inst_real I) (inst_cls I)).
 
-    Lemma mem_reduceReal : forall R Om (p' : Reduced.Package.t),
-        Reduced.PackageSet.In p' (reduceReal R Om) <->
-        (exists p, PackageSet.In p R /\ p' = embedPkg p) \/
-        (exists n v k, ConflictClassRel.In ((n, v), k) Om /\
-          PackageSet.In (n, v) R /\
+    Lemma mem_reduceReal : forall I (p' : Reduced.Package.t),
+        Reduced.PackageSet.In p' (reduceReal I) <->
+        (exists p, PackageSet.In p (inst_real I) /\ p' = embedPkg p) \/
+        (exists n v k, ConflictClassRel.In ((n, v), k) (inst_cls I) /\
+          PackageSet.In (n, v) (inst_real I) /\
            p' = (Name.Class k, Version.Name n)).
     Proof.
       intros; unfold reduceReal, embedSet.
@@ -162,9 +167,9 @@ Module ConflictClass (N V : UsualOrderedType).
            (Name.Class k, Reduced.VSet.singleton (Version.Name (fst q)))))
         Om.
 
-    Definition reduceDeps (D : Source.DependencyRel.t) (Om : ConflictClassRel.t)
-        : Reduced.DependencyRel.t :=
-      Reduced.DependencyRel.union (origEdges D) (classEdges Om).
+    Definition reduceDeps (I : Inst) : Reduced.DependencyRel.t :=
+      Reduced.DependencyRel.union (origEdges (inst_deps I))
+        (classEdges (inst_cls I)).
 
     Lemma mem_origEdges :
         forall (D : Source.DependencyRel.t) (y : Reduced.DependencyElt.t),
@@ -194,11 +199,11 @@ Module ConflictClass (N V : UsualOrderedType).
         exists ((n, v), k); split; [exact Hc | reflexivity].
     Qed.
 
-    Lemma mem_reduceDeps : forall D Om (y : Reduced.DependencyElt.t),
-        Reduced.DependencyRel.In y (reduceDeps D Om) <->
-        (exists p n vs, Source.DependencyRel.In (p, (n, vs)) D /\
+    Lemma mem_reduceDeps : forall I (y : Reduced.DependencyElt.t),
+        Reduced.DependencyRel.In y (reduceDeps I) <->
+        (exists p n vs, Source.DependencyRel.In (p, (n, vs)) (inst_deps I) /\
            y = (embedPkg p, (Name.Orig n, embedVS vs))) \/
-        (exists n v k, ConflictClassRel.In ((n, v), k) Om /\
+        (exists n v k, ConflictClassRel.In ((n, v), k) (inst_cls I) /\
            y = (embedPkg (n, v),
                 (Name.Class k, Reduced.VSet.singleton (Version.Name n)))).
     Proof.
@@ -206,6 +211,9 @@ Module ConflictClass (N V : UsualOrderedType).
       rewrite Reduced.DependencyRel.union_spec, mem_origEdges, mem_classEdges;
         reflexivity.
     Qed.
+
+    Definition reduce (I : Inst) : Reduced.Inst :=
+      Reduced.MkInst (reduceReal I) (reduceDeps I) (embedPkg (inst_root I)).
 
     Definition tryInvPkg (p : Reduced.Package.t) : option Package.t :=
       match p with
@@ -242,33 +250,33 @@ Module ConflictClass (N V : UsualOrderedType).
                tryInvPkg_some).
     Qed.
 
-    Lemma embedPkg_mem_real : forall (p : Package.t) R Om,
-        Reduced.PackageSet.In (embedPkg p) (reduceReal R Om) ->
-          PackageSet.In p R.
+    Lemma embedPkg_mem_real : forall (p : Package.t) I,
+        Reduced.PackageSet.In (embedPkg p) (reduceReal I) ->
+          PackageSet.In p (inst_real I).
     Proof.
-      intros p R Om H; apply mem_reduceReal in H.
+      intros p I H; apply mem_reduceReal in H.
       destruct H as [[q [HqR Hq]] | [n [v [k [_ [_ Hp']]]]]].
       - apply embedPkg_injective in Hq; subst q; exact HqR.
       - discriminate Hp'.
     Qed.
 
     Theorem conflict_class_soundness :
-      forall R D Om (r : Package.t) (S : Reduced.PackageSet.t),
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R Om) (reduceDeps D Om) (embedPkg r)) S ->
-        IsResolution R D Om r (conflictClassResolution S).
+      forall I (S : Reduced.PackageSet.t),
+        Reduced.IsResolution (reduce I) S ->
+        IsResolution I (conflictClassResolution S).
     Proof.
-      intros R D Om r S [Hsub Hroot Hdep Huniq].
-      cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root] in *.
+      intros I S [Hsub Hroot Hdep Huniq].
+      unfold reduce in *;
+        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root] in *.
       assert (Hcls : forall q k,
                  PackageSet.In q (conflictClassResolution S) ->
-                 ConflictClassRel.In (q, k) Om ->
+                 ConflictClassRel.In (q, k) (inst_cls I) ->
                  Reduced.PackageSet.In (Name.Class k, Version.Name (fst q)) S).
       { intros [n v] k Hq Hc; apply mem_conflictClassResolution in Hq.
         assert (Hd : Reduced.DependencyRel.In
                        (embedPkg (n, v),
                         (Name.Class k, Reduced.VSet.singleton (Version.Name n)))
-                       (reduceDeps D Om))
+                       (reduceDeps I))
           by (apply mem_reduceDeps; right; exists n, v, k;
               split; [exact Hc | reflexivity]).
         destruct (Hdep _ Hq _ _ Hd) as [w [Hw HwS]].
@@ -281,12 +289,12 @@ Module ConflictClass (N V : UsualOrderedType).
       constructor.
       - constructor.
         + intros p Hp; apply mem_conflictClassResolution in Hp.
-          exact (embedPkg_mem_real p R Om (Hsub _ Hp)).
+          exact (embedPkg_mem_real p I (Hsub _ Hp)).
         + apply mem_conflictClassResolution; exact Hroot.
         + intros p Hp m vs HD; apply mem_conflictClassResolution in Hp.
           assert (Hd :
             Reduced.DependencyRel.In (embedPkg p, (Name.Orig m, embedVS vs))
-                         (reduceDeps D Om))
+                         (reduceDeps I))
             by (apply mem_reduceDeps; left; exists p, m, vs;
                 split; [exact HD | reflexivity]).
           destruct (Hdep _ Hp _ _ Hd) as [w [Hw HwS]].
@@ -303,19 +311,23 @@ Module ConflictClass (N V : UsualOrderedType).
         rewrite (Hvu n v u Hp Hq); reflexivity.
     Qed.
 
-    Definition coreResolution (Om : ConflictClassRel.t) (S : PackageSet.t) :
+    Definition coreResolution (I : Inst) (S : PackageSet.t) :
         Reduced.PackageSet.t :=
-      reduceReal S Om.
+      reduceReal
+        {| inst_real := S
+         ; inst_deps := inst_deps I
+         ; inst_cls := inst_cls I
+         ; inst_root := inst_root I |}.
 
     Theorem conflict_class_completeness :
-      forall R D Om (r : Package.t) (S : PackageSet.t),
-        IsResolution R D Om r S ->
-        Reduced.IsResolution
-          (Reduced.MkInst (reduceReal R Om) (reduceDeps D Om) (embedPkg r))
-          (coreResolution Om S).
+      forall I (S : PackageSet.t),
+        IsResolution I S ->
+        Reduced.IsResolution (reduce I) (coreResolution I S).
     Proof.
-      intros R D Om r S [[Hsub Hroot Hdep Huniq] Hexcl].
-      unfold coreResolution; constructor;
+      intros [R D Om r] S [[Hsub Hroot Hdep Huniq] Hexcl].
+      unfold coreResolution, reduce;
+        cbn [inst_real inst_deps inst_cls inst_root] in *.
+      constructor;
         cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros p' Hp'; apply mem_reduceReal in Hp'; apply mem_reduceReal.
         destruct Hp' as [[p [Hp ->]] | [n [v [k [Hc [Hq ->]]]]]].
@@ -349,12 +361,12 @@ Module ConflictClass (N V : UsualOrderedType).
           injection (Hexcl k _ _ Hq Hq' Hc Hc') as -> _; congruence.
     Qed.
 
-    Theorem conflict_class_retraction : forall (S : PackageSet.t) Om,
-        conflictClassResolution (coreResolution Om S) = S.
+    Theorem conflict_class_retraction : forall I (S : PackageSet.t),
+        conflictClassResolution (coreResolution I S) = S.
     Proof.
-      intros S Om; apply PackageSet.ext; intro p.
+      intros I S; apply PackageSet.ext; intro p.
       rewrite mem_conflictClassResolution; unfold coreResolution.
-      split; [exact (embedPkg_mem_real p S Om) |].
+      split; [exact (embedPkg_mem_real p _) |].
       intro H; apply mem_reduceReal; left; exists p; split;
         [exact H | reflexivity].
     Qed.
@@ -397,12 +409,31 @@ Module ConflictClass (N V : UsualOrderedType).
         rewrite NEqb.eqb_true_iff; reflexivity.
       Qed.
 
+      Definition nameSubInst (I : Inst) (n : N.t) : Inst :=
+        {| inst_real := PackageSetFibred.tailFibre (inst_real I) n
+         ; inst_deps := Source.DependencyRel.empty
+         ; inst_cls := ConflictClassRel.empty
+         ; inst_root := inst_root I |}.
+
+      Definition pkgSubInst (I : Inst) (p : Package.t) : Inst :=
+        {| inst_real := PackageSet.empty
+         ; inst_deps := DependencyRelFibred.tailFibre (inst_deps I) p
+         ; inst_cls := ConflictClassRelFibred.tailFibre (inst_cls I) p
+         ; inst_root := inst_root I |}.
+
+      Definition classSubInst (I : Inst) (k : N.t) : Inst :=
+        {| inst_real := inClass (inst_real I) (inst_cls I) k
+         ; inst_deps := Source.DependencyRel.empty
+         ; inst_cls := classRelAt (inst_cls I) k
+         ; inst_root := inst_root I |}.
+
       Module SOpv := SetOps Package VersionOT PackageSet Reduced.VSet.
-      Lemma versions_cls : forall R Om (k : N.t),
-          Reduced.versions (reduceReal R Om) (Name.Class k) =
-          SOpv.map (fun '(n, _) => Version.Name n) (inClass R Om k).
+      Lemma versions_cls : forall I (k : N.t),
+          Reduced.versions (reduceReal I) (Name.Class k) =
+          SOpv.map (fun '(n, _) => Version.Name n)
+            (inClass (inst_real I) (inst_cls I) k).
       Proof.
-        intros R Om k; apply Reduced.VSet.ext; intro w.
+        intros I k; apply Reduced.VSet.ext; intro w.
         rewrite Reduced.mem_versions, mem_reduceReal, SOpv.mem_map.
         split.
         - intros [[p [_ Hp]] | [n [v [k' [Hc [Hq Hp']]]]]]; [discriminate Hp |].
@@ -412,14 +443,12 @@ Module ConflictClass (N V : UsualOrderedType).
           right; exists n, v, k; tauto.
       Qed.
 
-      Theorem versions_lookupOrig : forall R Om (n : N.t),
-          Reduced.versions (reduceReal R Om) (Name.Orig n) =
-          Reduced.versions
-            (reduceReal (PackageSetFibred.tailFibre R n) ConflictClassRel.empty)
-            (Name.Orig n).
+      Theorem versions_lookupOrig : forall I (n : N.t),
+          Reduced.versions (reduceReal I) (Name.Orig n) =
+          Reduced.versions (reduceReal (nameSubInst I n)) (Name.Orig n).
       Proof.
-        intros R Om n; apply Reduced.versions_ext; intro w.
-        rewrite !mem_reduceReal.
+        intros I n; apply Reduced.versions_ext; intro w.
+        rewrite !mem_reduceReal; cbn [nameSubInst inst_real inst_cls].
         split.
         - intros [[[m u] [HR Hq]] | [m [u [k [_ [_ Hp']]]]]];
             [| discriminate Hp'].
@@ -435,15 +464,12 @@ Module ConflictClass (N V : UsualOrderedType).
           + destruct (ConflictClassRel.empty_spec Hc).
       Qed.
 
-      Theorem dependees_lookupOrig : forall D Om (p : Package.t),
-          Reduced.dependees (reduceDeps D Om) (embedPkg p) =
-          Reduced.dependees
-            (reduceDeps (DependencyRelFibred.tailFibre D p)
-               (ConflictClassRelFibred.tailFibre Om p))
-            (embedPkg p).
+      Theorem dependees_lookupOrig : forall I (p : Package.t),
+          Reduced.dependees (reduceDeps I) (embedPkg p) =
+          Reduced.dependees (reduceDeps (pkgSubInst I p)) (embedPkg p).
       Proof.
-        intros D Om p; apply Reduced.dependees_ext; intros [m vs'].
-        rewrite !mem_reduceDeps.
+        intros I p; apply Reduced.dependees_ext; intros [m vs'].
+        rewrite !mem_reduceDeps; cbn [pkgSubInst inst_deps inst_cls].
         split.
         - intros [[q [n [vs [HD Hy]]]] | [m' [u [k [Hc Hy]]]]].
           + assert (q = p) as -> by (apply embedPkg_injective; congruence).
@@ -462,22 +488,22 @@ Module ConflictClass (N V : UsualOrderedType).
             right; exists m', u, k; split; [exact Hc | exact Hy].
       Qed.
 
-      Theorem versions_lookupClass : forall R Om (k : N.t),
-          Reduced.versions (reduceReal R Om) (Name.Class k) =
-          Reduced.versions (reduceReal (inClass R Om k) (classRelAt Om k))
-            (Name.Class k).
+      Theorem versions_lookupClass : forall I (k : N.t),
+          Reduced.versions (reduceReal I) (Name.Class k) =
+          Reduced.versions (reduceReal (classSubInst I k)) (Name.Class k).
       Proof.
-        intros R Om k; rewrite !versions_cls; f_equal.
+        intros I k; rewrite !versions_cls.
+        cbn [classSubInst inst_real inst_cls]; f_equal.
         apply PackageSet.ext; intro q.
         rewrite !mem_inClass, mem_classRelAt; intuition.
       Qed.
 
       Theorem dependees_lookupClass :
-        forall D Om (k : N.t) (n : Version.t),
-          Reduced.dependees (reduceDeps D Om) (Name.Class k, n) =
+        forall I (k : N.t) (n : Version.t),
+          Reduced.dependees (reduceDeps I) (Name.Class k, n) =
           Reduced.DependeeSet.empty.
       Proof.
-        intros D Om k n; apply Reduced.dependees_empty_iff; intros h H.
+        intros I k n; apply Reduced.dependees_empty_iff; intros h H.
         apply mem_reduceDeps in H.
         destruct H as [[q [m [vs [_ Hy]]]] | [m [u [k' [_ Hy]]]]];
           unfold embedPkg in Hy; congruence.
@@ -537,24 +563,29 @@ Module ConflictClass (N V : UsualOrderedType).
           ConflictClassRel.t :=
         SOtdi.filterMap tryInvClass D'.
 
-      Definition lift (R' : Reduced.PackageSet.t)
-          (D' : Reduced.DependencyRel.t) :
-          PackageSet.t * Source.DependencyRel.t * ConflictClassRel.t :=
-        (liftReal R', liftDeps D', liftClass D').
+      Definition lift (I' : Reduced.Inst) : option Inst :=
+        match tryInvPkg (Reduced.inst_root I') with
+        | Some r =>
+            Some {| inst_real := liftReal (Reduced.inst_real I')
+                  ; inst_deps := liftDeps (Reduced.inst_deps I')
+                  ; inst_cls := liftClass (Reduced.inst_deps I')
+                  ; inst_root := r |}
+        | None => None
+        end.
 
-      Theorem liftReal_reduceReal : forall R Om,
-          liftReal (reduceReal R Om) = R.
+      Theorem liftReal_reduceReal : forall I,
+          liftReal (reduceReal I) = inst_real I.
       Proof.
-        intros R Om; apply PackageSet.ext; intro p.
+        intro I; apply PackageSet.ext; intro p.
         unfold liftReal; rewrite mem_conflictClassResolution.
         split; [apply embedPkg_mem_real |].
         intro H; apply mem_reduceReal; left; exists p; auto.
       Qed.
 
-      Theorem liftDeps_reduceDeps : forall D Om,
-          liftDeps (reduceDeps D Om) = D.
+      Theorem liftDeps_reduceDeps : forall I,
+          liftDeps (reduceDeps I) = inst_deps I.
       Proof.
-        intros D Om; apply Source.DependencyRel.ext; intros [p [n vs]].
+        intro I; apply Source.DependencyRel.ext; intros [p [n vs]].
         unfold liftDeps; rewrite SOtdd.mem_filterMap; split.
         - intros [e [He Hf]]; apply mem_reduceDeps in He.
           destruct He as [[[m u] [m' [us [HD ->]]]] | [m [u [k [_ ->]]]]];
@@ -568,10 +599,10 @@ Module ConflictClass (N V : UsualOrderedType).
             rewrite decodeVS_embedVS; reflexivity.
       Qed.
 
-      Theorem liftClass_reduceDeps : forall D Om,
-          liftClass (reduceDeps D Om) = Om.
+      Theorem liftClass_reduceDeps : forall I,
+          liftClass (reduceDeps I) = inst_cls I.
       Proof.
-        intros D Om; apply ConflictClassRel.ext; intros [p k].
+        intro I; apply ConflictClassRel.ext; intros [p k].
         unfold liftClass; rewrite SOtdi.mem_filterMap; split.
         - intros [e [He Hf]]; apply mem_reduceDeps in He.
           destruct He as [[[m u] [m' [us [_ ->]]]] | [m [u [k' [Hc ->]]]]];
@@ -585,23 +616,21 @@ Module ConflictClass (N V : UsualOrderedType).
           apply mem_reduceDeps; right; exists m, u, k; auto.
       Qed.
 
-      Definition normalForm
-          (I : PackageSet.t * Source.DependencyRel.t * ConflictClassRel.t) :
-          PackageSet.t * Source.DependencyRel.t * ConflictClassRel.t :=
-        I.
+      Definition normalForm (I : Inst) : Inst := I.
 
-      Theorem conflict_class_lift_reduce : forall R D Om,
-          lift (reduceReal R Om) (reduceDeps D Om) = normalForm (R, D, Om).
+      Theorem conflict_class_lift_reduce : forall I,
+          lift (reduce I) = Some (normalForm I).
       Proof.
-        intros R D Om; unfold lift, normalForm.
-        rewrite liftReal_reduceReal, liftDeps_reduceDeps, liftClass_reduceDeps.
-        reflexivity.
+        intro I; unfold lift, reduce, normalForm.
+        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
+        rewrite tryInvPkg_embed, liftReal_reduceReal, liftDeps_reduceDeps,
+          liftClass_reduceDeps.
+        destruct I; reflexivity.
       Qed.
 
-      Theorem conflict_class_lift_reduce_resolution_iff : forall R D Om r S,
-          (let '(R', D', Om') := normalForm (R, D, Om) in
-           IsResolution R' D' Om' r S) <-> IsResolution R D Om r S.
-      Proof. intros R D Om r S; apply iff_refl. Qed.
+      Theorem conflict_class_lift_reduce_resolution_iff : forall I S,
+          IsResolution (normalForm I) S <-> IsResolution I S.
+      Proof. intros I S; apply iff_refl. Qed.
 
       Theorem conflict_class_lift_reduce_idem : forall I,
           normalForm (normalForm I) = normalForm I.

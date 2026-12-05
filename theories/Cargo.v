@@ -994,12 +994,15 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
             (ConflictClass.Reduction.Version.Name n)
             (ConflictClass.Reduction.Reduced.versions
                (ConflictClass.Reduction.reduceReal
-                  (granularReal (inst_gran I) (inst_real I))
-                  (linkRel (inst_gran I) (inst_links I)))
+                  (ConflictClass.MkInst
+                     (granularReal (inst_gran I) (inst_real I))
+                     Reduced.DependencyRel.empty
+                     (linkRel (inst_gran I) (inst_links I)) rootPkg))
                (ConflictClass.Reduction.Name.Class (Name.CClass l))).
     Proof.
       intros I l u.
       rewrite mem_versions_class, ConflictClass.Reduction.Locality.versions_cls.
+      cbn [ConflictClass.inst_real ConflictClass.inst_cls].
       split.
       - intros [n [v [-> [Hl Em]]]].
         exists (Name.CGranular n (inst_gran I v)); split; [reflexivity |].
@@ -2544,9 +2547,15 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         intros; apply Reduced.VSet.ext; intro w.
         rewrite !versions_class_reduceReal;
           cbn [inst_real inst_links inst_gran].
-        rewrite granularReal_claimants,
-          linkRel_headFibre,
-            <- ConflictClass.Reduction.Locality.versions_lookupClass.
+        rewrite granularReal_claimants, linkRel_headFibre.
+        rewrite (ConflictClass.Reduction.Locality.versions_lookupClass
+                   (ConflictClass.MkInst
+                      (granularReal (inst_gran I) (inst_real I))
+                      Reduced.DependencyRel.empty
+                      (linkRel (inst_gran I) (inst_links I)) rootPkg)).
+        cbn [ConflictClass.Reduction.Locality.classSubInst
+             ConflictClass.inst_real ConflictClass.inst_cls
+             ConflictClass.inst_root].
         reflexivity.
       Qed.
 
