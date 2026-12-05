@@ -1,5 +1,6 @@
 From Stdlib Require Import Orders.
 From PackageCalculus Require Import Prelude Core.
+From PackageCalculus Require Signatures.
 
 Create HintDb cmp_cls.
 Create Rewrite HintDb cmp_cls.
@@ -637,4 +638,39 @@ Module ConflictClass (N V : UsualOrderedType).
       Proof. intro I; reflexivity. Qed.
     End Lifting.
   End Reduction.
+
+  Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
+    Definition Inst := Inst.
+    Definition Resolution := PackageSet.t.
+    Definition IsResolution := IsResolution.
+    Definition SoundnessHyp (_ : Inst) := True.
+    Definition CompletenessHyp (_ : Inst) := True.
+    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
+    Definition ResolutionEq := @eq Resolution.
+    Definition reduce := Reduction.reduce.
+    Definition decode (_ : Inst) := Reduction.conflictClassResolution.
+    Definition encode := Reduction.coreResolution.
+    Definition soundness I S (_ : SoundnessHyp I) :=
+      Reduction.conflict_class_soundness I S.
+    Definition completeness I S (_ : CompletenessHyp I) :=
+      Reduction.conflict_class_completeness I S.
+    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :=
+      Reduction.conflict_class_retraction I S.
+  End AsReduction.
+
+  Module AsLift
+      <: Signatures.Lift Reduction.Reduced.AsCalculus AsReduction.
+    Module L := Reduction.Lifting.
+    Definition LiftInput := unit.
+    Definition liftInput (_ : Inst) := tt.
+    Definition LiftReduceHyp (_ : Inst) := True.
+    Definition ResolutionIffHyp (_ : Inst) (_ : PackageSet.t) := True.
+    Definition lift (_ : LiftInput) := L.lift.
+    Definition normalForm := L.normalForm.
+    Definition lift_reduce I (_ : LiftReduceHyp I) :=
+      L.conflict_class_lift_reduce I.
+    Definition lift_reduce_resolution_iff I S (_ : ResolutionIffHyp I S) :=
+      L.conflict_class_lift_reduce_resolution_iff I S.
+    Definition lift_reduce_idem := L.conflict_class_lift_reduce_idem.
+  End AsLift.
 End ConflictClass.
