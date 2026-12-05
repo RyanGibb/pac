@@ -471,6 +471,9 @@ Module Opam (N V X Y E : UsualOrderedType).
       SOqd.unionMap (fun q => PackageFormula.depEdges q (dependees sigma I q))
         (reduceReal sigma I).
 
+    Definition reduce (sigma : Valuation) (I : Inst) : PackageFormula.Inst :=
+      PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I) rootPkg.
+
     Definition clsSel (cls : ConflictClassRel.t) (S : PackageSet.t) :
         PackageFormula.PackageSet.t :=
       SOcp.map clsPkg
@@ -838,11 +841,10 @@ Module Opam (N V X Y E : UsualOrderedType).
     Qed.
 
     Theorem opam_soundness : forall sigma I S,
-        PackageFormula.IsResolution
-          (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-             rootPkg) S ->
+        PackageFormula.IsResolution (reduce sigma I) S ->
         IsResolution sigma I (opamResolution S).
     Proof.
+      unfold reduce.
       intros sigma I S HR.
       assert (Hsub : forall n v,
                  PackageSet.In (n, v) (opamResolution S) ->
@@ -966,11 +968,10 @@ Module Opam (N V X Y E : UsualOrderedType).
 
     Theorem opam_completeness : forall sigma I S,
         IsResolution sigma I S ->
-        PackageFormula.IsResolution
-          (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-             rootPkg)
+        PackageFormula.IsResolution (reduce sigma I)
           (coreResolution (inst_cls I) S).
     Proof.
+      unfold reduce.
       intros sigma I S HR.
       assert (Hse := res_sub_eff _ _ _ HR).
       assert (HV : forall n v,
@@ -1054,13 +1055,12 @@ Module Opam (N V X Y E : UsualOrderedType).
 
     Corollary opam_core_soundness : forall sigma I S,
         PackageFormula.Reduction.Reduced.IsResolution
-          (PackageFormula.Reduction.reduce
-             (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-                rootPkg)) S ->
+          (PackageFormula.Reduction.reduce (reduce sigma I)) S ->
         IsResolution sigma I
           (opamResolution
             (PackageFormula.Reduction.packageFormulaResolution S)).
     Proof.
+      unfold reduce.
       intros sigma I S H.
       exact (opam_soundness sigma I _
                (PackageFormula.Reduction.package_formula_soundness _ S H)).
@@ -1069,14 +1069,11 @@ Module Opam (N V X Y E : UsualOrderedType).
     Corollary opam_core_completeness : forall sigma I S,
         IsResolution sigma I S ->
         PackageFormula.Reduction.Reduced.IsResolution
-          (PackageFormula.Reduction.reduce
-             (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-                rootPkg))
-          (PackageFormula.Reduction.coreResolution
-             (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-                rootPkg)
+          (PackageFormula.Reduction.reduce (reduce sigma I))
+          (PackageFormula.Reduction.coreResolution (reduce sigma I)
              (coreResolution (inst_cls I) S)).
     Proof.
+      unfold reduce.
       intros sigma I S H.
       exact (PackageFormula.package_formula_completeness _ _
                (opam_completeness sigma I S H)).
@@ -1085,12 +1082,11 @@ Module Opam (N V X Y E : UsualOrderedType).
     Corollary opam_core_retraction : forall sigma I S,
         opamResolution
           (PackageFormula.Reduction.packageFormulaResolution
-             (PackageFormula.Reduction.coreResolution
-                (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-                   rootPkg)
+             (PackageFormula.Reduction.coreResolution (reduce sigma I)
                 (coreResolution (inst_cls I) S)))
         = S.
     Proof.
+      unfold reduce.
       intros sigma I S;
         rewrite PackageFormula.Reduction.package_formula_retraction.
       apply opam_retraction.
@@ -1533,9 +1529,7 @@ Module Opam (N V X Y E : UsualOrderedType).
           PackageFormula.PackageSet.In (o, u) (reduceReal sigma I) ->
           (forall m, Vq (Name.Real m) = versions sigma I (Name.Real m)) ->
           PackageFormula.Reduction.Reduced.dependees
-            (PackageFormula.Reduction.reduceDeps
-               (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-                  rootPkg))
+            (PackageFormula.Reduction.reduceDeps (reduce sigma I))
             (PackageFormula.Reduction.Name.Orig o,
              PackageFormula.Reduction.Version.Orig u) =
           PackageFormula.Reduction.Reduced.dependees
@@ -1544,6 +1538,7 @@ Module Opam (N V X Y E : UsualOrderedType).
             (PackageFormula.Reduction.Name.Orig o,
              PackageFormula.Reduction.Version.Orig u).
       Proof.
+        unfold reduce.
         intros sigma I Vq o u Hq HVq.
         rewrite
           (PackageFormula.Reduction.Locality.dependees_lookupOrigBy _
@@ -1563,9 +1558,7 @@ Module Opam (N V X Y E : UsualOrderedType).
           PackageSet.In (n, v) (effRepo sigma I) ->
           (forall m, Vq (Name.Real m) = versions sigma I (Name.Real m)) ->
           PackageFormula.Reduction.Reduced.dependees
-            (PackageFormula.Reduction.reduceDeps
-               (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-                  rootPkg))
+            (PackageFormula.Reduction.reduceDeps (reduce sigma I))
             (PackageFormula.Reduction.embedPkg (embedPkg (n, v))) =
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDepsBy Vq
@@ -1573,6 +1566,7 @@ Module Opam (N V X Y E : UsualOrderedType).
                   (dependees sigma (pkgSubInst I (n, v)) (embedPkg (n, v)))))
             (PackageFormula.Reduction.embedPkg (embedPkg (n, v))).
       Proof.
+        unfold reduce.
         intros sigma I Vq n v Hnv HVq; rewrite <- dependees_lookupOrig.
         apply (dependees_core sigma I Vq); [| exact HVq].
         apply mem_reduceReal; left; exists (n, v); split;
@@ -1582,9 +1576,7 @@ Module Opam (N V X Y E : UsualOrderedType).
       Theorem dependees_lookupRootCore : forall sigma I Vq,
           (forall m, Vq (Name.Real m) = versions sigma I (Name.Real m)) ->
           PackageFormula.Reduction.Reduced.dependees
-            (PackageFormula.Reduction.reduceDeps
-               (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-                  rootPkg))
+            (PackageFormula.Reduction.reduceDeps (reduce sigma I))
             (PackageFormula.Reduction.embedPkg rootPkg) =
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDepsBy Vq
@@ -1592,6 +1584,7 @@ Module Opam (N V X Y E : UsualOrderedType).
                  (dependees sigma (rootSubInst I) rootPkg)))
             (PackageFormula.Reduction.embedPkg rootPkg).
       Proof.
+        unfold reduce.
         intros sigma I Vq HVq; rewrite <- dependees_lookupRoot.
         apply (dependees_core sigma I Vq); [| exact HVq].
         apply mem_reduceReal; right; left; reflexivity.
@@ -1599,13 +1592,12 @@ Module Opam (N V X Y E : UsualOrderedType).
 
       Theorem dependees_lookupClassCore : forall sigma I k n,
           PackageFormula.Reduction.Reduced.dependees
-            (PackageFormula.Reduction.reduceDeps
-               (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-                  rootPkg))
+            (PackageFormula.Reduction.reduceDeps (reduce sigma I))
             (PackageFormula.Reduction.Name.Orig (Name.Class k),
              PackageFormula.Reduction.Version.Orig n) =
           PackageFormula.Reduction.Reduced.DependeeSet.empty.
       Proof.
+        unfold reduce.
         intros sigma I k n;
           apply PackageFormula.Reduction.Reduced.dependees_empty_iff;
           intros h H.
@@ -1630,14 +1622,13 @@ Module Opam (N V X Y E : UsualOrderedType).
               (PackageFormula.MkInst (PackageFormula.PackageSet.singleton q)
                  (PackageFormula.depEdges q (dependees sigma I' q)) rootPkg)) ->
           PackageFormula.Reduction.Reduced.dependees
-            (PackageFormula.Reduction.reduceDeps
-               (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-                  rootPkg))
+            (PackageFormula.Reduction.reduceDeps (reduce sigma I))
             (PackageFormula.Reduction.Name.Disjunct chis, i) =
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDepsBy Vq (PackageFormula.depEdges q (dependees sigma I' q)))
             (PackageFormula.Reduction.Name.Disjunct chis, i).
       Proof.
+        unfold reduce.
         intros sigma I I' Vq q chis i Hq HI HVq Hin; rewrite HI in Hin |- *.
         assert (Hsub :
           PackageFormula.DependencyRel.Subset
@@ -1661,18 +1652,15 @@ Module Opam (N V X Y E : UsualOrderedType).
           (exists p vs,
               PackageFormula.Reduction.Reduced.DependencyRel.In
                 (p, (PackageFormula.Reduction.Name.Orig n, vs))
-                (PackageFormula.Reduction.reduceDeps
-                   (PackageFormula.MkInst (reduceReal sigma I)
-                      (reduceDeps sigma I) rootPkg))) ->
+                (PackageFormula.Reduction.reduceDeps (reduce sigma I))) ->
           PackageFormula.Reduction.Reduced.versions
-            (PackageFormula.Reduction.reduceReal
-               (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-                  rootPkg))
+            (PackageFormula.Reduction.reduceReal (reduce sigma I))
             (PackageFormula.Reduction.Name.Orig n) =
           PackageFormula.Reduction.Reduced.VSet.add
             PackageFormula.Reduction.Version.Bot
             (PackageFormula.Reduction.embedVS (versions sigma I n)).
       Proof.
+        unfold reduce.
         intros sigma I n Hreach.
         assert (Hr : PackageFormula.PackageSet.In rootPkg (reduceReal sigma I))
           by (apply mem_reduceReal; right; left; reflexivity).
@@ -1698,19 +1686,16 @@ Module Opam (N V X Y E : UsualOrderedType).
           (exists p vs,
               PackageFormula.Reduction.Reduced.DependencyRel.In
                 (p, (PackageFormula.Reduction.Name.Orig (Name.Real n), vs))
-                (PackageFormula.Reduction.reduceDeps
-                   (PackageFormula.MkInst (reduceReal sigma I)
-                      (reduceDeps sigma I) rootPkg))) ->
+                (PackageFormula.Reduction.reduceDeps (reduce sigma I))) ->
           PackageFormula.Reduction.Reduced.versions
-            (PackageFormula.Reduction.reduceReal
-               (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-                  rootPkg))
+            (PackageFormula.Reduction.reduceReal (reduce sigma I))
             (PackageFormula.Reduction.Name.Orig (Name.Real n)) =
           PackageFormula.Reduction.Reduced.VSet.add
             PackageFormula.Reduction.Version.Bot
             (PackageFormula.Reduction.embedVS
                (versions sigma (nameSubInst I n) (Name.Real n))).
       Proof.
+        unfold reduce.
         intros sigma I n H; rewrite <- versions_lookupOrig; apply versions_core.
         destruct H as [[v Hv] | H]; [left | right; exact H].
         exists (Version.RV v); apply mem_reduceReal; left; exists (n, v); split;
@@ -1719,14 +1704,13 @@ Module Opam (N V X Y E : UsualOrderedType).
 
       Theorem versions_lookupRootCore : forall sigma I,
           PackageFormula.Reduction.Reduced.versions
-            (PackageFormula.Reduction.reduceReal
-               (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-                  rootPkg))
+            (PackageFormula.Reduction.reduceReal (reduce sigma I))
             (PackageFormula.Reduction.Name.Orig Name.Root) =
           PackageFormula.Reduction.Reduced.VSet.add
             PackageFormula.Reduction.Version.Bot
             (PackageFormula.Reduction.embedVS (versions sigma I Name.Root)).
       Proof.
+        unfold reduce.
         intros sigma I; apply versions_core; left; exists Version.UnitV.
         apply mem_reduceReal; right; left; reflexivity.
       Qed.
@@ -1735,19 +1719,16 @@ Module Opam (N V X Y E : UsualOrderedType).
           (exists p vs,
               PackageFormula.Reduction.Reduced.DependencyRel.In
                 (p, (PackageFormula.Reduction.Name.Orig (Name.Class k), vs))
-                (PackageFormula.Reduction.reduceDeps
-                   (PackageFormula.MkInst (reduceReal sigma I)
-                      (reduceDeps sigma I) rootPkg))) ->
+                (PackageFormula.Reduction.reduceDeps (reduce sigma I))) ->
           PackageFormula.Reduction.Reduced.versions
-            (PackageFormula.Reduction.reduceReal
-               (PackageFormula.MkInst (reduceReal sigma I) (reduceDeps sigma I)
-                  rootPkg))
+            (PackageFormula.Reduction.reduceReal (reduce sigma I))
             (PackageFormula.Reduction.Name.Orig (Name.Class k)) =
           PackageFormula.Reduction.Reduced.VSet.add
             PackageFormula.Reduction.Version.Bot
             (PackageFormula.Reduction.embedVS
                (versions sigma (classSubInst I k) (Name.Class k))).
       Proof.
+        unfold reduce.
         intros sigma I k H; rewrite <- versions_lookupClass; apply versions_core.
         right; exact H.
       Qed.
@@ -1764,9 +1745,7 @@ Module Opam (N V X Y E : UsualOrderedType).
     Definition CompletenessHyp (_ : Inst) := True.
     Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
     Definition ResolutionEq := @eq Resolution.
-    Definition reduce (I : Inst) :=
-      Reduction.PackageFormula.MkInst (Reduction.reduceReal (snd I) (fst I))
-        (Reduction.reduceDeps (snd I) (fst I)) Reduction.rootPkg.
+    Definition reduce (I : Inst) := Reduction.reduce (snd I) (fst I).
     Definition decode (_ : Inst) := Reduction.opamResolution.
     Definition encode (I : Inst) := Reduction.coreResolution (inst_cls (fst I)).
     Definition soundness I S (_ : SoundnessHyp I) :=

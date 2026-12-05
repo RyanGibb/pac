@@ -436,6 +436,7 @@ Opam.Reduction.opam_core_retraction
 Opam.Reduction.opam_core_soundness
 Opam.Reduction.opam_retraction
 Opam.Reduction.opam_soundness
+Opam.Reduction.reduce
 Opam.Reduction.reduceDeps
 Opam.Reduction.reduceReal
 Opam.Reduction.rootPkg
