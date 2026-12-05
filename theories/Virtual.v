@@ -1379,6 +1379,13 @@ Module Virtual (N V : UsualOrderedType).
           PackageSet.t * Source.DependencyRel.t * ProviderRel.t :=
         (liftReal R', liftDeps (liftReal R') D', liftProv D').
 
+      (* At lift's type: of the provides relation only its instantiation on
+         the dependencies survives the round trip. *)
+      Definition normalForm
+          (I : PackageSet.t * Source.DependencyRel.t * ProvidesRel.t) :
+          PackageSet.t * Source.DependencyRel.t * ProviderRel.t :=
+        let '(R, D, Pi) := I in (R, restrictReal R D, instantiation Pi D).
+
       Theorem liftReal_reduceReal : forall R D Pi,
           liftReal (reduceReal R D Pi) = R.
       Proof.
@@ -1433,8 +1440,7 @@ Module Virtual (N V : UsualOrderedType).
       Qed.
 
       Theorem virtual_lift_reduce : forall R D Pi,
-          lift (reduceReal R D Pi) (reduceDeps R D Pi) =
-          (R, restrictReal R D, instantiation Pi D).
+          lift (reduceReal R D Pi) (reduceDeps R D Pi) = normalForm (R, D, Pi).
       Proof.
         intros R D Pi; unfold lift.
         rewrite liftReal_reduceReal, liftDeps_reduceDeps, liftProv_reduceDeps.
@@ -1455,12 +1461,21 @@ Module Virtual (N V : UsualOrderedType).
           apply VSet.ext; intro v; rewrite !VSet.inter_spec; tauto.
       Qed.
 
-      Theorem virtual_lift_reduce_idem : forall R D Pi,
-          fst (lift (reduceReal R (restrictReal R D) Pi)
-                 (reduceDeps R (restrictReal R D) Pi)) =
-          (R, restrictReal R D).
+      Theorem virtual_lift_reduce_resolution_iff : forall R D Pi Pi' r S rho,
+          Source.FunctionalInName D ->
+          normalForm (R, D, Pi) = normalForm (R, D, Pi') ->
+          IsResolution R D Pi r S rho <-> IsResolution R D Pi' r S rho.
       Proof.
-        intros R D Pi; rewrite virtual_lift_reduce, restrictReal_idem.
+        intros R D Pi Pi' r S rho Hfn E.
+        apply instantiation_resolution_congr; [exact Hfn |].
+        exact (f_equal snd E).
+      Qed.
+
+      Theorem virtual_lift_reduce_idem : forall R D Pi,
+          let '(R', D', _) := normalForm (R, D, Pi) in
+          fst (normalForm (R', D', Pi)) = (R', D').
+      Proof.
+        intros R D Pi; cbn [normalForm fst]; rewrite restrictReal_idem.
         reflexivity.
       Qed.
     End Lifting.
