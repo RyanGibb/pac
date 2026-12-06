@@ -403,10 +403,10 @@ Module VersionFormula (N V : UsualOrderedType).
         SOld.map (fun '(p, (m, vs)) =>
           (p, (m, rangesFormula (Source.versions R m) vs))) D.
 
-      Definition lift (I' : Source.Inst) : Inst :=
+      Definition lift (r : Package.t) (I' : Source.Inst) : Inst :=
         {| inst_real := Source.inst_real I'
          ; inst_deps := liftDeps (Source.inst_real I') (Source.inst_deps I')
-         ; inst_root := Source.inst_root I' |}.
+         ; inst_root := r |}.
 
       Module SOdd :=
         SetOps DependencyElt DependencyElt DependencyRel DependencyRel.
@@ -633,12 +633,11 @@ Module VersionFormula (N V : UsualOrderedType).
                    Hvs).
       Qed.
 
-      Theorem version_formula_reduce_lift : forall I',
-          reduceDeps (lift I') =
+      Theorem version_formula_reduce_lift : forall r I',
+          reduceDeps (lift r I') =
           restrictReal (Source.inst_real I') (Source.inst_deps I').
       Proof.
-        intros [R D r]; unfold lift;
-          cbn [Source.inst_real Source.inst_deps Source.inst_root].
+        intros r [R D r']; unfold lift; cbn [Source.inst_real Source.inst_deps].
         apply Source.DependencyRel.ext; intros [p [n vs]].
         rewrite mem_reduceDeps; cbn [inst_real inst_deps].
         unfold restrictReal; rewrite SOrr.mem_map.
@@ -665,7 +664,7 @@ Module VersionFormula (N V : UsualOrderedType).
       Qed.
 
       Theorem version_formula_lift_round_trip : forall I,
-          lift (reduce I) = normalForm I.
+          lift (inst_root I) (reduce I) = normalForm I.
       Proof.
         intros [R D r]; unfold lift, reduce, normalForm;
           cbn [Source.inst_real Source.inst_deps Source.inst_root
@@ -713,7 +712,7 @@ Module VersionFormula (N V : UsualOrderedType).
       Proof.
         intro I; rewrite <- (version_formula_lift_round_trip (normalForm I)),
           reduce_normalForm.
-        apply version_formula_lift_round_trip.
+        exact (version_formula_lift_round_trip I).
       Qed.
 
       Theorem version_formula_lift_resolutions : forall I S,
@@ -742,14 +741,14 @@ Module VersionFormula (N V : UsualOrderedType).
 
   Module AsLift <: Signatures.IsLift Source.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
-    Definition LiftInput := unit.
-    Definition liftInput (_ : Inst) := tt.
+    Definition LiftInput := Package.t.
+    Definition liftInput := inst_root.
     Definition RoundTripHyp (_ : Inst) := True.
     Definition ResolutionsHyp (_ : Inst) (_ : PackageSet.t) := True.
-    Definition lift (_ : LiftInput) (I' : Source.Inst) := Some (L.lift I').
+    Definition lift := L.lift.
     Definition normalForm := L.normalForm.
     Definition lift_round_trip I (_ : RoundTripHyp I) :=
-      f_equal Some (L.version_formula_lift_round_trip I).
+      L.version_formula_lift_round_trip I.
     Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
       L.version_formula_lift_resolutions I S.
     Definition lift_idempotent := L.version_formula_lift_idempotent.

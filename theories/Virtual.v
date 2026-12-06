@@ -1406,15 +1406,11 @@ Module Virtual (N V : UsualOrderedType).
             end)
           D'.
 
-      Definition lift (I' : Reduced.Inst) : option Inst :=
-        match tryInvPkg (Reduced.inst_root I') with
-        | Some r =>
-            Some {| inst_real := liftReal (Reduced.inst_real I')
-                  ; inst_deps := liftDeps (Reduced.inst_deps I')
-                  ; inst_prov := liftProvides (Reduced.inst_deps I')
-                  ; inst_root := r |}
-        | None => None
-        end.
+      Definition lift (r : Package.t) (I' : Reduced.Inst) : Inst :=
+        {| inst_real := liftReal (Reduced.inst_real I')
+         ; inst_deps := liftDeps (Reduced.inst_deps I')
+         ; inst_prov := liftProvides (Reduced.inst_deps I')
+         ; inst_root := r |}.
 
       Definition normalForm (I : Inst) : Inst :=
         {| inst_real := inst_real I
@@ -1485,11 +1481,11 @@ Module Virtual (N V : UsualOrderedType).
       Qed.
 
       Theorem virtual_lift_round_trip : forall I,
-          lift (reduce I) = Some (normalForm I).
+          lift (inst_root I) (reduce I) = normalForm I.
       Proof.
         intro I; unfold lift, reduce, normalForm.
-        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
-        rewrite tryInvPkg_embed, liftReal_reduceReal, liftDeps_reduceDeps,
+        cbn [Reduced.inst_real Reduced.inst_deps].
+        rewrite liftReal_reduceReal, liftDeps_reduceDeps,
           liftProvides_reduceDeps.
         reflexivity.
       Qed.
@@ -1764,12 +1760,12 @@ Module Virtual (N V : UsualOrderedType).
   Module AsLift
       <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
-    Definition LiftInput := unit.
-    Definition liftInput (_ : Inst) := tt.
+    Definition LiftInput := Package.t.
+    Definition liftInput := inst_root.
     Definition RoundTripHyp (_ : Inst) := True.
     Definition ResolutionsHyp (_ : Inst) (_ : AsReduction.Resolution) :=
       True.
-    Definition lift (_ : LiftInput) := L.lift.
+    Definition lift := L.lift.
     Definition normalForm := L.normalForm.
     Definition lift_round_trip I (_ : RoundTripHyp I) :=
       L.virtual_lift_round_trip I.

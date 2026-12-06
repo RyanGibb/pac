@@ -1910,17 +1910,14 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             end)
           D'.
 
-      Definition lift (g : V.t -> G.t) (I' : Reduced.Inst) : option Inst :=
-        match tryInvOrig g (Reduced.inst_root I') with
-        | Some r =>
-            Some {| inst_real := liftReal g (Reduced.inst_real I')
-                  ; inst_support := liftSupport g (Reduced.inst_real I')
-                  ; inst_depsF := liftDepsF (Reduced.inst_deps I')
-                  ; inst_depsA := liftDepsA (Reduced.inst_deps I')
-                  ; inst_gran := g
-                  ; inst_root := r |}
-        | None => None
-        end.
+      Definition lift (g : V.t -> G.t) (r : Package.t) (I' : Reduced.Inst) :
+          Inst :=
+        {| inst_real := liftReal g (Reduced.inst_real I')
+         ; inst_support := liftSupport g (Reduced.inst_real I')
+         ; inst_depsF := liftDepsF (Reduced.inst_deps I')
+         ; inst_depsA := liftDepsA (Reduced.inst_deps I')
+         ; inst_gran := g
+         ; inst_root := r |}.
 
       Definition restrictReal (R : PackageSet.t)
           (support : Feature.SupportRel.t) : Feature.SupportRel.t :=
@@ -2179,11 +2176,11 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       Qed.
 
       Theorem concurrent_feature_lift_round_trip : forall I,
-          lift (inst_gran I) (reduce I) = Some (normalForm I).
+          lift (inst_gran I) (inst_root I) (reduce I) = normalForm I.
       Proof.
         intro I; unfold lift, reduce, normalForm.
-        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
-        rewrite tryInvOrig_embed, liftReal_reduceReal, liftSupport_reduceReal,
+        cbn [Reduced.inst_real Reduced.inst_deps].
+        rewrite liftReal_reduceReal, liftSupport_reduceReal,
           liftDepsF_reduceDeps, liftDepsA_reduceDeps.
         reflexivity.
       Qed.
@@ -2507,12 +2504,12 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
   Module AsLift
       <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
-    Definition LiftInput := V.t -> G.t.
-    Definition liftInput (I : Inst) := inst_gran I.
+    Definition LiftInput := ((V.t -> G.t) * Package.t)%type.
+    Definition liftInput (I : Inst) : LiftInput := (inst_gran I, inst_root I).
     Definition RoundTripHyp (_ : Inst) := True.
     Definition ResolutionsHyp (_ : Inst) (_ : AsReduction.Resolution) :=
       True.
-    Definition lift := L.lift.
+    Definition lift (J : LiftInput) := L.lift (fst J) (snd J).
     Definition normalForm := L.normalForm.
     Definition lift_round_trip I (_ : RoundTripHyp I) :=
       L.concurrent_feature_lift_round_trip I.

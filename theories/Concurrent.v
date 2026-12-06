@@ -1028,15 +1028,12 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
           Source.DependencyRel.t :=
         SOtdd.filterMap (tryInvDep D') D'.
 
-      Definition lift (g : V.t -> G.t) (I' : Reduced.Inst) : option Inst :=
-        match tryInvPkg g (Reduced.inst_root I') with
-        | Some r =>
-            Some {| inst_real := liftReal g (Reduced.inst_real I')
-                  ; inst_deps := liftDeps (Reduced.inst_deps I')
-                  ; inst_gran := g
-                  ; inst_root := r |}
-        | None => None
-        end.
+      Definition lift (g : V.t -> G.t) (r : Package.t) (I' : Reduced.Inst) :
+          Inst :=
+        {| inst_real := liftReal g (Reduced.inst_real I')
+         ; inst_deps := liftDeps (Reduced.inst_deps I')
+         ; inst_gran := g
+         ; inst_root := r |}.
 
       Theorem liftReal_reduceReal : forall I,
           liftReal (inst_gran I) (reduceReal I) = inst_real I.
@@ -1134,12 +1131,11 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
 
       Theorem concurrent_lift_round_trip : forall I,
           Source.FunctionalInName (inst_deps I) ->
-          lift (inst_gran I) (reduce I) = Some (normalForm I).
+          lift (inst_gran I) (inst_root I) (reduce I) = normalForm I.
       Proof.
         intros I Hfunc; unfold lift, reduce, normalForm.
-        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
-        rewrite tryInvPkg_embed, liftReal_reduceReal,
-          (liftDeps_reduceDeps I Hfunc).
+        cbn [Reduced.inst_real Reduced.inst_deps].
+        rewrite liftReal_reduceReal, (liftDeps_reduceDeps I Hfunc).
         destruct I; reflexivity.
       Qed.
 
@@ -1175,13 +1171,13 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
   Module AsLift
       <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
-    Definition LiftInput := (V.t -> G.t)%type.
-    Definition liftInput := inst_gran.
+    Definition LiftInput := ((V.t -> G.t) * Package.t)%type.
+    Definition liftInput (I : Inst) : LiftInput := (inst_gran I, inst_root I).
     Definition RoundTripHyp (I : Inst) :=
       Source.FunctionalInName (inst_deps I).
     Definition ResolutionsHyp (_ : Inst) (_ : AsReduction.Resolution) :=
       True.
-    Definition lift := L.lift.
+    Definition lift (J : LiftInput) := L.lift (fst J) (snd J).
     Definition normalForm := L.normalForm.
     Definition lift_round_trip I (H : RoundTripHyp I) :=
       L.concurrent_lift_round_trip I H.

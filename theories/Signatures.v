@@ -26,11 +26,11 @@ Module Type IsLift (Target : Calculus) (Source : Reduction Target).
   Parameter RoundTripHyp : Source.Inst -> Prop.
   Parameter ResolutionsHyp : Source.Inst -> Source.Resolution -> Prop.
 
-  Parameter lift : LiftInput -> Target.Inst -> option Source.Inst.
+  Parameter lift : LiftInput -> Target.Inst -> Source.Inst.
   Parameter normalForm : Source.Inst -> Source.Inst.
 
   Parameter lift_round_trip : forall I, RoundTripHyp I ->
-      lift (liftInput I) (Source.reduce I) = Some (normalForm I).
+      lift (liftInput I) (Source.reduce I) = normalForm I.
   Parameter lift_resolutions : forall I S, ResolutionsHyp I S ->
       Source.IsResolution (normalForm I) S <-> Source.IsResolution I S.
   Parameter lift_idempotent : forall I,

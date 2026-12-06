@@ -3295,15 +3295,10 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             | _, _ => None
             end) D'.
 
-      Definition lift (I' : Reduced.Inst) : option Inst :=
-        match tryInvPkg (Reduced.inst_root I') with
-        | Some r =>
-            Some {| inst_real := liftReal (Reduced.inst_real I')
-                  ; inst_deps :=
-                      liftAtoms (Reduced.inst_real I') (Reduced.inst_deps I')
-                  ; inst_root := r |}
-        | None => None
-        end.
+      Definition lift (r : Package.t) (I' : Reduced.Inst) : Inst :=
+        {| inst_real := liftReal (Reduced.inst_real I')
+         ; inst_deps := liftAtoms (Reduced.inst_real I') (Reduced.inst_deps I')
+         ; inst_root := r |}.
 
       Fixpoint atoms (Vq : N.t -> VSet.t) (psi : Formula) :
           PackageFormulaSet.t :=
@@ -3553,11 +3548,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Theorem package_formula_lift_round_trip : forall I,
-          lift (reduce I) = Some (normalForm I).
+          lift (inst_root I) (reduce I) = normalForm I.
       Proof.
         intro I; unfold lift, reduce, normalForm.
-        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
-        rewrite tryInvPkg_embed, liftReal_reduceReal, liftAtoms_reduceDeps.
+        cbn [Reduced.inst_real Reduced.inst_deps].
+        rewrite liftReal_reduceReal, liftAtoms_reduceDeps.
         reflexivity.
       Qed.
 
@@ -3815,11 +3810,11 @@ Module PackageFormula (N V : UsualOrderedType).
   Module AsLift
       <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
-    Definition LiftInput := unit.
-    Definition liftInput (_ : Inst) := tt.
+    Definition LiftInput := Package.t.
+    Definition liftInput := inst_root.
     Definition RoundTripHyp (_ : Inst) := True.
     Definition ResolutionsHyp (_ : Inst) (_ : PackageSet.t) := True.
-    Definition lift (_ : LiftInput) := L.lift.
+    Definition lift := L.lift.
     Definition normalForm := L.normalForm.
     Definition lift_round_trip I (_ : RoundTripHyp I) :=
       L.package_formula_lift_round_trip I.

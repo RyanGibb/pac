@@ -2080,21 +2080,15 @@ Module Placement (N V : UsualOrderedType).
           Source.DependencyRel.t :=
         SOtdd.filterMap (tryInvAtom x (liftReal R') peer optional) D'.
 
-      (* rootPkg keeps only the root's version, and no resolution reads the
-         root's name, so the name is an input. *)
-      Definition lift (x : N.t) (I' : Reduced.Inst) : option Inst :=
+      Definition lift (r : Package.t) (I' : Reduced.Inst) : Inst :=
         let R' := Reduced.inst_real I' in
         let D' := Reduced.inst_deps I' in
-        match Reduced.inst_root I' with
-        | (Name.Root, Version.Occupant v) =>
-            Some {| inst_real := liftReal R'
-                  ; inst_deps := liftRel x R' D' false false
-                  ; inst_peers := liftRel x R' D' true false
-                  ; inst_optDeps := liftRel x R' D' false true
-                  ; inst_optPeers := liftRel x R' D' true true
-                  ; inst_root := (x, v) |}
-        | _ => None
-        end.
+        {| inst_real := liftReal R'
+         ; inst_deps := liftRel (fst r) R' D' false false
+         ; inst_peers := liftRel (fst r) R' D' true false
+         ; inst_optDeps := liftRel (fst r) R' D' false true
+         ; inst_optPeers := liftRel (fst r) R' D' true true
+         ; inst_root := r |}.
 
       Definition realAt (I : Inst) (depth : nat) : PackageSet.t :=
         if Nat.ltb 0 depth then inst_real I else PackageSet.empty.
@@ -2354,11 +2348,11 @@ Module Placement (N V : UsualOrderedType).
       Qed.
 
       Theorem lift_reduce_realAt : forall I depth,
-          lift (fst (inst_root I)) (reduce I depth) =
-          Some (normalForm (withReal I (realAt I depth))).
+          lift (inst_root I) (reduce I depth) =
+          normalForm (withReal I (realAt I depth)).
       Proof.
-        intros I depth; unfold lift, reduce, rootPkg.
-        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
+        intros I depth; unfold lift, reduce.
+        cbn [Reduced.inst_real Reduced.inst_deps].
         rewrite liftReal_reduceReal, !liftRel_reduceDeps.
         destruct I as [R0 D0 P0 OD0 OP0 [x vr]]; reflexivity.
       Qed.
@@ -2367,7 +2361,7 @@ Module Placement (N V : UsualOrderedType).
          real package, and lift_reduce_realAt returns the normal form of I
          with no real packages. *)
       Theorem placement_lift_round_trip : forall I depth, 0 < depth ->
-          lift (fst (inst_root I)) (reduce I depth) = Some (normalForm I).
+          lift (inst_root I) (reduce I depth) = normalForm I.
       Proof.
         intros I depth Hd; rewrite lift_reduce_realAt.
         unfold realAt; apply Nat.ltb_lt in Hd; rewrite Hd.
@@ -2397,24 +2391,20 @@ Module Placement (N V : UsualOrderedType).
   Module AsLift
       <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
-    Definition LiftInput := (N.t * nat)%type.
+    Definition LiftInput := (Package.t * nat)%type.
     Definition liftInput (I : AsReduction.Inst) : LiftInput :=
-      (fst (inst_root (fst I)), snd I).
+      (inst_root (fst I), snd I).
     Definition RoundTripHyp (I : AsReduction.Inst) := 0 < snd I.
     Definition ResolutionsHyp (_ : AsReduction.Inst)
         (_ : AsReduction.Resolution) := True.
-    Definition lift (x : LiftInput) (I' : Reduction.Reduced.Inst) :
-        option AsReduction.Inst :=
-      match L.lift (fst x) I' with
-      | Some J => Some (J, snd x)
-      | None => None
-      end.
+    Definition lift (J : LiftInput) (I' : Reduction.Reduced.Inst) :
+        AsReduction.Inst :=
+      (L.lift (fst J) I', snd J).
     Definition normalForm (I : AsReduction.Inst) : AsReduction.Inst :=
       (L.normalForm (fst I), snd I).
     Definition lift_round_trip I (H : RoundTripHyp I) :
-        lift (liftInput I) (AsReduction.reduce I) = Some (normalForm I) :=
-      f_equal
-        (fun o => match o with Some J => Some (J, snd I) | None => None end)
+        lift (liftInput I) (AsReduction.reduce I) = normalForm I :=
+      f_equal (fun J => (J, snd I))
         (L.placement_lift_round_trip (fst I) (snd I) H).
     Definition lift_resolutions I S (_ : ResolutionsHyp I S) :
         AsReduction.IsResolution (normalForm I) S <->

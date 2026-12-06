@@ -984,16 +984,13 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           PeerDependencyRel.t :=
         SOtde.filterMap tryInvPeer D'.
 
-      Definition lift (g : V.t -> G.t) (I' : Reduced.Inst) : option Inst :=
-        match Concurrent.Reduction.tryInvPkg g (Reduced.inst_root I') with
-        | Some r =>
-            Some {| inst_real := liftReal g (Reduced.inst_real I')
-                  ; inst_deps := liftDeps (Reduced.inst_deps I')
-                  ; inst_peers := liftPeer (Reduced.inst_deps I')
-                  ; inst_gran := g
-                  ; inst_root := r |}
-        | None => None
-        end.
+      Definition lift (g : V.t -> G.t) (r : Package.t) (I' : Reduced.Inst) :
+          Inst :=
+        {| inst_real := liftReal g (Reduced.inst_real I')
+         ; inst_deps := liftDeps (Reduced.inst_deps I')
+         ; inst_peers := liftPeer (Reduced.inst_deps I')
+         ; inst_gran := g
+         ; inst_root := r |}.
 
       Theorem liftReal_reduceReal : forall I,
           liftReal (inst_gran I) (reduceReal I) = inst_real I.
@@ -1144,12 +1141,12 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       Qed.
 
       Theorem peer_lift_round_trip : forall I,
-          lift (inst_gran I) (reduce I) = Some (normalForm I).
+          lift (inst_gran I) (inst_root I) (reduce I) = normalForm I.
       Proof.
         intro I; pose proof (peer_reduce_lift_reduce I) as [Er Ed].
         unfold lift, reduce.
-        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
-        rewrite Concurrent.Reduction.tryInvPkg_embed, <- Er, <- Ed.
+        cbn [Reduced.inst_real Reduced.inst_deps].
+        rewrite <- Er, <- Ed.
         change (inst_gran I) with (inst_gran (normalForm I)).
         rewrite liftReal_reduceReal, liftDeps_reduceDeps,
           (liftPeer_reduceDeps (normalForm I)
@@ -1210,14 +1207,14 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
   Module AsLift
       <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
-    Definition LiftInput := (V.t -> G.t)%type.
-    Definition liftInput := inst_gran.
+    Definition LiftInput := ((V.t -> G.t) * Package.t)%type.
+    Definition liftInput (I : Inst) : LiftInput := (inst_gran I, inst_root I).
     Definition RoundTripHyp (_ : Inst) := True.
     Definition ResolutionsHyp (I : Inst) (Sp : AsReduction.Resolution) :=
       Concurrent.ParentDependency
         (Concurrent.MkInst (inst_real I) (inst_deps I) (inst_gran I)
            (inst_root I)) (snd Sp).
-    Definition lift := L.lift.
+    Definition lift (J : LiftInput) := L.lift (fst J) (snd J).
     Definition normalForm := L.normalForm.
     Definition lift_round_trip I (_ : RoundTripHyp I) :=
       L.peer_lift_round_trip I.

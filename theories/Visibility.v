@@ -1805,12 +1805,6 @@ Module Visibility (N V : UsualOrderedType).
          ; inst_pub := normalPub I
          ; inst_root := inst_root I |}.
 
-      Definition tryInvRoot (r' : Reduced.Package.t) : option Package.t :=
-        match r' with
-        | (Name.Occurrence _ q, _) => Some q
-        | _ => None
-        end.
-
       Module SOtp :=
         SetOps Reduced.Package Package Reduced.PackageSet PackageSet.
       Definition liftReal (R' : Reduced.PackageSet.t) : PackageSet.t :=
@@ -1901,18 +1895,12 @@ Module Visibility (N V : UsualOrderedType).
         SOtdu.filterMap (tryInvPub r (soleb r R')) D'.
 
       (* Two private origins see each other alike, so the image does not
-         say which origin is r: the core root does. *)
-      Definition lift (I' : Reduced.Inst) : option Inst :=
-        match tryInvRoot (Reduced.inst_root I') with
-        | Some r =>
-            Some {| inst_real := liftReal (Reduced.inst_real I')
-                  ; inst_deps :=
-                      liftDeps (Reduced.inst_real I') (Reduced.inst_deps I')
-                  ; inst_pub :=
-                      liftPub r (Reduced.inst_real I') (Reduced.inst_deps I')
-                  ; inst_root := r |}
-        | None => None
-        end.
+         say which origin is r. *)
+      Definition lift (r : Package.t) (I' : Reduced.Inst) : Inst :=
+        {| inst_real := liftReal (Reduced.inst_real I')
+         ; inst_deps := liftDeps (Reduced.inst_real I') (Reduced.inst_deps I')
+         ; inst_pub := liftPub r (Reduced.inst_real I') (Reduced.inst_deps I')
+         ; inst_root := r |}.
 
       Lemma root_origin : forall I,
           PackageSet.In (inst_root I) (origins I).
@@ -2156,11 +2144,10 @@ Module Visibility (N V : UsualOrderedType).
       Qed.
 
       Theorem visibility_lift_round_trip : forall I,
-          lift (reduce I) = Some (normalForm I).
+          lift (inst_root I) (reduce I) = normalForm I.
       Proof.
         intro I; unfold lift, reduce.
-        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
-        unfold embedRoot, tryInvRoot; cbn beta iota.
+        cbn [Reduced.inst_real Reduced.inst_deps].
         rewrite liftReal_reduceReal, liftDeps_reduceDeps, liftPub_reduceDeps;
           reflexivity.
       Qed.
@@ -2449,15 +2436,15 @@ Module Visibility (N V : UsualOrderedType).
   Module AsLift
       <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
-    Definition LiftInput := unit.
-    Definition liftInput (_ : Inst) := tt.
+    Definition LiftInput := Package.t.
+    Definition liftInput := inst_root.
     Definition RoundTripHyp (_ : Inst) := True.
     Definition ResolutionsHyp (I : Inst) (Sp : AsReduction.Resolution) :=
       OriginVisibility I (fst Sp) (snd Sp) /\
       Concurrent.ParentDependency
         (Concurrent.MkInst (inst_real I) (inst_deps I) (fun v => v)
            (inst_root I)) (snd Sp).
-    Definition lift (_ : LiftInput) := L.lift.
+    Definition lift := L.lift.
     Definition normalForm := L.normalForm.
     Definition lift_round_trip I (_ : RoundTripHyp I) :=
       L.visibility_lift_round_trip I.

@@ -1092,17 +1092,13 @@ Module VariableFormula (N V : UsualOrderedType)
             end) (FCLifting.liftAtoms R' D').
 
       (* Y_x is an input: the one I' encodes equals it only pointwise. *)
-      Definition lift (Y_x : X.t -> YSet.t) (I' : Reduced.Inst) : option Inst :=
-        match tryInvPkg (Reduced.inst_root I') with
-        | Some r =>
-            Some {| inst_real := liftReal (Reduced.inst_real I')
-                  ; inst_deps :=
-                      liftAtoms Y_x (Reduced.inst_real I')
-                        (Reduced.inst_deps I')
-                  ; inst_dom := Y_x
-                  ; inst_root := r |}
-        | None => None
-        end.
+      Definition lift (Y_x : X.t -> YSet.t) (r : Package.t)
+          (I' : Reduced.Inst) : Inst :=
+        {| inst_real := liftReal (Reduced.inst_real I')
+         ; inst_deps :=
+             liftAtoms Y_x (Reduced.inst_real I') (Reduced.inst_deps I')
+         ; inst_dom := Y_x
+         ; inst_root := r |}.
 
       Module SOdd :=
         SetOps DependencyElt DependencyElt DependencyRel DependencyRel.
@@ -1399,11 +1395,11 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
 
       Theorem variable_formula_lift_round_trip : forall I,
-          lift (inst_dom I) (reduce I) = Some (normalForm I).
+          lift (inst_dom I) (inst_root I) (reduce I) = normalForm I.
       Proof.
         intro I; unfold lift, reduce, normalForm.
-        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
-        rewrite tryInvPkg_embed, liftReal_reduceReal, liftAtoms_reduceDeps.
+        cbn [Reduced.inst_real Reduced.inst_deps].
+        rewrite liftReal_reduceReal, liftAtoms_reduceDeps.
         reflexivity.
       Qed.
 
@@ -1513,20 +1509,20 @@ Module VariableFormula (N V : UsualOrderedType)
   Module AsLift
       <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
-    Definition LiftInput := ((X.t -> YSet.t) * Y.t)%type.
+    Definition LiftInput := ((X.t -> YSet.t) * Y.t * Package.t)%type.
     Definition liftInput (I : AsReduction.Inst) : LiftInput :=
-      (inst_dom (fst I), snd I).
+      (inst_dom (fst I), snd I, inst_root (fst I)).
     Definition RoundTripHyp (_ : AsReduction.Inst) := True.
     Definition ResolutionsHyp (_ : AsReduction.Inst)
         (_ : AsReduction.Resolution) := True.
     Definition lift (J : LiftInput) (I' : Reduction.Reduced.Inst) :
-        option AsReduction.Inst :=
-      option_map (fun I => (I, snd J)) (L.lift (fst J) I').
+        AsReduction.Inst :=
+      let '(Y_x, y0, r) := J in (L.lift Y_x r I', y0).
     Definition normalForm (I : AsReduction.Inst) : AsReduction.Inst :=
       (L.normalForm (fst I), snd I).
     Definition lift_round_trip I (_ : RoundTripHyp I) :
-        lift (liftInput I) (AsReduction.reduce I) = Some (normalForm I) :=
-      f_equal (option_map (fun J => (J, snd I)))
+        lift (liftInput I) (AsReduction.reduce I) = normalForm I :=
+      f_equal (fun J => (J, snd I))
         (L.variable_formula_lift_round_trip (fst I)).
     Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
       L.variable_formula_lift_resolutions (fst I) (fst S) (snd S).

@@ -598,16 +598,11 @@ Module Conflict (N V : UsualOrderedType).
           (D' : Reduced.DependencyRel.t) : ConflictRel.t :=
         SOtdc.filterMap (tryInvConf (liftReal R')) D'.
 
-      Definition lift (I' : Reduced.Inst) : option Inst :=
-        match tryInvPkg (Reduced.inst_root I') with
-        | Some r =>
-            Some {| inst_real := liftReal (Reduced.inst_real I')
-                  ; inst_deps := liftDeps (Reduced.inst_deps I')
-                  ; inst_conf :=
-                      liftConf (Reduced.inst_real I') (Reduced.inst_deps I')
-                  ; inst_root := r |}
-        | None => None
-        end.
+      Definition lift (r : Package.t) (I' : Reduced.Inst) : Inst :=
+        {| inst_real := liftReal (Reduced.inst_real I')
+         ; inst_deps := liftDeps (Reduced.inst_deps I')
+         ; inst_conf := liftConf (Reduced.inst_real I') (Reduced.inst_deps I')
+         ; inst_root := r |}.
 
       Module SOcc := SetOps ConflictElt ConflictElt ConflictRel ConflictRel.
       Definition restrictReal (R : PackageSet.t) (G : ConflictRel.t) :
@@ -737,12 +732,11 @@ Module Conflict (N V : UsualOrderedType).
       Qed.
 
       Theorem conflict_lift_round_trip : forall I,
-          lift (reduce I) = Some (normalForm I).
+          lift (inst_root I) (reduce I) = normalForm I.
       Proof.
         intro I; unfold lift, reduce, normalForm.
-        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
-        rewrite tryInvPkg_embed, liftReal_reduceReal, liftDeps_reduceDeps,
-          liftConf_reduceDeps.
+        cbn [Reduced.inst_real Reduced.inst_deps].
+        rewrite liftReal_reduceReal, liftDeps_reduceDeps, liftConf_reduceDeps.
         reflexivity.
       Qed.
 
@@ -858,11 +852,11 @@ Module Conflict (N V : UsualOrderedType).
   Module AsLift
       <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
-    Definition LiftInput := unit.
-    Definition liftInput (_ : Inst) := tt.
+    Definition LiftInput := Package.t.
+    Definition liftInput := inst_root.
     Definition RoundTripHyp (_ : Inst) := True.
     Definition ResolutionsHyp (_ : Inst) (_ : PackageSet.t) := True.
-    Definition lift (_ : LiftInput) := L.lift.
+    Definition lift := L.lift.
     Definition normalForm := L.normalForm.
     Definition lift_round_trip I (_ : RoundTripHyp I) :=
       L.conflict_lift_round_trip I.

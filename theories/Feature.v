@@ -1064,17 +1064,12 @@ Module Feature (N V F : UsualOrderedType).
         AdditionalDependencyRel.diff (liftDepsARaw D')
           (baseDeps (liftReal R') (liftSupport R')).
 
-      Definition lift (I' : Reduced.Inst) : option Inst :=
-        match tryInvPkg (Reduced.inst_root I') with
-        | Some r =>
-            Some {| inst_real := liftReal (Reduced.inst_real I')
-                  ; inst_support := liftSupport (Reduced.inst_real I')
-                  ; inst_depsF := liftDepsF (Reduced.inst_deps I')
-                  ; inst_depsA :=
-                      liftDepsA (Reduced.inst_real I') (Reduced.inst_deps I')
-                  ; inst_root := r |}
-        | None => None
-        end.
+      Definition lift (r : Package.t) (I' : Reduced.Inst) : Inst :=
+        {| inst_real := liftReal (Reduced.inst_real I')
+         ; inst_support := liftSupport (Reduced.inst_real I')
+         ; inst_depsF := liftDepsF (Reduced.inst_deps I')
+         ; inst_depsA := liftDepsA (Reduced.inst_real I') (Reduced.inst_deps I')
+         ; inst_root := r |}.
 
       Theorem liftReal_reduceReal : forall I,
           liftReal (reduceReal I) = inst_real I.
@@ -1235,11 +1230,11 @@ Module Feature (N V F : UsualOrderedType).
       Theorem feature_lift_round_trip : forall I,
           ParameterisedFunctionalInName (inst_depsF I) ->
           AdditionalFunctionalInName (inst_depsA I) ->
-          lift (reduce I) = Some (normalForm I).
+          lift (inst_root I) (reduce I) = normalForm I.
       Proof.
         intros I Hf Ha; unfold lift, reduce, liftDepsA, normalForm.
-        cbn [Reduced.inst_root Reduced.inst_real Reduced.inst_deps].
-        rewrite tryInvPkg_embed, liftReal_reduceReal, baseDeps_liftSupport,
+        cbn [Reduced.inst_real Reduced.inst_deps].
+        rewrite liftReal_reduceReal, baseDeps_liftSupport,
           liftSupport_reduceReal, liftDepsF_reduceDeps,
           liftDepsARaw_reduceDeps by assumption.
         destruct I as [R support Df Da r];
@@ -1405,13 +1400,13 @@ Module Feature (N V F : UsualOrderedType).
   Module AsLift
       <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
-    Definition LiftInput := unit.
-    Definition liftInput (_ : Inst) := tt.
+    Definition LiftInput := Package.t.
+    Definition liftInput := inst_root.
     Definition RoundTripHyp (I : Inst) :=
       L.ParameterisedFunctionalInName (inst_depsF I) /\
       L.AdditionalFunctionalInName (inst_depsA I).
     Definition ResolutionsHyp (_ : Inst) (_ : FeaturedSet.t) := True.
-    Definition lift (_ : LiftInput) := L.lift.
+    Definition lift := L.lift.
     Definition normalForm := L.normalForm.
     Definition lift_round_trip I (H : RoundTripHyp I) :=
       L.feature_lift_round_trip I (proj1 H) (proj2 H).
