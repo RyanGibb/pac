@@ -1497,9 +1497,6 @@ Module VariableFormula (N V : UsualOrderedType)
     Definition SoundnessHyp (I : Inst) :=
       forall x, exists y, YSet.In y (inst_dom (fst I) x).
     Definition CompletenessHyp (_ : Inst) := True.
-    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
-    Definition ResolutionEq (S S' : Resolution) :=
-      fst S = fst S' /\ forall x, snd S x = snd S' x.
     Definition reduce (I : Inst) := Reduction.reduce (fst I).
     Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
         Resolution :=
@@ -1511,9 +1508,6 @@ Module VariableFormula (N V : UsualOrderedType)
       Reduction.variable_formula_soundness (snd I) (fst I) H S.
     Definition completeness I S (_ : CompletenessHyp I) :=
       Reduction.variable_formula_completeness (fst I) (fst S) (snd S).
-    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :
-        ResolutionEq (decode I (encode I S)) S :=
-      Reduction.variable_formula_retraction (snd I) (fst I) (fst S) (snd S).
   End AsReduction.
 
   Module AsLift

@@ -1194,11 +1194,6 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       IsResolution I (fst Sp) (snd Sp).
     Definition SoundnessHyp (_ : Inst) := True.
     Definition CompletenessHyp (_ : Inst) := True.
-    Definition RetractionHyp (I : Inst) (Sp : Resolution) :=
-      Concurrent.ParentDependency
-        (Concurrent.MkInst (inst_real I) (inst_deps I) (inst_gran I)
-           (inst_root I)) (snd Sp).
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce := Reduction.reduce.
     Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
         Resolution :=
@@ -1210,12 +1205,6 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       Reduction.peer_soundness I S.
     Definition completeness I Sp (_ : CompletenessHyp I) :=
       Reduction.peer_completeness I (fst Sp) (snd Sp).
-    Definition retraction I Sp (H : IsResolution I Sp)
-        (Hd : RetractionHyp I Sp) : ResolutionEq (decode I (encode I Sp)) Sp :=
-      eq_trans
-        (proj2 (pair_equal_spec _ _ _ _)
-           (Reduction.peer_retraction I (fst Sp) (snd Sp) H Hd))
-        (eq_sym (surjective_pairing Sp)).
   End AsReduction.
 
   Module AsLift

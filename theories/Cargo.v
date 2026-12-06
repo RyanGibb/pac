@@ -2929,10 +2929,6 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       Reduction.SiteFunctional (inst_slots I).
     Definition CompletenessHyp (I : Inst) :=
       Reduction.SiteFunctional (inst_slots I).
-    Definition RetractionHyp (I : Inst) (x : Resolution) :=
-      Reduction.SiteFunctional (inst_slots I) /\
-      ParentDependency I (snd (fst x)) (snd x).
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce := Reduction.reduce.
     Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
         Resolution :=
@@ -2944,16 +2940,5 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       Reduction.cargo_soundness I S H.
     Definition completeness I x (H : CompletenessHyp I) :=
       Reduction.cargo_completeness I (fst (fst x)) (snd (fst x)) (snd x) H.
-    Definition retraction I x (H : IsResolution I x)
-        (Hd : RetractionHyp I x) : ResolutionEq (decode I (encode I x)) x :=
-      match Reduction.cargo_retraction I (fst (fst x)) (snd (fst x)) (snd x)
-              (proj1 Hd) H (proj2 Hd) with
-      | conj E1 (conj E2 E3) =>
-          eq_trans (f_equal2 pair (f_equal2 pair E1 E2) E3)
-            (eq_trans
-               (f_equal (fun y => (y, snd x))
-                  (eq_sym (surjective_pairing (fst x))))
-               (eq_sym (surjective_pairing x)))
-      end.
   End AsReduction.
 End Cargo.

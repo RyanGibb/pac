@@ -4174,11 +4174,6 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       IsResolution I (fst (fst x)) (snd (fst x)) (snd x).
     Definition SoundnessHyp (_ : Inst) := True.
     Definition CompletenessHyp (_ : Inst) := True.
-    Definition RetractionHyp (I : Inst) (x : Resolution) :=
-      SightRead I (fst (fst x)) (snd (fst x)) (snd x).
-    Definition ResolutionEq (x x' : Resolution) :=
-      fst (fst x) = fst (fst x') /\ snd (fst x) = snd (fst x') /\
-      forall c n, snd x c n = snd x' c n.
     Definition reduce := Reduction.reduce.
     Definition decode (_ : Inst) (S : Reduced.PackageSet.t) : Resolution :=
       (Reduction.npmResolution S, Reduction.parents S, Reduction.sight S).
@@ -4188,8 +4183,5 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Reduction.npm_soundness I S.
     Definition completeness I x (_ : CompletenessHyp I) :=
       Reduction.npm_completeness I (fst (fst x)) (snd (fst x)) (snd x).
-    Definition retraction I x (H : IsResolution I x)
-        (Hd : RetractionHyp I x) : ResolutionEq (decode I (encode I x)) x :=
-      Reduction.npm_retraction I (fst (fst x)) (snd (fst x)) (snd x) H Hd.
   End AsReduction.
 End Npm.

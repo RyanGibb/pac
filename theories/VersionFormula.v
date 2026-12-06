@@ -731,8 +731,6 @@ Module VersionFormula (N V : UsualOrderedType).
     Definition IsResolution := IsResolution.
     Definition SoundnessHyp (_ : Inst) := True.
     Definition CompletenessHyp (_ : Inst) := True.
-    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce := Reduction.reduce.
     Definition decode (_ : Inst) (S : PackageSet.t) := S.
     Definition encode (_ : Inst) (S : Resolution) := S.
@@ -740,9 +738,6 @@ Module VersionFormula (N V : UsualOrderedType).
       proj1 (Reduction.version_formula_correct I S).
     Definition completeness I S (_ : CompletenessHyp I) :=
       proj2 (Reduction.version_formula_correct I S).
-    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :
-        ResolutionEq (decode I (encode I S)) S :=
-      eq_refl.
   End AsReduction.
 
   Module AsLift <: Signatures.IsLift Source.AsCalculus AsReduction.

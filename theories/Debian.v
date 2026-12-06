@@ -1979,8 +1979,6 @@ Module Debian (N V : UsualOrderedType).
     Definition IsResolution := IsResolution.
     Definition SoundnessHyp (_ : Inst) := True.
     Definition CompletenessHyp (_ : Inst) := True.
-    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce := Reduction.reduce.
     Definition decode (_ : Inst) := Reduction.debianResolution.
     Definition encode := Reduction.coreResolution.
@@ -1988,7 +1986,5 @@ Module Debian (N V : UsualOrderedType).
       Reduction.debian_soundness I S.
     Definition completeness I S (_ : CompletenessHyp I) :=
       Reduction.debian_completeness I S.
-    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :=
-      Reduction.debian_retraction I S.
   End AsReduction.
 End Debian.

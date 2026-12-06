@@ -2383,11 +2383,6 @@ Module Placement (N V : UsualOrderedType).
       IsResolution (fst I) L /\ Depth (snd I) L.
     Definition SoundnessHyp (_ : Inst) := True.
     Definition CompletenessHyp (_ : Inst) := True.
-    (* placement_retraction decodes without reachable, so the layout must
-       already be the part of itself that the root reaches. *)
-    Definition RetractionHyp (I : Inst) (L : Resolution) :=
-      reachable (fst I) L = L.
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce (I : Inst) := Reduction.reduce (fst I) (snd I).
     Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :=
       reachable (fst I) (Reduction.placementResolution S).
@@ -2397,13 +2392,6 @@ Module Placement (N V : UsualOrderedType).
     Definition completeness I L (_ : CompletenessHyp I)
         (H : IsResolution I L) :=
       Reduction.placement_completeness (fst I) (snd I) L (proj1 H) (proj2 H).
-    Definition retraction I L (H : IsResolution I L) (H' : RetractionHyp I L) :
-        ResolutionEq (decode I (encode I L)) L :=
-      eq_trans
-        (f_equal (reachable (fst I))
-          (Reduction.placement_retraction (fst I) (snd I) L
-             (proj1 H) (proj2 H)))
-        H'.
   End AsReduction.
 
   Module AsLift

@@ -2492,9 +2492,6 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Definition SoundnessHyp (I : Inst) :=
       forall f, ~ Feature.SupportRel.In (inst_root I, f) (inst_support I).
     Definition CompletenessHyp (_ : Inst) := True.
-    Definition RetractionHyp (I : Inst) (x : Resolution) :=
-      ParentDependency I (fst x) (snd x).
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce := Reduction.reduce.
     Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
         Resolution :=
@@ -2505,11 +2502,6 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       Reduction.concurrent_feature_soundness I S H.
     Definition completeness I x (_ : CompletenessHyp I) :=
       Reduction.concurrent_feature_completeness I (fst x) (snd x).
-    Definition retraction I x (H : IsResolution I x)
-        (Hd : RetractionHyp I x) :=
-      let (E1, E2) :=
-        Reduction.concurrent_feature_retraction I (fst x) (snd x) H Hd in
-      eq_trans (f_equal2 pair E1 E2) (eq_sym (surjective_pairing x)).
   End AsReduction.
 
   Module AsLift

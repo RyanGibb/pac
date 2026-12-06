@@ -2434,12 +2434,6 @@ Module Visibility (N V : UsualOrderedType).
       IsResolution I (fst Sp) (snd Sp).
     Definition SoundnessHyp (_ : Inst) := True.
     Definition CompletenessHyp (_ : Inst) := True.
-    Definition RetractionHyp (I : Inst) (Sp : Resolution) :=
-      OriginVisibility I (fst Sp) (snd Sp) /\
-      Concurrent.ParentDependency
-        (Concurrent.MkInst (inst_real I) (inst_deps I) (fun v => v)
-           (inst_root I)) (snd Sp).
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce := Reduction.reduce.
     Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
         Resolution :=
@@ -2450,13 +2444,6 @@ Module Visibility (N V : UsualOrderedType).
       Reduction.visibility_soundness I S.
     Definition completeness I Sp (_ : CompletenessHyp I) :=
       Reduction.visibility_completeness I (fst Sp) (snd Sp).
-    Definition retraction I Sp (H : IsResolution I Sp)
-        (Hd : RetractionHyp I Sp) : ResolutionEq (decode I (encode I Sp)) Sp :=
-      eq_trans
-        (proj2 (pair_equal_spec _ _ _ _)
-           (Reduction.visibility_retraction I (fst Sp) (snd Sp) H
-              (proj1 Hd) (proj2 Hd)))
-        (eq_sym (surjective_pairing Sp)).
   End AsReduction.
 
   Module AsLift

@@ -1749,9 +1749,6 @@ Module Virtual (N V : UsualOrderedType).
     Definition SoundnessHyp (_ : Inst) := True.
     Definition CompletenessHyp (I : Inst) :=
       Source.FunctionalInName (inst_deps I).
-    Definition RetractionHyp (I : Inst) (S : Resolution) :=
-      ProviderDependency (inst_deps I) (inst_prov I) (snd S).
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce := Reduction.reduce.
     Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
         Resolution :=
@@ -1762,10 +1759,6 @@ Module Virtual (N V : UsualOrderedType).
       Reduction.virtual_soundness I S.
     Definition completeness I S (H : CompletenessHyp I) :=
       Reduction.virtual_completeness I (fst S) (snd S) H.
-    Definition retraction I S (H : IsResolution I S) (H' : RetractionHyp I S) :
-        ResolutionEq (decode I (encode I S)) S :=
-      let (E1, E2) := Reduction.virtual_retraction I (fst S) (snd S) H H' in
-      eq_trans (f_equal2 pair E1 E2) (eq_sym (surjective_pairing S)).
   End AsReduction.
 
   Module AsLift

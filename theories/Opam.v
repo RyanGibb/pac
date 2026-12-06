@@ -1743,8 +1743,6 @@ Module Opam (N V X Y E : UsualOrderedType).
       IsResolution (snd I) (fst I) S.
     Definition SoundnessHyp (_ : Inst) := True.
     Definition CompletenessHyp (_ : Inst) := True.
-    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce (I : Inst) := Reduction.reduce (snd I) (fst I).
     Definition decode (_ : Inst) := Reduction.opamResolution.
     Definition encode (I : Inst) := Reduction.coreResolution (inst_cls (fst I)).
@@ -1752,7 +1750,5 @@ Module Opam (N V X Y E : UsualOrderedType).
       Reduction.opam_soundness (snd I) (fst I) S.
     Definition completeness I S (_ : CompletenessHyp I) :=
       Reduction.opam_completeness (snd I) (fst I) S.
-    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :=
-      Reduction.opam_retraction (inst_cls (fst I)) S.
   End AsReduction.
 End Opam.

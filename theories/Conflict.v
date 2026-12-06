@@ -846,8 +846,6 @@ Module Conflict (N V : UsualOrderedType).
     Definition IsResolution := IsResolution.
     Definition SoundnessHyp (_ : Inst) := True.
     Definition CompletenessHyp (_ : Inst) := True.
-    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce := Reduction.reduce.
     Definition decode (_ : Inst) := Reduction.conflictResolution.
     Definition encode := Reduction.coreResolution.
@@ -855,8 +853,6 @@ Module Conflict (N V : UsualOrderedType).
       Reduction.conflict_soundness I S.
     Definition completeness I S (_ : CompletenessHyp I) :=
       Reduction.conflict_completeness I S.
-    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :=
-      Reduction.conflict_retraction I S.
   End AsReduction.
 
   Module AsLift

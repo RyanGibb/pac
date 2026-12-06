@@ -2249,8 +2249,6 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     Definition IsResolution := IsResolution.
     Definition SoundnessHyp (I : Inst) := Reduction.WfInstallIf I.
     Definition CompletenessHyp (I : Inst) := Reduction.WfProvides I.
-    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce := Reduction.reduce.
     Definition decode (_ : Inst) := Reduction.alpineResolution.
     Definition encode := Reduction.coreResolution.
@@ -2258,7 +2256,5 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
       Reduction.alpine_soundness I S H.
     Definition completeness I S (H : CompletenessHyp I) :=
       Reduction.alpine_completeness I S H.
-    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :=
-      Reduction.alpine_retraction I S.
   End AsReduction.
 End Alpine.

@@ -2308,8 +2308,6 @@ Module MultiarchDebian (N V : UsualOrderedType)
     Definition CompletenessHyp (I : Inst) :=
       forall p, PackageSet.In p (inst_real I) ->
         List.In (parch p) Architecture.enum.
-    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce := Reduction.reduce.
     Definition decode (_ : Inst)
         (S : Debian.Reduction.Reduced.PackageSet.t) :=
@@ -2321,7 +2319,5 @@ Module MultiarchDebian (N V : UsualOrderedType)
       Reduction.multiarch_debian_soundness I S H.
     Definition completeness I S (H : CompletenessHyp I) :=
       Reduction.multiarch_debian_completeness I S H.
-    Definition retraction I S (_ : IsResolution I S) (_ : RetractionHyp I S) :=
-      Reduction.multiarch_debian_retraction I S.
   End AsReduction.
 End MultiarchDebian.

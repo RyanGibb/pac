@@ -9,8 +9,6 @@ Module Type Reduction (Target : Calculus).
 
   Parameter SoundnessHyp : Inst -> Prop.
   Parameter CompletenessHyp : Inst -> Prop.
-  Parameter RetractionHyp : Inst -> Resolution -> Prop.
-  Parameter ResolutionEq : Resolution -> Resolution -> Prop.
 
   Parameter reduce : Inst -> Target.Inst.
   Parameter decode : Inst -> Target.Resolution -> Resolution.
@@ -20,9 +18,6 @@ Module Type Reduction (Target : Calculus).
       Target.IsResolution (reduce I) S -> IsResolution I (decode I S).
   Parameter completeness : forall I S, CompletenessHyp I ->
       IsResolution I S -> Target.IsResolution (reduce I) (encode I S).
-  Parameter retraction : forall I S,
-      IsResolution I S -> RetractionHyp I S ->
-      ResolutionEq (decode I (encode I S)) S.
 End Reduction.
 
 Module Type IsLift (Target : Calculus) (Source : Reduction Target).

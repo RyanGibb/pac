@@ -927,11 +927,6 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       IsResolution (fst I) L /\ Placement.Depth (snd I) L.
     Definition SoundnessHyp (_ : Inst) := True.
     Definition CompletenessHyp (_ : Inst) := True.
-    (* npm_placement_retraction decodes without reachable, so the layout
-       must already be the part of itself that the root reaches. *)
-    Definition RetractionHyp (I : Inst) (L : Resolution) :=
-      Placement.reachable (Reduction.tr (fst I)) L = L.
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce (I : Inst) := Reduction.reduce (fst I) (snd I).
     Definition decode (I : Inst)
         (S : Placement.Reduction.Reduced.PackageSet.t) :=
@@ -945,12 +940,5 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         (H : IsResolution I L) :=
       Reduction.npm_placement_completeness (fst I) (snd I) L
         (proj1 H) (proj2 H).
-    Definition retraction I L (H : IsResolution I L) (H' : RetractionHyp I L) :
-        ResolutionEq (decode I (encode I L)) L :=
-      eq_trans
-        (f_equal (Placement.reachable (Reduction.tr (fst I)))
-          (Reduction.npm_placement_retraction (fst I) (snd I) L
-             (proj1 H) (proj2 H)))
-        H'.
   End AsReduction.
 End NpmPlacement.

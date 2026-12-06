@@ -1393,8 +1393,6 @@ Module Feature (N V F : UsualOrderedType).
     Definition SoundnessHyp (I : Inst) :=
       forall f, ~ SupportRel.In (inst_root I, f) (inst_support I).
     Definition CompletenessHyp (_ : Inst) := True.
-    Definition RetractionHyp (_ : Inst) (_ : Resolution) := True.
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce := Reduction.reduce.
     Definition decode (_ : Inst) := Reduction.featureResolution.
     Definition encode (_ : Inst) := Reduction.coreResolution.
@@ -1402,8 +1400,6 @@ Module Feature (N V F : UsualOrderedType).
       Reduction.feature_soundness I S H.
     Definition completeness I S (_ : CompletenessHyp I) :=
       Reduction.feature_completeness I S.
-    Definition retraction I S (H : IsResolution I S) (_ : RetractionHyp I S) :=
-      Reduction.feature_retraction I S H.
   End AsReduction.
 
   Module AsLift

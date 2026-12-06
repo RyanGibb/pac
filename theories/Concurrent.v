@@ -1160,9 +1160,6 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
       IsResolution I (fst Sp) (snd Sp).
     Definition SoundnessHyp (I : Inst) := Source.FunctionalInName (inst_deps I).
     Definition CompletenessHyp (_ : Inst) := True.
-    Definition RetractionHyp (I : Inst) (Sp : Resolution) :=
-      ParentDependency I (snd Sp).
-    Definition ResolutionEq := @eq Resolution.
     Definition reduce := Reduction.reduce.
     Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
         Resolution :=
@@ -1173,12 +1170,6 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
       Reduction.concurrent_soundness I S H.
     Definition completeness I Sp (_ : CompletenessHyp I) :=
       Reduction.concurrent_completeness I (fst Sp) (snd Sp).
-    Definition retraction I Sp (H : IsResolution I Sp)
-        (Hd : RetractionHyp I Sp) : ResolutionEq (decode I (encode I Sp)) Sp :=
-      eq_trans
-        (proj2 (pair_equal_spec _ _ _ _)
-           (Reduction.concurrent_retraction I (fst Sp) (snd Sp) H Hd))
-        (eq_sym (surjective_pairing Sp)).
   End AsReduction.
 
   Module AsLift
