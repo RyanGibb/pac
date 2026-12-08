@@ -1,0 +1,1103 @@
+From Stdlib Require Import Orders List Bool PeanoNat Lia.
+From PackageCalculus Require Import Prelude Core Placement.
+From PackageCalculus Require Signatures.
+Import ListNotations.
+
+(* The carrying variant, for Placement.  The lift goes into Placement over
+   the reduction's own names and versions, so every core package is a
+   package of the lift as it stands.  An original package (a, v) is read
+   as the top-level occupant (Location nil a, Occupant v), a location as
+   the list of those names, and the root as (Root, Occupant v).  Decode
+   and encode are the reduction's own on the names the lift recognises,
+   and the identity on everything it carries, which sits at the top. *)
+Module CarryPlacement (N V : UsualOrderedType).
+  Module P := Placement N V.
+  Import P.Reduction.
+  Module C := P.Reduction.Reduced.
+  Module W := Placement NameOT VersionOT.
+  Module NEqb := UOTEqb N.
+  Module PEqb := UOTEqb P.Package.
+
+  Definition toCore (p : W.Package.t) : C.Package.t := p.
+  Definition fromCore (q : C.Package.t) : W.Package.t := q.
+
+  Lemma toCore_fromCore : forall q, toCore (fromCore q) = q.
+  Proof. reflexivity. Qed.
+  Lemma fromCore_toCore : forall p, fromCore (toCore p) = p.
+  Proof. reflexivity. Qed.
+
+  (* An instance of Placement, read in the wider names. *)
+  Definition embedName (a : N.t) : Name.t := Name.Location [] a.
+  Definition embedLoc (l : P.Location.t) : W.Location.t :=
+    List.map embedName l.
+  Definition embedPkgW (p : P.Package.t) : W.Package.t :=
+    (embedName (fst p), Version.Occupant (snd p)).
+  Definition rootW (p : P.Package.t) : W.Package.t :=
+    (Name.Root, Version.Occupant (snd p)).
+
+  Module SOv := SetOps V VersionOT P.VSet W.VSet.
+  Definition embedVS (vs : P.VSet.t) : W.VSet.t :=
+    SOv.map Version.Occupant vs.
+
+  Module SOp := SetOps P.Package W.Package P.PackageSet W.PackageSet.
+  Module SOd := SetOps P.Source.DependencyElt W.Source.DependencyElt
+    P.Source.DependencyRel W.Source.DependencyRel.
+
+  (* The root's edges are read under Root, as the reduction reads them; a
+     real package equal to the root keeps them too. *)
+  Definition embedRel (r : P.Package.t) (E : P.Source.DependencyRel.t) :
+      W.Source.DependencyRel.t :=
+    W.Source.DependencyRel.union
+      (SOd.map (fun '(p, (n, vs)) => (embedPkgW p, (embedName n, embedVS vs)))
+         E)
+      (SOd.filterMap (fun '(p, (n, vs)) =>
+          if PEqb.eqb p r then Some (rootW p, (embedName n, embedVS vs))
+          else None) E).
+
+  Definition embedInstW (I : P.Inst) : W.Inst :=
+    let r := P.inst_root I in
+    W.MkInst (SOp.map embedPkgW (P.inst_real I))
+      (embedRel r (P.inst_deps I)) (embedRel r (P.inst_peers I))
+      (embedRel r (P.inst_optDeps I)) (embedRel r (P.inst_optPeers I))
+      (rootW r).
+
+  Definition embedW (I : P.AsReduction.Inst) : W.AsReduction.Inst :=
+    (embedInstW (fst I), snd I).
+
+  Definition embedInput (x : P.AsLift.LiftInput) : W.AsLift.LiftInput :=
+    (rootW (fst x), snd x).
+
+  Module SOl := SetOps P.LayoutElt W.LayoutElt P.LayoutRel W.LayoutRel.
+  Definition embedLayout (L : P.LayoutRel.t) : W.LayoutRel.t :=
+    SOl.map (fun '(l, p) => (embedLoc l, embedPkgW p)) L.
+
+  (* The names J recognises: a name a is recognised when J mentions
+     (Location nil a) and has no top-level package at a that is not an
+     occupant; such a package marks a as carried. *)
+  Definition locName (n : Name.t) : option N.t :=
+    match n with Name.Location [] a => Some a | _ => None end.
+
+  Definition markb (a : N.t) (q : W.Package.t) : bool :=
+    match q with
+    | (Name.Location [] _, Version.Occupant _) => false
+    | (Name.Location [] b, _) => NEqb.eqb a b
+    | _ => false
+    end.
+
+  Definition carriedb (J : W.Inst) (a : N.t) : bool :=
+    W.PackageSet.exists_ (markb a) (W.inst_real J).
+
+  Module SOwn := SetOps W.Package N W.PackageSet NSet.
+  Module SOwd := SetOps W.Source.DependencyElt N W.Source.DependencyRel NSet.
+  Definition namesW (J : W.Inst) : NSet.t :=
+    NSet.filter (fun a => negb (carriedb J a))
+      (NSet.union (SOwn.filterMap (fun q => locName (fst q)) (W.inst_real J))
+         (SOwd.filterMap (fun e => locName (fst (snd e))) (W.allRel J))).
+
+  (* The reduction's names over the recognised ones, as rangeNames and
+     InRange give them. *)
+  Definition gridb (J : W.Inst) (d : nat) (n : Name.t) : bool :=
+    match n with
+    | Name.Root => true
+    | Name.Location l a | Name.Walk l a =>
+        Nat.leb (length l) d &&
+        forallb (fun b => NSet.mem b (namesW J)) (a :: l)
+    end.
+
+  Definition gridNames (J : W.Inst) (d : nat) : list Name.t :=
+    let ns := NSet.elements (namesW J) in
+    Name.Root :: List.flat_map (fun l =>
+        List.flat_map (fun a => Name.Location l a :: Name.Walk l a :: nil) ns)
+      (within ns d).
+
+  Fixpoint unembedLoc (wl : W.Location.t) : option P.Location.t :=
+    match wl with
+    | [] => Some []
+    | n :: wl' =>
+        match locName n, unembedLoc wl' with
+        | Some b, Some l => Some (b :: l)
+        | _, _ => None
+        end
+    end.
+
+  Module SOu := SetOps W.LayoutElt P.LayoutElt W.LayoutRel P.LayoutRel.
+  Definition unembedLayout (L : W.LayoutRel.t) : P.LayoutRel.t :=
+    SOu.filterMap (fun '(wl, (n, w)) =>
+        match unembedLoc wl, locName n, w with
+        | Some l, Some a, Version.Occupant v => Some (l, (a, v))
+        | _, _, _ => None
+        end) L.
+
+  (* The reduction's value, with the root read off J. *)
+  Definition valueW (J : W.Inst) (L0 : P.LayoutRel.t) (n : Name.t) :
+      Version.t :=
+    match n with
+    | Name.Root => snd (W.inst_root J)
+    | Name.Location l a =>
+        match P.VSet.choose (P.occupants L0 l a) with
+        | Some v => Version.Occupant v
+        | None => Version.Bot
+        end
+    | Name.Walk l a =>
+        match P.walk L0 l a with
+        | Some (l', u) => Version.Found l' u
+        | None => Version.Bot
+        end
+    end.
+
+  Module SOc := SetOps W.LayoutElt C.Package W.LayoutRel C.PackageSet.
+
+  (* The reduction's encode on the recognised names; a carried package
+     chosen at the top is itself. *)
+  Definition encodeW (J : W.AsReduction.Inst) (L : W.LayoutRel.t) :
+      C.PackageSet.t :=
+    C.PackageSet.union
+      (C.PackageSet.ofList
+         (List.map (fun n => (n, valueW (fst J) (unembedLayout L) n))
+            (gridNames (fst J) (snd J))))
+      (SOc.filterMap (fun '(wl, q) =>
+          match wl with
+          | [] => if gridb (fst J) (snd J) (fst q) then None
+                  else Some (toCore q)
+          | _ => None
+          end) L).
+
+  Module SOg := SetOps C.Package P.LayoutElt C.PackageSet P.LayoutRel.
+  Definition gridOccupants (J : W.Inst) (d : nat) (S' : C.PackageSet.t) :
+      P.LayoutRel.t :=
+    SOg.filterMap (fun q =>
+        match q with
+        | (Name.Location l a, Version.Occupant v) =>
+            if gridb J d (Name.Location l a) then Some (l, (a, v)) else None
+        | _ => None
+        end) S'.
+
+  Module SOk := SetOps C.Package W.LayoutElt C.PackageSet W.LayoutRel.
+
+  (* The reduction's decode on the recognised names: the occupants the
+     root's edges reach.  A carried core package of J is itself, at the
+     top. *)
+  Definition decodeW (J : W.AsReduction.Inst) (S' : C.PackageSet.t) :
+      W.LayoutRel.t :=
+    W.LayoutRel.union
+      (W.reachable (fst J)
+         (embedLayout (gridOccupants (fst J) (snd J) S')))
+      (SOk.filterMap (fun q =>
+          if gridb (fst J) (snd J) (fst q) then None
+          else if W.PackageSet.mem (fromCore q) (W.inst_real (fst J))
+          then Some ([], fromCore q) else None) S').
+
+  Definition Sound (J : W.AsReduction.Inst) (I' : C.Inst) : Prop :=
+    forall S, W.AsReduction.IsResolution J S ->
+      C.IsResolution I' (encodeW J S).
+  Definition Complete (J : W.AsReduction.Inst) (I' : C.Inst) : Prop :=
+    forall S', C.IsResolution I' S' ->
+      W.AsReduction.IsResolution J (decodeW J S').
+
+  Definition Liftable (x : P.AsLift.LiftInput) (I' : C.Inst) : Prop :=
+    exists J, W.AsLift.liftInput J = embedInput x /\
+      Sound J I' /\ Complete J I'.
+
+  Module Type IsCarryingLift.
+    Parameter lift : P.AsLift.LiftInput -> C.Inst -> W.AsReduction.Inst.
+    Parameter lift_round_trip : forall I, P.AsLift.RoundTripHyp I ->
+        lift (P.AsLift.liftInput I) (P.AsReduction.reduce I) =
+        embedW (P.AsLift.normalForm I).
+
+    Parameter StructuralHyp : P.AsLift.LiftInput -> C.Inst -> Prop.
+    Parameter structural_hyp_reduce : forall I,
+        P.AsReduction.SoundnessHyp I -> P.AsReduction.CompletenessHyp I ->
+        P.AsLift.RoundTripHyp I ->
+        StructuralHyp (P.AsLift.liftInput I) (P.AsReduction.reduce I).
+
+    Parameter lift_correct : forall x I', Liftable x I' ->
+        StructuralHyp x I' ->
+        Sound (lift x I') I' /\ Complete (lift x I') I'.
+  End IsCarryingLift.
+  (* The reduction's own: a walk reads only its suffixes, and the normal
+     form keeps what the reduction encodes. *)
+  Lemma walk_agree : forall L L' l a,
+      (forall l' v, P.Suffix l' l ->
+         P.LayoutRel.In (l', (a, v)) L <-> P.LayoutRel.In (l', (a, v)) L') ->
+      P.walk L l a = P.walk L' l a.
+  Proof.
+    intros L L' l a; induction l as [| b l IH]; intro H; cbn [P.walk].
+    - assert (E : P.occupants L [] a = P.occupants L' [] a).
+      { apply P.VSet.ext; intro v; rewrite !P.mem_occupants.
+        apply H; apply P.SuffixRefl. }
+      rewrite E; reflexivity.
+    - assert (E : P.occupants L (b :: l) a = P.occupants L' (b :: l) a).
+      { apply P.VSet.ext; intro v; rewrite !P.mem_occupants.
+        apply H; apply P.SuffixRefl. }
+      rewrite E, IH; [reflexivity |].
+      intros l' v Hs; apply H; apply P.SuffixCons; exact Hs.
+  Qed.
+
+  Lemma reaches_agree : forall I L L' (G : P.Location.t -> Prop),
+      G [] ->
+      (forall l a v, P.LayoutRel.In (l, (a, v)) L' -> G (a :: l)) ->
+      (forall l n, G l -> (exists p, P.Edge I p n) ->
+         forall l' v, P.Suffix l' l ->
+         P.LayoutRel.In (l', (n, v)) L <-> P.LayoutRel.In (l', (n, v)) L') ->
+      forall o, P.Reaches I L o <-> P.Reaches I L' o.
+  Proof.
+    intros I L L' G Hnil HG Hag o; split; intro H.
+    - induction H as [n l' u He Hw | l a v n l' u Hr IH He Hw].
+      + apply (P.ReachesRoot I L' n l' u He).
+        rewrite <- (walk_agree L L'); [exact Hw |].
+        apply (Hag [] n Hnil); exists (P.inst_root I); exact He.
+      + apply (P.ReachesStep I L' l a v n l' u IH He).
+        rewrite <- (walk_agree L L'); [exact Hw |].
+        apply (Hag (a :: l) n (HG _ _ _ (P.reaches_in _ _ _ IH))).
+        exists (a, v); exact He.
+    - induction H as [n l' u He Hw | l a v n l' u Hr IH He Hw].
+      + apply (P.ReachesRoot I L n l' u He).
+        rewrite (walk_agree L L'); [exact Hw |].
+        apply (Hag [] n Hnil); exists (P.inst_root I); exact He.
+      + apply (P.ReachesStep I L l a v n l' u IH He).
+        rewrite (walk_agree L L'); [exact Hw |].
+        apply (Hag (a :: l) n (HG _ _ _ (P.reaches_in _ _ _ Hr))).
+        exists (a, v); exact He.
+  Qed.
+
+  Lemma reachable_agree : forall I L L' (G : P.Location.t -> Prop),
+      G [] ->
+      (forall l a v, P.LayoutRel.In (l, (a, v)) L' -> G (a :: l)) ->
+      (forall l n, G l -> (exists p, P.Edge I p n) ->
+         forall l' v, P.Suffix l' l ->
+         P.LayoutRel.In (l', (n, v)) L <-> P.LayoutRel.In (l', (n, v)) L') ->
+      (forall o, P.LayoutRel.In o L' -> P.LayoutRel.In o L) ->
+      P.reachable I L = P.reachable I L'.
+  Proof.
+    intros I L L' G Hnil HG Hag Hsub; apply P.LayoutRel.ext; intro o.
+    rewrite !P.mem_reachable, (reaches_agree I L L' G Hnil HG Hag o).
+    split; intros [H1 H2]; split; try exact H2.
+    - exact (P.reaches_in _ _ _ H2).
+    - exact (Hsub _ H1).
+  Qed.
+
+  Lemma forall_suffix : forall (Q : N.t -> Prop) l' l,
+      P.Suffix l' l -> List.Forall Q l -> List.Forall Q l'.
+  Proof.
+    intros Q l' l Hs; induction Hs as [| b l Hs IH]; intro H; [exact H |].
+    exact (IH (List.Forall_inv_tail H)).
+  Qed.
+
+  Lemma root_reduceReal : forall I d,
+      C.PackageSet.In (rootPkg I) (reduceReal I d).
+  Proof.
+    intros I d; apply mem_reduceReal; split; [exact Logic.I |].
+    apply C.VSet.singleton_spec; reflexivity.
+  Qed.
+
+  Lemma mem_locationNames : forall I b,
+      NSet.In b (locationNames I) ->
+      (exists v, P.PackageSet.In (b, v) (P.inst_real I)) \/
+      exists peer optional p vs,
+        P.Source.DependencyRel.In (p, (b, vs)) (P.rel I peer optional).
+  Proof.
+    intros I b H; unfold locationNames in H; rewrite !NSet.union_spec in H.
+    destruct H as [H | [[H | H] | [H | H]]];
+      [left; apply SOpn.mem_map in H; destruct H as [[a v] [Hin E]];
+       cbn [fst] in E; subst a; exists v; exact Hin
+      | right; unfold relNames in H; apply SOdn.mem_map in H;
+        destruct H as [[p [n vs]] [Hin E]]; cbn [fst snd] in E; subst n ..].
+    - exists false, false, p, vs; exact Hin.
+    - exists true, false, p, vs; exact Hin.
+    - exists false, true, p, vs; exact Hin.
+    - exists true, true, p, vs; exact Hin.
+  Qed.
+
+  Lemma dependerb_true : forall I p,
+      P.PackageSet.In p (P.inst_real I) \/ p = P.inst_root I ->
+      Lifting.dependerb I p = true.
+  Proof.
+    intros I p Hp; unfold Lifting.dependerb; apply orb_true_iff.
+    destruct Hp as [Hp | ->];
+      [left; apply P.PackageSet.mem_spec; exact Hp
+      | right; apply Lifting.PackageEqb.eqb_refl].
+  Qed.
+
+  Lemma locationNames_normalForm : forall I b,
+      NSet.In b (locationNames (Lifting.normalForm I)) ->
+      NSet.In b (locationNames I).
+  Proof.
+    intros I b H; apply mem_locationNames in H.
+    destruct H as [[v Hv] | [peer [optional [p [vs He]]]]].
+    - exact (locationNames_repo I b v Hv).
+    - rewrite Lifting.rel_normalForm, Lifting.mem_normalRel in He.
+      destruct He as [_ [peer0 [He _]]].
+      exact (locationNames_deps I peer0 optional p b vs He).
+  Qed.
+
+  Lemma inRange_normalForm : forall I d n,
+      InRange (Lifting.normalForm I) d n -> InRange I d n.
+  Proof.
+    intros I d [| l a | l a] H; cbn [InRange] in H |- *; [exact Logic.I | |];
+      destruct H as [Hl Hk]; split; try exact Hl;
+      exact (List.Forall_impl _ (locationNames_normalForm I) Hk).
+  Qed.
+
+  Lemma reduceReal_normalForm : forall I d q,
+      C.PackageSet.In q (reduceReal (Lifting.normalForm I) d) ->
+      C.PackageSet.In q (reduceReal I d).
+  Proof.
+    intros I d [n w] H; apply mem_reduceReal in H; apply mem_reduceReal.
+    destruct H as [Hn Hw]; split; [exact (inRange_normalForm I d n Hn) |].
+    exact Hw.
+  Qed.
+
+  Lemma accept_empty : forall la,
+      accept la P.VSet.empty = C.VSet.empty.
+  Proof.
+    intro la; apply C.VSet.ext; intro w; unfold accept; rewrite mem_along.
+    split; [| intro H; destruct (C.VSet.empty_spec H)].
+    intros [l' [u [_ [_ [Hu _]]]]]; destruct (P.VSet.empty_spec Hu).
+  Qed.
+
+  Lemma optAccept_land : forall I p l optional peer0 vs,
+      P.PackageSet.In p (P.inst_real I) \/ (p = P.inst_root I /\ l = []) ->
+      optAccept optional (P.land (andb peer0 (Lifting.peerKeptb I p vs)) l)
+        vs =
+      optAccept optional (P.land peer0 l) vs.
+  Proof.
+    intros I p l optional peer0 vs Hp.
+    destruct (Lifting.peerKeptb I p vs) eqn:Hk;
+      [rewrite andb_true_r; reflexivity |].
+    rewrite andb_false_r; destruct peer0; [cbn [P.land] | reflexivity].
+    unfold Lifting.peerKeptb in Hk; apply andb_false_iff in Hk.
+    destruct Hk as [Hk | Hk].
+    - destruct Hp as [Hp | [_ ->]]; [| reflexivity].
+      apply P.PackageSet.mem_spec in Hp; congruence.
+    - apply negb_false_iff, P.VSet.is_empty_iff in Hk; subst vs.
+      unfold optAccept; rewrite !accept_empty; reflexivity.
+  Qed.
+
+  Lemma edgeAtoms_normalForm : forall I p l,
+      P.PackageSet.In p (P.inst_real I) \/ (p = P.inst_root I /\ l = []) ->
+      edgeAtoms (Lifting.normalForm I) p l = edgeAtoms I p l.
+  Proof.
+    intros I p l Hp; apply C.DependeeSet.ext; intro h.
+    rewrite !mem_edgeAtoms; split.
+    - intros [peer [optional [n [vs [He ->]]]]].
+      rewrite Lifting.rel_normalForm, Lifting.mem_normalRel in He.
+      destruct He as [_ [peer0 [He ->]]].
+      exists peer0, optional, n, vs; split; [exact He |].
+      rewrite (optAccept_land I p l optional peer0 vs Hp); reflexivity.
+    - intros [peer0 [optional [n [vs [He ->]]]]].
+      exists (andb peer0 (Lifting.peerKeptb I p vs)), optional, n, vs.
+      split.
+      + rewrite Lifting.rel_normalForm, Lifting.mem_normalRel; split.
+        * apply dependerb_true; destruct Hp as [Hp | [Hp _]];
+            [left | right]; exact Hp.
+        * exists peer0; split; [exact He | reflexivity].
+      + rewrite (optAccept_land I p l optional peer0 vs Hp); reflexivity.
+  Qed.
+
+  Lemma dependees_normalForm : forall I d q,
+      C.PackageSet.In q (reduceReal I d) ->
+      dependees (Lifting.normalForm I) q = dependees I q.
+  Proof.
+    intros I d [m w] Hq; destruct m as [| l a | l a].
+    - destruct w as [v | l' u |]; cbn [dependees]; [| reflexivity..].
+      change (P.inst_root (Lifting.normalForm I)) with (P.inst_root I).
+      apply edgeAtoms_normalForm; right; split; reflexivity.
+    - destruct w as [v | l' u |]; cbn [dependees]; [| reflexivity..].
+      apply edgeAtoms_normalForm; left.
+      apply mem_reduceReal, proj2, mem_versions_location in Hq.
+      destruct Hq as [E | [v' [_ [Hv E]]]]; [discriminate E |].
+      injection E as ->; exact Hv.
+    - reflexivity.
+  Qed.
+
+  Lemma edge_normalForm : forall I p n,
+      P.PackageSet.In p (P.inst_real I) \/ p = P.inst_root I ->
+      P.Edge (Lifting.normalForm I) p n <-> P.Edge I p n.
+  Proof.
+    intros I p n Hp; split.
+    - intros [peer [optional [vs He]]].
+      rewrite Lifting.rel_normalForm, Lifting.mem_normalRel in He.
+      destruct He as [_ [peer0 [He _]]]; exists peer0, optional, vs; exact He.
+    - intros [peer0 [optional [vs He]]].
+      exists (andb peer0 (Lifting.peerKeptb I p vs)), optional, vs.
+      rewrite Lifting.rel_normalForm, Lifting.mem_normalRel; split;
+        [exact (dependerb_true I p Hp) |].
+      exists peer0; split; [exact He | reflexivity].
+  Qed.
+
+  Lemma reaches_normalForm : forall I L,
+      (forall l a v, P.LayoutRel.In (l, (a, v)) L ->
+         P.PackageSet.In (a, v) (P.inst_real I)) ->
+      forall o, P.Reaches (Lifting.normalForm I) L o <-> P.Reaches I L o.
+  Proof.
+    intros I L HL o; split; intro H.
+    - induction H as [n l' u He Hw | l a v n l' u Hr IH He Hw].
+      + apply (P.ReachesRoot I L n l' u); [| exact Hw].
+        apply (edge_normalForm I _ n); [right; reflexivity | exact He].
+      + apply (P.ReachesStep I L l a v n l' u IH); [| exact Hw].
+        apply (edge_normalForm I _ n); [| exact He].
+        left; exact (HL _ _ _ (P.reaches_in _ _ _ Hr)).
+    - induction H as [n l' u He Hw | l a v n l' u Hr IH He Hw].
+      + apply (P.ReachesRoot (Lifting.normalForm I) L n l' u); [| exact Hw].
+        apply (edge_normalForm I _ n); [right; reflexivity | exact He].
+      + apply (P.ReachesStep (Lifting.normalForm I) L l a v n l' u IH);
+          [| exact Hw].
+        apply (edge_normalForm I _ n); [| exact He].
+        left; exact (HL _ _ _ (P.reaches_in _ _ _ Hr)).
+  Qed.
+
+
+  (* The embedding into W is a renaming, which Placement's semantics
+     respects. *)
+  Lemma embedPkgW_inj : forall p p', embedPkgW p = embedPkgW p' -> p = p'.
+  Proof.
+    intros [a v] [a' v'] E; unfold embedPkgW, embedName in E.
+    cbn [fst snd] in E; injection E as -> ->; reflexivity.
+  Qed.
+
+  Lemma embedLoc_inj : forall l l', embedLoc l = embedLoc l' -> l = l'.
+  Proof.
+    induction l as [| b l IH]; intros [| b' l'] E; try discriminate E;
+      [reflexivity |].
+    unfold embedLoc, embedName in E; cbn [List.map] in E.
+    injection E as -> El; f_equal; apply IH; exact El.
+  Qed.
+
+  Lemma mem_embedRel : forall r E q n ws,
+      W.Source.DependencyRel.In (q, (n, ws)) (embedRel r E) <->
+      exists p m vs, P.Source.DependencyRel.In (p, (m, vs)) E /\
+        n = embedName m /\ ws = embedVS vs /\
+        (q = embedPkgW p \/ (q = rootW p /\ p = r)).
+  Proof.
+    intros r E q n ws; unfold embedRel.
+    rewrite W.Source.DependencyRel.union_spec, SOd.mem_map,
+      SOd.mem_filterMap; split.
+    - intros [[[p [m vs]] [He E']] | [[p [m vs]] [He E']]];
+        cbn beta iota in E'.
+      + injection E' as -> -> ->; exists p, m, vs; auto.
+      + destruct (PEqb.eqb p r) eqn:Hp; [| discriminate E'].
+        apply PEqb.eqb_true_iff in Hp.
+        injection E' as <- <- <-; exists p, m, vs; auto 7.
+    - intros [p [m [vs [He [-> [-> [-> | [-> ->]]]]]]]].
+      + left; exists (p, (m, vs)); split; [exact He | reflexivity].
+      + right; exists (r, (m, vs)); split; [exact He |].
+        cbn beta iota; rewrite PEqb.eqb_refl; reflexivity.
+  Qed.
+
+  Lemma rel_embed : forall I peer optional,
+      W.rel (embedInstW I) peer optional =
+      embedRel (P.inst_root I) (P.rel I peer optional).
+  Proof. intros I [|] [|]; reflexivity. Qed.
+
+  Lemma edges_embedPkgW : forall I p peer optional n ws,
+      W.Source.DependencyRel.In (embedPkgW p, (n, ws))
+        (W.rel (embedInstW I) peer optional) <->
+      exists m vs,
+        P.Source.DependencyRel.In (p, (m, vs)) (P.rel I peer optional) /\
+        n = embedName m /\ ws = embedVS vs.
+  Proof.
+    intros I p peer optional n ws; rewrite rel_embed, mem_embedRel; split.
+    - intros [p' [m [vs [He [-> [-> [E | [E _]]]]]]]].
+      + apply embedPkgW_inj in E; subst p'; exists m, vs; auto.
+      + unfold embedPkgW, rootW, embedName in E; discriminate E.
+    - intros [m [vs [He [-> ->]]]]; exists p, m, vs; auto.
+  Qed.
+
+  Lemma edges_rootW : forall I peer optional n ws,
+      W.Source.DependencyRel.In (rootW (P.inst_root I), (n, ws))
+        (W.rel (embedInstW I) peer optional) <->
+      exists m vs,
+        P.Source.DependencyRel.In (P.inst_root I, (m, vs))
+          (P.rel I peer optional) /\
+        n = embedName m /\ ws = embedVS vs.
+  Proof.
+    intros I peer optional n ws; rewrite rel_embed, mem_embedRel; split.
+    - intros [p' [m [vs [He [-> [-> [E | [_ E]]]]]]]].
+      + unfold embedPkgW, rootW, embedName in E; discriminate E.
+      + subst p'; exists m, vs; auto.
+    - intros [m [vs [He [-> ->]]]]; exists (P.inst_root I), m, vs; auto 7.
+  Qed.
+
+  Lemma edge_embed : forall I p n,
+      W.Edge (embedInstW I) (embedPkgW p) n <->
+      exists m, n = embedName m /\ P.Edge I p m.
+  Proof.
+    intros I p n; split.
+    - intros [peer [optional [ws He]]]; apply edges_embedPkgW in He.
+      destruct He as [m [vs [He [-> _]]]].
+      exists m; split; [reflexivity | exists peer, optional, vs; exact He].
+    - intros [m [-> [peer [optional [vs He]]]]].
+      exists peer, optional, (embedVS vs); apply edges_embedPkgW.
+      exists m, vs; auto.
+  Qed.
+
+  Lemma edge_embed_root : forall I n,
+      W.Edge (embedInstW I) (W.inst_root (embedInstW I)) n <->
+      exists m, n = embedName m /\ P.Edge I (P.inst_root I) m.
+  Proof.
+    intros I n; change (W.inst_root (embedInstW I)) with
+      (rootW (P.inst_root I)); split.
+    - intros [peer [optional [ws He]]]; apply edges_rootW in He.
+      destruct He as [m [vs [He [-> _]]]].
+      exists m; split; [reflexivity | exists peer, optional, vs; exact He].
+    - intros [m [-> [peer [optional [vs He]]]]].
+      exists peer, optional, (embedVS vs); apply edges_rootW.
+      exists m, vs; auto.
+  Qed.
+
+  Lemma mem_embedLayout : forall X o,
+      W.LayoutRel.In o (embedLayout X) <->
+      exists l p, o = (embedLoc l, embedPkgW p) /\ P.LayoutRel.In (l, p) X.
+  Proof.
+    intros X o; unfold embedLayout; rewrite SOl.mem_map; split.
+    - intros [[l p] [Hin ->]]; exists l, p; split; [reflexivity | exact Hin].
+    - intros [l [p [-> Hin]]]; exists (l, p); split;
+        [exact Hin | reflexivity].
+  Qed.
+
+  Lemma mem_embedVS : forall vs u,
+      W.VSet.In (Version.Occupant u) (embedVS vs) <-> P.VSet.In u vs.
+  Proof.
+    intros vs u; unfold embedVS; rewrite SOv.mem_map; split.
+    - intros [u' [Hu E]]; injection E as ->; exact Hu.
+    - intro Hu; exists u; split; [exact Hu | reflexivity].
+  Qed.
+
+  Definition Unique (X : P.LayoutRel.t) : Prop :=
+    forall l a v v', P.LayoutRel.In (l, (a, v)) X ->
+      P.LayoutRel.In (l, (a, v')) X -> v = v'.
+
+  Lemma occupants_embed : forall X l a w,
+      W.VSet.In w (W.occupants (embedLayout X) (embedLoc l) (embedName a))
+      <-> exists v, w = Version.Occupant v /\ P.LayoutRel.In (l, (a, v)) X.
+  Proof.
+    intros X l a w; rewrite W.mem_occupants, mem_embedLayout; split.
+    - intros [l' [[a' v'] [E H]]]; unfold embedPkgW in E.
+      cbn [fst snd] in E; injection E as El Ea ->.
+      apply embedLoc_inj in El;
+        try (unfold embedName in Ea; injection Ea as Ea).
+      subst; exists v'; split; [reflexivity | exact H].
+    - intros [v [-> H]]; exists l, (a, v); split; [reflexivity | exact H].
+  Qed.
+
+  Lemma walk_embed : forall X l a, Unique X ->
+      W.walk (embedLayout X) (embedLoc l) (embedName a) =
+      match P.walk X l a with
+      | Some (l', u) => Some (embedLoc l', Version.Occupant u)
+      | None => None
+      end.
+  Proof.
+    intros X l a Hu.
+    assert (Hc : forall l0,
+               W.VSet.choose (W.occupants (embedLayout X)
+                                (List.map embedName l0) (embedName a)) =
+               match P.VSet.choose (P.occupants X l0 a) with
+               | Some v => Some (Version.Occupant v)
+               | None => None
+               end).
+    { intro l0; destruct (P.VSet.choose (P.occupants X l0 a)) as [v |] eqn:Hp.
+      - apply P.VSet.choose_spec1, P.mem_occupants in Hp.
+        destruct (W.VSet.choose _) as [w |] eqn:Hw.
+        + apply W.VSet.choose_spec1 in Hw.
+          apply (occupants_embed X l0 a w) in Hw.
+          destruct Hw as [v' [-> Hv']]; rewrite (Hu _ _ _ _ Hv' Hp).
+          reflexivity.
+        + apply W.VSet.choose_spec2 in Hw; exfalso.
+          apply (Hw (Version.Occupant v)), (occupants_embed X l0 a).
+          exists v; split; [reflexivity | exact Hp].
+      - apply P.VSet.choose_spec2 in Hp.
+        destruct (W.VSet.choose _) as [w |] eqn:Hw; [| reflexivity].
+        apply W.VSet.choose_spec1 in Hw.
+        apply (occupants_embed X l0 a w) in Hw.
+        destruct Hw as [v' [_ Hv']]; exfalso.
+        apply (Hp v'), P.mem_occupants; exact Hv'. }
+    unfold embedLoc; induction l as [| b l IH].
+    - pose proof (Hc []) as H1; cbn [List.map] in H1 |- *.
+      cbn [W.walk P.walk]; rewrite H1.
+      destruct (P.VSet.choose _); reflexivity.
+    - pose proof (Hc (b :: l)) as H1; cbn [List.map] in H1 |- *.
+      cbn [W.walk P.walk]; rewrite H1, IH.
+      destruct (P.VSet.choose _); reflexivity.
+  Qed.
+
+  Lemma suffix_embed : forall l' l,
+      W.Suffix (embedLoc l') (embedLoc l) <-> P.Suffix l' l.
+  Proof.
+    intros l' l; split.
+    - revert l'; induction l as [| b l IH]; intros l' H.
+      + remember (embedLoc []) as wl eqn:Ewl in H.
+        destruct H as [| b' wl' H]; [| discriminate Ewl].
+        apply embedLoc_inj in Ewl; subst; apply P.SuffixRefl.
+      + remember (embedLoc (b :: l)) as wl eqn:Ewl in H.
+        destruct H as [| b' wl' H].
+        * apply embedLoc_inj in Ewl; subst; apply P.SuffixRefl.
+        * unfold embedLoc in Ewl; cbn [List.map] in Ewl.
+          injection Ewl as _ Ewl; subst wl'.
+          apply P.SuffixCons, IH; exact H.
+    - intro H; induction H as [| b l H IH];
+        [apply W.SuffixRefl | exact (W.SuffixCons _ _ _ IH)].
+  Qed.
+
+  Lemma land_embed : forall peer l,
+      W.land peer (embedLoc l) = embedLoc (P.land peer l).
+  Proof. intros [|] [| b l]; reflexivity. Qed.
+
+  Lemma meets_embed : forall X l la m vs optional, Unique X ->
+      W.Meets (embedLayout X) (embedLoc l) (embedLoc la) (embedName m)
+        (embedVS vs) optional <->
+      P.Meets X l la m vs optional.
+  Proof.
+    intros X l la m vs optional Hu.
+    unfold W.Meets, P.Meets, W.Resolves, P.Resolves.
+    rewrite (walk_embed X l m Hu).
+    destruct (P.walk X l m) as [[l0 u0] |]; split.
+    - intros [[l' [u [E [Hs Hv]]]] | [_ E]]; [| discriminate E].
+      injection E as <- <-; left; exists l0, u0.
+      split; [reflexivity | split];
+        [apply suffix_embed; exact Hs | apply mem_embedVS; exact Hv].
+    - intros [[l' [u [E [Hs Hv]]]] | [_ E]]; [| discriminate E].
+      injection E as <- <-; left; exists (embedLoc l0), (Version.Occupant u0).
+      split; [reflexivity | split];
+        [apply suffix_embed; exact Hs | apply mem_embedVS; exact Hv].
+    - intros [[l' [u [E _]]] | [Ho _]]; [discriminate E |].
+      right; split; [exact Ho | reflexivity].
+    - intros [[l' [u [E _]]] | [Ho _]]; [discriminate E |].
+      right; split; [exact Ho | reflexivity].
+  Qed.
+
+  Lemma holds_embed : forall I X q p l, Unique X ->
+      (forall peer optional n ws,
+         W.Source.DependencyRel.In (q, (n, ws))
+           (W.rel (embedInstW I) peer optional) <->
+         exists m vs,
+           P.Source.DependencyRel.In (p, (m, vs)) (P.rel I peer optional) /\
+           n = embedName m /\ ws = embedVS vs) ->
+      W.Holds (embedInstW I) (embedLayout X) (embedLoc l) q <->
+      P.Holds I X l p.
+  Proof.
+    intros I X q p l Hu Hq; unfold W.Holds, P.Holds; split.
+    - intros H peer optional m vs He.
+      assert (He' : W.Source.DependencyRel.In (q, (embedName m, embedVS vs))
+                      (W.rel (embedInstW I) peer optional))
+        by (apply Hq; exists m, vs; auto).
+      specialize (H _ _ _ _ He'); rewrite land_embed in H.
+      exact (proj1 (meets_embed X l (P.land peer l) m vs optional Hu) H).
+    - intros H peer optional n ws He; apply Hq in He.
+      destruct He as [m [vs [He [-> ->]]]]; rewrite land_embed.
+      apply meets_embed; [exact Hu | exact (H _ _ _ _ He)].
+  Qed.
+
+  Lemma depth_embed : forall d X,
+      P.Depth d X <-> W.Depth d (embedLayout X).
+  Proof.
+    intros d X; split.
+    - intros H wl q Hin; apply mem_embedLayout in Hin.
+      destruct Hin as [l [p [E Hin]]]; injection E as -> ->.
+      unfold embedLoc; rewrite List.length_map; exact (H _ _ Hin).
+    - intros H l p Hin.
+      assert (Hw : W.LayoutRel.In (embedLoc l, embedPkgW p) (embedLayout X))
+        by (apply mem_embedLayout; exists l, p; auto).
+      specialize (H _ _ Hw); unfold embedLoc in H.
+      rewrite List.length_map in H; exact H.
+  Qed.
+
+  Lemma res_embed : forall I X,
+      P.IsResolution I X <->
+      W.IsResolution (embedInstW I) (embedLayout X).
+  Proof.
+    intros I X; split.
+    - intros [Hsub Hu Htree Hroot Hdep]; constructor.
+      + intros wl q H; apply mem_embedLayout in H.
+        destruct H as [l [p [E Hin]]]; injection E as -> ->.
+        change (W.PackageSet.In (embedPkgW p)
+                  (SOp.map embedPkgW (P.inst_real I))).
+        apply SOp.mem_map; exists p; split;
+          [exact (Hsub _ _ Hin) | reflexivity].
+      + intros wl an v v' H H'; apply mem_embedLayout in H, H'.
+        destruct H as [l [[a u] [E Hin]]], H' as [l' [[a' u'] [E' Hin']]].
+        unfold embedPkgW, embedName in E, E'; cbn [fst snd] in E, E'.
+        injection E as E1 E2 ->; injection E' as E1' E2' ->.
+        rewrite E1 in E1'; apply embedLoc_inj in E1'.
+        rewrite E2 in E2'; try (injection E2' as E2'); subst.
+        rewrite (Hu _ _ _ _ Hin Hin'); reflexivity.
+      + intros b' wl q H; apply mem_embedLayout in H.
+        destruct H as [[| b l] [p [E Hin]]];
+          [change (embedLoc []) with (@nil Name.t) in E; discriminate E |].
+        change (embedLoc (b :: l)) with (embedName b :: embedLoc l) in E.
+        injection E as -> -> ->.
+        destruct (Htree _ _ _ Hin) as [u Hu'].
+        exists (Version.Occupant u); apply mem_embedLayout.
+        exists l, (b, u); auto.
+      + change (W.Holds (embedInstW I) (embedLayout X) (embedLoc [])
+                  (rootW (P.inst_root I))).
+        apply (holds_embed I X _ (P.inst_root I) []);
+          [exact Hu | apply edges_rootW | exact Hroot].
+      + intros wl an v H; apply mem_embedLayout in H.
+        destruct H as [l [[a u] [E Hin]]].
+        unfold embedPkgW in E; cbn [fst snd] in E; injection E as -> -> ->.
+        change (W.Holds (embedInstW I) (embedLayout X) (embedLoc (a :: l))
+                  (embedPkgW (a, u))).
+        apply (holds_embed I X _ (a, u) (a :: l));
+          [exact Hu | apply edges_embedPkgW | exact (Hdep _ _ _ Hin)].
+    - intros [Hsub Hu Htree Hroot Hdep].
+      assert (HX : forall l p, P.LayoutRel.In (l, p) X ->
+                     W.LayoutRel.In (embedLoc l, embedPkgW p) (embedLayout X))
+        by (intros l p H; apply mem_embedLayout; exists l, p; auto).
+      assert (HuX : Unique X).
+      { intros l a v v' H H'.
+        pose proof (Hu _ _ _ _ (HX _ _ H) (HX _ _ H')) as E.
+        injection E as E; exact E. }
+      constructor.
+      + intros l p H; specialize (Hsub _ _ (HX _ _ H)).
+        change (W.PackageSet.In (embedPkgW p)
+                  (SOp.map embedPkgW (P.inst_real I))) in Hsub.
+        apply SOp.mem_map in Hsub; destruct Hsub as [p' [Hp' E]].
+        apply embedPkgW_inj in E; subst p'; exact Hp'.
+      + exact HuX.
+      + intros b l p H; specialize (Htree _ _ _ (HX _ _ H)).
+        destruct Htree as [w Hw]; apply mem_embedLayout in Hw.
+        destruct Hw as [l' [[b' u] [E Hin]]].
+        unfold embedPkgW in E; cbn [fst snd] in E.
+        injection E as El Eb _; apply embedLoc_inj in El.
+        try (unfold embedName in Eb; injection Eb as Eb); subst.
+        exists u; exact Hin.
+      + apply (holds_embed I X (rootW (P.inst_root I)) (P.inst_root I) []);
+          [exact HuX | apply edges_rootW | exact Hroot].
+      + intros l a v H.
+        apply (holds_embed I X (embedPkgW (a, v)) (a, v) (a :: l));
+          [exact HuX | apply edges_embedPkgW |].
+        exact (Hdep _ _ _ (HX _ _ H)).
+  Qed.
+
+  Lemma unembedLoc_embed : forall l, unembedLoc (embedLoc l) = Some l.
+  Proof.
+    unfold embedLoc; induction l as [| b l IH]; [reflexivity |].
+    cbn [List.map unembedLoc]; rewrite IH; reflexivity.
+  Qed.
+
+  (* Every resolution of an embedded instance is an embedded layout. *)
+  Lemma res_embedded : forall I L,
+      W.IsResolution (embedInstW I) L -> L = embedLayout (unembedLayout L).
+  Proof.
+    intros I L [Hsub _ Htree _ _].
+    assert (Hshape : forall wl q, W.LayoutRel.In (wl, q) L ->
+               exists l p, wl = embedLoc l /\ q = embedPkgW p).
+    { intro wl; induction wl as [| b' wl IH]; intros q H;
+        pose proof (Hsub _ _ H) as Hq;
+        change (W.PackageSet.In q (SOp.map embedPkgW (P.inst_real I))) in Hq;
+        apply SOp.mem_map in Hq; destruct Hq as [p [_ ->]].
+      - exists [], p; auto.
+      - destruct (Htree _ _ _ H) as [u Hu].
+        destruct (IH _ Hu) as [l [p' [-> E]]].
+        unfold embedPkgW in E; injection E as -> _.
+        exists (fst p' :: l), p; auto. }
+    apply W.LayoutRel.ext; intro o; rewrite mem_embedLayout; split.
+    - intro H; destruct o as [wl q].
+      destruct (Hshape _ _ H) as [l [p [-> ->]]]; exists l, p.
+      split; [reflexivity |].
+      unfold unembedLayout; apply SOu.mem_filterMap.
+      exists (embedLoc l, embedPkgW p); split; [exact H |].
+      destruct p as [a v]; unfold embedPkgW; cbn beta iota.
+      rewrite unembedLoc_embed; reflexivity.
+    - intros [l [p [-> H]]]; unfold unembedLayout in H.
+      apply SOu.mem_filterMap in H; destruct H as [[wl [n w]] [Hin E]].
+      destruct (Hshape _ _ Hin) as [l' [[a' v'] [-> E']]].
+      unfold embedPkgW in E'; cbn [fst snd] in E'; injection E' as -> ->.
+      cbn beta iota in E; rewrite unembedLoc_embed in E.
+      cbn in E; injection E as <- <-; exact Hin.
+  Qed.
+
+  (* On an embedded instance every name is recognised, and the grid is
+     the reduction's range. *)
+  Lemma carriedb_embed : forall I a, carriedb (embedInstW I) a = false.
+  Proof.
+    intros I a; unfold carriedb.
+    destruct (W.PackageSet.exists_ _ _) eqn:E; [| reflexivity].
+    apply W.PackageSet.exists_spec' in E; destruct E as [q [Hq Hm]].
+    change (W.PackageSet.In q (SOp.map embedPkgW (P.inst_real I))) in Hq.
+    apply SOp.mem_map in Hq; destruct Hq as [p [_ ->]].
+    unfold markb, embedPkgW, embedName in Hm; discriminate Hm.
+  Qed.
+
+  Lemma namesW_embed : forall I, namesW (embedInstW I) = locationNames I.
+  Proof.
+    intro I; apply NSet.ext; intro b; unfold namesW.
+    rewrite NSet.filter_spec'; cbv beta; rewrite carriedb_embed.
+    rewrite NSet.union_spec, SOwn.mem_filterMap, SOwd.mem_filterMap.
+    split.
+    - intros [[[q [Hq E]] | [[q [n ws]] [He E]]] _].
+      + change (W.PackageSet.In q (SOp.map embedPkgW (P.inst_real I)))
+          in Hq.
+        apply SOp.mem_map in Hq; destruct Hq as [[a v] [Hav ->]].
+        cbn in E; injection E as <-; exact (locationNames_repo I a v Hav).
+      + apply W.mem_allRel in He; destruct He as [peer [optional He]].
+        rewrite rel_embed, mem_embedRel in He.
+        destruct He as [p [m [vs [He [-> _]]]]].
+        cbn in E; injection E as <-.
+        exact (locationNames_deps I peer optional p m vs He).
+    - intro H; split; [| reflexivity].
+      apply mem_locationNames in H.
+      destruct H as [[v Hv] | [peer [optional [p [vs He]]]]].
+      + left; exists (embedPkgW (b, v)); split; [| reflexivity].
+        change (W.PackageSet.In (embedPkgW (b, v))
+                  (SOp.map embedPkgW (P.inst_real I))).
+        apply SOp.mem_map; exists (b, v); split; [exact Hv | reflexivity].
+      + right; exists (embedPkgW p, (embedName b, embedVS vs)).
+        split; [| reflexivity].
+        apply W.mem_allRel; exists peer, optional.
+        rewrite rel_embed, mem_embedRel; exists p, b, vs; auto.
+  Qed.
+
+  Lemma gridb_embed : forall I d n,
+      gridb (embedInstW I) d n = true <-> InRange I d n.
+  Proof.
+    intros I d [| l a | l a]; cbn [gridb InRange];
+      [split; intros _; [exact Logic.I | reflexivity] | |];
+      rewrite namesW_embed, andb_true_iff, Nat.leb_le, forallb_forall;
+      unfold LocationPath; rewrite List.Forall_forall;
+      setoid_rewrite NSet.mem_spec; reflexivity.
+  Qed.
+
+  Lemma gridb_top : forall I d a v,
+      P.PackageSet.In (a, v) (P.inst_real I) ->
+      gridb (embedInstW I) d (Name.Location [] a) = true.
+  Proof.
+    intros I d a v H; apply gridb_embed; cbn [InRange]; split;
+      [cbn [length]; lia |].
+    constructor; [exact (locationNames_repo I a v H) | constructor].
+  Qed.
+
+  Lemma gridNames_embed : forall I d,
+      gridNames (embedInstW I) d = rangeNames I d.
+  Proof.
+    intros I d; unfold gridNames, rangeNames; rewrite namesW_embed.
+    reflexivity.
+  Qed.
+
+  Lemma unembedLayout_embed : forall L,
+      unembedLayout (embedLayout L) = L.
+  Proof.
+    intro L; apply P.LayoutRel.ext; intros [l [a v]].
+    unfold unembedLayout; rewrite SOu.mem_filterMap; split.
+    - intros [[wl [n w]] [Hin E]]; apply mem_embedLayout in Hin.
+      destruct Hin as [l' [[a' v'] [E' Hin]]].
+      unfold embedPkgW in E'; cbn [fst snd] in E'.
+      injection E' as -> -> ->; cbn beta iota in E.
+      rewrite unembedLoc_embed in E; cbn in E.
+      injection E as <- <- <-; exact Hin.
+    - intro H; exists (embedLoc l, embedPkgW (a, v)); split;
+        [apply mem_embedLayout; exists l, (a, v); auto |].
+      unfold embedPkgW; cbn beta iota; rewrite unembedLoc_embed.
+      reflexivity.
+  Qed.
+
+  (* The codec: encodeW at the embedded normal form is the reduction's
+     encode there; decodeW is the embedding of the reduction's decode at
+     I, on every core resolution of reduce I. *)
+  Theorem encodeW_embedW : forall I L,
+      (forall l p, P.LayoutRel.In (l, p) L ->
+         P.PackageSet.In p (P.inst_real (fst I))) ->
+      encodeW (embedW (P.AsLift.normalForm I)) (embedLayout L) =
+      P.AsReduction.encode (P.AsLift.normalForm I) L.
+  Proof.
+    intros [I d] L HL; cbn [fst] in HL.
+    set (I0 := Lifting.normalForm I).
+    change (encodeW (embedInstW I0, d) (embedLayout L) =
+            coreResolution I0 d L).
+    unfold encodeW, coreResolution; cbn [fst snd].
+    rewrite unembedLayout_embed, gridNames_embed.
+    replace (List.map (fun n => (n, valueW (embedInstW I0) L n))
+               (rangeNames I0 d))
+      with (List.map (fun n => (n, value I0 L n)) (rangeNames I0 d))
+      by (apply List.map_ext; intros [| l a | l a]; reflexivity).
+    apply C.PackageSet.ext; intro q.
+    rewrite C.PackageSet.union_spec, SOc.mem_filterMap; split;
+      [| intro H; left; exact H].
+    intros [H | [[wl q'] [Hin E]]]; [exact H | exfalso].
+    apply mem_embedLayout in Hin; destruct Hin as [l [[a v] [E' Hin]]].
+    injection E' as -> ->; destruct l as [| b l];
+      [| cbn beta iota in E; discriminate E].
+    cbn beta iota in E; unfold embedPkgW, embedName in E; cbn [fst] in E.
+    rewrite (gridb_top I0 d a v (HL _ _ Hin)) in E; discriminate E.
+  Qed.
+
+  Lemma mem_gridOccupants : forall J d S' l a v,
+      P.LayoutRel.In (l, (a, v)) (gridOccupants J d S') <->
+      C.PackageSet.In (Name.Location l a, Version.Occupant v) S' /\
+      gridb J d (Name.Location l a) = true.
+  Proof.
+    intros J d S' l a v; unfold gridOccupants; rewrite SOg.mem_filterMap.
+    split.
+    - intros [[[| l' a' | l' a'] [v' | l'' u |]] [Hq E]];
+        cbn beta iota in E; try discriminate E.
+      destruct (gridb J d (Name.Location l' a')) eqn:Hg; [| discriminate E].
+      injection E as -> -> ->; split; [exact Hq | exact Hg].
+    - intros [Hq Hg]; exists (Name.Location l a, Version.Occupant v).
+      split; [exact Hq |]; cbn beta iota; rewrite Hg; reflexivity.
+  Qed.
+
+  Lemma reaches_embed : forall I X, Unique X -> forall o,
+      W.Reaches (embedInstW I) (embedLayout X) o <->
+      exists l p, o = (embedLoc l, embedPkgW p) /\ P.Reaches I X (l, p).
+  Proof.
+    intros I X Hu o; split.
+    - intro H; induction H as [n l' u He Hw | wl an av n l' u Hr IH He Hw].
+      + apply edge_embed_root in He; destruct He as [m [-> He]].
+        pose proof (eq_trans (eq_sym Hw) (walk_embed X [] m Hu)) as H0.
+        destruct (P.walk X [] m) as [[l0 u0] |] eqn:Hw0;
+          [| discriminate H0].
+        injection H0 as -> ->; exists l0, (m, u0); split; [reflexivity |].
+        exact (P.ReachesRoot I X m l0 u0 He Hw0).
+      + destruct IH as [l0 [[a0 v0] [E Hr0]]].
+        unfold embedPkgW in E; cbn [fst snd] in E.
+        injection E as -> -> ->.
+        change (W.Edge (embedInstW I) (embedPkgW (a0, v0)) n) in He.
+        apply edge_embed in He; destruct He as [m [-> He]].
+        pose proof (eq_trans (eq_sym Hw) (walk_embed X (a0 :: l0) m Hu))
+          as H0.
+        destruct (P.walk X (a0 :: l0) m) as [[l1 u1] |] eqn:Hw1;
+          [| discriminate H0].
+        injection H0 as -> ->; exists l1, (m, u1); split; [reflexivity |].
+        exact (P.ReachesStep I X l0 a0 v0 m l1 u1 Hr0 He Hw1).
+    - intros [l [p [-> H]]].
+      enough (Hg : forall o0, P.Reaches I X o0 ->
+                 W.Reaches (embedInstW I) (embedLayout X)
+                   (embedLoc (fst o0), embedPkgW (snd o0)))
+        by exact (Hg _ H).
+      clear l p H; intros o0 H.
+      induction H as [n l' u He Hw | l a v n l' u Hr IH He Hw].
+      + apply (W.ReachesRoot (embedInstW I) (embedLayout X) (embedName n)
+                 (embedLoc l') (Version.Occupant u)).
+        * apply edge_embed_root; exists n; split; [reflexivity | exact He].
+        * pose proof (walk_embed X [] n Hu) as H0; rewrite Hw in H0.
+          exact H0.
+      + apply (W.ReachesStep (embedInstW I) (embedLayout X) (embedLoc l)
+                 (embedName a) (Version.Occupant v) (embedName n)
+                 (embedLoc l') (Version.Occupant u) IH).
+        * change (W.Edge (embedInstW I) (embedPkgW (a, v)) (embedName n)).
+          apply edge_embed; exists n; split; [reflexivity | exact He].
+        * pose proof (walk_embed X (a :: l) n Hu) as H0; rewrite Hw in H0.
+          exact H0.
+  Qed.
+
+  Lemma reachable_embed : forall I X, Unique X ->
+      W.reachable (embedInstW I) (embedLayout X) =
+      embedLayout (P.reachable I X).
+  Proof.
+    intros I X Hu; apply W.LayoutRel.ext; intro o.
+    rewrite W.mem_reachable, (reaches_embed I X Hu o), !mem_embedLayout.
+    split.
+    - intros [[l [[a v] [-> Hin]]] [l' [[a' v'] [E Hr]]]].
+      unfold embedPkgW, embedName in E; cbn [fst snd] in E.
+      injection E as El -> ->; apply embedLoc_inj in El; subst.
+      exists l', (a', v'); split; [reflexivity |].
+      apply P.mem_reachable; split; [exact Hin | exact Hr].
+    - intros [l [p [-> Hin]]]; apply P.mem_reachable in Hin.
+      destruct Hin as [Hin Hr]; split; exists l, p; auto.
+  Qed.
+
+  Theorem decodeW_embedW : forall I S',
+      C.IsResolution (P.AsReduction.reduce I) S' ->
+      decodeW (embedW (P.AsLift.normalForm I)) S' =
+      embedLayout (P.AsReduction.decode I S').
+  Proof.
+    intros [I d] S' HS.
+    set (I0 := Lifting.normalForm I).
+    change (decodeW (embedInstW I0, d) S' =
+            embedLayout (P.reachable I (placementResolution S'))).
+    destruct HS as [Hsub _ _ Hvu].
+    change (C.PackageSet.Subset S' (reduceReal I d)) in Hsub.
+    assert (Hocc : forall l a v,
+               C.PackageSet.In (Name.Location l a, Version.Occupant v) S' ->
+               P.PackageSet.In (a, v) (P.inst_real I) /\ length l < d).
+    { intros l a v H; apply Hsub, mem_reduceReal, proj2 in H.
+      apply mem_versions_location in H.
+      destruct H as [E | [v' [Hl [Hv E]]]]; [discriminate E |].
+      injection E as ->; split; [exact Hv | exact Hl]. }
+    set (X := gridOccupants (embedInstW I0) d S').
+    assert (HuX : Unique X).
+    { intros l a v v' H H'; apply mem_gridOccupants in H, H'.
+      pose proof (Hvu _ _ _ (proj1 H) (proj1 H')) as E.
+      injection E as E; exact E. }
+    assert (E1 : P.reachable I (placementResolution S') =
+                 P.reachable I0 (placementResolution S')).
+    { apply P.LayoutRel.ext; intro o; rewrite !P.mem_reachable.
+      unfold I0; rewrite reaches_normalForm; [reflexivity |].
+      intros l a v H; apply mem_placementResolution in H.
+      exact (proj1 (Hocc _ _ _ H)). }
+    assert (E2 : P.reachable I0 (placementResolution S') =
+                 P.reachable I0 X).
+    { apply (reachable_agree I0 (placementResolution S') X
+               (fun l => length l <= d /\ LocationPath I0 l)).
+      - split; [cbn [length]; lia | constructor].
+      - intros l a v H; apply mem_gridOccupants in H.
+        destruct H as [Hq Hg]; apply gridb_embed in Hg.
+        destruct Hg as [_ Hk]; split; [| exact Hk].
+        pose proof (proj2 (Hocc _ _ _ Hq)); cbn [length]; lia.
+      - intros l n [Hl Hk] [p [peer [optional [vs He]]]] l' v Hs.
+        unfold X; rewrite mem_placementResolution, mem_gridOccupants.
+        split; [| intros [H _]; exact H].
+        intro H; split; [exact H |]; apply gridb_embed; split.
+        + pose proof (P.suffix_length _ _ Hs); lia.
+        + constructor;
+            [exact (locationNames_deps I0 peer optional p n vs He) |].
+          exact (forall_suffix _ _ _ Hs Hk).
+      - intros [l [a v]] H; apply mem_gridOccupants in H.
+        apply mem_placementResolution; exact (proj1 H). }
+    rewrite E1, E2, <- (reachable_embed I0 X HuX).
+    unfold decodeW; cbn [fst snd]; fold X.
+    apply W.LayoutRel.ext; intro o; rewrite W.LayoutRel.union_spec.
+    split; [| intro H; left; exact H].
+    intros [H | H]; [exact H | exfalso].
+    apply SOk.mem_filterMap in H; destruct H as [q [Hq E]].
+    destruct (gridb (embedInstW I0) d (fst q)) eqn:Hg; [discriminate E |].
+    destruct (W.PackageSet.mem (fromCore q) (W.inst_real (embedInstW I0)))
+      eqn:Hm; [| discriminate E].
+    apply W.PackageSet.mem_spec in Hm.
+    change (W.PackageSet.In q (SOp.map embedPkgW (P.inst_real I0))) in Hm.
+    apply SOp.mem_map in Hm; destruct Hm as [[a v] [Hav ->]].
+    unfold embedPkgW, embedName in Hg; cbn [fst] in Hg.
+    rewrite (gridb_top I0 d a v Hav) in Hg; discriminate Hg.
+  Qed.
+
+  Lemma reduce_normalForm_res : forall I d S,
+      C.IsResolution (reduce (Lifting.normalForm I) d) S ->
+      C.IsResolution (reduce I d) S.
+  Proof.
+    intros I d S [Hsub Hroot Hdc Hvu]; constructor;
+      cbn [reduce C.inst_real C.inst_deps C.inst_root] in *.
+    - intros q Hq; exact (reduceReal_normalForm I d q (Hsub _ Hq)).
+    - exact Hroot.
+    - intros q Hq n vs He; apply (Hdc q Hq).
+      apply mem_reduceDeps in He; apply mem_reduceDeps.
+      split; [exact (Hsub _ Hq) |].
+      rewrite (dependees_normalForm I d q (proj1 He)); exact (proj2 He).
+    - exact Hvu.
+  Qed.
+
+  (* The embedded normal form is sound and complete for the reduction's
+     output, read through encodeW and decodeW. *)
+  Theorem embedW_correct : forall I,
+      Sound (embedW (P.AsLift.normalForm I)) (P.AsReduction.reduce I) /\
+      Complete (embedW (P.AsLift.normalForm I)) (P.AsReduction.reduce I).
+  Proof.
+    intros [I d]; set (I0 := Lifting.normalForm I); split.
+    - intros L [HL Hd].
+      change (W.IsResolution (embedInstW I0) L) in HL.
+      pose proof (res_embedded I0 L HL) as EL.
+      set (X := unembedLayout L) in EL; clearbody X.
+      rewrite EL in HL, Hd |- *.
+      apply res_embed in HL; apply depth_embed in Hd.
+      rewrite encodeW_embedW by exact (P.res_subset _ _ HL).
+      change (C.IsResolution (reduce I d) (coreResolution I0 d X)).
+      apply reduce_normalForm_res.
+      exact (placement_completeness I0 d X HL Hd).
+    - intros S' HS; rewrite (decodeW_embedW (I, d) S' HS).
+      destruct (placement_soundness I d S' HS) as [Hr Hd].
+      split.
+      + change (W.IsResolution (embedInstW I0)
+                  (embedLayout (P.reachable I (placementResolution S')))).
+        apply res_embed, Lifting.placement_lift_resolutions; exact Hr.
+      + apply depth_embed; exact Hd.
+  Qed.
+End CarryPlacement.
