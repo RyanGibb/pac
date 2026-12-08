@@ -126,6 +126,7 @@ Module Variant (N V : UsualOrderedType) (X : FiniteUsualOrderedType)
   Import VF VF.Reduction.
   Module FC := VF.FormulaCalculus.
   Module YF := OrderedTypeFacts Y.
+  Local Open Scope bool_scope.
 
   Definition negOp (o : CmpOp) : CmpOp :=
     match o with
@@ -950,4 +951,570 @@ Module Variant (N V : UsualOrderedType) (X : FiniteUsualOrderedType)
     rewrite FCN.reduceReal_normalForm, FCN.reduceDeps_normalForm.
     reflexivity.
   Qed.
+  Definition normalFormR (I : AsReduction.Inst) : AsReduction.Inst :=
+    (normalFormC (fst I) (snd I), snd I).
+
+  Definition liftR (x : AsLift.LiftInput) (I' : Reduced.Inst) :
+      AsReduction.Inst :=
+    let '(Y_x, y0, r) := x in (liftC Y_x y0 r I', y0).
+
+  (* The variant is a lift in the sense of Signatures.IsLift. *)
+  Module AsLiftC
+      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
+    Definition LiftInput := AsLift.LiftInput.
+    Definition liftInput := AsLift.liftInput.
+    Definition RoundTripHyp (_ : AsReduction.Inst) := True.
+    Definition ResolutionsHyp (_ : AsReduction.Inst)
+        (_ : AsReduction.Resolution) := True.
+    Definition lift := liftR.
+    Definition normalForm := normalFormR.
+    Definition lift_round_trip I (_ : RoundTripHyp I) :
+        lift (liftInput I) (AsReduction.reduce I) = normalForm I :=
+      f_equal (fun J => (J, snd I)) (liftC_round_trip (fst I) (snd I)).
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      normalFormC_resolutions (fst I) (snd I) (fst S) (snd S).
+    Definition lift_idempotent I :
+        normalForm (normalForm I) = normalForm I :=
+      f_equal (fun J => (J, snd I)) (normalFormC_idempotent (fst I) (snd I)).
+  End AsLiftC.
+
+  Theorem reduce_normalFormR : forall I,
+      AsReduction.reduce (normalFormR I) = AsReduction.reduce I.
+  Proof. intro I; exact (reduce_normalFormC (fst I) (snd I)). Qed.
+
+  (* The carrying statements.  W is Variable Formula over the core's own
+     names and versions, so a core package is a W package as it is. *)
+  Module W := VariableFormula FC.Reduction.NameOT FC.Reduction.VersionOT X Y.
+
+  Definition toCore (p : W.Package.t) : Reduced.Package.t := p.
+  Definition fromCore (q : Reduced.Package.t) : W.Package.t := q.
+
+  Lemma toCore_fromCore : forall q, toCore (fromCore q) = q.
+  Proof. reflexivity. Qed.
+  Lemma fromCore_toCore : forall p, fromCore (toCore p) = p.
+  Proof. reflexivity. Qed.
+
+  (* W's sets of values are a type of their own. *)
+  Module SOyw := SetOps Y Y YSet W.YSet.
+  Module SOwy := SetOps Y Y W.YSet YSet.
+  Definition toWY (s : YSet.t) : W.YSet.t := SOyw.map (fun y => y) s.
+  Definition fromWY (s : W.YSet.t) : YSet.t := SOwy.map (fun y => y) s.
+  Definition domV (J : W.Inst) (x : X.t) : YSet.t :=
+    fromWY (W.inst_dom J x).
+
+  Lemma mem_toWY : forall s y, W.YSet.In y (toWY s) <-> YSet.In y s.
+  Proof.
+    intros s y; unfold toWY; rewrite SOyw.mem_map; split;
+      [intros [y' [H ->]]; exact H | intro H; exists y; auto].
+  Qed.
+
+  Lemma fromWY_toWY : forall s, fromWY (toWY s) = s.
+  Proof.
+    intro s; apply YSet.ext; intro y; unfold fromWY.
+    rewrite SOwy.mem_map; split;
+      [intros [y' [H ->]]; apply mem_toWY in H; exact H
+      | intro H; exists y; split; [apply mem_toWY; exact H | reflexivity]].
+  Qed.
+
+  Module SOvw := SetOps V FC.Reduction.VersionOT VSet W.VSet.
+  Definition embVS (vs : VSet.t) : W.VSet.t :=
+    SOvw.map (fun v => Version.Orig (inl v)) vs.
+
+  Fixpoint embF (psi : Formula) : W.Formula :=
+    match psi with
+    | FAtom n vs => W.FAtom (Name.Orig (inl n)) (embVS vs)
+    | FConj a b => W.FConj (embF a) (embF b)
+    | FDisj a b => W.FDisj (embF a) (embF b)
+    | FNeg a => W.FNeg (embF a)
+    | FVarCmp x o y => W.FVarCmp x o y
+    end.
+
+  Module SOpw := SetOps Package W.Package PackageSet W.PackageSet.
+  Module SOdw := SetOps DependencyElt W.DependencyElt DependencyRel
+    W.DependencyRel.
+
+  (* An instance of Variable Formula, read in the core's names. *)
+  Definition embedInst (I : Inst) : W.Inst :=
+    W.MkInst (SOpw.map embedPkg (inst_real I))
+      (SOdw.map (fun e => (embedPkg (fst e), embF (snd e))) (inst_deps I))
+      (fun x => toWY (inst_dom I x)) (embedPkg (inst_root I)).
+
+  Definition embedW (I : AsReduction.Inst) : W.AsReduction.Inst :=
+    (embedInst (fst I), snd I).
+
+  Definition embedRes (S : AsReduction.Resolution) :
+      W.AsReduction.Resolution :=
+    (SOpw.map embedPkg (fst S), snd S).
+
+  (* Everything but an original package is synthetic. *)
+  Definition synth (q : Reduced.Package.t) : bool :=
+    match q with
+    | (Name.Orig (inl _), Version.Orig (inl _)) => false
+    | _ => true
+    end.
+
+  Definition nameEqb (a b : Name.t) : bool :=
+    match Name.compare a b with Eq => true | _ => false end.
+
+  (* A core name J carries rather than recognises: J has a synthetic
+     package of that name. *)
+  Definition carried (J : W.Inst) (n : Name.t) : bool :=
+    W.PackageSet.exists_ (fun q => nameEqb (fst q) n && synth q)
+      (W.inst_real J).
+
+  Definition recogPkg (J : W.Inst) (q : W.Package.t) : option Package.t :=
+    if carried J (fst q) then None else tryInvPkg q.
+
+  Module SOwp := SetOps W.Package Package W.PackageSet PackageSet.
+  Definition recogSet (J : W.Inst) (S : W.PackageSet.t) : PackageSet.t :=
+    SOwp.filterMap (recogPkg J) S.
+
+  Definition origV (w : Version.t) : bool :=
+    match w with Version.Orig (inl _) => true | _ => false end.
+
+  Module SOwv := SetOps FC.Reduction.VersionOT V W.VSet VSet.
+  Definition unembVS (ws : W.VSet.t) : VSet.t :=
+    SOwv.filterMap (fun w =>
+        match w with Version.Orig (inl v) => Some v | _ => None end) ws.
+
+  Fixpoint unembF (J : W.Inst) (psi : W.Formula) : option Formula :=
+    match psi with
+    | W.FAtom (Name.Orig (inl n)) ws =>
+        if negb (carried J (Name.Orig (inl n))) && W.VSet.for_all origV ws
+        then Some (FAtom n (unembVS ws)) else None
+    | W.FAtom _ _ => None
+    | W.FVarCmp x o y =>
+        if carried J (Name.Orig (inr x)) then None else Some (FVarCmp x o y)
+    | W.FConj a b =>
+        match unembF J a, unembF J b with
+        | Some a', Some b' => Some (FConj a' b')
+        | _, _ => None
+        end
+    | W.FDisj a b =>
+        match unembF J a, unembF J b with
+        | Some a', Some b' => Some (FDisj a' b')
+        | _, _ => None
+        end
+    | W.FNeg a => option_map FNeg (unembF J a)
+    end.
+
+  Definition recogDep (J : W.Inst) (e : W.DependencyElt.t) :
+      option DependencyElt.t :=
+    match recogPkg J (fst e), unembF J (snd e) with
+    | Some p, Some psi => Some (p, psi)
+    | _, _ => None
+    end.
+
+  Module SOwd := SetOps W.DependencyElt DependencyElt W.DependencyRel
+    DependencyRel.
+  Definition recogDeps (J : W.Inst) : DependencyRel.t :=
+    SOwd.filterMap (recogDep J) (W.inst_deps J).
+
+  Definition assignPkgsR (J : W.Inst) (sigma : X.t -> Y.t) :
+      FC.PackageSet.t :=
+    List.fold_right (fun x acc =>
+        if carried J (Name.Orig (inr x)) then acc
+        else FC.PackageSet.add (inr x, inr (sigma x)) acc)
+      FC.PackageSet.empty X.enum.
+
+  Definition liftModelR (J : W.Inst) (S0 : PackageSet.t)
+      (sigma : X.t -> Y.t) : FC.PackageSet.t :=
+    FC.PackageSet.union (SOpl.map liftPkg S0) (assignPkgsR J sigma).
+
+  (* The reduction's encode, coreResolution, over a real set and
+     dependencies; it does not read the root. *)
+  Definition encR (Y_x : X.t -> YSet.t) (R0 : PackageSet.t)
+      (D0 : DependencyRel.t) (M : FC.PackageSet.t) : Reduced.PackageSet.t :=
+    Reduced.PackageSet.union (FC.Reduction.SOpt.map FC.Reduction.embedPkg M)
+      (Reduced.PackageSet.union
+         (FC.Reduction.SOet.unionMap (fun '(p, psi) =>
+              if FC.PackageSet.mem p M then FC.Reduction.witnessSet M psi
+              else Reduced.PackageSet.empty) (liftDeps Y_x D0))
+         (FC.Reduction.absentPkgs (FC.Source.absentIn M
+            (FC.Reduction.instNames (liftReal Y_x R0) (liftDeps Y_x D0))))).
+
+  Lemma encR_coreResolution : forall I S sigma,
+      coreResolution I S sigma =
+      encR (inst_dom I) (inst_real I) (inst_deps I) (liftModel S sigma).
+  Proof. reflexivity. Qed.
+
+  Module SOwc := SetOps W.Package Reduced.Package W.PackageSet
+    Reduced.PackageSet.
+  Module SOcw := SetOps Reduced.Package W.Package Reduced.PackageSet
+    W.PackageSet.
+
+  (* The reduction's encode on what J recognises, the identity on what it
+     carries. *)
+  Definition encodeW (J : W.AsReduction.Inst) (S : W.AsReduction.Resolution) :
+      Reduced.PackageSet.t :=
+    Reduced.PackageSet.union (SOwc.map toCore (fst S))
+      (encR (domV (fst J)) (recogSet (fst J) (W.inst_real (fst J)))
+         (recogDeps (fst J))
+         (liftModelR (fst J) (recogSet (fst J) (fst S)) (snd S))).
+
+  (* The reduction's decode drops every synthetic package of a recognised
+     name; every other core package maps to itself. *)
+  Definition decodeW (J : W.AsReduction.Inst) (S' : Reduced.PackageSet.t) :
+      W.AsReduction.Resolution :=
+    (SOcw.filterMap (fun q =>
+         if synth q && negb (carried (fst J) (fst q)) then None
+         else Some (fromCore q)) S',
+     assignment (snd J) (domV (fst J)) S').
+
+  Definition Sound (J : W.AsReduction.Inst) (I' : Reduced.Inst) : Prop :=
+    forall S, W.AsReduction.IsResolution J S ->
+      Reduced.IsResolution I' (encodeW J S).
+  Definition Complete (J : W.AsReduction.Inst) (I' : Reduced.Inst) : Prop :=
+    forall S', Reduced.IsResolution I' S' ->
+      W.AsReduction.IsResolution J (decodeW J S').
+
+  (* The lift input read off a W instance: its domains, y0 and root. *)
+  Definition InputOf (J : W.AsReduction.Inst) (x : AsLift.LiftInput) :
+      Prop :=
+    let '(Y_x, y0, r) := x in
+    (forall z, W.inst_dom (fst J) z = toWY (Y_x z)) /\ snd J = y0 /\
+    W.inst_root (fst J) = embedPkg r.
+
+  Definition Liftable (x : AsLift.LiftInput) (I' : Reduced.Inst) : Prop :=
+    exists J, InputOf J x /\ Sound J I' /\ Complete J I'.
+
+  Module Type IsCarryingLift.
+    Parameter lift : AsLift.LiftInput -> Reduced.Inst -> W.AsReduction.Inst.
+    Parameter lift_round_trip : forall I, AsLiftC.RoundTripHyp I ->
+        lift (AsLift.liftInput I) (AsReduction.reduce I) =
+        embedW (normalFormR I).
+
+    Parameter StructuralHyp : AsLift.LiftInput -> Reduced.Inst -> Prop.
+    Parameter structural_hyp_reduce : forall I,
+        AsReduction.SoundnessHyp I -> AsReduction.CompletenessHyp I ->
+        AsLiftC.RoundTripHyp I ->
+        StructuralHyp (AsLift.liftInput I) (AsReduction.reduce I).
+
+    Parameter lift_correct : forall x I', Liftable x I' ->
+        StructuralHyp x I' ->
+        Sound (lift x I') I' /\ Complete (lift x I') I'.
+  End IsCarryingLift.
+
+  (* The codec on the reduction's output. *)
+  Lemma synth_embedPkg : forall p, synth (embedPkg p) = false.
+  Proof. intros [n v]; reflexivity. Qed.
+
+  Lemma carried_embed : forall I n, carried (embedInst I) n = false.
+  Proof.
+    intros I n; unfold carried; cbn [W.inst_real embedInst].
+    destruct (W.PackageSet.exists_ _ _) eqn:E; [| reflexivity].
+    apply W.PackageSet.exists_spec' in E; destruct E as [q [Hq Hf]].
+    apply SOpw.mem_map in Hq; destruct Hq as [p [_ ->]].
+    rewrite synth_embedPkg, Bool.andb_false_r in Hf; discriminate Hf.
+  Qed.
+
+  Lemma recogSet_embed : forall I S,
+      recogSet (embedInst I) (SOpw.map embedPkg S) = S.
+  Proof.
+    intros I S; apply PackageSet.ext; intro p.
+    unfold recogSet; rewrite SOwp.mem_filterMap; split.
+    - intros [q [Hq Hf]]; apply SOpw.mem_map in Hq.
+      destruct Hq as [p' [Hp' ->]]; unfold recogPkg in Hf.
+      rewrite carried_embed, tryInvPkg_embed in Hf.
+      injection Hf as <-; exact Hp'.
+    - intro Hp; exists (embedPkg p); split;
+        [apply SOpw.mem_map; exists p; auto |].
+      unfold recogPkg; rewrite carried_embed; apply tryInvPkg_embed.
+  Qed.
+
+  Lemma unembVS_embVS : forall vs, unembVS (embVS vs) = vs.
+  Proof.
+    intro vs; apply VSet.ext; intro v; unfold unembVS, embVS.
+    rewrite SOwv.mem_filterMap; split.
+    - intros [w [Hw E]]; apply SOvw.mem_map in Hw; destruct Hw as [v' [Hv ->]].
+      injection E as <-; exact Hv.
+    - intro Hv; exists (Version.Orig (inl v)); split; [| reflexivity].
+      apply SOvw.mem_map; exists v; auto.
+  Qed.
+
+  Lemma origV_embVS : forall vs, W.VSet.for_all origV (embVS vs) = true.
+  Proof.
+    intro vs; apply W.VSet.for_all_spec'; intros w Hw.
+    apply SOvw.mem_map in Hw; destruct Hw as [v [_ ->]]; reflexivity.
+  Qed.
+
+  Lemma unembF_embF : forall I psi,
+      unembF (embedInst I) (embF psi) = Some psi.
+  Proof.
+    intros I psi;
+      induction psi as [n vs | a IHa b IHb | a IHa b IHb | a IHa | x o y];
+      cbn [embF unembF].
+    - rewrite carried_embed, origV_embVS, unembVS_embVS; reflexivity.
+    - rewrite IHa, IHb; reflexivity.
+    - rewrite IHa, IHb; reflexivity.
+    - rewrite IHa; reflexivity.
+    - rewrite carried_embed; reflexivity.
+  Qed.
+
+  Lemma recogDeps_embed : forall I, recogDeps (embedInst I) = inst_deps I.
+  Proof.
+    intro I; apply DependencyRel.ext; intros [p psi].
+    unfold recogDeps; cbn [W.inst_deps embedInst].
+    rewrite SOwd.mem_filterMap; split.
+    - intros [e [He Hf]]; apply SOdw.mem_map in He.
+      destruct He as [[p' psi'] [He ->]]; unfold recogDep in Hf.
+      cbn [fst snd] in Hf; unfold recogPkg in Hf.
+      rewrite carried_embed, tryInvPkg_embed, unembF_embF in Hf.
+      injection Hf as <- <-; exact He.
+    - intro H; exists (embedPkg p, embF psi); split.
+      + apply SOdw.mem_map; exists (p, psi); auto.
+      + unfold recogDep, recogPkg; cbn [fst snd].
+        rewrite carried_embed, tryInvPkg_embed, unembF_embF; reflexivity.
+  Qed.
+
+  Lemma assignPkgsR_embed : forall I sigma,
+      assignPkgsR (embedInst I) sigma = assignPkgs sigma.
+  Proof.
+    intros I sigma; unfold assignPkgsR, assignPkgs.
+    induction X.enum as [| x l IH]; cbn [List.fold_right]; [reflexivity |].
+    rewrite carried_embed, IH; reflexivity.
+  Qed.
+
+  Lemma liftFormula_ext : forall Y_x Y_x' psi,
+      (forall x, Y_x x = Y_x' x) -> liftFormula Y_x psi = liftFormula Y_x' psi.
+  Proof.
+    intros Y_x Y_x' psi E;
+      induction psi as [n vs | a IHa b IHb | a IHa b IHb | a IHa | x o y];
+      cbn [liftFormula]; try rewrite IHa; try rewrite IHb; try reflexivity.
+    unfold cmpVersionSet; rewrite E; reflexivity.
+  Qed.
+
+  Lemma encR_ext : forall Y_x Y_x' R D M,
+      (forall x, Y_x x = Y_x' x) -> encR Y_x R D M = encR Y_x' R D M.
+  Proof.
+    intros Y_x Y_x' R D M E.
+    assert (Hr : liftReal Y_x R = liftReal Y_x' R).
+    { apply FC.PackageSet.ext; intro q; rewrite !mem_liftReal.
+      setoid_rewrite E; reflexivity. }
+    assert (Hd : liftDeps Y_x D = liftDeps Y_x' D).
+    { apply FC.DependencyRel.ext; intro e; rewrite !mem_liftDeps.
+      split; intros [p [psi [H ->]]]; exists p, psi; split; auto;
+        rewrite (liftFormula_ext _ _ psi E); reflexivity. }
+    unfold encR; rewrite Hr, Hd; reflexivity.
+  Qed.
+
+  Lemma domV_embed : forall I x, domV (embedInst I) x = inst_dom I x.
+  Proof. intros I x; apply fromWY_toWY. Qed.
+
+  Theorem encodeW_embedW : forall I S,
+      encodeW (embedW I) (embedRes S) = AsReduction.encode I S.
+  Proof.
+    intros [I y0] [S sigma]; unfold encodeW, embedW, embedRes,
+      AsReduction.encode; cbn [fst snd].
+    unfold liftModelR; rewrite !recogSet_embed, recogDeps_embed,
+      assignPkgsR_embed.
+    change (FC.PackageSet.union (SOpl.map liftPkg S) (assignPkgs sigma))
+      with (liftModel S sigma).
+    cbn [W.inst_real embedInst]; rewrite recogSet_embed.
+    rewrite (encR_ext _ (inst_dom I) _ _ _ (domV_embed I)).
+    rewrite <- encR_coreResolution.
+    apply Reduced.PackageSet.ext; intro q.
+    rewrite Reduced.PackageSet.union_spec, SOwc.mem_map; split;
+      [| intro H; right; exact H].
+    intros [[p [Hp ->]] | H]; [| exact H].
+    apply SOpw.mem_map in Hp; destruct Hp as [p0 [Hp0 ->]].
+    unfold toCore, coreResolution.
+    apply FC.Reduction.mem_coreResolution; left.
+    exists (liftPkg p0); split; [| destruct p0; reflexivity].
+    unfold liftModel; apply FC.PackageSet.union_spec; left.
+    apply SOpl.mem_map; exists p0; auto.
+  Qed.
+
+  Theorem decodeW_embedW : forall I S',
+      fst (decodeW (embedW I) S') = fst (embedRes (AsReduction.decode I S'))
+      /\ forall x, snd (decodeW (embedW I) S') x =
+                   snd (embedRes (AsReduction.decode I S')) x.
+  Proof.
+    intros [I y0] S'; unfold decodeW, embedW, embedRes, AsReduction.decode;
+      cbn [fst snd]; split.
+    - apply W.PackageSet.ext; intro q.
+      rewrite SOcw.mem_filterMap, SOpw.mem_map; split.
+      + intros [q' [Hq E]]; rewrite carried_embed, Bool.andb_true_r in E.
+        destruct (synth q') eqn:Es; [discriminate E |].
+        injection E as <-.
+        destruct q' as [[[n | x] | chis] [[v | y] | i |]];
+          try discriminate Es.
+        exists (n, v); split; [| reflexivity].
+        apply mem_variableFormulaResolution; exact Hq.
+      + intros [p [Hp ->]]; apply mem_variableFormulaResolution in Hp.
+        exists (embedPkg p); split; [exact Hp |].
+        rewrite synth_embedPkg; reflexivity.
+    - intro x; unfold assignment; rewrite domV_embed; reflexivity.
+  Qed.
+
+  Lemma embed_sat : forall S sigma psi,
+      W.Satisfies (SOpw.map embedPkg S) sigma (embF psi) <->
+      Satisfies S sigma psi.
+  Proof.
+    intros S sigma psi;
+      induction psi as [n vs | a IHa b IHb | a IHa b IHb | a IHa | x o y];
+      cbn [embF W.Satisfies Satisfies].
+    - split.
+      + intros [w [Hw Hm]]; apply SOvw.mem_map in Hw.
+        destruct Hw as [v [Hv ->]]; apply SOpw.mem_map in Hm.
+        destruct Hm as [[n' v'] [Hp E]]; injection E as <- <-.
+        exists v; auto.
+      + intros [v [Hv Hm]]; exists (Version.Orig (inl v)); split;
+          [apply SOvw.mem_map; exists v; auto |].
+        apply SOpw.mem_map; exists (n, v); auto.
+    - rewrite IHa, IHb; reflexivity.
+    - rewrite IHa, IHb; reflexivity.
+    - rewrite IHa; reflexivity.
+    - reflexivity.
+  Qed.
+
+  Lemma embedPkg_inj : forall p q : Package.t,
+      embedPkg p = embedPkg q -> p = q.
+  Proof. intros [n v] [m w] E; injection E as -> ->; reflexivity. Qed.
+
+  Lemma embed_resolution : forall I S sigma,
+      W.IsResolution (embedInst I) (SOpw.map embedPkg S) sigma <->
+      IsResolution I S sigma.
+  Proof.
+    intros [R D Y_x r] S sigma; unfold embedInst;
+      cbn [inst_real inst_deps inst_dom inst_root].
+    assert (HS : forall p, W.PackageSet.In (embedPkg p) (SOpw.map embedPkg S)
+                   <-> PackageSet.In p S).
+    { intro p; rewrite SOpw.mem_map; split;
+        [intros [p' [Hp E]]; apply embedPkg_inj in E; subst; exact Hp
+        | intro Hp; exists p; auto]. }
+    assert (HR : forall p, W.PackageSet.In (embedPkg p) (SOpw.map embedPkg R)
+                   <-> PackageSet.In p R).
+    { intro p; rewrite SOpw.mem_map; split;
+        [intros [p' [Hp E]]; apply embedPkg_inj in E; subst; exact Hp
+        | intro Hp; exists p; auto]. }
+    split; intros [Hsub Hroot Hclo Huniq Hs]; constructor;
+      cbn [W.inst_real W.inst_deps W.inst_dom W.inst_root
+           inst_real inst_deps inst_dom inst_root] in *.
+    - intros p Hp; apply HR, Hsub, HS; exact Hp.
+    - apply HS; exact Hroot.
+    - intros p Hp psi Hd; apply embed_sat.
+      apply (Hclo (embedPkg p)); [apply HS; exact Hp |].
+      apply SOdw.mem_map; exists (p, psi); auto.
+    - intros n v v' Hv Hv'.
+      assert (E := Huniq (Name.Orig (inl n)) (Version.Orig (inl v))
+                     (Version.Orig (inl v'))
+                     (proj2 (HS (n, v)) Hv) (proj2 (HS (n, v')) Hv')).
+      injection E as E; exact E.
+    - intro x; apply mem_toWY, Hs.
+    - intros q Hq; apply SOpw.mem_map in Hq; destruct Hq as [p [Hp ->]].
+      apply HR, Hsub; exact Hp.
+    - apply HS; exact Hroot.
+    - intros q Hq psi Hd; apply SOpw.mem_map in Hq.
+      destruct Hq as [p [Hp ->]]; apply SOdw.mem_map in Hd.
+      destruct Hd as [[p' psi'] [Hd E]]; cbn [fst snd] in E.
+      assert (E1 : embedPkg p = embedPkg p') by congruence.
+      assert (E2 : psi = embF psi') by congruence.
+      apply embedPkg_inj in E1; subst p' psi.
+      apply embed_sat, (Hclo p Hp psi' Hd).
+    - intros n v v' Hv Hv'; apply SOpw.mem_map in Hv, Hv'.
+      destruct Hv as [[n1 v1] [H1 E1]]; destruct Hv' as [[n2 v2] [H2 E2]].
+      injection E1 as -> ->; injection E2 as E2 ->; subst n2.
+      rewrite (Huniq _ _ _ H1 H2); reflexivity.
+    - intro x; apply mem_toWY, Hs.
+  Qed.
+
+  Lemma embed_res_shape : forall I S sigma,
+      W.IsResolution (embedInst I) S sigma ->
+      S = SOpw.map embedPkg (recogSet (embedInst I) S).
+  Proof.
+    intros I S sigma [Hsub _ _ _ _]; apply W.PackageSet.ext; intro q.
+    rewrite SOpw.mem_map; split.
+    - intro Hq; assert (H := Hsub q Hq); cbn [W.inst_real embedInst] in H.
+      apply SOpw.mem_map in H; destruct H as [p [_ ->]].
+      exists p; split; [| reflexivity].
+      unfold recogSet; apply SOwp.mem_filterMap; exists (embedPkg p).
+      split; [exact Hq |].
+      unfold recogPkg; rewrite carried_embed; apply tryInvPkg_embed.
+    - intros [p [Hp ->]]; unfold recogSet in Hp.
+      apply SOwp.mem_filterMap in Hp; destruct Hp as [q [Hq Hf]].
+      unfold recogPkg in Hf; rewrite carried_embed in Hf.
+      apply tryInvPkg_some in Hf; subst q; exact Hq.
+  Qed.
+
+  Lemma sat_sigma_ext : forall S sigma sigma' psi,
+      (forall x, sigma x = sigma' x) ->
+      Satisfies S sigma psi -> Satisfies S sigma' psi.
+  Proof.
+    intros S sigma sigma' psi E; revert psi.
+    assert (H : forall psi, Satisfies S sigma psi <-> Satisfies S sigma' psi).
+    { intro psi;
+        induction psi as [n vs | a IHa b IHb | a IHa b IHb | a IHa | x o y];
+        cbn [Satisfies]; try rewrite IHa; try rewrite IHb; try reflexivity.
+      rewrite E; reflexivity. }
+    intro psi; apply H.
+  Qed.
+
+  (* The codec on reduction outputs: the normal form, read in W, is sound
+     and complete for the reduction of the instance. *)
+  Theorem embedW_normalForm_correct : forall I,
+      AsReduction.SoundnessHyp I ->
+      Sound (embedW (normalFormR I)) (AsReduction.reduce I) /\
+      Complete (embedW (normalFormR I)) (AsReduction.reduce I).
+  Proof.
+    intros [I y0] Hne; split.
+    - intros [SW sigma] H; unfold W.AsReduction.IsResolution in H.
+      cbn [fst snd embedW normalFormR] in H.
+      rewrite (embed_res_shape _ _ _ H) in H |- *.
+      change (SOpw.map embedPkg _, sigma) with
+        (embedRes (recogSet (embedInst (normalFormC I y0)) SW, sigma)).
+      change (embedInst (normalFormC I y0), y0) with
+        (embedW (normalFormR (I, y0))).
+      rewrite encodeW_embedW; unfold AsReduction.encode; cbn [fst snd].
+      apply embed_resolution in H.
+      unfold AsReduction.reduce; cbn [fst].
+      rewrite <- (reduce_normalFormC I y0).
+      exact (variable_formula_completeness _ _ _ H).
+    - intros S' H; unfold W.AsReduction.IsResolution.
+      destruct (decodeW_embedW (normalFormR (I, y0)) S') as [E1 E2].
+      destruct (decodeW (embedW (normalFormR (I, y0))) S') as [SW sigma].
+      cbn [fst snd] in E1, E2 |- *; subst SW.
+      cbn [fst embedW normalFormR].
+      apply embed_resolution.
+      unfold AsReduction.decode in E2; cbn [fst snd] in E2.
+      unfold AsReduction.reduce in H; cbn [fst] in H.
+      rewrite <- (reduce_normalFormC I y0) in H.
+      assert (Hs := variable_formula_soundness y0 (normalFormC I y0)
+                      Hne S' H).
+      destruct Hs as [Hsub Hroot Hclo Huniq Hs]; constructor; auto.
+      + intros p Hp psi Hd; apply (sat_sigma_ext _ _ _ psi
+          (fun x => eq_sym (E2 x))), (Hclo p Hp psi Hd).
+      + intro x; rewrite E2; apply Hs.
+  Qed.
 End Variant.
+
+Module NatVariant := Variant Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT.
+
+Module VariantExamples.
+  Import NatVariant.
+  Module VF := NatVariant.VF.
+
+  Definition dom (_ : bool) : VF.YSet.t := VF.YSet.ofList [1; 2].
+  Definition p0 : VF.Package.t := (0, 0).
+  Definition inst (psi : VF.Formula) : VF.AsReduction.Inst :=
+    (VF.MkInst (VF.PackageSet.singleton p0)
+       (VF.DependencyRel.singleton (p0, psi)) dom p0, 0).
+  Definition I1 := inst (VF.FVarCmp false OpLe 2).
+  Definition I2 := inst (VF.FDisj (VF.FVarCmp false OpEq 1)
+                           (VF.FVarCmp false OpEq 2)).
+
+  (* x <= 2 over {1, 2} stays one comparison, x >= 1. *)
+  Example I1_normalForm :
+    VF.DependencyRel.equal (VF.inst_deps (fst (normalFormR I1)))
+      (VF.DependencyRel.singleton (p0, VF.FVarCmp false OpGe 1)) = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* x = 2 over {1, 2} is read back as x <> 1: the first comparison, in
+     the order of cands, with the same values. *)
+  Example I2_normalForm :
+    VF.DependencyRel.equal (VF.inst_deps (fst (normalFormR I2)))
+      (VF.DependencyRel.singleton
+         (p0, VF.FDisj (VF.FVarCmp false OpEq 1)
+                (VF.FVarCmp false OpNe 1))) = true.
+  Proof. vm_compute; reflexivity. Qed.
+End VariantExamples.
