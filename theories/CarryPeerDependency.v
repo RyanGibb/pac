@@ -3,7 +3,7 @@ From PackageCalculus Require Import Prelude Core Concurrent PeerDependency.
 
 Module UnitComp <: ComparableType.
   Definition t := unit.
-  Definition compare (_ _ : unit) : comparison := Eq.
+  Definition compare (_ _ : t) : comparison := Eq.
   Lemma compare_eq_iff : forall x y, compare x y = Eq <-> x = y.
   Proof. intros [] []; split; reflexivity. Qed.
   Lemma compare_antisym : forall x y, compare y x = CompOpp (compare x y).
@@ -15,58 +15,83 @@ End UnitComp.
 Module UnitOT := UOTFromCompare UnitComp.
 
 (* The carrying variant, for Peer Dependency.  The lift goes into Peer
-   Dependency over wider names and versions, which name every core
-   package.  A granular package (Granular n w, y) is (inl n, inl (w, y)):
-   one name for every granularity class of n, as an original name is, with
-   the class carried in the version, where W's granularity reads it.  An
-   intermediate (Intermediate n v m, y) is (inr (n, v, m), inr y), and all
-   its versions share one granularity class, so at most one is chosen, as
-   in the core.  Decode and encode are the reduction's own on the
-   dependencies the lift recognises, and the identity on everything it
-   carries. *)
-Module CarryPeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
+   Dependency over wider names and versions.  A name is an original name
+   (inl) or a core name (inr); a version is an original version with its
+   granularity (inl), or a core version (inr).  A granular core package
+   (Granular n w, Orig v) has two readings: the original package
+   (inl n, inl (v, w)), or itself; every other core package has one,
+   itself.  So two granularity classes of one name, carried, are two
+   names in W.  Decode reads a granular package as original where the
+   lift's instance has that original package, and drops the intermediates
+   of the dependencies it recognises: the reduction's decode there, and
+   the identity on everything it carries.  Encode is the reduction's
+   encode on recognised dependencies, and the identity elsewhere. *)
+Module CarryPeerDependency (N V G : UsualOrderedType).
   Module PD := PeerDependency N V G.
   Import PD.Reduction.
   Module C := PD.Reduction.Reduced.
-  Module NW := SumUOT N PD.Concurrent.Reduction.IntermediateName.
-  Module GV := PairUOT G PD.Concurrent.Reduction.VersionOT.
-  Module VW := SumUOT GV PD.Concurrent.Reduction.VersionOT.
+  Module VG := PairUOT V G.
+  Module NW := SumUOT N PD.Concurrent.Reduction.NameOT.
+  Module VW := SumUOT VG PD.Concurrent.Reduction.VersionOT.
   Module GW := SumUOT G UnitOT.
   Module W := PeerDependency NW VW GW.
-  Module NEq := UOTEqb N.
-  Module VEq := UOTEqb V.
+  Module NEqb := UOTEqb N.
+  Module VEqb := UOTEqb V.
 
-  Definition gW (x : VW.t) : GW.t :=
-    match x with inl (w, _) => inl w | inr _ => inr tt end.
+  (* A carried name has one granularity, so it has at most one version in
+     a resolution, as a core name does. *)
+  Definition granW (y : VW.t) : GW.t :=
+    match y with inl (_, w) => inl w | inr _ => inr tt end.
 
-  (* A partial bijection: toCore is defined exactly on the W packages
-     whose version has the kind of their name. *)
+  Definition fromCore (q : C.Package.t) : W.Package.t :=
+    (inr (fst q), inr (snd q)).
+
+  Definition origW (n : N.t) (v : V.t) (w : G.t) : W.Package.t :=
+    (inl n, inl (v, w)).
+
+  (* Mixed packages, an original name with a core version or the reverse,
+     have no core package. *)
   Definition toCore (p : W.Package.t) : option C.Package.t :=
     match p with
-    | (inl n, inl (w, y)) => Some (Name.Granular n w, y)
-    | (inr (n, (v, m)), inr y) => Some (Name.Intermediate n v m, y)
+    | (inl n, inl (v, w)) => Some (Name.Granular n w, Version.Orig v)
+    | (inr k, inr y) => Some (k, y)
     | _ => None
     end.
 
-  Definition fromCore (q : C.Package.t) : W.Package.t :=
-    match q with
-    | (Name.Granular n w, y) => (inl n, inl (w, y))
-    | (Name.Intermediate n v m, y) => (inr (n, (v, m)), inr y)
-    end.
-
   Lemma toCore_fromCore : forall q, toCore (fromCore q) = Some q.
-  Proof. intros [[n w | n v m] y]; reflexivity. Qed.
+  Proof. intros [k y]; reflexivity. Qed.
 
-  Lemma fromCore_toCore : forall p q, toCore p = Some q -> fromCore q = p.
+  Lemma toCore_origW : forall n v w,
+      toCore (origW n v w) = Some (Name.Granular n w, Version.Orig v).
+  Proof. reflexivity. Qed.
+
+  Lemma fromCore_injective : forall q q', fromCore q = fromCore q' -> q = q'.
   Proof.
-    intros [[n | [n [v m]]] [[w y] | y]] q H; cbn [toCore] in H;
-      try discriminate H; injection H as <-; reflexivity.
+    intros [k y] [k' y'] E; unfold fromCore in E; cbn [fst snd] in E.
+    injection E as -> ->; reflexivity.
   Qed.
 
-  (* An instance of Peer Dependency, read in the wider names: a version
-     carries its granularity class, and W's granularity is gW. *)
+  Lemma origW_injective : forall n v w n' v' w',
+      origW n v w = origW n' v' w' -> n = n' /\ v = v' /\ w = w'.
+  Proof. intros; unfold origW in *; injection H; auto. Qed.
+
+  Lemma origW_fromCore : forall n v w q, origW n v w <> fromCore q.
+  Proof. intros n v w q E; discriminate E. Qed.
+
+  (* toCore's preimages: the carried reading, and for a granular package
+     with an original version, the original one. *)
+  Lemma toCore_some : forall p q, toCore p = Some q ->
+      p = fromCore q \/
+      exists n v w, p = origW n v w /\
+        q = (Name.Granular n w, Version.Orig v).
+  Proof.
+    intros [[n | k] [[v w] | y]] q E; cbn [toCore] in E; try discriminate E;
+      injection E as <-; [right; exists n, v, w; auto | left; reflexivity].
+  Qed.
+
+  (* An instance of Peer Dependency, read in the wider names. *)
   Definition embedPkgW (g : V.t -> G.t) (p : PD.Package.t) : W.Package.t :=
-    (inl (fst p), inl (g (snd p), Version.Orig (snd p))).
+    origW (fst p) (snd p) (g (snd p)).
 
   Module SOp := SetOps PD.Package W.Package PD.PackageSet W.PackageSet.
   Module SOv := SetOps V VW PD.VSet W.VSet.
@@ -77,121 +102,144 @@ Module CarryPeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
   Module SOr := SetOps PD.ParentElt W.ParentElt PD.ParentRel W.ParentRel.
 
   Definition embedVSW (g : V.t -> G.t) (vs : PD.VSet.t) : W.VSet.t :=
-    SOv.map (fun u => inl (g u, Version.Orig u)) vs.
+    SOv.map (fun u => inl (u, g u)) vs.
+
+  Definition embedDepW (g : V.t -> G.t) (e : PD.Source.DependencyElt.t) :
+      W.Source.DependencyElt.t :=
+    (embedPkgW g (fst e), (inl (fst (snd e)), embedVSW g (snd (snd e)))).
+
+  Definition embedPeerW (g : V.t -> G.t) (e : PD.PeerDependencyElt.t) :
+      W.PeerDependencyElt.t :=
+    (embedPkgW g (fst e), (inl (fst (snd e)), embedVSW g (snd (snd e)))).
 
   Definition embedW (I : PD.Inst) : W.Inst :=
-    let g := PD.inst_gran I in
-    W.MkInst (SOp.map (embedPkgW g) (PD.inst_real I))
-      (SOd.map (fun '(p, (m, vs)) => (embedPkgW g p, (inl m, embedVSW g vs)))
-         (PD.inst_deps I))
-      (SOt.map (fun '(p, (m, ws)) => (embedPkgW g p, (inl m, embedVSW g ws)))
-         (PD.inst_peers I))
-      gW (embedPkgW g (PD.inst_root I)).
+    W.MkInst (SOp.map (embedPkgW (PD.inst_gran I)) (PD.inst_real I))
+      (SOd.map (embedDepW (PD.inst_gran I)) (PD.inst_deps I))
+      (SOt.map (embedPeerW (PD.inst_gran I)) (PD.inst_peers I))
+      granW (embedPkgW (PD.inst_gran I) (PD.inst_root I)).
 
-  Definition embedResW (g : V.t -> G.t) (Sp : PD.AsReduction.Resolution) :
-      W.AsReduction.Resolution :=
-    (SOp.map (embedPkgW g) (fst Sp),
-     SOr.map (fun '(q, p) => (embedPkgW g q, embedPkgW g p)) (snd Sp)).
+  Definition embedSetW (g : V.t -> G.t) (S : PD.PackageSet.t) :
+      W.PackageSet.t :=
+    SOp.map (embedPkgW g) S.
 
-  (* The dependencies the lift recognises: from a granular package at an
-     original version to a granular name.  The reduction makes each of
-     them an intermediate, named by the source and the target name. *)
-  Definition recognisedInt (J : W.Inst) (a : N.t) (b : V.t) (c : N.t) :
+  Definition embedParW (g : V.t -> G.t) (pi : PD.ParentRel.t) :
+      W.ParentRel.t :=
+    SOr.map (fun c => (embedPkgW g (fst c), embedPkgW g (snd c))) pi.
+
+  (* A dependency J recognises: from an original package on an original
+     name, with no core version in its set.  The reduction gives it
+     intermediates.  A core version, which no original name has, marks a
+     dependency J carries. *)
+  Definition unmarked (vs : W.VSet.t) : bool :=
+    W.VSet.for_all (fun y => match y with inl _ => true | inr _ => false end)
+      vs.
+
+  Definition recSrc (e : W.Source.DependencyElt.t) :
+      option (N.t * V.t * N.t) :=
+    match e with
+    | ((inl n, inl (v, _)), (inl m, vs)) =>
+        if unmarked vs then Some (n, v, m) else None
+    | _ => None
+    end.
+
+  Definition recognisedInt (J : W.Inst) (n : N.t) (v : V.t) (m : N.t) :
       bool :=
-    W.Source.DependencyRel.exists_ (fun '(p, (nm, _)) =>
-        match p, nm with
-        | (inl n, inl (_, Version.Orig v)), inl m =>
-            NEq.eqb n a && VEq.eqb v b && NEq.eqb m c
-        | _, _ => false
+    W.Source.DependencyRel.exists_ (fun e =>
+        match recSrc e with
+        | Some (n', v', m') =>
+            NEqb.eqb n n' && VEqb.eqb v v' && NEqb.eqb m m'
+        | None => false
         end) (W.inst_deps J).
 
-  Module SOwc := SetOps W.Package C.Package W.PackageSet C.PackageSet.
+  Module SOe := SetOps W.Package C.Package W.PackageSet C.PackageSet.
   Module SOdc := SetOps W.Source.DependencyElt C.Package
     W.Source.DependencyRel C.PackageSet.
   Module SOvc := SetOps VW C.Package W.VSet C.PackageSet.
 
   (* The reduction's encode on recognised dependencies: a chosen child
-     brings the intermediate.  Every chosen package maps to itself. *)
-  Definition encodeW (J : W.Inst) (Sp : W.AsReduction.Resolution) :
+     brings its intermediate.  Every package maps by toCore. *)
+  Definition intermediatesW (S : W.PackageSet.t) (pi : W.ParentRel.t)
+      (e : W.Source.DependencyElt.t) : C.PackageSet.t :=
+    match recSrc e with
+    | Some (n, v, m) =>
+        if W.PackageSet.mem (fst e) S then
+          SOvc.filterMap (fun y =>
+              match y with
+              | inl (u, _) =>
+                  if W.PackageSet.mem (inl m, y) S &&
+                     W.ParentRel.mem ((inl m, y), fst e) pi
+                  then Some (Name.Intermediate n v m, Version.Orig u)
+                  else None
+              | inr _ => None
+              end) (snd (snd e))
+        else C.PackageSet.empty
+    | None => C.PackageSet.empty
+    end.
+
+  Definition encodeW (J : W.Inst) (S : W.PackageSet.t) (pi : W.ParentRel.t) :
       C.PackageSet.t :=
-    let S := fst Sp in
-    let pi := snd Sp in
-    C.PackageSet.union (SOwc.filterMap toCore S)
-      (SOdc.unionMap (fun '(p, (nm, vs)) =>
-          match p, nm with
-          | (inl n, inl (_, Version.Orig v)), inl m =>
-              if W.PackageSet.mem p S then
-                SOvc.filterMap (fun x =>
-                    match x with
-                    | inl (_, Version.Orig u) =>
-                        if W.PackageSet.mem (inl m, x) S &&
-                           W.ParentRel.mem ((inl m, x), p) pi
-                        then Some (Name.Intermediate n v m, Version.Orig u)
-                        else None
-                    | _ => None
-                    end) vs
-              else C.PackageSet.empty
-          | _, _ => C.PackageSet.empty
-          end) (W.inst_deps J)).
+    C.PackageSet.union (SOe.filterMap toCore S)
+      (SOdc.unionMap (intermediatesW S pi) (W.inst_deps J)).
+
+  (* The reduction's decode where J recognises: a granular package is read
+     as original when J has that original package, and the intermediates
+     of J's recognised dependencies are dropped.  Anything else is
+     carried. *)
+  Definition decodePkg (J : W.Inst) (q : C.Package.t) : option W.Package.t :=
+    match q with
+    | (Name.Granular n w, Version.Orig v) =>
+        if W.PackageSet.mem (origW n v w) (W.inst_real J)
+        then Some (origW n v w) else Some (fromCore q)
+    | (Name.Intermediate n v m, _) =>
+        if recognisedInt J n v m then None else Some (fromCore q)
+    | _ => Some (fromCore q)
+    end.
 
   Module SOcw := SetOps C.Package W.Package C.PackageSet W.PackageSet.
-  Module SOdr := SetOps W.Source.DependencyElt W.ParentElt
+  Definition decodeSetW (J : W.Inst) (S' : C.PackageSet.t) : W.PackageSet.t :=
+    SOcw.filterMap (decodePkg J) S'.
+
+  (* The parents: for a recognised dependency, read off its intermediate,
+     as the reduction's parents does; for a carried one, off the chosen
+     child. *)
+  Definition parentOK (S' : C.PackageSet.t) (S : W.PackageSet.t)
+      (e : W.Source.DependencyElt.t) (y : VW.t) : bool :=
+    W.PackageSet.mem (fst e) S &&
+    match recSrc e with
+    | Some (n, v, m) =>
+        match y with
+        | inl (u, _) =>
+            C.PackageSet.mem (Name.Intermediate n v m, Version.Orig u) S'
+        | inr _ => false
+        end
+    | None => W.PackageSet.mem (fst (snd e), y) S
+    end.
+
+  Module SOvq := SetOps VW W.ParentElt W.VSet W.ParentRel.
+  Module SOdq := SetOps W.Source.DependencyElt W.ParentElt
     W.Source.DependencyRel W.ParentRel.
-  Module SOvr := SetOps VW W.ParentElt W.VSet W.ParentRel.
 
-  (* The reduction's decode drops the intermediates of recognised
-     dependencies; every other core package maps to itself. *)
-  Definition decodePkgs (J : W.Inst) (S' : C.PackageSet.t) :
-      W.PackageSet.t :=
-    SOcw.filterMap (fun q =>
-        match q with
-        | (Name.Intermediate a b c, _) =>
-            if recognisedInt J a b c then None else Some (fromCore q)
-        | _ => Some (fromCore q)
-        end) S'.
+  Definition parentsOf (S' : C.PackageSet.t) (S : W.PackageSet.t)
+      (e : W.Source.DependencyElt.t) : W.ParentRel.t :=
+    SOvq.filterMap (fun y =>
+        if parentOK S' S e y then Some ((fst (snd e), y), fst e) else None)
+      (snd (snd e)).
 
-  (* A recognised dependency's parent is read off its intermediate, as the
-     reduction's parents does; a carried one's, off the chosen packages. *)
-  Definition decodeParents (J : W.Inst) (S' : C.PackageSet.t) :
-      W.ParentRel.t :=
-    let S := decodePkgs J S' in
-    SOdr.unionMap (fun '(p, (nm, vs)) =>
-        match p, nm with
-        | (inl n, inl (w, Version.Orig v)), inl m =>
-            SOvr.filterMap (fun x =>
-                match x with
-                | inl (_, Version.Orig u) =>
-                    if C.PackageSet.mem (Name.Granular n w, Version.Orig v)
-                         S' &&
-                       C.PackageSet.mem
-                         (Name.Intermediate n v m, Version.Orig u) S'
-                    then Some ((inl m, x), p) else None
-                | _ => None
-                end) vs
-        | _, _ =>
-            SOvr.filterMap (fun x =>
-                if W.PackageSet.mem (nm, x) S && W.PackageSet.mem p S
-                then Some ((nm, x), p) else None) vs
-        end) (W.inst_deps J).
-
-  Definition decodeW (J : W.Inst) (S' : C.PackageSet.t) :
-      W.AsReduction.Resolution :=
-    (decodePkgs J S', decodeParents J S').
+  Definition decodeParW (J : W.Inst) (S' : C.PackageSet.t) : W.ParentRel.t :=
+    SOdq.unionMap (parentsOf S' (decodeSetW J S')) (W.inst_deps J).
 
   Definition Sound (J : W.Inst) (I' : C.Inst) : Prop :=
-    forall Sp, W.AsReduction.IsResolution J Sp ->
-      C.IsResolution I' (encodeW J Sp).
+    forall S pi, W.IsResolution J S pi -> C.IsResolution I' (encodeW J S pi).
   Definition Complete (J : W.Inst) (I' : C.Inst) : Prop :=
     forall S', C.IsResolution I' S' ->
-      W.AsReduction.IsResolution J (decodeW J S').
+      W.IsResolution J (decodeSetW J S') (decodeParW J S').
 
-  (* The lift input, read in the wider names. *)
-  Definition liftInputW (x : PD.AsLift.LiftInput) : W.AsLift.LiftInput :=
-    (gW, embedPkgW (fst x) (snd x)).
-
+  (* The lift input is a granularity and a root; in the wider names the
+     granularity is in the versions, so only the root's reading uses it. *)
   Definition Liftable (x : PD.AsLift.LiftInput) (I' : C.Inst) : Prop :=
-    exists J, W.AsLift.liftInput J = liftInputW x /\ Sound J I' /\
-      Complete J I'.
+    exists J, W.inst_gran J = granW /\
+      W.inst_root J = embedPkgW (fst x) (snd x) /\
+      Sound J I' /\ Complete J I'.
 
   Module Type IsCarryingLift.
     Parameter lift : PD.AsLift.LiftInput -> C.Inst -> W.Inst.
@@ -210,176 +258,249 @@ Module CarryPeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         Sound (lift x I') I' /\ Complete (lift x I') I'.
   End IsCarryingLift.
 
-  (* The codec on the reduction's output: at the embedded normal form,
-     encodeW and decodeW are the reduction's encode and decode at I. *)
-  Lemma embedPkgW_inj : forall g a b, embedPkgW g a = embedPkgW g b -> a = b.
+  (* The codec on the reduction's output, at the embedded normal form. *)
+  Lemma embedPkgW_injective : forall g p q,
+      embedPkgW g p = embedPkgW g q -> p = q.
   Proof.
-    intros g [n v] [n' v'] H; unfold embedPkgW in H; cbn [fst snd] in H.
-    injection H as -> _ ->; reflexivity.
+    intros g [n v] [n' v'] E; unfold embedPkgW, origW in E;
+      cbn [fst snd] in E; injection E as -> ->; reflexivity.
   Qed.
 
-  Lemma mem_embedPkgW : forall g S a,
-      W.PackageSet.In (embedPkgW g a) (SOp.map (embedPkgW g) S) <->
-      PD.PackageSet.In a S.
-  Proof. intros g S a; apply SOp.mem_map_inj, embedPkgW_inj. Qed.
+  Lemma mem_embedSetW : forall g S p,
+      W.PackageSet.In p (embedSetW g S) <->
+      exists q, PD.PackageSet.In q S /\ p = embedPkgW g q.
+  Proof. intros; apply SOp.mem_map. Qed.
 
-  Lemma mem_embedVSW : forall g vs x,
-      W.VSet.In x (embedVSW g vs) <->
-      exists u, PD.VSet.In u vs /\ x = inl (g u, Version.Orig u).
-  Proof. intros g vs x; unfold embedVSW; apply SOv.mem_map. Qed.
+  Lemma embedPkgW_in : forall g S q,
+      W.PackageSet.In (embedPkgW g q) (embedSetW g S) <->
+      PD.PackageSet.In q S.
+  Proof.
+    intros g S q; apply SOp.mem_map_inj; apply embedPkgW_injective.
+  Qed.
 
-  Lemma mem_embedParents : forall g pi a b,
-      W.ParentRel.In (embedPkgW g a, embedPkgW g b)
-        (SOr.map (fun '(q, p) => (embedPkgW g q, embedPkgW g p)) pi) <->
+  Lemma embedParW_in : forall g pi a b,
+      W.ParentRel.In (embedPkgW g a, embedPkgW g b) (embedParW g pi) <->
       PD.ParentRel.In (a, b) pi.
   Proof.
-    intros g pi a b; rewrite SOr.mem_map; split.
-    - intros [[q p] [H E]]; cbn beta iota in E.
-      pose proof (embedPkgW_inj _ _ _ (f_equal fst E)) as Eq.
-      pose proof (embedPkgW_inj _ _ _ (f_equal snd E)) as Ep.
-      subst; exact H.
+    intros g pi a b; unfold embedParW; rewrite SOr.mem_map; split.
+    - intros [[a' b'] [H E]]; cbn [fst snd] in E.
+      pose proof (embedPkgW_injective _ _ _ (f_equal fst E)) as Ea.
+      pose proof (embedPkgW_injective _ _ _ (f_equal snd E)) as Eb.
+      cbn [fst snd] in Ea, Eb; subst; exact H.
     - intro H; exists (a, b); split; [exact H | reflexivity].
   Qed.
 
-  Definition embedDep (g : V.t -> G.t) (d : PD.Source.DependencyElt.t) :
-      W.Source.DependencyElt.t :=
-    let '(p, (m, vs)) := d in (embedPkgW g p, (inl m, embedVSW g vs)).
-
-  Lemma deps_embedW_nf : forall I,
-      W.inst_deps (embedW (PD.AsLift.normalForm I)) =
-      SOd.map (embedDep (PD.inst_gran I)) (PD.inst_deps I).
-  Proof. intro I; reflexivity. Qed.
-
-  Theorem encodeW_embedW : forall I Sp,
-      encodeW (embedW (PD.AsLift.normalForm I))
-        (embedResW (PD.inst_gran I) Sp) = PD.AsReduction.encode I Sp.
+  Lemma mem_embedParW : forall g pi c,
+      W.ParentRel.In c (embedParW g pi) <->
+      exists a b, PD.ParentRel.In (a, b) pi /\
+        c = (embedPkgW g a, embedPkgW g b).
   Proof.
-    intros I [S pi]; set (g := PD.inst_gran I).
-    apply C.PackageSet.ext; intro q.
-    unfold PD.AsReduction.encode; cbn [fst snd].
-    rewrite mem_coreResolution; fold g.
-    unfold encodeW; rewrite deps_embedW_nf; fold g.
-    unfold embedResW; cbn [fst snd].
-    rewrite C.PackageSet.union_spec, SOwc.mem_filterMap, SOdc.mem_unionMap.
-    split.
-    - intros [[p [Hp Ht]] | [e [He Hq]]].
-      + apply SOp.mem_map in Hp; destruct Hp as [[n v] [Ha ->]].
-        cbn [toCore embedPkgW fst snd] in Ht; injection Ht as <-.
-        apply CoreGranular; exact Ha.
-      + apply SOd.mem_map in He; destruct He as [[[n v] [m vs]] [Hd ->]].
-        cbn [embedDep embedPkgW fst snd] in Hq.
-        match type of Hq with
-        | context [if W.PackageSet.mem ?a ?b then _ else _] =>
-            destruct (W.PackageSet.mem a b) eqn:Hn
-        end; [| destruct (C.PackageSet.empty_spec Hq)].
-        apply SOvc.mem_filterMap in Hq; destruct Hq as [x [Hx Hf]].
-        apply mem_embedVSW in Hx; destruct Hx as [u [Hu ->]].
-        cbn iota in Hf.
-        match type of Hf with
-        | context [if ?c then _ else _] => destruct c eqn:Hb
-        end; [| discriminate Hf].
-        injection Hf as <-.
-        apply andb_true_iff in Hb; destruct Hb as [Hm Hpi].
-        rewrite W.PackageSet.mem_spec in Hn, Hm.
-        rewrite W.ParentRel.mem_spec in Hpi.
-        change (inl n, inl (g v, Version.Orig v)) with (embedPkgW g (n, v))
-          in Hn, Hpi.
-        change (inl m, inl (g u, Version.Orig u)) with (embedPkgW g (m, u))
-          in Hm, Hpi.
-        rewrite mem_embedPkgW in Hn, Hm; rewrite mem_embedParents in Hpi.
-        exact (CoreIntermediate _ _ _ _ n v m vs u Hd Hn Hm Hu Hpi).
-    - destruct 1 as [n v Hn | n v m vs u Hd Hn Hm Hu Hpi].
-      + left; exists (embedPkgW g (n, v)); split; [| reflexivity].
-        apply mem_embedPkgW; exact Hn.
-      + right; exists (embedDep g ((n, v), (m, vs))); split;
-          [apply SOd.mem_map; exists ((n, v), (m, vs)); auto |].
-        cbn [embedDep embedPkgW fst snd].
-        change (inl n, inl (g v, Version.Orig v)) with (embedPkgW g (n, v)).
-        rewrite (proj2 (W.PackageSet.mem_spec _ _)
-                   (proj2 (mem_embedPkgW g S (n, v)) Hn)).
-        apply SOvc.mem_filterMap; exists (inl (g u, Version.Orig u)).
-        split; [apply mem_embedVSW; exists u; auto |].
-        cbn beta iota.
-        change (inl m, inl (g u, Version.Orig u)) with (embedPkgW g (m, u)).
-        rewrite (proj2 (W.PackageSet.mem_spec _ _)
-                   (proj2 (mem_embedPkgW g S (m, u)) Hm)).
-        match goal with
-        | |- context [W.ParentRel.mem ?a ?b] =>
-            replace (W.ParentRel.mem a b) with true
-        end; [reflexivity |].
-        symmetry; apply W.ParentRel.mem_spec.
-        exact (proj2 (mem_embedParents g pi (m, u) (n, v)) Hpi).
+    intros g pi c; unfold embedParW; rewrite SOr.mem_map; split.
+    - intros [[a b] [H ->]]; exists a, b; auto.
+    - intros [a [b [H ->]]]; exists (a, b); auto.
   Qed.
 
-  Lemma recognisedInt_embedW_nf : forall I n v m vs,
-      PD.Source.DependencyRel.In ((n, v), (m, vs)) (PD.inst_deps I) ->
-      recognisedInt (embedW (PD.AsLift.normalForm I)) n v m = true.
+  Lemma mem_embedVSW : forall g vs y,
+      W.VSet.In y (embedVSW g vs) <->
+      exists u, PD.VSet.In u vs /\ y = inl (u, g u).
+  Proof. intros; apply SOv.mem_map. Qed.
+
+  Lemma unmarked_embedVSW : forall g vs, unmarked (embedVSW g vs) = true.
   Proof.
-    intros I n v m vs Hd; unfold recognisedInt; rewrite deps_embedW_nf.
-    apply W.Source.DependencyRel.exists_spec'.
-    exists (embedDep (PD.inst_gran I) ((n, v), (m, vs))); split;
-      [apply SOd.mem_map; exists ((n, v), (m, vs)); auto |].
-    cbn [embedDep embedPkgW fst snd].
-    rewrite !NEq.eqb_refl, VEq.eqb_refl; reflexivity.
+    intros g vs; apply W.VSet.for_all_spec'; intros y Hy.
+    apply mem_embedVSW in Hy; destruct Hy as [u [_ ->]]; reflexivity.
+  Qed.
+
+  Lemma recSrc_embedDepW : forall g n v m vs,
+      recSrc (embedDepW g ((n, v), (m, vs))) = Some (n, v, m).
+  Proof.
+    intros g n v m vs; unfold recSrc, embedDepW, embedPkgW, origW.
+    cbn [fst snd]; rewrite unmarked_embedVSW; reflexivity.
+  Qed.
+
+  Lemma mem_embedW_deps : forall I e,
+      W.Source.DependencyRel.In e (W.inst_deps (embedW I)) <->
+      exists d, PD.Source.DependencyRel.In d (PD.inst_deps I) /\
+        e = embedDepW (PD.inst_gran I) d.
+  Proof. intros; apply SOd.mem_map. Qed.
+
+  Lemma mem_real_embedW : forall I n v w,
+      W.PackageSet.In (origW n v w) (W.inst_real (embedW I)) <->
+      PD.PackageSet.In (n, v) (PD.inst_real I) /\ w = PD.inst_gran I v.
+  Proof.
+    intros I n v w; cbn [embedW W.inst_real]; rewrite SOp.mem_map; split.
+    - intros [[n' v'] [H E]]; unfold embedPkgW, origW in E;
+        cbn [fst snd] in E; injection E as -> -> ->; auto.
+    - intros [H ->]; exists (n, v); auto.
+  Qed.
+
+  Lemma recognisedInt_embedW : forall I n v m,
+      recognisedInt (embedW I) n v m = true <->
+      exists vs, PD.Source.DependencyRel.In ((n, v), (m, vs))
+                   (PD.inst_deps I).
+  Proof.
+    intros I n v m; unfold recognisedInt;
+      rewrite W.Source.DependencyRel.exists_spec'; split.
+    - intros [e [He Hb]]; apply mem_embedW_deps in He.
+      destruct He as [[[n' v'] [m' vs]] [Hd ->]].
+      rewrite recSrc_embedDepW in Hb.
+      rewrite !andb_true_iff, !NEqb.eqb_true_iff, VEqb.eqb_true_iff in Hb.
+      destruct Hb as [[-> ->] ->]; exists vs; exact Hd.
+    - intros [vs Hd].
+      exists (embedDepW (PD.inst_gran I) ((n, v), (m, vs))); split;
+        [apply mem_embedW_deps; exists ((n, v), (m, vs)); auto |].
+      rewrite recSrc_embedDepW, !NEqb.eqb_refl, VEqb.eqb_refl; reflexivity.
+  Qed.
+
+  (* The normal form keeps the dependencies and the granularity, which are
+     all that encode and decode read. *)
+  Theorem encodeW_embedW : forall I S pi,
+      encodeW (embedW (PD.AsLift.normalForm I))
+        (embedSetW (PD.inst_gran I) S) (embedParW (PD.inst_gran I) pi) =
+      coreResolution I S pi.
+  Proof.
+    intros I S pi; set (I0 := PD.AsLift.normalForm I).
+    change (PD.inst_gran I) with (PD.inst_gran I0).
+    change (coreResolution I S pi) with (coreResolution I0 S pi).
+    clearbody I0; clear I; rename I0 into I.
+    set (g := PD.inst_gran I).
+    apply C.PackageSet.ext; intro q; unfold encodeW.
+    rewrite C.PackageSet.union_spec, SOe.mem_filterMap, SOdc.mem_unionMap,
+      mem_coreResolution; split.
+    - intros [[p [Hp Ht]] | [e [He Hq]]].
+      + apply mem_embedSetW in Hp; destruct Hp as [[n v] [Hp ->]].
+        unfold embedPkgW, origW in Ht; cbn [fst snd toCore] in Ht.
+        injection Ht as <-; apply CoreGranular; exact Hp.
+      + apply mem_embedW_deps in He.
+        destruct He as [[[n v] [m vs]] [Hd ->]].
+        unfold intermediatesW in Hq; rewrite recSrc_embedDepW in Hq.
+        cbn [embedDepW fst snd] in Hq; fold g in Hq.
+        destruct (W.PackageSet.mem (embedPkgW g (n, v))
+                    (embedSetW g S)) eqn:Hm;
+          [| destruct (SOvc.empty_in _ Hq)].
+        apply SOvc.mem_filterMap in Hq.
+        destruct Hq as [y [Hy Hf]]; apply mem_embedVSW in Hy.
+        destruct Hy as [u [Hu ->]]; cbv beta iota in Hf.
+        match type of Hf with
+        | (if ?b then _ else _) = _ => destruct b eqn:Hb; [| discriminate Hf]
+        end.
+        injection Hf as <-.
+        rewrite andb_true_iff, W.PackageSet.mem_spec, W.ParentRel.mem_spec
+          in Hb.
+        destruct Hb as [Hmu Hpi].
+        change (inl m, inl (u, g u)) with (embedPkgW g (m, u)) in Hmu, Hpi.
+        apply W.PackageSet.mem_spec, embedPkgW_in in Hm.
+        apply embedPkgW_in in Hmu; apply embedParW_in in Hpi.
+        exact (CoreIntermediate S pi (PD.inst_deps I) g n v m vs u
+                 Hd Hm Hmu Hu Hpi).
+    - intros [n v Hp | n v m vs u Hd Hnv Hmu Hu Hpi].
+      + left; exists (embedPkgW g (n, v)); split;
+          [apply embedPkgW_in; exact Hp | reflexivity].
+      + right; exists (embedDepW g ((n, v), (m, vs))); split;
+          [apply mem_embedW_deps; exists ((n, v), (m, vs)); auto |].
+        unfold intermediatesW; rewrite recSrc_embedDepW.
+        cbn [embedDepW fst snd]; fold g.
+        rewrite (proj2 (W.PackageSet.mem_spec _ _)
+                   (proj2 (embedPkgW_in _ _ _) Hnv)).
+        apply SOvc.mem_filterMap; exists (inl (u, g u)); split;
+          [apply mem_embedVSW; exists u; auto |].
+        cbv beta iota.
+        change (inl m, inl (u, g u)) with (embedPkgW g (m, u)).
+        rewrite (proj2 (W.PackageSet.mem_spec _ _)
+                   (proj2 (embedPkgW_in _ _ _) Hmu)),
+          (proj2 (W.ParentRel.mem_spec _ _)
+             (proj2 (embedParW_in _ _ _ _) Hpi)).
+        reflexivity.
+  Qed.
+
+  Lemma decodeSetW_embedW : forall I S',
+      C.PackageSet.Subset S' (C.inst_real (reduce I)) ->
+      decodeSetW (embedW (PD.AsLift.normalForm I)) S' =
+      embedSetW (PD.inst_gran I)
+        (PD.Concurrent.Reduction.concurrentResolution (PD.inst_gran I) S').
+  Proof.
+    intros I S' Hsub.
+    apply W.PackageSet.ext; intro p; unfold decodeSetW.
+    rewrite SOcw.mem_filterMap, mem_embedSetW; split.
+    - intros [q [Hq Hd]]; pose proof (Hsub _ Hq) as Hr.
+      unfold reduce in Hr; cbn [C.inst_real] in Hr.
+      apply mem_reduceReal in Hr.
+      destruct Hr as [n v Hnv | n v m vs u Hd' Hu
+                     | n v m vs o us u ws w Hd' Hdo Hu Hth Hw].
+      + cbn [decodePkg] in Hd.
+        match type of Hd with
+        | context [W.PackageSet.mem ?a ?b] =>
+            replace (W.PackageSet.mem a b) with true in Hd
+        end;
+          [| symmetry; apply W.PackageSet.mem_spec, mem_real_embedW;
+             split; [exact Hnv | reflexivity]].
+        injection Hd as <-; exists (n, v); split; [| reflexivity].
+        apply PD.Concurrent.Reduction.mem_concurrentResolution; exact Hq.
+      + cbn [decodePkg] in Hd.
+        rewrite (proj2 (recognisedInt_embedW (PD.AsLift.normalForm I) n v m)
+                   (ex_intro _ vs Hd')) in Hd.
+        discriminate Hd.
+      + cbn [decodePkg] in Hd.
+        rewrite (proj2 (recognisedInt_embedW (PD.AsLift.normalForm I) n v m)
+                   (ex_intro _ vs Hd')) in Hd.
+        discriminate Hd.
+    - intros [[n v] [Hc ->]].
+      apply PD.Concurrent.Reduction.mem_concurrentResolution in Hc.
+      exists (PD.Concurrent.Reduction.embedPkg (PD.inst_gran I) (n, v));
+        split; [exact Hc |].
+      pose proof (embedPkg_mem_reduceReal I (n, v) (Hsub _ Hc)) as Hr.
+      unfold PD.Concurrent.Reduction.embedPkg; cbn [fst snd decodePkg].
+      match goal with
+      | |- context [W.PackageSet.mem ?a ?b] =>
+          replace (W.PackageSet.mem a b) with true
+      end;
+        [reflexivity | symmetry; apply W.PackageSet.mem_spec, mem_real_embedW;
+                       split; [exact Hr | reflexivity]].
   Qed.
 
   Theorem decodeW_embedW : forall I S',
-      C.PackageSet.Subset S' (C.inst_real (PD.AsReduction.reduce I)) ->
-      decodeW (embedW (PD.AsLift.normalForm I)) S' =
-      embedResW (PD.inst_gran I) (PD.AsReduction.decode I S').
+      C.PackageSet.Subset S' (C.inst_real (reduce I)) ->
+      decodeSetW (embedW (PD.AsLift.normalForm I)) S' =
+        embedSetW (PD.inst_gran I)
+          (PD.Concurrent.Reduction.concurrentResolution (PD.inst_gran I) S')
+      /\
+      decodeParW (embedW (PD.AsLift.normalForm I)) S' =
+        embedParW (PD.inst_gran I) (parents I S').
   Proof.
-    intros I S' Hsub; set (g := PD.inst_gran I).
-    unfold decodeW, embedResW, PD.AsReduction.decode; cbn [fst snd]; fold g.
-    f_equal.
-    - apply W.PackageSet.ext; intro p.
-      unfold decodePkgs; rewrite SOcw.mem_filterMap, SOp.mem_map.
-      split.
-      + intros [q [Hq Hf]].
-        pose proof (Hsub q Hq) as Hr; apply mem_reduceReal in Hr.
-        destruct Hr as [n v Hp | n v m vs u Hd Hu
-                       | n v m vs o us u ws w Hd Hdo Hu Hth Hw].
-        * cbn [fromCore] in Hf; injection Hf as <-.
-          exists (n, v); split; [| reflexivity].
-          apply PD.Concurrent.Reduction.mem_concurrentResolution; exact Hq.
-        * rewrite (recognisedInt_embedW_nf I n v m vs Hd) in Hf.
-          discriminate Hf.
-        * rewrite (recognisedInt_embedW_nf I n v m vs Hd) in Hf.
-          discriminate Hf.
-      + intros [[n v] [Ha ->]].
-        apply PD.Concurrent.Reduction.mem_concurrentResolution in Ha.
-        exists (PD.Concurrent.Reduction.embedPkg g (n, v)); split;
-          [exact Ha | reflexivity].
-    - apply W.ParentRel.ext; intros [c p].
-      unfold decodeParents; rewrite deps_embedW_nf; fold g.
-      rewrite SOdr.mem_unionMap, SOr.mem_map.
-      split.
-      + intros [e [He Hcp]].
-        apply SOd.mem_map in He; destruct He as [[[n v] [m vs]] [Hd ->]].
-        cbn [embedDep embedPkgW fst snd] in Hcp.
-        apply SOvr.mem_filterMap in Hcp; destruct Hcp as [x [Hx Hf]].
-        apply mem_embedVSW in Hx; destruct Hx as [u [Hu ->]].
-        cbn iota in Hf.
-        match type of Hf with
-        | context [if ?c then _ else _] => destruct c eqn:Hb
-        end; [| discriminate Hf].
-        injection Hf as <- <-.
-        apply andb_true_iff in Hb; destruct Hb as [Hn Hi].
-        rewrite C.PackageSet.mem_spec in Hn, Hi.
-        exists ((m, u), (n, v)); split; [| reflexivity].
-        apply mem_parents; exists vs; auto.
-      + intros [[[m u] [n v]] [Hpi E]]; injection E as -> ->.
-        apply mem_parents in Hpi; destruct Hpi as (vs & Hd & Hu & Hn & Hi).
-        exists (embedDep g ((n, v), (m, vs))); split;
-          [apply SOd.mem_map; exists ((n, v), (m, vs)); auto |].
-        cbn [embedDep embedPkgW fst snd].
-        apply SOvr.mem_filterMap; exists (inl (g u, Version.Orig u)).
-        split; [apply mem_embedVSW; exists u; auto |].
-        cbn beta iota.
-        match goal with
-        | |- context [if ?c then _ else _] => replace c with true
-        end; [reflexivity |].
-        symmetry; apply andb_true_iff; split;
-          apply C.PackageSet.mem_spec; assumption.
+    intros I S' Hsub.
+    pose proof (decodeSetW_embedW I S' Hsub) as ES; split; [exact ES |].
+    unfold decodeParW; rewrite ES.
+    set (g := PD.inst_gran I).
+    apply W.ParentRel.ext; intros [c p].
+    rewrite SOdq.mem_unionMap, mem_embedParW; split.
+    - intros [e [He Hc]]; apply mem_embedW_deps in He.
+      destruct He as [[[n v] [m vs]] [Hd ->]].
+      unfold parentsOf in Hc; apply SOvq.mem_filterMap_if in Hc.
+      destruct Hc as [y [Hy [Hb Ec]]]; cbn [embedDepW fst snd] in Hy, Ec.
+      apply mem_embedVSW in Hy; destruct Hy as [u [Hu ->]].
+      injection Ec as -> ->.
+      unfold parentOK in Hb; rewrite recSrc_embedDepW in Hb.
+      cbn [embedDepW fst snd] in Hb.
+      rewrite andb_true_iff in Hb; destruct Hb as [Hnv Hi].
+      apply W.PackageSet.mem_spec, embedPkgW_in,
+        PD.Concurrent.Reduction.mem_concurrentResolution in Hnv.
+      apply C.PackageSet.mem_spec in Hi.
+      exists (m, u), (n, v); split; [| reflexivity].
+      apply mem_parents; exists vs; repeat split; assumption.
+    - intros [[m u] [[n v] [Hp E]]]; injection E as -> ->.
+      apply mem_parents in Hp.
+      destruct Hp as (vs & Hd & Hu & Hnv & Hmu).
+      exists (embedDepW g ((n, v), (m, vs))); split;
+        [apply mem_embedW_deps; exists ((n, v), (m, vs)); auto |].
+      unfold parentsOf; apply SOvq.mem_filterMap_if.
+      exists (inl (u, g u)); cbn [embedDepW fst snd].
+      split; [apply mem_embedVSW; exists u; auto |].
+      split; [| reflexivity].
+      unfold parentOK; rewrite recSrc_embedDepW; cbn [embedDepW fst snd].
+      rewrite andb_true_iff, W.PackageSet.mem_spec, embedPkgW_in,
+        PD.Concurrent.Reduction.mem_concurrentResolution,
+        C.PackageSet.mem_spec.
+      split; assumption.
   Qed.
 End CarryPeerDependency.
 
