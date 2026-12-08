@@ -1,4 +1,4 @@
-From Stdlib Require Import Orders OrdersEx List Bool PeanoNat MSets.
+From Stdlib Require Import Orders OrdersEx List Bool PeanoNat MSets Lia.
 From PackageCalculus Require Import Prelude Core Virtual.
 From PackageCalculus Require Signatures.
 Import ListNotations.
@@ -1907,6 +1907,983 @@ Module CarryVirtual (N V : UsualOrderedType).
         Sound (lift x I') I' /\ Complete (lift x I') I'.
     Proof. intros x I' _ H; exact (lift_correct_hyp x I' H). Qed.
   End AsCarryingLift.
+
+  (* Per-name recognition.  A name n is recognised when the edges into
+     its selectors and the edges into Orig n have the reduction's shape,
+     given which other names are recognised: a carried selector of
+     another name with an edge into Orig n must not meet a provide of n.
+     The set of recognised names is the greatest fixpoint, reached by
+     removing names from all the selector names of the instance. *)
+  Definition droppedX (rec : N.t -> bool) (D' : C.DependencyRel.t)
+      (q : C.Package.t) : bool :=
+    match q with
+    | (Name.Selector p n, _) => rec n && hasOwnb D' p n
+    | _ => false
+    end.
+
+  Definition liftProvX (rec : N.t -> bool) (D' : C.DependencyRel.t) :
+      Vt.ProvidesRel.t :=
+    Vt.ProvidesRel.filter (fun '(_, (n, _)) => rec n) (liftProv D').
+
+  Definition liftDepsX (rec : N.t -> bool) (D' : C.DependencyRel.t) :
+      W.Source.DependencyRel.t :=
+    SOcd.filterMap (fun e =>
+        match e with
+        | ((Name.Orig a, Version.Orig b), (Name.Selector p n, ws)) =>
+            if PEqb.eqb p (a, b) && rec n
+            then Some (embedPkgW p,
+                       (Name.Orig n, embedVSW (Lifting.liftVS ws)))
+            else Some (carryEdge e)
+        | (q, _) => if droppedX rec D' q then None else Some (carryEdge e)
+        end) D'.
+
+  Definition liftX (rec : N.t -> bool) (I' : C.Inst) : W.Inst :=
+    W.MkInst
+      (SOd'.filterMap (fun q =>
+          if droppedX rec (C.inst_deps I') q then None
+          else Some (fromCore q))
+         (C.inst_real I'))
+      (liftDepsX rec (C.inst_deps I'))
+      (embedProvW (liftProvX rec (C.inst_deps I')))
+      (fromCore (C.inst_root I')).
+
+  Module NS := Vt.Source.NSet.
+  Module NSP := MSetProperties.WPropertiesOn N NS.
+  Module SOdn := SetOps C.DependencyElt N C.DependencyRel NS.
+
+  Definition selNames (D' : C.DependencyRel.t) : NS.t :=
+    SOdn.filterMap (fun e =>
+        match e with
+        | (_, (Name.Selector _ n, _)) => Some n
+        | _ => None
+        end) D'.
+
+  (* What does not depend on the other names: the edges into n's
+     selectors, and the root. *)
+  Definition localb (R' : C.PackageSet.t) (D' : C.DependencyRel.t)
+      (r' : C.Package.t) (n : N.t) : bool :=
+    C.DependencyRel.for_all (fun e =>
+        match e with
+        | (_, (Name.Selector _ n', _)) =>
+            negb (NEqb.eqb n' n) || edgeOKb R' D' (liftProv D') e
+        | _ => true
+        end) D' &&
+    match r' with
+    | (Name.Selector p n', _) => negb (NEqb.eqb n' n && hasOwnb D' p n')
+    | _ => true
+    end.
+
+  (* What does: the edges into Orig n from what the lift keeps. *)
+  Definition origOKb (rec : N.t -> bool) (D' : C.DependencyRel.t)
+      (n : N.t) : bool :=
+    C.DependencyRel.for_all (fun e =>
+        match e with
+        | (q, (Name.Orig m, ws)) =>
+            negb (NEqb.eqb m n) || droppedX rec D' q ||
+            negb (provb (liftProv D') m (origVS ws))
+        | _ => true
+        end) D'.
+
+  Definition step (D' : C.DependencyRel.t) (X : NS.t) : NS.t :=
+    NS.filter (fun n => origOKb (fun m => NS.mem m X) D' n) X.
+
+  Fixpoint iter (D' : C.DependencyRel.t) (k : nat) (X : NS.t) : NS.t :=
+    match k with
+    | O => X
+    | S k' => iter D' k' (step D' X)
+    end.
+
+  Definition recSet (I' : C.Inst) : NS.t :=
+    let X0 := NS.filter
+                (localb (C.inst_real I') (C.inst_deps I') (C.inst_root I'))
+                (selNames (C.inst_deps I')) in
+    iter (C.inst_deps I') (S (NS.cardinal X0)) X0.
+
+  Definition recN (I' : C.Inst) (n : N.t) : bool := NS.mem n (recSet I').
+
+  Definition liftPN (_ : Vt.Package.t) (I' : C.Inst) : W.Inst :=
+    liftX (recN I') I'.
+
+  Definition OwnFINX (rec : N.t -> bool) (I' : C.Inst) : Prop :=
+    forall p n ws ws', rec n = true ->
+      C.PackageSet.In (embedPkg p) (C.inst_real I') ->
+      C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws))
+        (C.inst_deps I') ->
+      C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws'))
+        (C.inst_deps I') ->
+      ws = ws'.
+
+  Definition StructuralHypPN (_ : Vt.Package.t) (I' : C.Inst) : Prop :=
+    OwnFINX (recN I') I'.
+
+  (* What a set of recognised names must satisfy. *)
+  Definition GoodX (rec : N.t -> bool) (I' : C.Inst) : Prop :=
+    forall n, rec n = true ->
+      (forall q p ws,
+         C.DependencyRel.In (q, (Name.Selector p n, ws)) (C.inst_deps I') ->
+         EdgeOK (C.inst_real I') (C.inst_deps I')
+           (liftProv (C.inst_deps I')) (q, (Name.Selector p n, ws))) /\
+      (forall p w, C.inst_root I' = (Name.Selector p n, w) ->
+         hasOwnb (C.inst_deps I') p n = false) /\
+      (forall q ws,
+         C.DependencyRel.In (q, (Name.Orig n, ws)) (C.inst_deps I') ->
+         droppedX rec (C.inst_deps I') q = false ->
+         ~ Prov (liftProv (C.inst_deps I')) n (origVS ws)).
+
+  Lemma mem_liftProvX : forall rec D' m u n v,
+      Vt.ProvidesRel.In ((m, u), (n, v)) (liftProvX rec D') <->
+      rec n = true /\ Vt.ProvidesRel.In ((m, u), (n, v)) (liftProv D').
+  Proof.
+    intros; unfold liftProvX; rewrite Vt.ProvidesRel.filter_spec'.
+    cbv beta iota; tauto.
+  Qed.
+
+  Lemma provX_iff : forall rec D' n vs,
+      Prov (liftProvX rec D') n vs <->
+      rec n = true /\ Prov (liftProv D') n vs.
+  Proof.
+    intros rec D' n vs; split.
+    - intros ([m u] & v & Hin & Hm); apply mem_liftProvX in Hin.
+      destruct Hin as [Hr Hin]; split; [exact Hr | exists (m, u), v; auto].
+    - intros [Hr ([m u] & v & Hin & Hm)]; exists (m, u), v; split;
+        [apply mem_liftProvX; auto | exact Hm].
+  Qed.
+
+  Lemma droppedX_iff : forall rec D' q,
+      droppedX rec D' q = true <->
+      exists p n w, q = (Name.Selector p n, w) /\ rec n = true /\
+        HasOwn D' p n.
+  Proof.
+    intros rec D' [[a | p n] w]; cbn [droppedX].
+    - split; [intro E; discriminate E |].
+      intros (p & n & w' & E & _); discriminate E.
+    - rewrite andb_true_iff, hasOwnb_iff; split;
+        [intros [Hr H]; exists p, n, w; auto |].
+      intros (p' & n' & w' & E & Hr & H); injection E as -> -> ->; auto.
+  Qed.
+
+  Lemma droppedX_embed : forall rec D' p, droppedX rec D' (embedPkg p) = false.
+  Proof. intros rec D' [a b]; reflexivity. Qed.
+
+  Lemma mem_liftRealX : forall rec R' D' q,
+      W.PackageSet.In q
+        (SOd'.filterMap (fun q =>
+           if droppedX rec D' q then None else Some (fromCore q)) R') <->
+      C.PackageSet.In q R' /\ droppedX rec D' q = false.
+  Proof.
+    intros rec R' D' q; rewrite SOd'.mem_filterMap; split.
+    - intros [q0 [Hq Hf]]; cbv beta in Hf.
+      destruct (droppedX rec D' q0) eqn:E; [discriminate Hf |].
+      injection Hf as <-; split; assumption.
+    - intros [Hq Hd]; exists q; split; [exact Hq |]; cbv beta.
+      rewrite Hd; reflexivity.
+  Qed.
+
+  Lemma mem_liftDepsX : forall rec D' q h ws,
+      W.Source.DependencyRel.In (q, (h, ws)) (liftDepsX rec D') <->
+      (exists p n ws0,
+         C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws0)) D' /\
+         rec n = true /\ q = embedPkgW p /\ h = Name.Orig n /\
+         ws = embedVSW (Lifting.liftVS ws0)) \/
+      (exists ws0, C.DependencyRel.In (q, (h, ws0)) D' /\ ws = cvW ws0 /\
+         droppedX rec D' q = false /\
+         (forall p n, q = embedPkg p -> h = Name.Selector p n ->
+            rec n = false)).
+  Proof.
+    intros rec D' q h ws; unfold liftDepsX; rewrite SOcd.mem_filterMap.
+    split.
+    - intros [[q0 [h0 ws0]] [He Hf]].
+      destruct q0 as [[a | k1 k2] [b | j1 j2 j3]];
+        [destruct h0 as [m | p n] | | |];
+        cbn [droppedX carryEdge] in Hf.
+      + injection Hf; intros; subst; right; exists ws0.
+        split; [exact He | split; [reflexivity | split; [reflexivity |]]].
+        intros p n _ E; discriminate E.
+      + destruct (PEqb.eqb p (a, b)) eqn:Ep;
+          destruct (rec n) eqn:Er; cbn [andb] in Hf.
+        * apply PEqb.eqb_true_iff in Ep; subst p.
+          injection Hf; intros; subst; left; exists (a, b), n, ws0.
+          split; [exact He | split; [exact Er |]].
+          split; [reflexivity | split; reflexivity].
+        * injection Hf; intros; subst; right; exists ws0.
+          split; [exact He | split; [reflexivity | split; [reflexivity |]]].
+          intros p' n' _ E'; injection E'; intros; subst; exact Er.
+        * injection Hf; intros; subst; right; exists ws0.
+          split; [exact He | split; [reflexivity | split; [reflexivity |]]].
+          intros [c d] n' E E'; cbn [embedPkg fromCore] in E.
+          injection E; intros; subst; injection E'; intros; subst.
+          rewrite PEqb.eqb_refl in Ep; discriminate Ep.
+        * injection Hf; intros; subst; right; exists ws0.
+          split; [exact He | split; [reflexivity | split; [reflexivity |]]].
+          intros p' n' _ E'; injection E'; intros; subst; exact Er.
+      + injection Hf; intros; subst; right; exists ws0.
+        split; [exact He | split; [reflexivity | split; [reflexivity |]]].
+        intros [c d] n' E _; discriminate E.
+      + destruct (rec k2 && hasOwnb D' k1 k2) eqn:Eh; [discriminate Hf |].
+        injection Hf; intros; subst; right; exists ws0.
+        split; [exact He | split; [reflexivity | split; [exact Eh |]]].
+        intros [c d] n' E _; discriminate E.
+      + destruct (rec k2 && hasOwnb D' k1 k2) eqn:Eh; [discriminate Hf |].
+        injection Hf; intros; subst; right; exists ws0.
+        split; [exact He | split; [reflexivity | split; [exact Eh |]]].
+        intros [c d] n' E _; discriminate E.
+    - intros [(p & n & ws0 & He & Hr & -> & -> & ->)
+             | (ws0 & He & -> & Hd & Hown)].
+      + exists (embedPkg p, (Name.Selector p n, ws0)); split; [exact He |].
+        destruct p as [a b]; cbn beta iota delta [embedPkg].
+        rewrite PEqb.eqb_refl, Hr; reflexivity.
+      + exists (q, (h, ws0)); split; [exact He |].
+        destruct q as [[a | k1 k2] [b | j1 j2 j3]];
+          [destruct h as [m | p n] | | |];
+          cbn [droppedX carryEdge] in Hd |- *; try reflexivity.
+        * destruct (PEqb.eqb p (a, b)) eqn:Ep; [| reflexivity].
+          apply PEqb.eqb_true_iff in Ep; subst p.
+          rewrite (Hown (a, b) n eq_refl eq_refl); reflexivity.
+        * rewrite Hd; reflexivity.
+        * rewrite Hd; reflexivity.
+  Qed.
+
+  Lemma mem_backDeps_liftDepsX : forall rec D' p n vs,
+      Vt.Source.DependencyRel.In (p, (n, vs))
+        (backDeps (liftDepsX rec D')) <->
+      (exists ws0,
+         C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws0)) D' /\
+         rec n = true /\ vs = Lifting.liftVS ws0) \/
+      (exists ws, C.DependencyRel.In (embedPkg p, (Name.Orig n, ws)) D' /\
+         vs = origVS ws).
+  Proof.
+    intros rec D' p n vs; unfold backDeps; rewrite SOwd.mem_filterMap.
+    split.
+    - intros [[q [h ws]] [Hin Hg]]; cbn beta iota in Hg.
+      destruct (tryInvPkg q) as [p0 |] eqn:Eq; [| discriminate Hg].
+      destruct h as [m | k1 k2]; [| discriminate Hg].
+      injection Hg as E1 E2 E3; subst p0 m vs.
+      apply tryInvPkg_some in Eq; subst q.
+      apply mem_liftDepsX in Hin.
+      destruct Hin as [(p' & n' & ws0 & He & Hr & E1 & E2 & E3)
+                      | (ws0 & He & E1 & _ & _)].
+      + rewrite embedPkgW_embedPkg in E1.
+        apply embedPkg_injective in E1; injection E2 as E2; subst.
+        left; exists ws0; split; [exact He | split; [exact Hr |]].
+        apply backVS_embed.
+      + subst ws; right; exists ws0; split; [exact He | apply backVS_cvW].
+    - intros [(ws0 & He & Hr & ->) | (ws & He & ->)].
+      + exists (embedPkgW p, (Name.Orig n, embedVSW (Lifting.liftVS ws0))).
+        split; [apply mem_liftDepsX; left; exists p, n, ws0; auto |].
+        cbn beta iota; rewrite tryInvPkg_embedW, backVS_embed; reflexivity.
+      + exists (embedPkg p, (Name.Orig n, cvW ws)); split.
+        * apply mem_liftDepsX; right; exists ws.
+          split; [exact He | split; [reflexivity |]].
+          split; [apply droppedX_embed | intros p' n' _ E; discriminate E].
+        * cbn beta iota; rewrite tryInvPkg_embed, backVS_cvW; reflexivity.
+  Qed.
+
+  Lemma encode_liftX : forall rec R' D' r' S rho,
+      encodeW (liftX rec (C.MkInst R' D' r')) S rho =
+      C.PackageSet.union (SOe.map toCore S)
+        (selectorsOf (backDeps (liftDepsX rec D')) (liftProvX rec D')
+           (backS S) (backRho rho)).
+  Proof.
+    intros; unfold encodeW, liftX; cbn [W.inst_deps W.inst_prov
+      C.inst_deps]; rewrite backProv_embed; reflexivity.
+  Qed.
+
+  Lemma snd_decode_liftX : forall rec R' D' r' S',
+      snd (decodeW (liftX rec (C.MkInst R' D' r')) S') =
+      embedRhoW (providersOf (backDeps (liftDepsX rec D'))
+                   (liftProvX rec D') S').
+  Proof.
+    intros; unfold decodeW, liftX; cbn [snd W.inst_deps W.inst_prov
+      C.inst_deps]; rewrite backProv_embed; reflexivity.
+  Qed.
+
+  Lemma prov_ownX : forall rec D' p n ws m u v, rec n = true ->
+      C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws)) D' ->
+      C.VSet.In (Version.Provider m u v) ws ->
+      Prov (liftProvX rec D') n (Lifting.liftVS ws).
+  Proof.
+    intros rec D' p n ws m u v Hr He Hw; apply provX_iff.
+    split; [exact Hr | exact (prov_own D' p n ws m u v He Hw)].
+  Qed.
+
+  Lemma recognised_liftX : forall rec I' p n, GoodX rec I' ->
+      recognised (liftX rec I') p n = true <->
+      rec n = true /\ HasOwn (C.inst_deps I') p n.
+  Proof.
+    intros rec [R' D' r'] p n HG; cbn [C.inst_deps C.inst_real] in *.
+    rewrite recognised_spec; unfold liftX;
+      cbn [W.inst_deps W.inst_prov C.inst_deps]; rewrite backProv_embed.
+    split.
+    - intros [vs [Hd Hb]]; apply mem_backDeps_liftDepsX in Hd.
+      destruct Hd as [(ws0 & He & Hr & _) | (ws & He & ->)];
+        [split; [exact Hr | exists ws0; exact He] |].
+      apply provX_iff in Hb; destruct Hb as [Hr Hb]; exfalso.
+      destruct (HG n Hr) as [_ [_ H2]].
+      exact (H2 _ _ He (droppedX_embed rec D' p) Hb).
+    - intros [Hr [ws He]]; exists (Lifting.liftVS ws); split.
+      + apply mem_backDeps_liftDepsX; left; exists ws; auto.
+      + destruct (HG n Hr) as [H1 _].
+        destruct (H1 _ _ _ He) as [_ [(m & u & v & Hw) _]].
+        exact (prov_ownX rec D' p n ws m u v Hr He Hw).
+  Qed.
+
+  Lemma mem_decode_liftX : forall rec I' S' q, GoodX rec I' ->
+      W.PackageSet.In q (fst (decodeW (liftX rec I') S')) <->
+      C.PackageSet.In q S' /\ droppedX rec (C.inst_deps I') q = false.
+  Proof.
+    intros rec I' S' q HG; unfold decodeW; cbn [fst].
+    rewrite SOd'.mem_filterMap; split.
+    - intros [q0 [Hq Hf]]; cbv beta in Hf.
+      destruct q0 as [[a | p n] w].
+      + injection Hf as <-; split; [exact Hq | reflexivity].
+      + destruct (recognised (liftX rec I') p n) eqn:Er;
+          [discriminate Hf |].
+        injection Hf as <-; split; [exact Hq |]; cbn [droppedX fromCore].
+        destruct (rec n && hasOwnb (C.inst_deps I') p n) eqn:Eh;
+          [| reflexivity].
+        apply andb_true_iff in Eh; destruct Eh as [Hr Eh].
+        apply hasOwnb_iff in Eh.
+        pose proof (proj2 (recognised_liftX rec I' p n HG) (conj Hr Eh)).
+        congruence.
+    - intros [Hq Hd]; exists q; split; [exact Hq |]; cbv beta.
+      destruct q as [[a | p n] w]; [reflexivity |].
+      cbn [droppedX] in Hd.
+      destruct (recognised (liftX rec I') p n) eqn:Er; [| reflexivity].
+      apply (recognised_liftX rec I' p n HG) in Er.
+      destruct Er as [Hr Eh]; apply hasOwnb_iff in Eh.
+      rewrite Hr, Eh in Hd; discriminate Hd.
+  Qed.
+
+  Lemma goodX_root : forall rec I', GoodX rec I' ->
+      droppedX rec (C.inst_deps I') (C.inst_root I') = false.
+  Proof.
+    intros rec I' HG.
+    destruct (C.inst_root I') as [[a | p n] w] eqn:Er; [reflexivity |].
+    cbn [droppedX]; destruct (rec n) eqn:Hr; [| reflexivity].
+    destruct (HG n Hr) as [_ [H3 _]]; rewrite (H3 p w Er); reflexivity.
+  Qed.
+
+  Theorem liftX_sound : forall rec I', GoodX rec I' -> OwnFINX rec I' ->
+      forall S rho, W.IsResolution (liftX rec I') S rho ->
+      C.IsResolution I' (encodeW (liftX rec I') S rho).
+  Proof.
+    intros rec [R' D' r'] HG Hfin S rho Hres.
+    unfold GoodX in HG; cbn [C.inst_real C.inst_deps C.inst_root] in HG, Hfin.
+    rewrite encode_liftX.
+    destruct Hres as [Hsub HrS Hclo Huniq _ _].
+    cbn [liftX W.inst_real W.inst_deps W.inst_prov W.inst_root
+         C.inst_real C.inst_deps C.inst_root] in Hsub, HrS, Hclo.
+    assert (Hreal : forall q, W.PackageSet.In q S ->
+              C.PackageSet.In q R' /\ droppedX rec D' q = false)
+      by (intros q Hq; apply mem_liftRealX; exact (Hsub _ Hq)).
+    assert (HbS : forall p, Vt.PackageSet.In p (backS S) ->
+              C.PackageSet.In (embedPkg p) R')
+      by (intros p Hp; apply mem_backS in Hp; exact (proj1 (Hreal _ Hp))).
+    assert (Hown : forall p n ws, rec n = true ->
+        W.PackageSet.In (embedPkg p) S ->
+        C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws)) D' ->
+        forall c, c = chooseSelector (backS S) (backRho rho)
+                        (liftProvX rec D') p n (Lifting.liftVS ws) ->
+        C.VSet.In c ws /\ C.PackageSet.In (Name.Selector p n, c) R' /\
+        SelectorOK R' D' (Name.Selector p n, c) (selTarget n c) /\
+        W.PackageSet.In (embedPkg (selTarget n c)) S).
+    { intros p n ws Hr Hp He c Ec.
+      destruct (HG n Hr) as [H1 _].
+      destruct (H1 _ _ _ He) as [_ [_ Ho]].
+      destruct (Ho (proj1 (Hreal _ Hp))) as [HoP [HoO HoS]].
+      assert (Hd : W.Source.DependencyRel.In
+                (embedPkgW p, (Name.Orig n, embedVSW (Lifting.liftVS ws)))
+                (liftDepsX rec D'))
+        by (apply mem_liftDepsX; left; exists p, n, ws; auto).
+      assert (HpW : W.PackageSet.In (embedPkgW p) S)
+        by (rewrite embedPkgW_embedPkg; exact Hp).
+      assert (Hpre :
+        (exists m w, Vt.PackageSet.In (m, w) (backS S) /\
+           exists v, Vt.MemTop v (Lifting.liftVS ws) /\
+             Vt.ProvidesRel.In ((m, w), (n, v)) (liftProvX rec D') /\
+             Vt.ProviderRel.In ((m, w), (n, p)) (backRho rho)) \/
+        (exists u, Vt.VSet.In u (Lifting.liftVS ws) /\
+           Vt.PackageSet.In (n, u) (backS S))).
+      { destruct (Hclo _ HpW _ _ Hd)
+          as [(v & Hv & HvS) | (m' & w' & HqS & v' & Hm & HP & Hr')].
+        - apply mem_embedVSW in Hv; destruct Hv as [u [Hu ->]].
+          right; exists u; split; [exact Hu |]; apply mem_backS; exact HvS.
+        - apply mem_embedProvW in HP.
+          destruct HP as (m & u & n0 & v & HP & E1 & E2 & ->).
+          injection E2 as <-.
+          left; exists m, u; split.
+          + apply mem_backS; rewrite <- embedPkgW_embedPkg, <- E1; exact HqS.
+          + exists v; split; [apply memTop_embed; exact Hm |].
+            split; [exact HP |]; apply mem_backRho.
+            rewrite <- !embedPkgW_embedPkg, <- E1; exact Hr'. }
+      destruct (chooseSelector_spec _ _ _ _ _ _ Hpre)
+        as [(m & u & v & Ec' & HmS & Hm & HP)
+           | (u & Ec' & Hu & HuS)];
+        rewrite <- Ec in Ec'; clear Ec; subst c.
+      - apply mem_liftProvX in HP; destruct HP as [_ HP].
+        destruct (HoP m u v HP Hm (HbS _ HmS)) as [Hw Hs].
+        split; [exact Hw | split; [exact Hs | split; [exact (HoS _ Hw Hs) |]]].
+        apply mem_backS; exact HmS.
+      - destruct (HoO u Hu (HbS _ HuS)) as [Hw Hs].
+        split; [exact Hw | split; [exact Hs | split; [exact (HoS _ Hw Hs) |]]].
+        apply mem_backS; exact HuS. }
+    assert (Hsel : forall p n vs,
+        Vt.Source.DependencyRel.In (p, (n, vs)) (backDeps (liftDepsX rec D')) ->
+        Prov (liftProvX rec D') n vs ->
+        exists ws, C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws)) D'
+          /\ rec n = true /\ vs = Lifting.liftVS ws).
+    { intros p n vs Hd Hb; apply mem_backDeps_liftDepsX in Hd.
+      destruct Hd as [H | (ws & He & ->)]; [exact H |].
+      apply provX_iff in Hb; destruct Hb as [Hr Hb]; exfalso.
+      destruct (HG n Hr) as [_ [_ H2]].
+      exact (H2 _ _ He (droppedX_embed rec D' p) Hb). }
+    assert (Hmem : forall q, C.PackageSet.In q
+        (C.PackageSet.union (SOe.map toCore S)
+           (selectorsOf (backDeps (liftDepsX rec D')) (liftProvX rec D')
+              (backS S) (backRho rho))) <->
+        W.PackageSet.In q S \/
+        exists p n ws,
+          C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws)) D' /\
+          rec n = true /\ W.PackageSet.In (embedPkg p) S /\
+          q = (Name.Selector p n,
+               chooseSelector (backS S) (backRho rho) (liftProvX rec D') p n
+                 (Lifting.liftVS ws))).
+    { intro q; rewrite C.PackageSet.union_spec, SOe.mem_map,
+        mem_selectorsOf; split.
+      - intros [[x [Hx ->]] | (p & n & vs & Hd & Hp & Hb & ->)];
+          [left; exact Hx |].
+        destruct (Hsel p n vs Hd Hb) as [ws [He [Hr ->]]].
+        right; exists p, n, ws; split; [exact He | split; [exact Hr |]].
+        split; [apply mem_backS; exact Hp | reflexivity].
+      - intros [Hq | (p & n & ws & He & Hr & Hp & ->)];
+          [left; exists q; split; [exact Hq | reflexivity] |].
+        right; exists p, n, (Lifting.liftVS ws).
+        split; [apply mem_backDeps_liftDepsX; left; exists ws; auto |].
+        split; [apply mem_backS; exact Hp |].
+        destruct (HG n Hr) as [H1 _].
+        destruct (H1 _ _ _ He) as [_ [(m & u & v & Hw) _]].
+        split; [exact (prov_ownX rec D' p n ws m u v Hr He Hw)
+               | reflexivity]. }
+    constructor; cbn [C.inst_real C.inst_deps C.inst_root].
+    - intros q Hq; apply Hmem in Hq.
+      destruct Hq as [Hq | (p & n & ws & He & Hr & Hp & ->)];
+        [exact (proj1 (Hreal _ Hq)) |].
+      exact (proj1 (proj2 (Hown p n ws Hr Hp He _ eq_refl))).
+    - apply Hmem; left; exact HrS.
+    - intros q Hq h ws He; apply Hmem in Hq.
+      destruct Hq as [Hq | (p & n & ws0 & He0 & Hr0 & Hp & ->)].
+      + destruct h as [m | p n].
+        * assert (Hd : W.Source.DependencyRel.In (q, (Name.Orig m, cvW ws))
+                    (liftDepsX rec D')).
+          { apply mem_liftDepsX; right; exists ws.
+            split; [exact He | split; [reflexivity |]].
+            split; [exact (proj2 (Hreal _ Hq)) |].
+            intros p n _ E; discriminate E. }
+          destruct (Hclo _ Hq _ _ Hd)
+            as [(v & Hv & HvS) | (m' & w' & _ & v' & Hm & HP & _)].
+          -- exists v; split; [apply mem_cvW; exact Hv |].
+             apply Hmem; left; exact HvS.
+          -- exfalso; apply mem_embedProvW in HP.
+             destruct HP as (m0 & u0 & n0 & v0 & HP & _ & E2 & ->).
+             injection E2 as <-.
+             apply mem_liftProvX in HP; destruct HP as [Hr HP].
+             destruct (HG m Hr) as [_ [_ H2]].
+             apply (H2 _ _ He (proj2 (Hreal _ Hq))).
+             exists (m0, u0), v0; split; [exact HP |].
+             apply memTop_cvW; exact Hm.
+        * destruct (rec n) eqn:Hr.
+          -- destruct (HG n Hr) as [H1 _].
+             destruct (H1 _ _ _ He) as [-> [(m & u & v & Hw) _]].
+             destruct (Hown p n ws Hr Hq He _ eq_refl) as [Hc _].
+             eexists; split; [exact Hc |].
+             apply Hmem; right; exists p, n, ws; auto.
+          -- assert (Hd : W.Source.DependencyRel.In
+                      (q, (Name.Selector p n, cvW ws)) (liftDepsX rec D')).
+             { apply mem_liftDepsX; right; exists ws.
+               split; [exact He | split; [reflexivity |]].
+               split; [exact (proj2 (Hreal _ Hq)) |].
+               intros p' n' _ E; injection E as _ <-; exact Hr. }
+             destruct (Hclo _ Hq _ _ Hd)
+               as [(v & Hv & HvS) | (m' & w' & _ & v' & _ & HP & _)].
+             ++ exists v; split; [apply mem_cvW; exact Hv |].
+                apply Hmem; left; exact HvS.
+             ++ exfalso; apply mem_embedProvW in HP.
+                destruct HP as (m0 & u0 & n0 & v0 & _ & _ & E2 & _).
+                discriminate E2.
+      + destruct (Hown p n ws0 Hr0 Hp He0 _ eq_refl)
+          as [_ [_ [[Hall _] HtS]]].
+        destruct (Hall h ws He) as [-> Hw].
+        exists (Version.Orig (snd (selTarget n
+          (chooseSelector (backS S) (backRho rho) (liftProvX rec D') p n
+             (Lifting.liftVS ws0))))); split; [exact Hw |].
+        apply Hmem; left; rewrite <- embed_fst_snd; exact HtS.
+    - intros nm w w' H1 H2; apply Hmem in H1, H2.
+      destruct H1 as [H1 | (p1 & n1 & ws1 & He1 & Hr1 & Hp1 & E1)];
+        destruct H2 as [H2 | (p2 & n2 & ws2 & He2 & Hr2 & Hp2 & E2)].
+      + exact (Huniq _ _ _ H1 H2).
+      + exfalso; injection E2 as -> _.
+        assert (Hd : droppedX rec D' (Name.Selector p2 n2, w) = true)
+          by (apply droppedX_iff; exists p2, n2, w; split;
+              [reflexivity | split; [exact Hr2 | exists ws2; exact He2]]).
+        pose proof (proj2 (Hreal _ H1)) as Hf.
+        cbn [droppedX] in Hd, Hf; congruence.
+      + exfalso; injection E1 as -> _.
+        assert (Hd : droppedX rec D' (Name.Selector p1 n1, w') = true)
+          by (apply droppedX_iff; exists p1, n1, w'; split;
+              [reflexivity | split; [exact Hr1 | exists ws1; exact He1]]).
+        pose proof (proj2 (Hreal _ H2)) as Hf.
+        cbn [droppedX] in Hd, Hf; congruence.
+      + injection E1 as -> ->; injection E2 as Ep En ->; subst p2 n2.
+        rewrite (Hfin _ _ _ _ Hr1 (proj1 (Hreal _ Hp1)) He1 He2).
+        reflexivity.
+  Qed.
+
+  Theorem liftX_complete : forall rec I', GoodX rec I' ->
+      forall S', C.IsResolution I' S' ->
+      W.IsResolution (liftX rec I') (fst (decodeW (liftX rec I') S'))
+        (snd (decodeW (liftX rec I') S')).
+  Proof.
+    intros rec [R' D' r'] HG S' HS'.
+    pose proof (fun q => mem_decode_liftX rec _ S' q HG) as Hfst.
+    pose proof (goodX_root rec _ HG) as Hroot.
+    unfold GoodX in HG.
+    cbn [C.inst_real C.inst_deps C.inst_root] in HG, Hroot, Hfst.
+    rewrite snd_decode_liftX.
+    set (F := fst (decodeW (liftX rec (C.MkInst R' D' r')) S')) in *.
+    clearbody F.
+    destruct HS' as [Hsub HrS Hdep Huniq].
+    cbn [C.inst_real C.inst_deps C.inst_root] in Hsub, HrS, Hdep.
+    assert (Hsel : forall p n ws, rec n = true ->
+        C.PackageSet.In (embedPkg p) S' ->
+        C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws)) D' ->
+        exists w, C.VSet.In w ws /\
+          C.PackageSet.In (Name.Selector p n, w) S' /\
+          C.PackageSet.In (embedPkg (selTarget n w)) S').
+    { intros p n ws Hr Hp He.
+      destruct (Hdep _ Hp _ _ He) as [w [Hw HwS]].
+      destruct (HG n Hr) as [H1 _].
+      destruct (H1 _ _ _ He) as [_ [_ Ho]].
+      destruct (Ho (Hsub _ Hp)) as [_ [_ HoS]].
+      destruct (HoS w Hw (Hsub _ HwS)) as [_ [ws' [He' Hpin]]].
+      destruct (Hdep _ HwS _ _ He') as [w' [Hw' Hw'S]].
+      exists w; split; [exact Hw |]; split; [exact HwS |].
+      rewrite embed_fst_snd, <- (Hpin w' Hw' (Hsub _ Hw'S)); exact Hw'S. }
+    constructor; cbn [liftX W.inst_real W.inst_deps W.inst_prov W.inst_root
+      C.inst_real C.inst_deps C.inst_root].
+    - intros q Hq; apply mem_liftRealX; apply Hfst in Hq.
+      destruct Hq as [Hq Hd]; split; [exact (Hsub _ Hq) | exact Hd].
+    - apply Hfst; split; [exact HrS | exact Hroot].
+    - intros q Hq h ws Hd; apply Hfst in Hq; destruct Hq as [HqS Hqd].
+      apply mem_liftDepsX in Hd.
+      destruct Hd as [(p & n & ws0 & He & Hr & -> & -> & ->)
+                     | (ws0 & He & -> & _ & Hnown)].
+      + rewrite embedPkgW_embedPkg in HqS.
+        destruct (Hsel p n ws0 Hr HqS He) as [w [Hw [HwS Ht]]].
+        destruct w as [u | m u v]; cbn [selTarget] in Ht.
+        * left; exists (Version.Orig u); split.
+          -- apply mem_embedVSW; exists u; split; [| reflexivity].
+             apply Lifting.mem_liftVS; left; exact Hw.
+          -- apply Hfst; split; [exact Ht | reflexivity].
+        * right; exists (Name.Orig m), (Version.Orig u).
+          split; [apply Hfst; split; [exact Ht | reflexivity] |].
+          assert (HP : Vt.ProvidesRel.In ((m, u), (n, v)) (liftProvX rec D')).
+          { apply mem_liftProvX; split; [exact Hr |].
+            apply mem_liftProv; exists p, ws0; split; assumption. }
+          exists (embedTop v); split;
+            [apply memTop_embed; exact (memTop_liftVS _ _ _ _ Hw) |].
+          split.
+          -- apply mem_embedProvW; exists m, u, n, v; auto.
+          -- apply mem_embedRhoW; exists m, u, n, p.
+             split; [| split; [reflexivity | split; reflexivity]].
+             apply mem_providersOf; exists (Lifting.liftVS ws0).
+             split; [apply mem_backDeps_liftDepsX; left; exists ws0; auto |].
+             exists v; split; [exact (memTop_liftVS _ _ _ _ Hw) |].
+             split; [exact HP | split; [exact HqS | exact HwS]].
+      + destruct h as [m | p n].
+        * destruct (Hdep _ HqS _ _ He) as [w [Hw HwS]].
+          left; exists w; split; [apply mem_cvW; exact Hw |].
+          apply Hfst; split; [exact HwS | reflexivity].
+        * destruct (rec n) eqn:Hr.
+          -- exfalso; destruct (HG n Hr) as [H1 _].
+             destruct (H1 _ _ _ He) as [Eq _].
+             rewrite (Hnown p n Eq eq_refl) in Hr; discriminate Hr.
+          -- destruct (Hdep _ HqS _ _ He) as [w [Hw HwS]].
+             left; exists w; split; [apply mem_cvW; exact Hw |].
+             apply Hfst; split; [exact HwS |].
+             cbn [droppedX]; rewrite Hr; reflexivity.
+    - intros n v v' H1 H2; apply Hfst in H1, H2.
+      exact (Huniq _ _ _ (proj1 H1) (proj1 H2)).
+    - intros mm ww nn pp Hr; apply mem_embedRhoW in Hr.
+      destruct Hr as (m & u & n & p & Hr & -> & -> & ->).
+      apply mem_providersOf in Hr.
+      destruct Hr as (vs & Hd & v & Hm & HP & HpS & HsS).
+      apply mem_backDeps_liftDepsX in Hd.
+      destruct Hd as [(ws0 & He & Hrn & ->) | (ws & He & ->)].
+      + destruct (Hsel p n ws0 Hrn HpS He) as [w' [_ [Hw'S Ht]]].
+        pose proof (Huniq _ _ _ Hw'S HsS) as E; subst w'.
+        cbn [selTarget] in Ht.
+        split; apply Hfst; split.
+        * exact Ht.
+        * reflexivity.
+        * rewrite embedPkgW_embedPkg; exact HpS.
+        * rewrite embedPkgW_embedPkg; apply droppedX_embed.
+      + exfalso; apply mem_liftProvX in HP; destruct HP as [Hrn HP].
+        destruct (HG n Hrn) as [_ [_ H2]].
+        apply (H2 _ _ He (droppedX_embed rec D' p)).
+        exists (m, u), v; split; assumption.
+    - intros mm ww mm' ww' nn pp H1 H2.
+      apply mem_embedRhoW in H1, H2.
+      destruct H1 as (m1 & u1 & n1 & p1 & H1 & E1 & -> & ->).
+      destruct H2 as (m2 & u2 & n2 & p2 & H2 & E2 & E3 & E4).
+      injection E3 as E3; subst n2.
+      apply embedPkgW_inj in E4; subst p2.
+      apply mem_providersOf in H1, H2.
+      destruct H1 as (vs1 & _ & v1 & _ & _ & _ & Hs1).
+      destruct H2 as (vs2 & _ & v2 & _ & _ & _ & Hs2).
+      pose proof (Huniq _ _ _ Hs1 Hs2) as E; injection E as <- <- _.
+      rewrite E1, E2; reflexivity.
+  Qed.
+
+  (* The fixpoint. *)
+
+  Lemma mem_selNames : forall D' n,
+      NS.In n (selNames D') <->
+      exists q p ws, C.DependencyRel.In (q, (Name.Selector p n, ws)) D'.
+  Proof.
+    intros D' n; unfold selNames; rewrite SOdn.mem_filterMap; split.
+    - intros [[q [[m | p n'] ws]] [He Hf]]; cbn beta iota in Hf;
+        [discriminate Hf |].
+      injection Hf as ->; exists q, p, ws; exact He.
+    - intros (q & p & ws & He); exists (q, (Name.Selector p n, ws)).
+      split; [exact He | reflexivity].
+  Qed.
+
+  Lemma localb_iff : forall R' D' r' n,
+      localb R' D' r' n = true <->
+      (forall q p ws, C.DependencyRel.In (q, (Name.Selector p n, ws)) D' ->
+         EdgeOK R' D' (liftProv D') (q, (Name.Selector p n, ws))) /\
+      (forall p w, r' = (Name.Selector p n, w) -> hasOwnb D' p n = false).
+  Proof.
+    intros R' D' r' n; unfold localb.
+    rewrite andb_true_iff, C.DependencyRel.for_all_spec'.
+    split; intros [H1 H2]; split.
+    - intros q p ws He; specialize (H1 _ He); cbv beta iota in H1.
+      rewrite NEqb.eqb_refl in H1; cbn [negb orb] in H1.
+      apply edgeOKb_iff; exact H1.
+    - intros p w Er; rewrite Er in H2; cbv beta iota in H2.
+      rewrite NEqb.eqb_refl in H2; cbn [andb] in H2.
+      apply negb_true_iff in H2; exact H2.
+    - intros [q [[m | p n'] ws]] He; cbv beta iota; [reflexivity |].
+      destruct (NEqb.eqb n' n) eqn:E; cbn [negb orb]; [| reflexivity].
+      apply NEqb.eqb_true_iff in E; subst n'.
+      apply edgeOKb_iff; exact (H1 _ _ _ He).
+    - destruct r' as [[a | p n'] w]; cbv beta iota; [reflexivity |].
+      destruct (NEqb.eqb n' n) eqn:E; cbn [andb negb]; [| reflexivity].
+      apply NEqb.eqb_true_iff in E; subst n'.
+      rewrite (H2 p w eq_refl); reflexivity.
+  Qed.
+
+  Lemma origOKb_iff : forall rec D' n,
+      origOKb rec D' n = true <->
+      (forall q ws, C.DependencyRel.In (q, (Name.Orig n, ws)) D' ->
+         droppedX rec D' q = false -> ~ Prov (liftProv D') n (origVS ws)).
+  Proof.
+    intros rec D' n; unfold origOKb; rewrite C.DependencyRel.for_all_spec'.
+    split.
+    - intros H q ws He Hd Hp; specialize (H _ He); cbv beta iota in H.
+      rewrite NEqb.eqb_refl, Hd in H; cbn [negb orb] in H.
+      apply provb_iff in Hp; rewrite Hp in H; discriminate H.
+    - intros H [q [[m | p n'] ws]] He; cbv beta iota; [| reflexivity].
+      destruct (NEqb.eqb m n) eqn:E; cbn [negb orb]; [| reflexivity].
+      apply NEqb.eqb_true_iff in E; subst m.
+      destruct (droppedX rec D' q) eqn:Ed; cbn [orb]; [reflexivity |].
+      apply negb_true_iff.
+      destruct (provb (liftProv D') n (origVS ws)) eqn:Ep; [| reflexivity].
+      exfalso; apply (H q ws He Ed); apply provb_iff; exact Ep.
+  Qed.
+
+  Lemma step_sub : forall D' X, NS.Subset (step D' X) X.
+  Proof.
+    intros D' X n Hn; unfold step in Hn; apply NS.filter_spec' in Hn.
+    exact (proj1 Hn).
+  Qed.
+
+  Lemma iter_sub : forall D' k X, NS.Subset (iter D' k X) X.
+  Proof.
+    intros D' k; induction k as [| k IH]; intros X n Hn; cbn [iter] in Hn;
+      [exact Hn |].
+    apply (step_sub D' X); apply (IH (step D' X)); exact Hn.
+  Qed.
+
+  Lemma fix_iter : forall D' k X, step D' X = X -> iter D' k X = X.
+  Proof.
+    intros D' k; induction k as [| k IH]; intros X Hs; cbn [iter];
+      [reflexivity |].
+    rewrite Hs; apply IH; exact Hs.
+  Qed.
+
+  Lemma step_all : forall D' X,
+      (forall n, NS.In n X -> origOKb (fun m => NS.mem m X) D' n = true) ->
+      step D' X = X.
+  Proof.
+    intros D' X H; apply NS.ext; intro n; unfold step.
+    rewrite NS.filter_spec'; split; [tauto |].
+    intro Hn; split; [exact Hn | apply H; exact Hn].
+  Qed.
+
+  Lemma iter_fix : forall D' k X, NS.cardinal X < k ->
+      step D' (iter D' k X) = iter D' k X.
+  Proof.
+    intros D' k; induction k as [| k IH]; intros X Hc; [lia |].
+    cbn [iter].
+    destruct (NS.exists_ (fun n => negb (origOKb (fun m => NS.mem m X) D' n))
+                X) eqn:Ex.
+    - apply NS.exists_spec' in Ex; destruct Ex as [n [Hn Hb]].
+      apply negb_true_iff in Hb.
+      assert (Hlt : NS.cardinal (step D' X) < NS.cardinal X).
+      { apply NSP.subset_cardinal_lt with (x := n);
+          [apply step_sub | exact Hn |].
+        intro H; unfold step in H; apply NS.filter_spec' in H.
+        destruct H as [_ H]; congruence. }
+      apply IH; lia.
+    - assert (Hs : step D' X = X).
+      { apply step_all; intros n Hn.
+        destruct (origOKb (fun m => NS.mem m X) D' n) eqn:E; [reflexivity |].
+        exfalso.
+        assert (Ht : NS.exists_ (fun n =>
+                       negb (origOKb (fun m => NS.mem m X) D' n)) X = true).
+        { apply NS.exists_spec'; exists n; split; [exact Hn |].
+          rewrite E; reflexivity. }
+        congruence. }
+      rewrite Hs, (fix_iter D' k X Hs); exact Hs.
+  Qed.
+
+  Theorem recN_good : forall I', GoodX (recN I') I'.
+  Proof.
+    intros I' n Hr; unfold recN in Hr; apply NS.mem_spec in Hr.
+    assert (Hfix : step (C.inst_deps I') (recSet I') = recSet I')
+      by (unfold recSet; cbv zeta; apply iter_fix; lia).
+    assert (Hn : NS.In n (step (C.inst_deps I') (recSet I')))
+      by (rewrite Hfix; exact Hr).
+    unfold step in Hn; apply NS.filter_spec' in Hn.
+    destruct Hn as [_ Hc]; pose proof (proj1 (origOKb_iff _ _ _) Hc) as Hc'.
+    unfold recSet in Hr; cbv zeta in Hr.
+    apply iter_sub in Hr; apply NS.filter_spec' in Hr.
+    destruct Hr as [_ Hl]; apply localb_iff in Hl.
+    destruct Hl as [H1 H3]; split; [exact H1 | split; [exact H3 |]].
+    exact Hc'.
+  Qed.
+
+  Theorem liftPN_correct : forall x I', StructuralHypPN x I' ->
+      Sound (liftPN x I') I' /\ Complete (liftPN x I') I'.
+  Proof.
+    intros x I' H; unfold liftPN; split.
+    - intros S rho Hr; exact (liftX_sound _ _ (recN_good I') H S rho Hr).
+    - intros S' HS'; exact (liftX_complete _ _ (recN_good I') S' HS').
+  Qed.
+
+  (* Round-Trip: on a reduction output every selector name is
+     recognised. *)
+  Theorem recN_reduce : forall I p n, HasOwn (reduceDeps I) p n ->
+      recN (reduce I) n = true.
+  Proof.
+    intros I p n Hown.
+    pose proof (proj1 (recognises_iff (reduce I)) (recognises_reduce I))
+      as [Hedge _].
+    unfold reduce in Hedge |- *; unfold recN, recSet;
+      cbn [C.inst_real C.inst_deps C.inst_root] in Hedge |- *; cbv zeta.
+    set (X0 := NS.filter (localb (reduceReal I) (reduceDeps I)
+                            (embedPkg (Vt.inst_root I)))
+                 (selNames (reduceDeps I))).
+    assert (Hloc : forall m, NS.In m (selNames (reduceDeps I)) ->
+              NS.In m X0).
+    { intros m Hm; unfold X0; apply NS.filter_spec'; split; [exact Hm |].
+      apply localb_iff; split.
+      - intros q p' ws He; exact (Hedge _ He).
+      - intros p' w E; destruct (Vt.inst_root I); discriminate E. }
+    assert (Hs : step (reduceDeps I) X0 = X0).
+    { apply step_all; intros m Hm; apply origOKb_iff.
+      intros q ws He Hd; apply (Hedge _ He).
+      destruct q as [[a | p' n'] w]; [reflexivity |].
+      cbn [droppedX] in Hd; cbn [droppedb].
+      destruct (hasOwnb (reduceDeps I) p' n') eqn:Eh; [| reflexivity].
+      exfalso.
+      assert (Hn' : NS.In n' X0).
+      { apply Hloc, mem_selNames; apply hasOwnb_iff in Eh.
+        destruct Eh as [ws' He']; exists (embedPkg p'), p', ws'; exact He'. }
+      apply NS.mem_spec in Hn'; rewrite Hn' in Hd; discriminate Hd. }
+    rewrite (fix_iter _ _ X0 Hs); apply NS.mem_spec, Hloc.
+    apply mem_selNames; destruct Hown as [ws He].
+    exists (embedPkg p), p, ws; exact He.
+  Qed.
+
+  Theorem liftX_reduce : forall rec I,
+      (forall p n, HasOwn (reduceDeps I) p n -> rec n = true) ->
+      liftX rec (reduce I) = embedW (Lifting.normalForm I).
+  Proof.
+    intros rec I Hrec; unfold liftX, reduce, embedW.
+    cbn [C.inst_real C.inst_deps C.inst_root Lifting.normalForm
+         Vt.inst_real Vt.inst_deps Vt.inst_prov Vt.inst_root].
+    assert (Hdrop : forall p n vs w,
+        Vt.Source.DependencyRel.In (p, (n, vs)) (Vt.inst_deps I) ->
+        Prov (Vt.inst_prov I) n vs ->
+        droppedX rec (reduceDeps I) (Name.Selector p n, w) = true).
+    { intros p n vs w HD Hb; cbn [droppedX].
+      pose proof (hasOwn_reduce I p n vs HD Hb) as Eh; rewrite Eh.
+      rewrite (Hrec p n (proj1 (hasOwnb_iff _ _ _) Eh)); reflexivity. }
+    f_equal.
+    - apply W.PackageSet.ext; intro q; rewrite mem_liftRealX.
+      unfold embedSW; rewrite SOsw.mem_map; split.
+      + intros [Hq Hd]; apply mem_reduceReal in Hq.
+        inversion Hq as [a b HR | p n vs m w v HD HP Hm
+                        | p n vs u HD Hb Hu HR]; subst.
+        * exists (a, b); split; [exact HR | reflexivity].
+        * exfalso.
+          assert (Hb : Prov (Vt.inst_prov I) n vs)
+            by (exists (m, w), v; split; assumption).
+          rewrite (Hdrop _ _ _ _ HD Hb) in Hd; discriminate Hd.
+        * exfalso; rewrite (Hdrop _ _ _ _ HD Hb) in Hd; discriminate Hd.
+      + intros [[a b] [Hp ->]]; split; [| reflexivity].
+        apply mem_reduceReal; constructor; exact Hp.
+    - apply W.Source.DependencyRel.ext; intros [q [h ws]].
+      rewrite mem_liftDepsX; unfold embedDepsW; rewrite SOdw.mem_map.
+      split.
+      + intros [(p & n & ws0 & He & Hr & -> & -> & ->)
+               | (ws0 & He & -> & Hd & Hnown)].
+        * apply own_reduce in He; destruct He as (vs & HD & Hb & ->).
+          exists (p, (n, Lifting.restrictVS (Vt.inst_real I)
+                         (Vt.inst_prov I) n vs)).
+          split; [apply Lifting.mem_restrictProvided; exists vs; auto |].
+          cbn beta iota; unfold Lifting.restrictVS.
+          rewrite (proj2 (provb_iff _ _ _) Hb),
+            Lifting.liftVS_selectorVersions; reflexivity.
+        * apply mem_reduceDeps in He.
+          inversion He as [a b n vs HD Hb | a b n vs HD Hb
+                          | p n vs m w v HD HP Hm | p n vs u HD Hb Hu HR];
+            subst.
+          -- exists ((a, b), (n, Lifting.restrictVS (Vt.inst_real I)
+                                   (Vt.inst_prov I) n vs)).
+             split; [apply Lifting.mem_restrictProvided; exists vs; auto |].
+             cbn beta iota.
+             rewrite (Lifting.restrictVS_unprovided _ _ _ _ Hb),
+               cvW_embedVS; reflexivity.
+          -- exfalso.
+             assert (Hr : rec n = true).
+             { apply (Hrec (a, b)); apply hasOwnb_iff.
+               exact (hasOwn_reduce I (a, b) n vs HD Hb). }
+             rewrite (Hnown (a, b) n eq_refl eq_refl) in Hr; discriminate Hr.
+          -- exfalso.
+             assert (Hb : Prov (Vt.inst_prov I) n vs)
+               by (exists (m, w), v; split; assumption).
+             rewrite (Hdrop _ _ _ _ HD Hb) in Hd; discriminate Hd.
+          -- exfalso; rewrite (Hdrop _ _ _ _ HD Hb) in Hd; discriminate Hd.
+      + intros [[p [n vs']] [Hin E]].
+        apply Lifting.mem_restrictProvided in Hin.
+        destruct Hin as (vs & HD & ->); cbn beta iota in E.
+        injection E; intros; subst.
+        destruct (provb (Vt.inst_prov I) n vs) eqn:Hb.
+        * left; exists p, n,
+            (selectorVersions (Vt.inst_real I) (Vt.inst_prov I) n vs).
+          split; [apply own_reduce; exists vs; split; [exact HD |];
+                  split; [apply provb_iff; exact Hb | reflexivity] |].
+          split; [apply (Hrec p); apply hasOwnb_iff;
+                  exact (hasOwn_reduce I p n vs HD (proj1 (provb_iff _ _ _)
+                           Hb)) |].
+          split; [reflexivity | split; [reflexivity |]].
+          unfold Lifting.restrictVS; rewrite Hb,
+            Lifting.liftVS_selectorVersions; reflexivity.
+        * right; exists (embedVS vs); split.
+          -- rewrite embedPkgW_embedPkg; apply orig_reduce; exists vs.
+             split; [exact HD | split; [| reflexivity]].
+             rewrite <- provb_iff, Hb; discriminate.
+          -- split; [unfold Lifting.restrictVS; rewrite Hb, cvW_embedVS;
+                     reflexivity |].
+             split; [rewrite embedPkgW_embedPkg; apply droppedX_embed |].
+             intros p' n' _ E'; discriminate E'.
+    - assert (E : liftProvX rec (reduceDeps I) = liftProv (reduceDeps I)).
+      { apply Vt.ProvidesRel.ext; intros [[m u] [n v]].
+        rewrite mem_liftProvX; split; [intros [_ H]; exact H |].
+        intro H; split; [| exact H].
+        apply mem_liftProv in H; destruct H as [p [ws [He _]]].
+        apply (Hrec p); exists ws; exact He. }
+      rewrite E, liftProv_reduce; reflexivity.
+    - rewrite embedPkgW_embedPkg; reflexivity.
+  Qed.
+
+  Theorem liftPN_round_trip : forall I,
+      liftPN (Vt.inst_root I) (reduce I) = embedW (Lifting.normalForm I).
+  Proof.
+    intro I; unfold liftPN; apply liftX_reduce.
+    intros p n H; exact (recN_reduce I p n H).
+  Qed.
+
+  Theorem structural_hyp_reduce_PN : forall I,
+      Vt.Source.FunctionalInName (Vt.inst_deps I) ->
+      StructuralHypPN (Vt.inst_root I) (reduce I).
+  Proof.
+    intros I Hfn p n ws ws' _ _ He He'.
+    unfold reduce in He, He'; cbn [C.inst_deps] in He, He'.
+    apply own_reduce in He, He'.
+    destruct He as (vs & HD & _ & ->); destruct He' as (vs' & HD' & _ & ->).
+    rewrite (Hfn _ _ _ _ HD HD'); reflexivity.
+  Qed.
+
+  Module AsCarryingLiftPN <: IsCarryingLift.
+    Definition lift := liftPN.
+    Definition lift_round_trip I (_ : Vt.AsLift.RoundTripHyp I) :
+        lift (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I) =
+        embedW (Vt.AsLift.normalForm I) := liftPN_round_trip I.
+    Definition StructuralHyp := StructuralHypPN.
+    Definition structural_hyp_reduce I (_ : Vt.AsReduction.SoundnessHyp I)
+        (H : Vt.AsReduction.CompletenessHyp I)
+        (_ : Vt.AsLift.RoundTripHyp I) :
+        StructuralHyp (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I) :=
+      structural_hyp_reduce_PN I H.
+    Theorem lift_correct : forall x I', Liftable x I' ->
+        StructuralHyp x I' ->
+        Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Proof. intros x I' _ H; exact (liftPN_correct x I' H). Qed.
+  End AsCarryingLiftPN.
+
+  (* Where the all-or-nothing lift recognises the instance, the per-name
+     lift recognises every selector name; so its restriction is at least
+     as strong. *)
+  Theorem recN_recognised : forall I' p n, recognisesb I' = true ->
+      HasOwn (C.inst_deps I') p n -> recN I' n = true.
+  Proof.
+    intros [R' D' r'] p n HR Hown.
+    apply recognises_iff in HR; destruct HR as [Hedge Hroot].
+    unfold recN, recSet;
+      cbn [C.inst_real C.inst_deps C.inst_root] in Hedge, Hroot, Hown |- *.
+    cbv zeta.
+    set (X0 := NS.filter (localb R' D' r') (selNames D')).
+    assert (Hloc : forall m, NS.In m (selNames D') -> NS.In m X0).
+    { intros m Hm; unfold X0; apply NS.filter_spec'; split; [exact Hm |].
+      apply localb_iff; split.
+      - intros q p' ws He; exact (Hedge _ He).
+      - intros p' w E; rewrite E in Hroot; exact Hroot. }
+    assert (Hs : step D' X0 = X0).
+    { apply step_all; intros m Hm; apply origOKb_iff.
+      intros q ws He Hd; apply (Hedge _ He).
+      destruct q as [[a | p' n'] w]; [reflexivity |].
+      cbn [droppedX] in Hd; cbn [droppedb].
+      destruct (hasOwnb D' p' n') eqn:Eh; [| reflexivity].
+      exfalso.
+      assert (Hn' : NS.In n' X0).
+      { apply Hloc, mem_selNames; apply hasOwnb_iff in Eh.
+        destruct Eh as [ws' He']; exists (embedPkg p'), p', ws'; exact He'. }
+      apply NS.mem_spec in Hn'; rewrite Hn' in Hd; discriminate Hd. }
+    rewrite (fix_iter _ _ X0 Hs); apply NS.mem_spec, Hloc.
+    apply mem_selNames; destruct Hown as [ws He].
+    exists (embedPkg p), p, ws; exact He.
+  Qed.
+
+  Theorem hypPN_hyp : forall x I', StructuralHypPN x I' -> StructuralHyp x I'.
+  Proof.
+    intros x I' H HR p n ws ws' Hp He He'.
+    apply (H p n ws ws'); [| exact Hp | exact He | exact He'].
+    apply (recN_recognised I' p n HR); exists ws; exact He.
+  Qed.
 End CarryVirtual.
 
 Module NatCarry := CarryVirtual Nat_as_OT Nat_as_OT.
@@ -2344,3 +3321,100 @@ Module Liftability.
   Example g_core : coreOK gCore aProv = true.
   Proof. reflexivity. Qed.
 End Liftability.
+
+(* The per-name lift: one name recognised and another carried in the same
+   instance, and StructuralHypPN on either side. *)
+Module LiftabilityPN.
+  Import Examples.
+  Module L := NatCarry.AsCarryingLiftPN.
+  Module NT := VirtualNoTrue.NoTrue L.
+
+  (* (h) The root needs 5 at 1, provided by (2,20), through its own
+     selector, as the reduction makes it; and it needs another package's
+     selector at 3, which only (3,4) meets.  Name 5 is recognised and name
+     3 is carried; the all-or-nothing lift carries both.  Each side has
+     one resolution, and they correspond. *)
+  Definition hCore := mkCore
+    [o 1 10; o 2 20; o 3 4; sel (1, 10) 5 (pv 2 20 1); sel (7, 7) 3 (ov 4)]
+    [(o 1 10, (R.Name.Selector (1, 10) 5, cvs [pv 2 20 1]));
+     (sel (1, 10) 5 (pv 2 20 1), (R.Name.Orig 2, cvs [ov 20]));
+     (o 1 10, (R.Name.Selector (7, 7) 3, cvs [ov 4]));
+     (sel (7, 7) 3 (ov 4), (R.Name.Orig 3, cvs [ov 4]))] (o 1 10).
+  Definition hJ := S.liftPN (1, 10) hCore.
+  Definition hExpected : Wt.Inst :=
+    Wt.MkInst
+      (Wt.PackageSet.ofList [o 1 10; o 2 20; o 3 4; sel (7, 7) 3 (ov 4)])
+      (Wt.Source.DependencyRel.ofList
+         [(o 1 10, (R.Name.Orig 5, Wt.VSet.ofList [ov 1]));
+          (o 1 10, (R.Name.Selector (7, 7) 3, Wt.VSet.ofList [ov 4]));
+          (sel (7, 7) 3 (ov 4), (R.Name.Orig 3, Wt.VSet.ofList [ov 4]))])
+      (Wt.ProvidesRel.ofList [(o 2 20, (R.Name.Orig 5, Wt.VTVal (ov 1)))])
+      (o 1 10).
+  Definition hRes :=
+    [o 1 10; o 2 20; o 3 4; sel (1, 10) 5 (pv 2 20 1); sel (7, 7) 3 (ov 4)].
+  Definition hResW := [o 1 10; o 2 20; o 3 4; sel (7, 7) 3 (ov 4)].
+  Definition hRho := [(o 2 20, (R.Name.Orig 5, o 1 10))].
+
+  Example h_rec_5 : S.recN hCore 5 = true.
+  Proof. reflexivity. Qed.
+  Example h_rec_3 : S.recN hCore 3 = false.
+  Proof. reflexivity. Qed.
+  Example h_all_or_nothing : S.recognisesb hCore = false.
+  Proof. reflexivity. Qed.
+  Example h_lift : sameW hJ hExpected = true.
+  Proof. reflexivity. Qed.
+  Example h_core : coreOK hCore hRes = true.
+  Proof. reflexivity. Qed.
+  Example h_core_excl :
+    coreOK hCore [o 1 10; o 2 20; sel (1, 10) 5 (pv 2 20 1)] = false.
+  Proof. reflexivity. Qed.
+  Example h_w : wOK hJ hResW hRho = true.
+  Proof. reflexivity. Qed.
+  Example h_w_excl : wOK hJ [o 1 10; o 2 20] hRho = false.
+  Proof. reflexivity. Qed.
+  Example h_enc : encOK hJ hCore hResW hRho = true.
+  Proof. reflexivity. Qed.
+  Example h_dec : decOK hJ hRes = true.
+  Proof. reflexivity. Qed.
+
+  (* (h) is inside StructuralHypPN: name 5's one own edge agrees with
+     itself. *)
+  Theorem h_hyp : L.StructuralHyp (1, 10) hCore.
+  Proof.
+    intros p n ws ws' _ _ He He'.
+    apply C.DependencyRel.mem_ofList in He, He'.
+    destruct He as [E1 | [E1 | [E1 | [E1 | []]]]];
+      destruct He' as [E2 | [E2 | [E2 | [E2 | []]]]]; congruence.
+  Qed.
+
+  (* (e) is outside, as NoTrue requires of every carrying lift. *)
+  Definition e_liftable : NatCarry.Liftable (0, 0) eCore := NT.liftable.
+  Definition e_not_hyp : ~ L.StructuralHyp (0, 0) eCore := NT.excluded.
+
+  (* (f) is outside too, where the all-or-nothing lift had it inside
+     (Liftability.f_hyp): name 1 is still recognised, and the root's two
+     edges into its selector at 1 disagree.  With hypPN_hyp, the
+     all-or-nothing restriction is strictly weaker. *)
+  Example f_rec_1 : S.recN fCore 1 = true.
+  Proof. reflexivity. Qed.
+
+  Theorem f_not_hyp : ~ L.StructuralHyp (0, 0) fCore.
+  Proof.
+    intro H.
+    assert (Hreal : C.PackageSet.In (R.embedPkg (0, 0)) (C.inst_real fCore))
+      by (apply C.PackageSet.mem_spec; reflexivity).
+    assert (He : forall a, a = 1 \/ a = 2 ->
+      C.DependencyRel.In
+        (R.embedPkg (0, 0),
+         (R.Name.Selector (0, 0) 1,
+          R.selectorVersions (Vt.inst_real VirtualNoTrue.Ibad)
+            (Vt.inst_prov VirtualNoTrue.Ibad) 1 (Vt.VSet.singleton a)))
+        (C.inst_deps fCore)).
+    { intros a Ha; apply C.DependencyRel.add_spec; right.
+      exact (VirtualNoTrue.edge a Ha). }
+    pose proof (H _ _ _ _ f_rec_1 Hreal (He 1 (or_introl eq_refl))
+                  (He 2 (or_intror eq_refl))) as E.
+    assert (X := f_equal (C.VSet.mem (pv 2 0 1)) E).
+    vm_compute in X; discriminate X.
+  Qed.
+End LiftabilityPN.
