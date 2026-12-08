@@ -1249,6 +1249,270 @@ Module CarryPlacement (N V : UsualOrderedType).
 
   Definition StructuralHyp (x : P.AsLift.LiftInput) (I' : C.Inst) : Prop :=
     C.inst_root I' = rho x.
+  (* Proofs.  The recogniser decides Recog. *)
+  Lemma nameEqb_iff : forall n m, nameEqb n m = true <-> n = m.
+  Proof.
+    intros n m; unfold nameEqb; rewrite <- Name.compare_eq_iff.
+    destruct (Name.compare n m); split; congruence.
+  Qed.
+
+  Lemma versionEqb_iff : forall v w, versionEqb v w = true <-> v = w.
+  Proof.
+    intros v w; unfold versionEqb; rewrite <- Version.compare_eq_iff.
+    destruct (Version.compare v w); split; congruence.
+  Qed.
+
+  Lemma pkgEqb_iff : forall p q, pkgEqb p q = true <-> p = q.
+  Proof.
+    intros [n v] [m w]; unfold pkgEqb; cbn [fst snd].
+    rewrite andb_true_iff, nameEqb_iff, versionEqb_iff; split;
+      [intros [-> ->]; reflexivity | intro E; injection E; auto].
+  Qed.
+
+  Lemma sameOnb_spec : forall R' n ws ws',
+      sameOnb R' n ws ws' = true <-> SameOn R' n ws ws'.
+  Proof.
+    intros R' n ws ws'; unfold sameOnb; rewrite forallb_forall; split.
+    - intros H w Hw.
+      specialize (H (n, w) (proj2 (SOpw.elements_in _ _) Hw)).
+      cbn [fst snd] in H; rewrite (proj2 (nameEqb_iff n n) eq_refl) in H.
+      cbn [negb orb] in H; apply Bool.eqb_prop in H.
+      rewrite <- !C.VSet.mem_spec, H; reflexivity.
+    - intros H [m w] Hq; apply SOpw.elements_in in Hq; cbn [fst snd].
+      destruct (nameEqb m n) eqn:E; [| reflexivity].
+      apply nameEqb_iff in E; subst m; cbn [negb orb].
+      specialize (H w Hq); rewrite <- !C.VSet.mem_spec in H.
+      destruct (C.VSet.mem w ws), (C.VSet.mem w ws'); try reflexivity;
+        exfalso; destruct H as [H1 H2];
+        first [discriminate (H1 eq_refl) | discriminate (H2 eq_refl)].
+  Qed.
+
+  Lemma matchb_spec : forall R' D q n ws,
+      matchb R' D (q, (n, ws)) = true <->
+      (C.PackageSet.In q R' ->
+       exists ws', C.DependencyRel.In (q, (n, ws')) D /\
+         sameOnb R' n ws ws' = true).
+  Proof.
+    intros R' D q n ws; unfold matchb; cbn [fst snd].
+    rewrite orb_true_iff, negb_true_iff, existsb_exists; split.
+    - intros [H | [[q' [n' ws']] [He H]]] Hq.
+      + apply C.PackageSet.mem_spec in Hq; congruence.
+      + rewrite !andb_true_iff, pkgEqb_iff, nameEqb_iff in H.
+        cbn [fst snd] in H; destruct H as [[<- <-] Hs].
+        exists ws'; split; [apply SOdw.elements_in; exact He | exact Hs].
+    - intro H; destruct (C.PackageSet.mem q R') eqn:Hq; [right | left; auto].
+      apply C.PackageSet.mem_spec, H in Hq; destruct Hq as [ws' [He Hs]].
+      exists (q, (n, ws')); split; [apply SOdw.elements_in; exact He |].
+      cbn [fst snd]; rewrite Hs, (proj2 (pkgEqb_iff q q) eq_refl),
+        (proj2 (nameEqb_iff n n) eq_refl); reflexivity.
+  Qed.
+
+  Lemma sameOn_sym : forall R' n ws ws',
+      SameOn R' n ws ws' -> SameOn R' n ws' ws.
+  Proof. intros R' n ws ws' H w Hw; symmetry; exact (H w Hw). Qed.
+
+  Theorem recogb_spec : forall x I', recogb x I' = true <-> Recog x I'.
+  Proof.
+    intros [r d] I'; unfold recogb, Recog; cbv zeta; cbn [fst snd].
+    set (K := Lifting.lift r I'); set (R := reduce K d).
+    rewrite !andb_true_iff, !forallb_forall, pkgEqb_iff.
+    split.
+    - intros [[[[Hr H1] H2] H3] H4]; split; [exact Hr | split; [| split]].
+      + intros n w Hn; split; intro Hw.
+        * specialize (H1 _ (proj2 (SOpw.elements_in _ _) Hw)).
+          apply orb_true_iff in H1; cbn [fst] in H1.
+          destruct H1 as [H1 | H1]; [| apply C.PackageSet.mem_spec; exact H1].
+          apply (gridb_embed K d n) in Hn; rewrite Hn in H1.
+          discriminate H1.
+        * apply C.PackageSet.mem_spec, H2, SOpw.elements_in; exact Hw.
+      + intros q n ws Hq He.
+        specialize (H3 _ (proj2 (SOdw.elements_in _ _) He)).
+        destruct (proj1 (matchb_spec _ _ _ _ _) H3 Hq) as [ws' [He' Hs]].
+        exists ws'; split; [exact He' | apply sameOnb_spec; exact Hs].
+      + intros q n ws' Hq He'.
+        specialize (H4 _ (proj2 (SOdw.elements_in _ _) He')).
+        destruct (proj1 (matchb_spec _ _ _ _ _) H4 Hq) as [ws [He Hs]].
+        exists ws; split; [exact He |].
+        apply sameOn_sym, sameOnb_spec; exact Hs.
+    - intros [Hr [Hreal [HD1 HD2]]].
+      split; [split; [split; [split; [exact Hr |] |] |] |].
+      + intros [n w] Hq; apply SOpw.elements_in in Hq; cbn [fst].
+        destruct (gridb (embedInstW K) d n) eqn:Hg; [| reflexivity].
+        apply gridb_embed in Hg; apply C.PackageSet.mem_spec.
+        apply (Hreal n w Hg); exact Hq.
+      + intros [n w] Hq; apply SOpw.elements_in in Hq.
+        apply C.PackageSet.mem_spec, (Hreal n w); [| exact Hq].
+        apply mem_reduceReal in Hq; exact (proj1 Hq).
+      + intros [q [n ws]] He; apply SOdw.elements_in in He.
+        apply matchb_spec; intro Hq.
+        destruct (HD1 q n ws Hq He) as [ws' [He' Hs]].
+        exists ws'; split; [exact He' | apply sameOnb_spec; exact Hs].
+      + intros [q [n ws']] He'; apply SOdw.elements_in in He'.
+        apply matchb_spec; intro Hq.
+        destruct (HD2 q n ws' Hq He') as [ws [He Hs]].
+        exists ws; split; [exact He |].
+        apply sameOnb_spec, sameOn_sym; exact Hs.
+  Qed.
+
+  (* On the reduction's output, Recog holds: the first design's
+     structural_hyp_reduce. *)
+  Theorem recog_reduce : forall I, P.AsLift.RoundTripHyp I ->
+      Recog (P.AsLift.liftInput I) (P.AsReduction.reduce I).
+  Proof.
+    intros [I d] Hd; unfold Recog; cbv zeta.
+    change (P.AsLift.liftInput (I, d)) with (P.inst_root I, d).
+    change (P.AsReduction.reduce (I, d)) with (reduce I d).
+    cbn [fst snd]; rewrite (Lifting.placement_lift_round_trip I d Hd).
+    cbn [reduce C.inst_real C.inst_deps C.inst_root].
+    split; [reflexivity | split; [| split]].
+    - intros n w Hn; rewrite !mem_reduceReal.
+      split; intros [_ Hw]; split; try exact Hw;
+        [exact Hn | exact (inRange_normalForm I d n Hn)].
+    - intros q n ws Hq He; exists ws; split; [| intros w _; reflexivity].
+      apply mem_reduceDeps in He; apply mem_reduceDeps.
+      split; [exact Hq |].
+      rewrite (dependees_normalForm I d q (proj1 He)); exact (proj2 He).
+    - intros q n ws Hq He; exists ws; split; [| intros w _; reflexivity].
+      apply mem_reduceDeps in He; apply mem_reduceDeps.
+      pose proof (reduceReal_normalForm I d q Hq) as HqI.
+      split; [exact HqI |].
+      rewrite <- (dependees_normalForm I d q HqI); exact (proj2 He).
+  Qed.
+
+  Theorem lift_round_trip : forall I, P.AsLift.RoundTripHyp I ->
+      lift (P.AsLift.liftInput I) (P.AsReduction.reduce I) =
+      embedW (P.AsLift.normalForm I).
+  Proof.
+    intros [I d] Hd; unfold lift.
+    rewrite (proj2 (recogb_spec _ _) (recog_reduce (I, d) Hd)).
+    change ((embedInstW (Lifting.lift (P.inst_root I) (reduce I d)), d) =
+            (embedInstW (Lifting.normalForm I), d)).
+    rewrite (Lifting.placement_lift_round_trip I d Hd); reflexivity.
+  Qed.
+  (* The recognised lift: the first design's proof, through the
+     embedding. *)
+  Lemma encodeW_embedInst : forall I0 d L,
+      (forall l p, P.LayoutRel.In (l, p) L ->
+         P.PackageSet.In p (P.inst_real I0)) ->
+      encodeW (embedInstW I0, d) (embedLayout L) = coreResolution I0 d L.
+  Proof.
+    intros I0 d L HL.
+    unfold encodeW, coreResolution; cbn [fst snd].
+    rewrite unembedLayout_embed, gridNames_embed.
+    replace (List.map (fun n => (n, valueW (embedInstW I0) L n))
+               (rangeNames I0 d))
+      with (List.map (fun n => (n, value I0 L n)) (rangeNames I0 d))
+      by (apply List.map_ext; intros [| l a | l a]; reflexivity).
+    apply C.PackageSet.ext; intro q.
+    rewrite C.PackageSet.union_spec, SOc.mem_filterMap; split;
+      [| intro H; left; exact H].
+    intros [H | [[wl q'] [Hin E]]]; [exact H | exfalso].
+    apply mem_embedLayout in Hin; destruct Hin as [l [[a v] [E' Hin]]].
+    injection E' as -> ->; destruct l as [| b l];
+      [| cbn beta iota in E; discriminate E].
+    cbn beta iota in E; unfold embedPkgW, embedName in E; cbn [fst] in E.
+    rewrite (gridb_top I0 d a v (HL _ _ Hin)) in E; discriminate E.
+  Qed.
+
+  Lemma decodeW_embedInst : forall I0 d S',
+      C.VersionUnique S' ->
+      decodeW (embedInstW I0, d) S' =
+      embedLayout (P.reachable I0 (gridOccupants (embedInstW I0) d S')).
+  Proof.
+    intros I0 d S' Hvu.
+    set (X := gridOccupants (embedInstW I0) d S').
+    assert (HuX : Unique X).
+    { intros l a v v' H H'; apply mem_gridOccupants in H, H'.
+      pose proof (Hvu _ _ _ (proj1 H) (proj1 H')) as E.
+      injection E as E; exact E. }
+    rewrite <- (reachable_embed I0 X HuX).
+    unfold decodeW; cbn [fst snd]; fold X.
+    apply W.LayoutRel.ext; intro o; rewrite W.LayoutRel.union_spec.
+    split; [| intro H; left; exact H].
+    intros [H | H]; [exact H | exfalso].
+    apply SOk.mem_filterMap in H; destruct H as [q [Hq E]].
+    destruct (gridb (embedInstW I0) d (fst q)) eqn:Hg; [discriminate E |].
+    destruct (W.PackageSet.mem (fromCore q) (W.inst_real (embedInstW I0)))
+      eqn:Hm; [| discriminate E].
+    apply W.PackageSet.mem_spec in Hm.
+    change (W.PackageSet.In q (SOp.map embedPkgW (P.inst_real I0))) in Hm.
+    apply SOp.mem_map in Hm; destruct Hm as [[a v] [Hav ->]].
+    unfold embedPkgW, embedName in Hg; cbn [fst] in Hg.
+    rewrite (gridb_top I0 d a v Hav) in Hg; discriminate Hg.
+  Qed.
+
+  Theorem recog_sound : forall r d I', Recog (r, d) I' ->
+      Sound (embedInstW (Lifting.lift r I'), d) I'.
+  Proof.
+    intros r d I' Hh L [HL Hd]; unfold Recog in Hh; cbv zeta in Hh.
+    cbn [fst snd] in Hh, HL, Hd.
+    destruct Hh as [Hroot [Hreal [HD1 _]]].
+    set (K := Lifting.lift r I') in *.
+    pose proof (res_embedded K L HL) as EL.
+    set (X := unembedLayout L) in EL; clearbody X.
+    rewrite EL in HL, Hd |- *.
+    apply res_embed in HL; apply depth_embed in Hd.
+    rewrite (encodeW_embedInst K d X (P.res_subset _ _ HL)).
+    destruct (placement_completeness K d X HL Hd)
+      as [Esub Eroot Edc Evu].
+    cbn [reduce C.inst_real C.inst_deps C.inst_root] in Esub, Eroot, Edc.
+    constructor.
+    - intros [n w] Hq; apply (Hreal n w); [| exact (Esub _ Hq)].
+      exact (proj1 (proj1 (mem_reduceReal K d n w) (Esub _ Hq))).
+    - rewrite Hroot; exact Eroot.
+    - intros q Hq n ws He.
+      destruct (HD1 q n ws (Esub _ Hq) He) as [ws' [He' Hsame]].
+      destruct (Edc q Hq n ws' He') as [w [Hw HwE]].
+      exists w; split; [| exact HwE].
+      apply (Hsame w (Esub _ HwE)); exact Hw.
+    - exact Evu.
+  Qed.
+
+  Theorem recog_complete : forall r d I', Recog (r, d) I' ->
+      Complete (embedInstW (Lifting.lift r I'), d) I'.
+  Proof.
+    intros r d I' Hh S HS; unfold Recog in Hh; cbv zeta in Hh.
+    cbn [fst snd] in Hh.
+    destruct Hh as [Hroot [Hreal [_ HD2]]].
+    set (K := Lifting.lift r I') in *.
+    pose proof HS as [Hsub Hrm Hdc Hvu].
+    rewrite (decodeW_embedInst K d S Hvu).
+    set (RR := reduceReal K d).
+    set (S' := C.PackageSet.filter (fun q => C.PackageSet.mem q RR) S).
+    assert (HS' : forall q, C.PackageSet.In q S' <->
+                    C.PackageSet.In q S /\ C.PackageSet.In q RR).
+    { intro q; unfold S'; rewrite C.PackageSet.filter_spec'.
+      rewrite C.PackageSet.mem_spec; reflexivity. }
+    assert (Hin : forall n w, InRange K d n -> C.PackageSet.In (n, w) S ->
+                    C.PackageSet.In (n, w) S').
+    { intros n w Hn Hw; apply HS'; split; [exact Hw |].
+      apply (Hreal n w Hn); exact (Hsub _ Hw). }
+    assert (Hres : C.IsResolution (reduce K d) S').
+    { constructor; cbn [reduce C.inst_real C.inst_deps C.inst_root].
+      - intros q Hq; exact (proj2 (proj1 (HS' q) Hq)).
+      - apply HS'; split; [| apply root_reduceReal].
+        change (rootPkg K) with (rho (r, d)).
+        rewrite <- Hroot; exact Hrm.
+      - intros q Hq n ws' He'; apply HS' in Hq; destruct Hq as [HqS HqR].
+        destruct (HD2 q n ws' HqR He') as [ws [He Hsame]].
+        destruct (Hdc q HqS n ws He) as [w [Hw HwS]].
+        apply mem_reduceDeps in He'.
+        pose proof (dependees_inRange K d q n ws' HqR (proj2 He')) as Hn.
+        assert (HwS' := Hin n w Hn HwS).
+        exists w; split; [| exact HwS'].
+        apply (Hsame w (proj2 (proj1 (HS' _) HwS'))); exact Hw.
+      - intros n v v' Hv Hv'; apply HS' in Hv, Hv'.
+        exact (Hvu n v v' (proj1 Hv) (proj1 Hv')). }
+    assert (EX : gridOccupants (embedInstW K) d S = placementResolution S').
+    { apply P.LayoutRel.ext; intros [l [a v]].
+      rewrite mem_gridOccupants, mem_placementResolution, HS', gridb_embed.
+      split; intros [H1 H2]; split; try exact H1.
+      - apply (Hreal _ _ H2), (Hsub _ H1).
+      - apply mem_reduceReal in H2; exact (proj1 H2). }
+    rewrite EX.
+    destruct (placement_soundness K d S' Hres) as [Hr Hdp].
+    split; [apply res_embed; exact Hr | apply depth_embed; exact Hdp].
+  Qed.
 End CarryPlacement.
 
 Module NatCarry := CarryPlacement Nat_as_OT Nat_as_OT.
