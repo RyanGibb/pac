@@ -15,18 +15,24 @@ Module Type IsStructuralLift (Target : Signatures.Calculus)
   Parameter lift_round_trip : forall I, L.RoundTripHyp I ->
       lift (L.liftInput I) (Source.reduce I) = L.normalForm I.
 
+  (* Named as for a reduction, with J in reduce's place. *)
+  Definition Sound (J : Source.Inst) (I' : Target.Inst) : Prop :=
+    forall S, Source.IsResolution J S ->
+      Target.IsResolution I' (Source.encode J S).
+  Definition Complete (J : Source.Inst) (I' : Target.Inst) : Prop :=
+    forall S, Target.IsResolution I' S ->
+      Source.IsResolution J (Source.decode J S).
+
+  (* Some instance with this input is correct for I': no lift can be
+     correct on a core instance outside this. *)
+  Definition Liftable (x : L.LiftInput) (I' : Target.Inst) : Prop :=
+    exists J, L.liftInput J = x /\ Sound J I' /\ Complete J I'.
+
   Parameter StructuralHyp : L.LiftInput -> Target.Inst -> Prop.
   Parameter structural_hyp_reduce : forall I,
       Source.SoundnessHyp I -> Source.CompletenessHyp I -> L.RoundTripHyp I ->
       StructuralHyp (L.liftInput I) (Source.reduce I).
-  Parameter structural_hyp_beyond : exists x I',
-      StructuralHyp x I' /\ forall I, Source.reduce I <> I'.
 
-  (* Named as for a reduction, with the lift in reduce's place. *)
-  Parameter lift_soundness : forall x I' S, StructuralHyp x I' ->
-      Source.IsResolution (lift x I') S ->
-      Target.IsResolution I' (Source.encode (lift x I') S).
-  Parameter lift_completeness : forall x I' S, StructuralHyp x I' ->
-      Target.IsResolution I' S ->
-      Source.IsResolution (lift x I') (Source.decode (lift x I') S).
+  Parameter lift_correct : forall x I', Liftable x I' -> StructuralHyp x I' ->
+      Sound (lift x I') I' /\ Complete (lift x I') I'.
 End IsStructuralLift.
