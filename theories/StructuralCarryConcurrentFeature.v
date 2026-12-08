@@ -551,8 +551,8 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
         intros (ws' & f & [E | [f' E]]); discriminate E.
       - split; [intro H; discriminate H |].
         intros (ws' & f & [E | [f' E]]); discriminate E.
-      - destruct q as [[a0 b0 | n0 f w | a0 b0 c0 | a0 b0 c0 d0 | a0 b0 c0 d0 e0]
-                       u]; cbn [fst];
+      - destruct q as [[a0 b0 | n0 f w | a0 b0 c0 | a0 b0 c0 d0
+                        | a0 b0 c0 d0 e0] u]; cbn [fst];
           try (split; [intro H; discriminate H |];
                intros (ws' & f' & [E | [f'' E]]); unfold gfp in E;
                discriminate E).
@@ -657,7 +657,8 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
         apply andb_true_iff in Hb; destruct Hb as [Hq Hh].
         apply pkEqb_true_iff in Hq; apply NmEqb.eqb_true_iff in Hh; subst.
         exists ws; exact Hd.
-      - intros [ws Hd]; exists (gfp g n f v, (Name.IntermediateA n v f m f', ws)).
+      - intros [ws Hd].
+        exists (gfp g n f v, (Name.IntermediateA n v f m f', ws)).
         split; [exact Hd | cbn beta iota].
         rewrite pkEqb_refl, NmEqb.eqb_refl; reflexivity.
     Qed.
@@ -870,7 +871,8 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
         destruct q as [[a b | n f w | a b c | a b c d' | a b c d' e] v];
           try discriminate E.
         match type of E with
-        | (if ?b then _ else _) = _ => destruct b eqn:Eb; [| cbn iota in E; discriminate E]
+        | (if ?b then _ else _) = _ =>
+            destruct b eqn:Eb; [| cbn iota in E; discriminate E]
         end.
         rewrite !andb_true_iff, negb_true_iff in Eb.
         destruct Eb as [[Hr Ha] Hg]; apply realb_spec in Hr.
@@ -1370,7 +1372,8 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
         cbn [lift W.inst_support fst] in Hs; apply mem_liftSupport in Hs.
         destruct Hs as (n' & w' & v' & E & Hq & Hg).
         injection E as <- <- <-; exists n, f, w, v, fs; auto.
-      - right; right; destruct (recDepF _ _ _ _ _ _ Hd) as (Hg & -> & ws & -> & _ & Hk).
+      - right; right.
+        destruct (recDepF _ _ _ _ _ _ Hd) as (Hg & -> & ws & -> & _ & Hk).
         apply mem_VSW in Hx; destruct Hx as (u0 & E & Hu).
         injection E as E1 E2; subst u0 w'.
         apply W.Reduction.activeb_iff in Ha; destruct Ha as (_ & _ & Hpi).
@@ -1379,7 +1382,8 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
         destruct Hk as [Hk | [f0 Hk]];
           exact (proj1 (keysReal_F _ _ _ _ _ _ Hg Hk
                           ltac:(eauto) Hu)).
-      - right; right; destruct (recDepF _ _ _ _ _ _ Hd) as (Hg & -> & ws & -> & -> & _).
+      - right; right.
+        destruct (recDepF _ _ _ _ _ _ Hd) as (Hg & -> & ws & -> & -> & _).
         apply mem_VSW in Hx; destruct Hx as (u0 & E & Hu).
         injection E as E1 E2; subst u0 w'.
         apply W.Reduction.activeb_iff in Ha; destruct Ha as (_ & _ & Hpi).
@@ -1472,7 +1476,8 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
                  by (apply famIs_spec; exact Ef).
                pose proof Ea as Hg; apply famGood_spec in Hg.
                destruct Hg as (Hn & _ & _ & Hin & _).
-               destruct (allowed_kept _ _ _ _ _ Ea Hk (Hin _ _ _ Hq1 Hd Hfi) Hfi)
+               destruct (allowed_kept _ _ _ _ _ Ea Hk (Hin _ _ _ Hq1 Hd Hfi)
+                           Hfi)
                  as [-> Hh].
                assert (Ep : fromL g I' (go g n v) = (inl n, inl (v, g v))).
                { unfold fromL, go.
@@ -2083,7 +2088,8 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
             * discriminate Et.
             * discriminate Et.
             * discriminate Et.
-        - left; destruct (recDepA _ _ _ _ _ _ _ Hd) as (Hg & -> & ws & -> & _ & Hk).
+        - left.
+          destruct (recDepA _ _ _ _ _ _ _ Hd) as (Hg & -> & ws & -> & _ & Hk).
           apply mem_chosenInt in He; destruct He as (u & w' & E & Hx & Hi).
           apply mem_VSW in Hx; destruct Hx as (u0 & E' & _).
           injection E' as E1 E2; subst u0 w'; injection E as -> -> ->.
@@ -2110,7 +2116,8 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
                   exact (proj1 Hp) |].
           split; [exact Hin |]; intros m ->.
           apply depA_lift in Hd; destruct Hd as [Hd | Hd].
-          + apply mem_recA in Hd; destruct Hd as (n & v & f' & m' & ws & _ & _ & E).
+          + apply mem_recA in Hd.
+            destruct Hd as (n & v & f' & m' & ws & _ & _ & E).
             injection E as -> -> _ _ _; discriminate Ho.
           + apply mem_carA in Hd.
             destruct Hd as (n & f' & w & v & h & ws & Hd & Hq & Ha & Hg & E).
@@ -2172,7 +2179,8 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
           + intros p fs_p Hp a vs fs Hd; apply dec_inv in Hp.
             destruct Hp as (q0 & Hq0 & Hk0 & -> & ->).
             apply depF_lift in Hd; destruct Hd as [Hd | Hd].
-            * apply mem_recF in Hd; destruct Hd as (n & v & m & ws & Hkey & Hg & E).
+            * apply mem_recF in Hd.
+              destruct Hd as (n & v & m & ws & Hkey & Hg & E).
               injection E as Ep -> -> ->.
               pose proof Hg as Hg'; apply famGood_spec in Hg'.
               destruct Hg' as (Hn & Hm & _).
@@ -2266,8 +2274,10 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
               split.
               -- eexists; split;
                    [| exact (dec_in' _ _ Ho eq_refl (fromL_go m u Hm))].
-                 intros f'' Hf''; apply mem_embedFS, Lifting.mem_gatherA in Hf''.
-                 apply featsDec_go; [exact Ho | exact Hm | exact (Hfeat _ Hf'')].
+                 intros f'' Hf''.
+                 apply mem_embedFS, Lifting.mem_gatherA in Hf''.
+                 apply featsDec_go;
+                   [exact Ho | exact Hm | exact (Hfeat _ Hf'')].
               -- apply mem_decPi; right; right; left.
                  exists n, v, (g v), f, m, (VSW g ws),
                    (embedFS (Lifting.gatherA (C.inst_deps I') (gfp g n f v)
@@ -2929,8 +2939,8 @@ Module Examples.
   (* (d) A reduction whose root supports a feature.  Round-Trip makes the
      lift recognise the feature, so the core resolution that takes it
      decodes to a root with a feature, which is no resolution: this is
-     why StructuralHyp asks that the root's feature packages not be
-     real. *)
+     why StructuralHyp asks that the lift recognise no real feature
+     package of the root (see Liftability). *)
   Definition Id := mkCF [(1, 1)] [((1, 1), true)] [] [] g0 (1, 1).
   Example d_lift : sameW (lift0 (R.reduce Id)) (S.embedW Id) = true.
   Proof. vm_compute; reflexivity. Qed.
@@ -2993,3 +3003,144 @@ Module Examples.
        [(wc (it 1 1 2 2), wc (o 1 1)); (wo 2 2, wc (it 1 1 2 2))]) = false.
   Proof. split; vm_compute; reflexivity. Qed.
 End Examples.
+
+(* Why StructuralHyp cannot be True.  Example (d), a reduction whose root
+   supports a feature, is liftable: the lift of the same instance with one
+   redundant edge, which makes the root's feature package unrecognised, is
+   sound and complete for it.  But Round-Trip fixes every carrying lift of
+   (d) to its embedded normal form, which recognises that feature, and the
+   core resolution that takes it then decodes to a root with a feature. *)
+Module Liftability.
+  Import Examples.
+  Module NL := NatCarryLift.
+
+  Lemma nameEq_iff : forall n m, nameEq n m = true <-> n = m.
+  Proof.
+    intros n m; unfold nameEq; rewrite <- R.Name.compare_eq_iff.
+    destruct (R.Name.compare n m); split; congruence.
+  Qed.
+
+  Lemma coreOK_spec : forall I' l,
+      coreOK I' l = true <-> C.IsResolution I' (C.PackageSet.ofList l).
+  Proof.
+    intros [R' D' r] l; unfold coreOK; cbv zeta.
+    cbn [C.inst_real C.inst_deps C.inst_root].
+    rewrite !andb_true_iff, !forallb_forall; split.
+    - intros [[[Hs Hr] Hd] Hu]; constructor;
+        cbn [C.inst_real C.inst_deps C.inst_root].
+      + intros p Hp; apply C.PackageSet.mem_ofList in Hp.
+        apply C.PackageSet.mem_spec; exact (Hs p Hp).
+      + apply C.PackageSet.mem_spec; exact Hr.
+      + intros p Hp n vs He; apply NL.SOeF.elements_in in He.
+        specialize (Hd _ He); cbv beta iota in Hd.
+        apply orb_true_iff in Hd; destruct Hd as [Hd | Hd].
+        * apply C.PackageSet.mem_spec in Hp; rewrite Hp in Hd.
+          discriminate Hd.
+        * apply existsb_exists in Hd; destruct Hd as [[m w] [Hq Hm]].
+          apply andb_true_iff in Hm; destruct Hm as [Hn Hw];
+            cbn [fst snd] in Hn, Hw.
+          apply nameEq_iff in Hn; subst m; exists w; split;
+            [apply C.VSet.mem_spec; exact Hw
+            | apply C.PackageSet.mem_ofList; exact Hq].
+      + intros n v v' Hv Hv'; apply C.PackageSet.mem_ofList in Hv, Hv'.
+        specialize (Hu _ Hv); cbv beta in Hu; rewrite forallb_forall in Hu.
+        specialize (Hu _ Hv'); cbn [fst snd] in Hu.
+        apply orb_true_iff in Hu; destruct Hu as [Hu | Hu].
+        * rewrite (proj2 (nameEq_iff n n) eq_refl) in Hu; discriminate Hu.
+        * apply PeanoNat.Nat.eqb_eq in Hu; exact Hu.
+    - intros [Hs Hr Hd Hu]; cbn [C.inst_real C.inst_deps C.inst_root] in *.
+      split; [split; [split |] |].
+      + intros p Hp; apply C.PackageSet.mem_spec, Hs.
+        apply C.PackageSet.mem_ofList; exact Hp.
+      + apply C.PackageSet.mem_spec; exact Hr.
+      + intros [p [n vs]] He; apply NL.SOeF.elements_in in He.
+        cbv beta iota; apply orb_true_iff.
+        destruct (C.PackageSet.mem p (C.PackageSet.ofList l)) eqn:Hp;
+          [right | left; reflexivity].
+        apply C.PackageSet.mem_spec in Hp.
+        destruct (Hd p Hp n vs He) as [w [Hw HwS]].
+        apply existsb_exists; exists (n, w); split;
+          [apply C.PackageSet.mem_ofList; exact HwS |].
+        cbn [fst snd]; apply andb_true_iff; split;
+          [apply nameEq_iff; reflexivity | apply C.VSet.mem_spec; exact Hw].
+      + intros [n v] Hv; cbv beta; apply forallb_forall.
+        intros [n' v'] Hv'; cbn [fst snd]; apply orb_true_iff.
+        destruct (nameEq n n') eqn:E; [right | left; reflexivity].
+        apply nameEq_iff in E; subst n'.
+        apply PeanoNat.Nat.eqb_eq; apply (Hu n v v');
+          apply C.PackageSet.mem_ofList; assumption.
+  Qed.
+
+  Definition cd := R.reduce Id.
+  Definition selfE : C.DependencyElt.t :=
+    (fp 1 true 1, (R.Name.GranularFeaturePackage 1 true 0, cvs [1])).
+  Definition cd' : C.Inst :=
+    C.MkInst (C.inst_real cd) (C.DependencyRel.add selfE (C.inst_deps cd))
+      (C.inst_root cd).
+
+  Lemma res_cd' : forall S, C.IsResolution cd' S <-> C.IsResolution cd S.
+  Proof.
+    intro S; split; intros [Hs Hr Hd Hu]; constructor; try assumption.
+    - intros p Hp n ws He; apply (Hd p Hp).
+      apply C.DependencyRel.add_spec; right; exact He.
+    - intros p Hp n ws He; apply C.DependencyRel.add_spec in He.
+      destruct He as [E | He]; [| exact (Hd _ Hp _ _ He)].
+      unfold selfE, fp, cvs in E; injection E as -> -> ->.
+      exists 1; split; [apply C.VSet.mem_ofList; left; reflexivity | exact Hp].
+  Qed.
+
+  Lemma cd'_hyp : NL.StructuralHyp (g0, (1, 1)) cd'.
+  Proof.
+    intros n w v f Er Hq; vm_compute in Er; injection Er as <- <- <-.
+    destruct f; [vm_compute; reflexivity |].
+    exfalso; apply C.PackageSet.mem_spec in Hq; vm_compute in Hq.
+    discriminate Hq.
+  Qed.
+
+  Theorem cd_liftable : S.Liftable (g0, (1, 1)) cd.
+  Proof.
+    exists (NL.lift (g0, (1, 1)) cd'); split.
+    - unfold W.AsLift.liftInput; f_equal; vm_compute; reflexivity.
+    - destruct (NL.lift_correct_all _ _ cd'_hyp) as [Hs Hc]; split.
+      + intros y Hy; apply res_cd'; exact (Hs y Hy).
+      + intros S' HS'; apply Hc, res_cd'; exact HS'.
+  Qed.
+
+  Lemma cd_core : C.IsResolution cd (C.PackageSet.ofList [o 1 1; fp 1 true 1]).
+  Proof. apply coreOK_spec; vm_compute; reflexivity. Qed.
+
+  Lemma cd_not_hyp : ~ NL.StructuralHyp (g0, (1, 1)) cd.
+  Proof.
+    intro H; specialize (H 1 0 1 true eq_refl).
+    assert (Hq : C.PackageSet.In (fp 1 true 1) (C.inst_real cd))
+      by (apply C.PackageSet.mem_spec; vm_compute; reflexivity).
+    specialize (H Hq); vm_compute in H; discriminate H.
+  Qed.
+
+  Module NoTrue (M : NatCarryLift.S.IsCarryingLift).
+    Theorem not_hyp :
+        ~ M.StructuralHyp (CF.AsLift.liftInput Id) (CF.AsReduction.reduce Id).
+    Proof.
+      intro H.
+      destruct (M.lift_correct (CF.AsLift.liftInput Id)
+                  (CF.AsReduction.reduce Id) cd_liftable H) as [_ Hc].
+      rewrite (M.lift_round_trip Id Logic.I) in Hc.
+      specialize (Hc _ cd_core).
+      destruct Hc as [_ Hroot _ _ _ _ _ _].
+      unfold S.decodeW in Hroot; cbn [fst] in Hroot.
+      apply S.mem_decSet in Hroot; destruct Hroot as (q & Hq & _ & Eq & Ef).
+      apply C.PackageSet.mem_ofList in Hq; destruct Hq as [<- | [<- | []]].
+      - assert (Ht : WF.FSet.In true
+                  (S.featsDec (S.embedW (CF.AsLift.normalForm Id)) (o 1 1)
+                     (C.PackageSet.ofList [o 1 1; fp 1 true 1]))).
+        { unfold S.featsDec, o; cbn beta iota.
+          replace (S.recName (S.embedW (CF.AsLift.normalForm Id)) 1)
+            with true by (vm_compute; reflexivity).
+          apply S.mem_featsW; split;
+            [apply C.PackageSet.mem_ofList; right; left; reflexivity
+            | vm_compute; reflexivity]. }
+        rewrite <- Ef in Ht; destruct (WF.FSet.empty_spec Ht).
+      - vm_compute in Eq; discriminate Eq.
+    Qed.
+  End NoTrue.
+End Liftability.
