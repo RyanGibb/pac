@@ -1989,7 +1989,8 @@ Module CarryPlacement (N V : UsualOrderedType).
       Liftable x I'.
   Proof.
     intros [r d] I' Hh Hd; exists (lift (r, d) I').
-    split; [| split; [exact (lift_sound _ _ Hh) | exact (lift_complete _ _ Hh)]].
+    split;
+      [| split; [exact (lift_sound _ _ Hh) | exact (lift_complete _ _ Hh)]].
     unfold lift; destruct (recogb (r, d) I'); [reflexivity |].
     cbn [snd] in Hd; change ((rootW r, Nat.max 1 d) = (rootW r, d)).
     f_equal; lia.
@@ -2259,3 +2260,72 @@ Module Examples.
   Example g_core : coreOK coreG [occ [] 1 10] = true.
   Proof. reflexivity. Qed.
 End Examples.
+
+(* Either side of StructuralHyp: (b) is inside it, so the lift is correct
+   there; (g) is outside it and liftable, with the carried lift of (b) as
+   the witness: an edge from the root to (1,10) puts the core root in
+   every encoding. *)
+Module Liftability.
+  Import Examples.
+
+  Theorem b_hyp : S.StructuralHyp ((0, 0), 1) coreB.
+  Proof. reflexivity. Qed.
+
+  Theorem g_not_hyp : ~ S.StructuralHyp ((0, 0), 1) coreG.
+  Proof. intro E; vm_compute in E; discriminate E. Qed.
+
+  Theorem g_liftable : S.Liftable ((0, 0), 1) coreG.
+  Proof.
+    exists (S.carryAll ((0, 0), 1) coreB); split; [reflexivity | split].
+    - intros L HL.
+      destruct (S.carry_sound ((0, 0), 1) coreB eq_refl L HL)
+        as [Hs Hr Hd Hu].
+      destruct (Hd _ Hr (R.Name.Location [] 1) (cvs [R.Version.Occupant 10]))
+        as [w [Hw Hw']];
+        [apply C.DependencyRel.mem_spec; vm_compute; reflexivity |].
+      apply C.VSet.mem_ofList in Hw; destruct Hw as [<- | []].
+      constructor; [exact Hs | exact Hw' | | exact Hu].
+      intros p _ n ws He; apply C.DependencyRel.mem_spec in He.
+      vm_compute in He; discriminate He.
+    - intros S0 HS.
+      set (S1 := C.PackageSet.add root0 S0).
+      assert (HS1 : C.IsResolution coreB S1).
+      { destruct HS as [Hs Hr Hd Hu].
+        assert (Hreal : forall q, C.PackageSet.In q S0 ->
+                   q = root0 \/ q = occ [] 1 10).
+        { intros q Hq; apply Hs, C.PackageSet.mem_ofList in Hq.
+          destruct Hq as [<- | [<- | []]]; auto. }
+        constructor.
+        - intros q Hq; apply C.PackageSet.add_spec in Hq.
+          destruct Hq as [-> | Hq];
+            [apply C.PackageSet.mem_ofList; left; reflexivity |].
+          exact (Hs _ Hq).
+        - apply C.PackageSet.add_spec; left; reflexivity.
+        - intros p _ n ws He; apply C.DependencyRel.mem_ofList in He.
+          destruct He as [E | []]; injection E as <- <- <-.
+          exists (R.Version.Occupant 10); split;
+            [apply C.VSet.mem_ofList; left; reflexivity |].
+          apply C.PackageSet.add_spec; right; exact Hr.
+        - intros n v v' Hv Hv'; apply C.PackageSet.add_spec in Hv, Hv'.
+          destruct Hv as [Ev | Hv], Hv' as [Ev' | Hv'].
+          + unfold root0 in Ev, Ev'; injection Ev as _ E1.
+            injection Ev' as _ E2; congruence.
+          + unfold root0 in Ev; injection Ev as -> ->.
+            destruct (Hreal _ Hv') as [E | E]; injection E;
+              [auto | discriminate].
+          + unfold root0 in Ev'; injection Ev' as -> ->.
+            destruct (Hreal _ Hv) as [E | E]; injection E;
+              [auto | discriminate].
+          + exact (Hu _ _ _ Hv Hv'). }
+      assert (E : S.decodeW (S.carryAll ((0, 0), 1) coreB) S0 =
+                  S.decodeW (S.carryAll ((0, 0), 1) coreB) S1).
+      { apply W.LayoutRel.ext; intro o; rewrite !S.mem_decode_carry.
+        split; intros [q [-> [Hq [Hn Hr]]]]; exists q;
+          (split; [reflexivity | split; [| split; [exact Hn | exact Hr]]]).
+        - apply C.PackageSet.add_spec; right; exact Hq.
+        - apply C.PackageSet.add_spec in Hq.
+          destruct Hq as [Eq | Hq]; [| exact Hq].
+          exfalso; rewrite Eq in Hn; discriminate Hn. }
+      rewrite E; exact (S.carry_complete ((0, 0), 1) coreB eq_refl S1 HS1).
+  Qed.
+End Liftability.
