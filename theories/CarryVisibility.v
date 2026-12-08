@@ -1474,6 +1474,584 @@ Module CarryVisibility (N V : UsualOrderedType).
         exact (Hvu' n v v' Hs1 Hs2).
   Qed.
 
+  (* From K to the core instance: they agree where K makes a package
+     real. *)
+
+  Definition DeadIn (A : C.Inst) (x : C.Package.t) : Prop :=
+    exists o ws, C.DependencyRel.In (x, (o, ws)) (C.inst_deps A) /\
+      forall u, C.VSet.In u ws -> ~ C.PackageSet.In (o, u) (C.inst_real A).
+
+  (* Each of B's edges from x is implied by one of A's. *)
+  Definition Meets (A B : C.Inst) (x : C.Package.t) : Prop :=
+    forall o ws, C.DependencyRel.In (x, (o, ws)) (C.inst_deps B) ->
+      exists ws', C.DependencyRel.In (x, (o, ws')) (C.inst_deps A) /\
+        forall u, C.VSet.In u ws' -> C.PackageSet.In (o, u) (C.inst_real A) ->
+          C.VSet.In u ws /\ C.PackageSet.In (o, u) (C.inst_real B).
+
+  Definition CoherentS (K I' : C.Inst) : Prop :=
+    C.inst_root I' = C.inst_root K /\
+    forall x, C.PackageSet.In x (C.inst_real K) ->
+      DeadIn K x \/ (C.PackageSet.In x (C.inst_real I') /\ Meets K I' x).
+
+  Definition CoherentC (K I' : C.Inst) : Prop :=
+    C.inst_root I' = C.inst_root K /\
+    (C.PackageSet.In (C.inst_root K) (C.inst_real I') ->
+     C.PackageSet.In (C.inst_root K) (C.inst_real K)) /\
+    forall x, C.PackageSet.In x (C.inst_real K) ->
+      C.PackageSet.In x (C.inst_real I') -> Meets I' K x \/ DeadIn I' x.
+
+  Definition Coherent (K I' : C.Inst) : Prop :=
+    CoherentS K I' /\ CoherentC K I'.
+
+  Lemma transfer_sound : forall K I' E, CoherentS K I' ->
+      C.IsResolution K E -> C.IsResolution I' E.
+  Proof.
+    intros K I' E [Hrt Hx] [Hsub Hr Hdc Hvu].
+    assert (Hlive : forall x, C.PackageSet.In x E -> ~ DeadIn K x).
+    { intros x HxE (o & ws & Hd & Hn).
+      destruct (Hdc _ HxE _ _ Hd) as [u [Hu HuE]].
+      exact (Hn u Hu (Hsub _ HuE)). }
+    constructor.
+    - intros x HxE; destruct (Hx _ (Hsub _ HxE)) as [Hd | [H _]];
+        [destruct (Hlive _ HxE Hd) | exact H].
+    - rewrite Hrt; exact Hr.
+    - intros x HxE o ws Hd.
+      destruct (Hx _ (Hsub _ HxE)) as [Hdd | [_ Hm]];
+        [destruct (Hlive _ HxE Hdd) |].
+      destruct (Hm _ _ Hd) as [ws' [Hd' Hw]].
+      destruct (Hdc _ HxE _ _ Hd') as [u [Hu HuE]].
+      exists u; split; [exact (proj1 (Hw _ Hu (Hsub _ HuE))) | exact HuE].
+    - exact Hvu.
+  Qed.
+
+  Lemma transfer_complete : forall K I' S', CoherentC K I' ->
+      C.IsResolution I' S' ->
+      C.IsResolution K (C.PackageSet.inter S' (C.inst_real K)).
+  Proof.
+    intros K I' S' [Hrt [Hrr Hx]] [Hsub Hr Hdc Hvu].
+    constructor.
+    - intros x H; apply C.PackageSet.inter_spec in H; exact (proj2 H).
+    - rewrite <- Hrt; apply C.PackageSet.inter_spec; split; [exact Hr |].
+      rewrite Hrt in Hr |- *; apply Hrr, Hsub; exact Hr.
+    - intros x H o ws Hd; apply C.PackageSet.inter_spec in H.
+      destruct H as [HxS HxK].
+      destruct (Hx _ HxK (Hsub _ HxS)) as [Hm | (o' & ws' & Hd' & Hn)].
+      + destruct (Hm _ _ Hd) as [ws' [Hd' Hw]].
+        destruct (Hdc _ HxS _ _ Hd') as [u [Hu HuS]].
+        destruct (Hw _ Hu (Hsub _ HuS)) as [Hu' HuK].
+        exists u; split; [exact Hu' |].
+        apply C.PackageSet.inter_spec; auto.
+      + destruct (Hdc _ HxS _ _ Hd') as [u [Hu HuS]].
+        destruct (Hn _ Hu (Hsub _ HuS)).
+    - intros n v v' H1 H2; apply C.PackageSet.inter_spec in H1, H2.
+      exact (Hvu _ _ _ (proj1 H1) (proj1 H2)).
+  Qed.
+
+  Lemma decodeS_cut : forall J S' X,
+      C.PackageSet.Subset (reduceReal (unembed J)) X ->
+      (forall y, C.PackageSet.In y S' -> recogName J (fst y) = false ->
+         C.PackageSet.In y X) ->
+      decodeS J (C.PackageSet.inter S' X) = decodeS J S'.
+  Proof.
+    intros J S' X Hx Hc; unfold decodeS; rewrite (vis_inter _ _ _ Hx).
+    f_equal; apply W.PackageSet.ext; intro y.
+    rewrite !SOcw.mem_filterMap; split; intros [q [Hq Hf]]; exists q;
+      (split; [| exact Hf]).
+    - apply C.PackageSet.inter_spec in Hq; exact (proj1 Hq).
+    - apply C.PackageSet.inter_spec; split; [exact Hq |].
+      destruct (recogName J (fst q)) eqn:E; [discriminate Hf |].
+      exact (Hc _ Hq E).
+  Qed.
+
+  Lemma decodeW_cut : forall J S' X,
+      C.PackageSet.Subset (reduceReal (unembed J)) X ->
+      (forall y, C.PackageSet.In y S' -> recogName J (fst y) = false ->
+         C.PackageSet.In y X) ->
+      decodeW J (C.PackageSet.inter S' X) = decodeW J S'.
+  Proof.
+    intros J S' X Hx Hc; unfold decodeW.
+    rewrite (decodeS_cut _ _ _ Hx Hc), (parents_inter _ _ _ Hx).
+    reflexivity.
+  Qed.
+
+  (* The lift: lift_0 is the original part; every core package it
+     does not recognise is carried, with every edge from such a package,
+     and every edge from an original package to such a name when the root
+     is the sole origin.  Carried edges are public. *)
+
+  Definition carriedEdge (I0 : Inst) (e : C.DependencyElt.t) : bool :=
+    negb (recogI I0 (fst (snd e))) &&
+    (negb (recogI I0 (fst (fst e))) ||
+     (isOrig (inst_root I0) (fst (fst e)) && Lifting.soleOriginb I0)).
+
+  Module SOcwd := SetOps C.DependencyElt W.Source.DependencyElt
+    C.DependencyRel W.Source.DependencyRel.
+  Module SOcwu := SetOps C.DependencyElt W.PublicDependencyElt
+    C.DependencyRel W.PublicDependencyRel.
+
+  Definition liftW (I0 : Inst) (I' : C.Inst) : W.Inst :=
+    W.MkInst
+      (W.PackageSet.union (embS (inst_root I0) (inst_real I0))
+         (SOcw.filterMap (fun q =>
+             if recogI I0 (fst q) then None else Some (fromCore q))
+            (C.inst_real I')))
+      (W.Source.DependencyRel.union (embDeps (inst_root I0) (inst_deps I0))
+         (SOcwd.filterMap (fun e =>
+             if carriedEdge I0 e
+             then Some (fromCore (fst e), (fst (snd e), toWVS (snd (snd e))))
+             else None) (C.inst_deps I')))
+      (W.PublicDependencyRel.union (embPub (inst_root I0) (inst_pub I0))
+         (SOcwu.filterMap (fun e =>
+             if carriedEdge I0 e then Some (fromCore (fst e), fst (snd e))
+             else None) (C.inst_deps I')))
+      (embedPkg (inst_root I0) (inst_root I0)).
+
+  Definition lift (x : Package.t) (I' : C.Inst) : W.Inst :=
+    liftW (Lifting.lift x I') I'.
+
+  Lemma rootOf_liftW : forall I0 I', rootOf (liftW I0 I') = inst_root I0.
+  Proof. reflexivity. Qed.
+
+  Lemma mem_liftW_real : forall I0 I' p,
+      W.PackageSet.In p (W.inst_real (liftW I0 I')) <->
+      (exists p0, PackageSet.In p0 (inst_real I0) /\
+                  p = embedPkg (inst_root I0) p0) \/
+      (C.PackageSet.In (toCore p) (C.inst_real I') /\
+       recogI I0 (fst p) = false).
+  Proof.
+    intros I0 I' p; cbn [liftW W.inst_real].
+    rewrite W.PackageSet.union_spec, mem_embS', SOcw.mem_filterMap.
+    apply or_iff_compat_l; split.
+    - intros [q [Hq Hf]]; destruct (recogI I0 (fst q)) eqn:E;
+        [discriminate Hf |].
+      injection Hf as <-; auto.
+    - intros [Hq E]; exists (toCore p); split; [exact Hq |].
+      change (fst (toCore p)) with (fst p); rewrite E; reflexivity.
+  Qed.
+
+  Lemma mem_liftW_deps : forall I0 I' p y ws,
+      W.Source.DependencyRel.In (p, (y, ws)) (W.inst_deps (liftW I0 I')) <->
+      (exists p0 m vs, Source.DependencyRel.In (p0, (m, vs)) (inst_deps I0) /\
+         p = embedPkg (inst_root I0) p0 /\
+         y = Name.Occurrence m (inst_root I0) /\ ws = embedVSW vs) \/
+      (exists ws', C.DependencyRel.In (toCore p, (y, ws')) (C.inst_deps I') /\
+         carriedEdge I0 (toCore p, (y, ws')) = true /\ ws = toWVS ws').
+  Proof.
+    intros I0 I' p y ws; cbn [liftW W.inst_deps].
+    rewrite W.Source.DependencyRel.union_spec; unfold embDeps.
+    rewrite SOd.mem_map, SOcwd.mem_filterMap; split.
+    - intros [[[p0 [m vs]] [H E]] | [e [He Hf]]].
+      + cbn beta iota in E; injection E as -> -> ->; left.
+        exists p0, m, vs; auto.
+      + destruct (carriedEdge I0 e) eqn:Ec; [| discriminate Hf].
+        injection Hf as E1 E2 E3; right; exists (snd (snd e)).
+        destruct e as [x [o ws']]; cbn [fst snd] in *; subst.
+        auto.
+    - intros [(p0 & m & vs & H & -> & -> & ->) | (ws' & H & Ec & ->)].
+      + left; exists (p0, (m, vs)); auto.
+      + right; exists (toCore p, (y, ws')); split; [exact H |].
+        rewrite Ec; reflexivity.
+  Qed.
+
+  Lemma mem_liftW_pub : forall I0 I' p y,
+      W.PublicDependencyRel.In (p, y) (W.inst_pub (liftW I0 I')) <->
+      (exists p0 m, PublicDependencyRel.In (p0, m) (inst_pub I0) /\
+         p = embedPkg (inst_root I0) p0 /\
+         y = Name.Occurrence m (inst_root I0)) \/
+      (exists ws', C.DependencyRel.In (toCore p, (y, ws')) (C.inst_deps I') /\
+         carriedEdge I0 (toCore p, (y, ws')) = true).
+  Proof.
+    intros I0 I' p y; cbn [liftW W.inst_pub].
+    rewrite W.PublicDependencyRel.union_spec; unfold embPub.
+    rewrite SOu.mem_map, SOcwu.mem_filterMap; split.
+    - intros [[[p0 m] [H E]] | [e [He Hf]]].
+      + cbn beta iota in E; injection E as -> ->; left.
+        exists p0, m; auto.
+      + destruct (carriedEdge I0 e) eqn:Ec; [| discriminate Hf].
+        injection Hf as E1 E2; right; exists (snd (snd e)).
+        destruct e as [x [o ws']]; cbn [fst snd] in *; subst.
+        auto.
+    - intros [(p0 & m & H & -> & ->) | (ws' & H & Ec)].
+      + left; exists (p0, m); auto.
+      + right; exists (toCore p, (y, ws')); split; [exact H |].
+        rewrite Ec; reflexivity.
+  Qed.
+
+  Lemma carriedEdge_target : forall I0 e,
+      carriedEdge I0 e = true -> recogI I0 (fst (snd e)) = false.
+  Proof.
+    intros I0 e H; unfold carriedEdge in H.
+    apply andb_true_iff in H; apply negb_true_iff; exact (proj1 H).
+  Qed.
+
+  Lemma unembed_liftW : forall I0 I', unembed (liftW I0 I') = I0.
+  Proof.
+    intros I0 I'.
+    transitivity (MkInst (inst_real (unembed (liftW I0 I')))
+                    (inst_deps (unembed (liftW I0 I')))
+                    (inst_pub (unembed (liftW I0 I')))
+                    (inst_root (unembed (liftW I0 I'))));
+      [reflexivity |].
+    destruct I0 as [R D P r]; f_equal.
+    - apply PackageSet.ext; intro p0; rewrite mem_unembed_real.
+      rewrite rootOf_liftW, mem_liftW_real; cbn [inst_real inst_root].
+      split.
+      + intros [(p1 & H & E) | [_ E]].
+        * apply embedPkg_inj in E; subst; exact H.
+        * exfalso; unfold embedPkg in E; cbn [fst] in E.
+          rewrite (recogI_root (MkInst R D P r)) in E; discriminate E.
+      + intro H; left; exists p0; auto.
+    - apply Source.DependencyRel.ext; intros [p0 [m vs]].
+      rewrite mem_unembed_deps, rootOf_liftW; cbn [inst_deps inst_root].
+      split.
+      + intros [ws [H ->]]; apply mem_liftW_deps in H.
+        destruct H as [(p1 & m1 & vs1 & H & E1 & E2 & ->) | (ws' & _ & Ec & _)].
+        * apply embedPkg_inj in E1; injection E2 as <-; subst.
+          rewrite unembedVS_embedVSW; exact H.
+        * exfalso; apply carriedEdge_target in Ec; cbn [fst snd] in Ec.
+          rewrite (recogI_root (MkInst R D P r)) in Ec; discriminate Ec.
+      + intro H; exists (embedVSW vs); split; [| symmetry;
+          apply unembedVS_embedVSW].
+        apply mem_liftW_deps; left; exists p0, m, vs; auto.
+    - apply PublicDependencyRel.ext; intros [p0 m].
+      rewrite mem_unembed_pub, rootOf_liftW; cbn [inst_pub inst_root].
+      split.
+      + intro H; apply mem_liftW_pub in H.
+        destruct H as [(p1 & m1 & H & E1 & E2) | (ws' & _ & Ec)].
+        * apply embedPkg_inj in E1; injection E2 as <-; subst; exact H.
+        * exfalso; apply carriedEdge_target in Ec; cbn [fst snd] in Ec.
+          rewrite (recogI_root (MkInst R D P r)) in Ec; discriminate Ec.
+      + intro H; apply mem_liftW_pub; left; exists p0, m; auto.
+  Qed.
+
+  Lemma shape_liftW : forall I0 I', Shape (liftW I0 I').
+  Proof.
+    intros I0 I'; constructor; unfold recogName;
+      rewrite ?unembed_liftW, ?rootOf_liftW.
+    - reflexivity.
+    - intros p Hp E; apply mem_liftW_real in Hp.
+      destruct Hp as [(p0 & _ & ->) | [_ H]]; [| exact H].
+      rewrite isOrig_embed in E; discriminate E.
+    - intros p y ws Hd E; apply mem_liftW_deps in Hd.
+      destruct Hd as [(p0 & m & vs & _ & -> & -> & _) | (ws' & Hd & Ec & ->)].
+      + rewrite isOrig_embed in E; cbn [isOrig] in E.
+        rewrite PackageEqb.eqb_refl in E; discriminate E.
+      + assert (Ec' := Ec); unfold carriedEdge in Ec'.
+        apply andb_true_iff in Ec'; destruct Ec' as [Ht Hs].
+        cbn [fst snd] in Ht, Hs; apply negb_true_iff in Ht.
+        split; [exact Ht |]; split.
+        * change (fst (toCore p)) with (fst p) in Hs.
+          destruct (isOrig (inst_root I0) (fst p)) eqn:Ep.
+          -- rewrite (recogI_orig _ _ Ep) in Hs; cbn [negb orb andb] in Hs.
+             exact Hs.
+          -- rewrite orb_false_r in Hs; apply negb_true_iff in Hs; exact Hs.
+        * apply mem_liftW_pub; right; exists ws'; auto.
+  Qed.
+
+  (* The normal form reduces to I's reduction. *)
+
+  Lemma normalDeps_exact : forall I p m vs, Lifting.exactb I p m = true ->
+      Source.DependencyRel.In (p, (m, vs)) (Lifting.normalDeps I) <->
+      Source.DependencyRel.In (p, (m, vs)) (inst_deps I).
+  Proof.
+    intros I p m vs He; rewrite Lifting.mem_normalDeps, He; split.
+    - intros [[H _] | [_ [E _]]]; [exact H | discriminate E].
+    - intro H; left; auto.
+  Qed.
+
+  Lemma origin_exact : forall I q m, PackageSet.In q (origins I) ->
+      Lifting.exactb I q m = true.
+  Proof.
+    intros I q m Hq; apply Lifting.exactb_iff; apply mem_origins in Hq.
+    destruct Hq as [-> | [HR _]]; [right; left; reflexivity | left; exact HR].
+  Qed.
+
+  Lemma carried_exact : forall I q p m, PackageSet.In q (origins I) ->
+      Carried (inst_pub I) q p m -> Lifting.exactb I p m = true.
+  Proof.
+    intros I q p m Hq [H | ->]; [| exact (origin_exact I q m Hq)].
+    apply Lifting.exactb_iff; right; right; exact H.
+  Qed.
+
+  Lemma carried_exact_normal : forall I q p m,
+      PackageSet.In q (origins I) ->
+      Carried (Lifting.normalPub I) q p m -> Lifting.exactb I p m = true.
+  Proof.
+    intros I q p m Hq [H | ->]; [| exact (origin_exact I q m Hq)].
+    apply Lifting.mem_normalPub in H; destruct H as [_ [H | [_ ->]]];
+      apply Lifting.exactb_iff; [right; right; exact H | right; left;
+                                 reflexivity].
+  Qed.
+
+  Lemma priv_normal_root : forall I,
+      Lifting.soleOriginb I = false ->
+      Priv (Lifting.normalDeps I) (Lifting.normalPub I) (inst_root I) <->
+      Priv (inst_deps I) (inst_pub I) (inst_root I).
+  Proof.
+    intros I Hs; unfold Priv.
+    assert (He : forall m, Lifting.exactb I (inst_root I) m = true)
+      by (intro m; apply Lifting.exactb_iff; right; left; reflexivity).
+    split; intros [m [vs [HD Hn]]]; exists m, vs.
+    - apply (normalDeps_exact _ _ _ _ (He m)) in HD.
+      split; [exact HD |]; intro Hp; apply Hn, Lifting.mem_normalPub.
+      split; [exists vs; exact HD | left; exact Hp].
+    - split; [apply (normalDeps_exact _ _ _ _ (He m)); exact HD |].
+      intro Hp; apply Lifting.mem_normalPub in Hp.
+      destruct Hp as [_ [Hp | [Hs' _]]]; [exact (Hn Hp) | congruence].
+  Qed.
+
+  Lemma priv_normal_any : forall I p q,
+      PackageSet.In p (inst_real I) -> PackageSet.In q (origins I) ->
+      q <> p ->
+      Priv (Lifting.normalDeps I) (Lifting.normalPub I) p <->
+      Priv (inst_deps I) (inst_pub I) p.
+  Proof.
+    intros I p q HR Hq Hne.
+    destruct (Package.eq_dec p (inst_root I)) as [-> | Hpr];
+      [| exact (Lifting.priv_normal I p HR Hpr)].
+    apply priv_normal_root.
+    destruct (Lifting.soleOriginb I) eqn:Hs; [| reflexivity].
+    exfalso; exact (Hne (sole_origin I q Hs Hq)).
+  Qed.
+
+  Lemma normalDeps_has_u : forall I p m vs u,
+      Source.DependencyRel.In (p, (m, vs)) (inst_deps I) -> VSet.In u vs ->
+      exists vs', Source.DependencyRel.In (p, (m, vs'))
+                    (Lifting.normalDeps I) /\ VSet.In u vs'.
+  Proof.
+    intros I p m vs u HD Hu.
+    destruct (Lifting.exactb I p m) eqn:He.
+    - exists vs; split; [apply (normalDeps_exact _ _ _ _ He); exact HD
+                        | exact Hu].
+    - exists (Locality.depRange (inst_deps I) p m); split;
+        [| apply Locality.mem_depRange; exists vs; auto].
+      apply Lifting.mem_normalDeps; right.
+      split; [exists vs; exact HD | split; [exact He | split; [|
+        reflexivity]]].
+      apply Bool.not_true_iff_false; rewrite VSet.is_empty_spec.
+      intro Hemp; apply (Hemp u), Locality.mem_depRange; exists vs; auto.
+  Qed.
+
+  Lemma normalDeps_back : forall I p m vs u,
+      Source.DependencyRel.In (p, (m, vs)) (Lifting.normalDeps I) ->
+      VSet.In u vs ->
+      exists vs', Source.DependencyRel.In (p, (m, vs')) (inst_deps I) /\
+        VSet.In u vs'.
+  Proof.
+    intros I p m vs u H Hu; apply Lifting.mem_normalDeps in H.
+    destruct H as [[H _] | [_ [_ [_ ->]]]]; [exists vs; auto |].
+    apply Locality.mem_depRange in Hu; exact Hu.
+  Qed.
+
+  Theorem reduceReal_normal : forall I,
+      reduceReal (Lifting.normalForm I) = reduceReal I.
+  Proof.
+    intro I; apply C.PackageSet.ext; intro x; rewrite !mem_reduceReal.
+    split; intro H.
+    - destruct H as [n v q HR Hq | n v m vs q u HD Hq Hu
+                    | n v m vs u HD Hu];
+        cbn [Lifting.normalForm inst_real inst_deps] in *;
+        try rewrite origins_normal in Hq.
+      + constructor; assumption.
+      + destruct (normalDeps_back _ _ _ _ _ HD Hu) as [vs' [HD' Hu']].
+        econstructor; eassumption.
+      + destruct (normalDeps_back _ _ _ _ _ HD Hu) as [vs' [HD' Hu']].
+        econstructor; eassumption.
+    - destruct H as [n v q HR Hq | n v m vs q u HD Hq Hu
+                    | n v m vs u HD Hu].
+      + constructor; [exact HR | rewrite origins_normal; exact Hq].
+      + destruct (normalDeps_has_u _ _ _ _ _ HD Hu) as [vs' [HD' Hu']].
+        apply (RealIntermediate (Lifting.normalForm I) n v m vs' q u);
+          [exact HD' | rewrite origins_normal; exact Hq | exact Hu'].
+      + destruct (normalDeps_has_u _ _ _ _ _ HD Hu) as [vs' [HD' Hu']].
+        exact (RealAgreement (Lifting.normalForm I) n v m vs' u HD' Hu').
+  Qed.
+
+  Theorem reduceDeps_normal : forall I,
+      reduceDeps (Lifting.normalForm I) = reduceDeps I.
+  Proof.
+    intro I; apply C.DependencyRel.ext; intro e; rewrite !mem_reduceDeps.
+    split; intro H.
+    - destruct H as [n v q HR Hq Hp Hne | n v m vs q HD Hq Hc
+                    | n v m vs q u HD Hq Hc Hu | n v m vs q u HD Hq Hc Hu];
+        cbn [Lifting.normalForm inst_real inst_deps inst_pub] in *;
+        rewrite origins_normal in Hq.
+      + apply (priv_normal_any I _ q HR Hq) in Hp; [| exact Hne].
+        constructor; assumption.
+      + assert (He := carried_exact_normal _ _ _ _ Hq Hc).
+        apply (normalDeps_exact _ _ _ _ He) in HD.
+        apply (carried_normal I q _ _ _ Hq HD) in Hc.
+        constructor; assumption.
+      + assert (He := carried_exact_normal _ _ _ _ Hq Hc).
+        apply (normalDeps_exact _ _ _ _ He) in HD.
+        apply (carried_normal I q _ _ _ Hq HD) in Hc.
+        econstructor; eassumption.
+      + assert (He := carried_exact_normal _ _ _ _ Hq Hc).
+        apply (normalDeps_exact _ _ _ _ He) in HD.
+        apply (carried_normal I q _ _ _ Hq HD) in Hc.
+        econstructor; eassumption.
+    - destruct H as [n v q HR Hq Hp Hne | n v m vs q HD Hq Hc
+                    | n v m vs q u HD Hq Hc Hu | n v m vs q u HD Hq Hc Hu];
+        [apply (DepsSelf _ n v q) | apply (DepsOccurrenceToIntermediate _ n v m
+          vs q) | apply (DepsIntermediateToOccurrence _ n v m vs q u)
+        | apply (DepsIntermediateToAgreement _ n v m vs q u)];
+        cbn [Lifting.normalForm inst_real inst_deps inst_pub];
+        try rewrite origins_normal; try assumption;
+        try (apply (normalDeps_exact _ _ _ _ (carried_exact _ _ _ _ Hq Hc));
+             exact HD);
+        try (apply (carried_normal I q _ _ _ Hq HD); exact Hc).
+      apply (priv_normal_any I _ q HR Hq Hne); exact Hp.
+  Qed.
+
+  (* Round-Trip: on a reduction output nothing is carried. *)
+
+  Lemma recogI_normal_real : forall I x u,
+      C.PackageSet.In (x, u) (reduceReal I) ->
+      recogI (Lifting.normalForm I) x = true.
+  Proof.
+    intros I x u H; assert (Hr := recogName_normal I x u H).
+    unfold recogName in Hr; rewrite unembed_embedW in Hr; exact Hr.
+  Qed.
+
+  Lemma recogI_normal_target : forall I x o ws,
+      C.DependencyRel.In (x, (o, ws)) (reduceDeps I) ->
+      recogI (Lifting.normalForm I) o = true.
+  Proof.
+    intros I x o ws H.
+    rewrite <- reduceDeps_normal in H.
+    exact (proj2 (reduceDeps_recog _ _ _ _ H)).
+  Qed.
+
+  Theorem lift_round_trip : forall I,
+      lift (inst_root I) (reduce I) = embedW (Lifting.normalForm I).
+  Proof.
+    intro I; unfold lift; rewrite Lifting.visibility_lift_round_trip.
+    unfold liftW, embedW; cbn [reduce C.inst_real C.inst_deps].
+    f_equal.
+    - apply W.PackageSet.ext; intro y; rewrite W.PackageSet.union_spec.
+      split; [intros [H | H]; [exact H | exfalso] | intro H; left; exact H].
+      apply SOcw.mem_filterMap in H; destruct H as [[x u] [Hx Hf]].
+      cbn [fst] in Hf; rewrite (recogI_normal_real _ _ _ Hx) in Hf.
+      discriminate Hf.
+    - apply W.Source.DependencyRel.ext; intro d.
+      rewrite W.Source.DependencyRel.union_spec.
+      split; [intros [H | H]; [exact H | exfalso] | intro H; left; exact H].
+      apply SOcwd.mem_filterMap in H; destruct H as [[x [o ws]] [Hx Hf]].
+      destruct (carriedEdge (Lifting.normalForm I) (x, (o, ws))) eqn:Ec;
+        [| discriminate Hf].
+      apply carriedEdge_target in Ec; cbn [fst snd] in Ec.
+      rewrite (recogI_normal_target _ _ _ _ Hx) in Ec; discriminate Ec.
+    - apply W.PublicDependencyRel.ext; intro d.
+      rewrite W.PublicDependencyRel.union_spec.
+      split; [intros [H | H]; [exact H | exfalso] | intro H; left; exact H].
+      apply SOcwu.mem_filterMap in H; destruct H as [[x [o ws]] [Hx Hf]].
+      destruct (carriedEdge (Lifting.normalForm I) (x, (o, ws))) eqn:Ec;
+        [| discriminate Hf].
+      apply carriedEdge_target in Ec; cbn [fst snd] in Ec.
+      rewrite (recogI_normal_target _ _ _ _ Hx) in Ec; discriminate Ec.
+  Qed.
+
+  (* The restriction, and the lift correct under it. *)
+
+  Definition StructuralHyp (x : Package.t) (I' : C.Inst) : Prop :=
+    Coherent (coreImage (lift x I')) I'.
+
+  Theorem lift_correct : forall x I', StructuralHyp x I' ->
+      Sound (lift x I') I' /\ Complete (lift x I') I'.
+  Proof.
+    intros x I' [HS HC]; pose proof (shape_liftW (Lifting.lift x I') I')
+      as Sh.
+    split.
+    - intros S pi Hres.
+      exact (transfer_sound _ _ _ HS (carry_sound _ Sh _ _ Hres)).
+    - intros S' Hres.
+      assert (H0 := transfer_complete _ _ _ HC Hres).
+      assert (Hw := carry_complete _ Sh _ H0).
+      unfold lift in *.
+      rewrite (decodeW_cut _ _ (C.inst_real (coreImage
+                 (liftW (Lifting.lift x I') I')))) in Hw; [exact Hw | |].
+      + intros y Hy; cbn [coreImage C.inst_real].
+        apply C.PackageSet.union_spec; left; exact Hy.
+      + intros y Hy E; cbn [coreImage C.inst_real].
+        apply C.PackageSet.union_spec; right.
+        unfold recogName in E; rewrite unembed_liftW in E.
+        apply mem_carriedRealC; split.
+        * apply mem_liftW_real; right; split;
+            [destruct Hres as [Hsub _ _ _]; exact (Hsub _ Hy) | exact E].
+        * rewrite rootOf_liftW.
+          destruct (isOrig (inst_root (Lifting.lift x I')) (fst y)) eqn:Eo;
+            [| reflexivity].
+          rewrite (recogI_orig _ _ Eo) in E; discriminate E.
+  Qed.
+
+  Lemma coreImage_embedW_real : forall X,
+      C.inst_real (coreImage (embedW X)) = reduceReal X.
+  Proof.
+    intro X; apply C.PackageSet.ext; intro y; cbn [coreImage C.inst_real].
+    rewrite C.PackageSet.union_spec, unembed_embedW.
+    split; [intros [H | H]; [exact H | exfalso] | intro H; left; exact H].
+    apply mem_carriedRealC in H; destruct H as [Hp E].
+    cbn [embedW W.inst_real] in Hp; apply mem_embS' in Hp.
+    destruct Hp as [p0 [_ Ep]]; unfold fromCore in Ep; rewrite Ep in E.
+    rewrite isOrig_embed in E; discriminate E.
+  Qed.
+
+  Lemma coreImage_embedW_deps : forall X,
+      C.inst_deps (coreImage (embedW X)) = reduceDeps X.
+  Proof.
+    intro X; apply C.DependencyRel.ext; intros [y [o ws]].
+    cbn [coreImage C.inst_deps].
+    rewrite C.DependencyRel.union_spec, unembed_embedW.
+    split; [intros [H | H]; [exact H | exfalso] | intro H; left; exact H].
+    apply mem_carriedDepsC in H; destruct H as [ws' [Hd [E _]]].
+    cbn [embedW W.inst_deps] in Hd; unfold embDeps in Hd.
+    apply SOd.mem_map in Hd; destruct Hd as [[p0 [m vs]] [_ Ed]].
+    cbn beta iota in Ed; injection Ed as Ey Eo _.
+    unfold fromCore in Ey; rewrite Ey, Eo, rootOf_embedW, isOrig_embed in E.
+    cbn [isOrig andb] in E; rewrite PackageEqb.eqb_refl in E.
+    discriminate E.
+  Qed.
+
+  Theorem structural_hyp_reduce : forall I,
+      StructuralHyp (inst_root I) (reduce I).
+  Proof.
+    intro I; unfold StructuralHyp; rewrite lift_round_trip.
+    assert (Er : C.inst_real (coreImage (embedW (Lifting.normalForm I))) =
+                 C.inst_real (reduce I))
+      by (rewrite coreImage_embedW_real, reduceReal_normal; reflexivity).
+    assert (Ed : C.inst_deps (coreImage (embedW (Lifting.normalForm I))) =
+                 C.inst_deps (reduce I))
+      by (rewrite coreImage_embedW_deps, reduceDeps_normal; reflexivity).
+    assert (Et : C.inst_root (reduce I) =
+                 C.inst_root (coreImage (embedW (Lifting.normalForm I))))
+      by reflexivity.
+    assert (Hm : forall x, Meets (coreImage (embedW (Lifting.normalForm I)))
+                             (reduce I) x /\
+                           Meets (reduce I)
+                             (coreImage (embedW (Lifting.normalForm I))) x).
+    { intro x; unfold Meets; rewrite Er, Ed; split;
+        intros o ws Hd; exists ws; split; auto. }
+    split; [split; [exact Et |] | split; [exact Et | split]].
+    - intros x Hx; right; split; [rewrite <- Er; exact Hx | apply Hm].
+    - rewrite Er; auto.
+    - intros x _ _; left; apply Hm.
+  Qed.
+
+  Module AsCarryingLift <: IsCarryingLift.
+    Definition lift := lift.
+    Definition lift_round_trip I (_ : AsLift.RoundTripHyp I) :
+        lift (AsLift.liftInput I) (AsReduction.reduce I) =
+        embedW (AsLift.normalForm I) := lift_round_trip I.
+    Definition StructuralHyp := StructuralHyp.
+    Definition structural_hyp_reduce I (_ : AsReduction.SoundnessHyp I)
+        (_ : AsReduction.CompletenessHyp I) (_ : AsLift.RoundTripHyp I) :
+        StructuralHyp (AsLift.liftInput I) (AsReduction.reduce I) :=
+      structural_hyp_reduce I.
+    Definition lift_correct x I' (_ : Liftable x I') (H : StructuralHyp x I')
+        : Sound (lift x I') I' /\ Complete (lift x I') I' :=
+      lift_correct x I' H.
+  End AsCarryingLift.
+
 End CarryVisibility.
 
 Module NatCarryVis := CarryVisibility Nat_as_OT Nat_as_OT.
