@@ -1612,11 +1612,14 @@ Module CarryVisibility (N V : UsualOrderedType).
      whose names agree.  On a reduction output it cuts nothing. *)
   Module VEqb := UOTEqb V.
   Definition okPkg (x : Package.t) (R' : C.PackageSet.t)
-      (p : C.Package.t) : bool :=
+      (D' : C.DependencyRel.t) (p : C.Package.t) : bool :=
     match p with
     | (Name.Occurrence n q, v) =>
         PackageEqb.eqb q x ||
-        C.PackageSet.mem (Name.Occurrence (fst q) x, snd q) R'
+        (C.PackageSet.mem (Name.Occurrence (fst q) x, snd q) R' &&
+         C.DependencyRel.mem ((Name.Occurrence (fst q) x, snd q),
+                              (Name.Occurrence (fst q) q,
+                               C.VSet.singleton (snd q))) D')
     | (Name.Agreement n v m, u) =>
         C.PackageSet.mem (Name.Intermediate n v m x, u) R'
     | _ => true
@@ -1630,7 +1633,8 @@ Module CarryVisibility (N V : UsualOrderedType).
     end.
 
   Definition filt (x : Package.t) (I' : C.Inst) : C.Inst :=
-    C.MkInst (C.PackageSet.filter (okPkg x (C.inst_real I')) (C.inst_real I'))
+    C.MkInst (C.PackageSet.filter (okPkg x (C.inst_real I') (C.inst_deps I'))
+                (C.inst_real I'))
       (C.DependencyRel.filter okEdge (C.inst_deps I')) (C.inst_root I').
 
   Definition recog0 (x : Package.t) (I' : C.Inst) : Inst :=
@@ -1651,11 +1655,18 @@ Module CarryVisibility (N V : UsualOrderedType).
       assert (H' := H); apply mem_reduceReal in H'.
       destruct H' as [n v q HR Hq | n v m vs q u HD Hq Hu
                      | n v m vs u HD Hu]; cbn [okPkg]; [| reflexivity |].
-      + apply orb_true_iff; apply mem_origins in Hq.
-        destruct Hq as [-> | [HqR _]];
+      + apply orb_true_iff.
+        destruct (Package.eq_dec q (inst_root I)) as [-> | Hne];
           [left; apply PackageEqb.eqb_refl | right].
-        apply C.PackageSet.mem_spec, mem_reduceReal.
-        destruct q as [a b]; constructor; [exact HqR | apply root_origin'].
+        apply mem_origins in Hq; destruct Hq as [E | [HqR Hpr]];
+          [contradiction |].
+        apply andb_true_iff; split.
+        * apply C.PackageSet.mem_spec, mem_reduceReal.
+          destruct q as [a b]; constructor; [exact HqR | apply root_origin'].
+        * apply C.DependencyRel.mem_spec, mem_reduceDeps.
+          destruct q as [a b]; cbn [fst snd].
+          apply DepsSelf; [exact HqR | apply root_origin' | exact Hpr |].
+          intro E; apply Hne; symmetry; exact E.
       + apply C.PackageSet.mem_spec, mem_reduceReal.
         econstructor; [exact HD | apply root_origin' | exact Hu].
     - apply C.DependencyRel.ext; intro e;
@@ -2543,6 +2554,42 @@ Module Examples.
   Proof. vm_compute; reflexivity. Qed.
   Example d_w_no3 : wOK (S.lift r0 dCore) [occ 0 r0 0; (xN, 1)]
     [((xN, 1), occ 0 r0 0)] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  (* (e) Junk the old cut let through: an Occurrence at (2,1), which is
+     real but no origin, with an edge to a carried name.  The cut now asks
+     for the Self edge an origin has, so the package is carried. *)
+  Definition eCore : C.Inst :=
+    C.MkInst
+      (C.PackageSet.add (occ 9 (2, 1) 0)
+         (C.PackageSet.add (yN, 3) (C.inst_real aCore)))
+      (C.DependencyRel.add (occ 9 (2, 1) 0, (yN, cvs [3]))
+         (C.inst_deps aCore))
+      (C.inst_root aCore).
+  Example e_hyp : S.hypb r0 eCore = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example e_core : coreOK eCore (aEnc ++ [occ 9 (2, 1) 0; (yN, 3)]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example e_core_no3 : coreOK eCore (aEnc ++ [occ 9 (2, 1) 0]) = false.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* Still outside: an edge from an Agreement package to a carried name
+     (the root needs 1 at 1 or 2; choosing (1,1) needs X), and an edge
+     from a carried package into an original name. *)
+  Definition fI : Vis.Inst :=
+    mkVis [(0, 0); (1, 1); (1, 2)] [((0, 0), (1, vsl [1; 2]))] [] r0.
+  Definition fCore : C.Inst :=
+    C.MkInst (C.PackageSet.add (xN, 0) (C.inst_real (R.reduce fI)))
+      (C.DependencyRel.add (agr 0 0 1 1, (xN, cvs [0]))
+         (C.inst_deps (R.reduce fI)))
+      (C.inst_root (R.reduce fI)).
+  Example f_hyp : S.hypb r0 fCore = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Definition gCore :=
+    mkCore [occ 0 r0 0; (xN, 1); occ 7 r0 0]
+      [(occ 0 r0 0, (xN, cvs [1]));
+       ((xN, 1), (R.Name.Occurrence 7 r0, cvs [0]))]
+      (occ 0 r0 0).
+  Example g_hyp : S.hypb r0 gCore = false.
   Proof. vm_compute; reflexivity. Qed.
 End Examples.
 
