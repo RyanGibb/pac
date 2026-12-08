@@ -36,3 +36,32 @@ Module Type IsLift (Target : Calculus) (Source : Reduction Target).
   Parameter lift_idempotent : forall I,
       normalForm (normalForm I) = normalForm I.
 End IsLift.
+
+(* The thesis's remark after Def. Lift: on reduce I, the reduction's own
+   decode and encode carry resolutions to and from the lift. *)
+Module CarryResolutions (Target : Calculus) (Source : Reduction Target)
+    (L : IsLift Target Source).
+
+  Theorem decode_carries : forall I S,
+      Source.SoundnessHyp I -> L.RoundTripHyp I ->
+      L.ResolutionsHyp I (Source.decode I S) ->
+      Target.IsResolution (Source.reduce I) S ->
+      Source.IsResolution (L.lift (L.liftInput I) (Source.reduce I))
+        (Source.decode I S).
+  Proof.
+    intros I S Hs Hrt Hres H.
+    rewrite (L.lift_round_trip I Hrt).
+    apply (proj2 (L.lift_resolutions I _ Hres)).
+    exact (Source.soundness I S Hs H).
+  Qed.
+
+  Theorem encode_carries : forall I S,
+      Source.CompletenessHyp I -> L.RoundTripHyp I -> L.ResolutionsHyp I S ->
+      Source.IsResolution (L.lift (L.liftInput I) (Source.reduce I)) S ->
+      Target.IsResolution (Source.reduce I) (Source.encode I S).
+  Proof.
+    intros I S Hc Hrt Hres H.
+    rewrite (L.lift_round_trip I Hrt) in H.
+    exact (Source.completeness I S Hc (proj1 (L.lift_resolutions I S Hres) H)).
+  Qed.
+End CarryResolutions.
