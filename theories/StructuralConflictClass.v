@@ -88,13 +88,15 @@ Module StructuralConflictClass (N V : UsualOrderedType).
     CC.MkInst (Lifting.liftReal (C.inst_real I')) (liftDeps x I')
       (liftCls (C.inst_deps I')) x.
 
-  (* Every edge into a class, from a package of I', is one this lift can
-     read: from an original package and admitting no other name, or from
-     a package no clean encoding contains. *)
-  Definition ClassEdgeOK (q : C.Package.t) (ws : C.VSet.t) : Prop :=
+  (* Every edge into a class k, from a package of I', is one this lift can
+     read: from an original package (n, v), admitting no class package of
+     I' at k but (k, n); or from a package no clean encoding contains. *)
+  Definition ClassEdgeOK (R' : C.PackageSet.t) (q : C.Package.t) (k : N.t)
+      (ws : C.VSet.t) : Prop :=
     match q with
     | (Name.Orig n, Version.Orig _) =>
-        forall m, C.VSet.In (Version.Name m) ws -> m = n
+        forall m, C.VSet.In (Version.Name m) ws ->
+          C.PackageSet.In (clsPkg k m) R' -> m = n
     | (Name.Class _, Version.Name _) => False
     | _ => True
     end.
@@ -103,7 +105,7 @@ Module StructuralConflictClass (N V : UsualOrderedType).
     (forall k n, C.inst_root I' <> clsPkg k n) /\
     forall q k ws, C.PackageSet.In q (C.inst_real I') ->
       C.DependencyRel.In (q, (Name.Class k, ws)) (C.inst_deps I') ->
-      ClassEdgeOK q ws.
+      ClassEdgeOK (C.inst_real I') q k ws.
 
   Lemma mem_decodeVS : forall ws v,
       CC.VSet.In v (Lifting.decodeVS ws) <-> C.VSet.In (Version.Orig v) ws.
@@ -414,8 +416,8 @@ Module StructuralConflictClass (N V : UsualOrderedType).
     { intros n v k ws Hp He.
       destruct (Hdep0 _ (HT0 n v Hp) _ _ He) as [w [Hw HwE]].
       destruct (HK k w HwE) as [n' ->].
-      pose proof (Hshape (orig n v) k ws (Hsub0 _ (HT0 n v Hp)) He n' Hw)
-        as ->.
+      pose proof (Hshape (orig n v) k ws (Hsub0 _ (HT0 n v Hp)) He n' Hw
+                    (Hsub0 _ HwE)) as ->.
       split; assumption. }
     constructor; [constructor |];
       cbn [lift CC.Source.inst_real CC.Source.inst_deps CC.Source.inst_root
@@ -527,7 +529,7 @@ Module StructuralConflictClass (N V : UsualOrderedType).
         [discriminate E |].
       injection E as Eq Ek Ews; subst q ws.
       unfold embedPkg, ClassEdgeOK; cbn [fst snd].
-      intros m Hm; apply SOvt.singleton_in in Hm; injection Hm as ->.
+      intros m Hm _; apply SOvt.singleton_in in Hm; injection Hm as ->.
       reflexivity.
   Qed.
 
@@ -641,11 +643,14 @@ Module Examples.
      Nat.eqb n m && Nat.eqb v u).
 
   (* StructuralHyp as a boolean. *)
-  Definition edgeOK (q : C.Package.t) (ws : C.VSet.t) : bool :=
+  Definition edgeOK (R' : C.PackageSet.t) (q : C.Package.t) (k : nat)
+      (ws : C.VSet.t) : bool :=
     match q with
     | (R.Name.Orig n, R.Version.Orig _) =>
         forallb (fun w => match w with
-                          | R.Version.Name m => Nat.eqb m n
+                          | R.Version.Name m =>
+                              negb (C.PackageSet.mem (kp k m) R') ||
+                              Nat.eqb m n
                           | R.Version.Orig _ => true
                           end) (C.VSet.elements ws)
     | (R.Name.Class _, R.Version.Name _) => false
@@ -659,7 +664,10 @@ Module Examples.
     end &&
     forallb (fun '((q, (n, ws))) =>
         negb (C.PackageSet.mem q (C.inst_real I')) ||
-        match n with R.Name.Class _ => edgeOK q ws | R.Name.Orig _ => true end)
+        match n with
+        | R.Name.Class k => edgeOK (C.inst_real I') q k ws
+        | R.Name.Orig _ => true
+        end)
       (C.DependencyRel.elements (C.inst_deps I')).
 
   Definition mkCC Rl Dl Oml r : CC.Inst :=
@@ -1078,6 +1086,30 @@ Module Liftability.
       rewrite decode_ofList; exact Hc.
   Qed.
 
+  Lemma hypOK_spec : forall x I', hypOK I' = true -> NatCC.StructuralHyp x I'.
+  Proof.
+    intros x [R' D' r] H; unfold hypOK in H;
+      cbn [C.inst_real C.inst_deps C.inst_root] in H.
+    apply andb_true_iff in H; destruct H as [Hr Hd]; split;
+      cbn [C.inst_real C.inst_deps C.inst_root].
+    - intros k n E; subst r; discriminate Hr.
+    - intros q k ws Hq He; apply R.Lifting.SOtdd.elements_in in He.
+      rewrite forallb_forall in Hd; specialize (Hd _ He); cbv beta iota in Hd.
+      apply C.PackageSet.mem_spec in Hq; rewrite Hq in Hd; cbn [negb orb] in Hd.
+      destruct q as [[n | k'] [v | n']]; cbn [NatCC.ClassEdgeOK];
+        unfold edgeOK in Hd; try exact I; [| discriminate Hd].
+      intros m Hm Hc; rewrite forallb_forall in Hd.
+      apply R.Lifting.SOvv.elements_in in Hm; specialize (Hd _ Hm).
+      apply C.PackageSet.mem_spec in Hc; unfold kp in Hd; rewrite Hc in Hd.
+      apply Nat.eqb_eq; exact Hd.
+  Qed.
+
+  (* Inside StructuralHyp: (c) and (c'), which the reduction never makes. *)
+  Theorem ccC_hyp : NatCC.StructuralHyp (1, 10) ccC.
+  Proof. apply hypOK_spec; reflexivity. Qed.
+  Theorem ccE_hyp : NatCC.StructuralHyp (1, 10) ccE.
+  Proof. apply hypOK_spec; reflexivity. Qed.
+
   (* (h) is liftable and outside StructuralHyp, and this lift is not
      complete on it. *)
   Theorem ccH_liftable : AsL.Liftable (1, 1) ccH.
@@ -1090,7 +1122,7 @@ Module Liftability.
   Proof.
     intros [_ H].
     assert (E : 2 = 1).
-    { refine (H (o 1 1) 0 (cvs [R.Version.Name 2]) _ _ 2 _);
+    { refine (H (o 1 1) 0 (cvs [R.Version.Name 2]) _ _ 2 _ _);
         first [apply C.PackageSet.mem_spec | apply C.DependencyRel.mem_spec
               | apply C.VSet.mem_spec]; vm_compute; reflexivity. }
     discriminate E.
