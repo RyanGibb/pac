@@ -824,3 +824,331 @@ Module Examples.
       (CC.PackageSet.ofList [(1, 1); (3, 1)]))) = true.
   Proof. reflexivity. Qed.
 End Examples.
+
+(* Liftable, decided on small instances: a witness is sound and complete
+   when every subset of the core instance's packages that is a resolution
+   decodes to one of the witness, and every subset of the witness's that
+   is a resolution encodes to one of the core instance. *)
+Module Liftability.
+  Import Examples.
+  Module AsL := NatCC.AsStructuralLift.
+
+  Fixpoint sublists {A : Type} (l : list A) : list (list A) :=
+    match l with
+    | [] => [[]]
+    | a :: t => let r := sublists t in map (cons a) r ++ r
+    end.
+
+  Lemma filter_sublists : forall {A : Type} (f : A -> bool) l,
+      In (filter f l) (sublists l).
+  Proof.
+    intros A f l; induction l as [| a t IH]; cbn [filter sublists].
+    - left; reflexivity.
+    - apply in_or_app; destruct (f a); [left; apply in_map | right]; exact IH.
+  Qed.
+
+  Lemma nameEq_iff : forall n m, nameEq n m = true <-> n = m.
+  Proof.
+    intros n m; unfold nameEq; rewrite <- R.Name.compare_eq_iff.
+    destruct (R.Name.compare n m); split; congruence.
+  Qed.
+
+  Lemma verEq_iff : forall v w,
+      match R.Version.compare v w with Eq => true | _ => false end = true <->
+      v = w.
+  Proof.
+    intros v w; rewrite <- R.Version.compare_eq_iff.
+    destruct (R.Version.compare v w); split; congruence.
+  Qed.
+
+  Lemma coreOK_spec : forall I' l,
+      coreOK I' l = true <-> C.IsResolution I' (C.PackageSet.ofList l).
+  Proof.
+    intros [R' D' r] l; unfold coreOK; cbv zeta.
+    cbn [C.inst_real C.inst_deps C.inst_root].
+    rewrite !andb_true_iff, !forallb_forall; split.
+    - intros [[[Hs Hr] Hd] Hu]; constructor;
+        cbn [C.inst_real C.inst_deps C.inst_root].
+      + intros p Hp; apply C.PackageSet.mem_ofList in Hp.
+        apply C.PackageSet.mem_spec; exact (Hs p Hp).
+      + apply C.PackageSet.mem_spec; exact Hr.
+      + intros p Hp n vs He; apply R.Lifting.SOtdd.elements_in in He.
+        specialize (Hd _ He); cbv beta iota in Hd.
+        apply orb_true_iff in Hd; destruct Hd as [Hd | Hd].
+        * apply C.PackageSet.mem_spec in Hp; rewrite Hp in Hd.
+          discriminate Hd.
+        * apply existsb_exists in Hd; destruct Hd as [[m w] [Hq Hm]].
+          apply andb_true_iff in Hm; destruct Hm as [Hn Hw];
+            cbn [fst snd] in Hn, Hw.
+          apply nameEq_iff in Hn; subst m; exists w; split;
+            [apply C.VSet.mem_spec; exact Hw
+            | apply C.PackageSet.mem_ofList; exact Hq].
+      + intros n v v' Hv Hv'; apply C.PackageSet.mem_ofList in Hv, Hv'.
+        specialize (Hu _ Hv); cbv beta in Hu; rewrite forallb_forall in Hu.
+        specialize (Hu _ Hv'); cbn [fst snd] in Hu.
+        apply orb_true_iff in Hu; destruct Hu as [Hu | Hu].
+        * rewrite (proj2 (nameEq_iff n n) eq_refl) in Hu; discriminate Hu.
+        * apply verEq_iff in Hu; exact Hu.
+    - intros [Hs Hr Hd Hu]; cbn [C.inst_real C.inst_deps C.inst_root] in *.
+      split; [split; [split |] |].
+      + intros p Hp; apply C.PackageSet.mem_spec, Hs.
+        apply C.PackageSet.mem_ofList; exact Hp.
+      + apply C.PackageSet.mem_spec; exact Hr.
+      + intros [p [n vs]] He; apply R.Lifting.SOtdd.elements_in in He.
+        cbv beta iota; apply orb_true_iff.
+        destruct (C.PackageSet.mem p (C.PackageSet.ofList l)) eqn:Hp;
+          [right | left; reflexivity].
+        apply C.PackageSet.mem_spec in Hp.
+        destruct (Hd p Hp n vs He) as [w [Hw HwS]].
+        apply existsb_exists; exists (n, w); split;
+          [apply C.PackageSet.mem_ofList; exact HwS |].
+        cbn [fst snd]; apply andb_true_iff; split;
+          [apply nameEq_iff; reflexivity | apply C.VSet.mem_spec; exact Hw].
+      + intros [n v] Hv; cbv beta; apply forallb_forall.
+        intros [n' v'] Hv'; cbn [fst snd]; apply orb_true_iff.
+        destruct (nameEq n n') eqn:E; [right | left; reflexivity].
+        apply nameEq_iff in E; subst n'.
+        apply verEq_iff; apply (Hu n v v');
+          apply C.PackageSet.mem_ofList; assumption.
+  Qed.
+
+  Lemma ccOK_spec : forall I l,
+      ccOK I l = true <-> CC.IsResolution I (CC.PackageSet.ofList l).
+  Proof.
+    intros [R0 D0 Om r] l; unfold ccOK, clsOK; cbv zeta.
+    cbn [CC.inst_real CC.inst_deps CC.inst_cls CC.inst_root].
+    rewrite !andb_true_iff, !forallb_forall; split.
+    - intros [[[[Hs Hr] Hd] Hu] Hc]; split; [split |];
+        cbn [CC.Source.inst_real CC.Source.inst_deps CC.Source.inst_root].
+      + intros p Hp; apply CC.PackageSet.mem_ofList in Hp.
+        apply CC.PackageSet.mem_spec; exact (Hs p Hp).
+      + apply CC.PackageSet.mem_spec; exact Hr.
+      + intros p Hp n vs He; apply R.SOdtd.elements_in in He.
+        specialize (Hd _ He); cbv beta iota in Hd.
+        apply orb_true_iff in Hd; destruct Hd as [Hd | Hd].
+        * apply CC.PackageSet.mem_spec in Hp; rewrite Hp in Hd.
+          discriminate Hd.
+        * apply existsb_exists in Hd; destruct Hd as [[m w] [Hq Hm]].
+          apply andb_true_iff in Hm; destruct Hm as [Hn Hw];
+            cbn [fst snd] in Hn, Hw.
+          apply Nat.eqb_eq in Hn; subst m; exists w; split;
+            [apply CC.VSet.mem_spec; exact Hw
+            | apply CC.PackageSet.mem_ofList; exact Hq].
+      + intros n v v' Hv Hv'; apply CC.PackageSet.mem_ofList in Hv, Hv'.
+        specialize (Hu _ Hv); cbv beta in Hu; rewrite forallb_forall in Hu.
+        specialize (Hu _ Hv'); cbn [fst snd] in Hu.
+        apply orb_true_iff in Hu; destruct Hu as [Hu | Hu].
+        * rewrite Nat.eqb_refl in Hu; discriminate Hu.
+        * apply Nat.eqb_eq in Hu; exact Hu.
+      + intros k [n v] [n' v'] Hp Hq Hpk Hqk.
+        apply R.SOit.elements_in in Hpk, Hqk.
+        specialize (Hc _ Hpk); cbv beta iota in Hc.
+        rewrite forallb_forall in Hc; specialize (Hc _ Hqk).
+        cbv beta iota in Hc; cbn [fst snd] in Hc.
+        rewrite Nat.eqb_refl, (proj2 (CC.PackageSet.mem_spec _ _) Hp),
+          (proj2 (CC.PackageSet.mem_spec _ _) Hq) in Hc.
+        cbn [andb negb orb] in Hc; apply andb_true_iff in Hc.
+        destruct Hc as [E1 E2]; apply Nat.eqb_eq in E1, E2; subst.
+        reflexivity.
+    - intros [[Hs Hr Hd Hu] Hc];
+        cbn [CC.Source.inst_real CC.Source.inst_deps CC.Source.inst_root]
+          in *.
+      split; [split; [split; [split |] |] |].
+      + intros p Hp; apply CC.PackageSet.mem_spec, Hs.
+        apply CC.PackageSet.mem_ofList; exact Hp.
+      + apply CC.PackageSet.mem_spec; exact Hr.
+      + intros [p [n vs]] He; apply R.SOdtd.elements_in in He.
+        cbv beta iota; apply orb_true_iff.
+        destruct (CC.PackageSet.mem p (CC.PackageSet.ofList l)) eqn:Hp;
+          [right | left; reflexivity].
+        apply CC.PackageSet.mem_spec in Hp.
+        destruct (Hd p Hp n vs He) as [w [Hw HwS]].
+        apply existsb_exists; exists (n, w); split;
+          [apply CC.PackageSet.mem_ofList; exact HwS |].
+        cbn [fst snd]; apply andb_true_iff; split;
+          [apply Nat.eqb_refl | apply CC.VSet.mem_spec; exact Hw].
+      + intros [n v] Hv; cbv beta; apply forallb_forall.
+        intros [n' v'] Hv'; cbn [fst snd]; apply orb_true_iff.
+        destruct (Nat.eqb n n') eqn:E; [right | left; reflexivity].
+        apply Nat.eqb_eq in E; subst n'.
+        apply Nat.eqb_eq; apply (Hu n v v');
+          apply CC.PackageSet.mem_ofList; assumption.
+      + intros [p k] Hpk; apply R.SOit.elements_in in Hpk.
+        cbv beta iota; apply forallb_forall.
+        intros [q k'] Hqk; apply R.SOit.elements_in in Hqk.
+        cbv beta iota; apply orb_true_iff.
+        destruct (Nat.eqb k k' && CC.PackageSet.mem p (CC.PackageSet.ofList l)
+                  && CC.PackageSet.mem q (CC.PackageSet.ofList l)) eqn:Hb;
+          [right | left; reflexivity].
+        apply andb_true_iff in Hb; destruct Hb as [Hb Hq].
+        apply andb_true_iff in Hb; destruct Hb as [Hk Hp].
+        apply Nat.eqb_eq in Hk; subst k'.
+        apply CC.PackageSet.mem_spec in Hp, Hq.
+        rewrite (Hc k p q Hp Hq Hpk Hqk), !Nat.eqb_refl; reflexivity.
+  Qed.
+
+  Definition decodeList (l : list C.Package.t) : list (nat * nat) :=
+    flat_map (fun p => match R.tryInvPkg p with
+                       | Some q => [q] | None => [] end) l.
+
+  Lemma decode_ofList : forall l,
+      R.conflictClassResolution (C.PackageSet.ofList l) =
+      CC.PackageSet.ofList (decodeList l).
+  Proof.
+    intro l; apply CC.PackageSet.ext; intro q.
+    rewrite R.mem_conflictClassResolution, C.PackageSet.mem_ofList,
+      CC.PackageSet.mem_ofList; unfold decodeList; rewrite in_flat_map.
+    split.
+    - intro H; exists (R.embedPkg q); split; [exact H |].
+      rewrite R.tryInvPkg_embed; left; reflexivity.
+    - intros [p [Hp Hq]].
+      destruct (R.tryInvPkg p) as [q' |] eqn:E; [| destruct Hq].
+      destruct Hq as [<- | []]; apply R.tryInvPkg_some in E.
+      rewrite E; exact Hp.
+  Qed.
+
+  Lemma ofList_filter_C : forall S R',
+      C.PackageSet.Subset S R' ->
+      C.PackageSet.ofList
+        (filter (fun p => C.PackageSet.mem p S) (C.PackageSet.elements R'))
+      = S.
+  Proof.
+    intros S R' Hs; apply C.PackageSet.ext; intro p.
+    rewrite C.PackageSet.mem_ofList, filter_In, R.SOtp.elements_in,
+      C.PackageSet.mem_spec.
+    split; [intros [_ H]; exact H | intro H; split; [exact (Hs _ H) | exact H]].
+  Qed.
+
+  Lemma ofList_filter_CC : forall S R0,
+      CC.PackageSet.Subset S R0 ->
+      CC.PackageSet.ofList
+        (filter (fun p => CC.PackageSet.mem p S) (CC.PackageSet.elements R0))
+      = S.
+  Proof.
+    intros S R0 Hs; apply CC.PackageSet.ext; intro p.
+    rewrite CC.PackageSet.mem_ofList, filter_In, R.SOpt.elements_in,
+      CC.PackageSet.mem_spec.
+    split; [intros [_ H]; exact H | intro H; split; [exact (Hs _ H) | exact H]].
+  Qed.
+
+  Definition liftableBy (J : CC.Inst) (I' : C.Inst) : bool :=
+    forallb (fun l => negb (coreOK I' l) || ccOK J (decodeList l))
+      (sublists (C.PackageSet.elements (C.inst_real I'))) &&
+    forallb (fun l => negb (ccOK J l) ||
+        coreOK I' (C.PackageSet.elements
+                     (R.coreResolution J (CC.PackageSet.ofList l))))
+      (sublists (CC.PackageSet.elements (CC.inst_real J))).
+
+  Lemma liftableBy_spec : forall J I', liftableBy J I' = true ->
+      AsL.Sound J I' /\ AsL.Complete J I'.
+  Proof.
+    intros J I' H; unfold liftableBy in H.
+    apply andb_true_iff in H; destruct H as [Hc Hs].
+    rewrite forallb_forall in Hc, Hs; split.
+    - intros S HS.
+      assert (Hsub : CC.PackageSet.Subset S (CC.inst_real J))
+        by (destruct HS as [[H _ _ _] _]; exact H).
+      set (l := filter (fun p => CC.PackageSet.mem p S)
+                  (CC.PackageSet.elements (CC.inst_real J))).
+      assert (El : CC.PackageSet.ofList l = S)
+        by exact (ofList_filter_CC _ _ Hsub).
+      rewrite <- El in HS |- *.
+      specialize (Hs l (filter_sublists _ _)); apply orb_true_iff in Hs.
+      destruct Hs as [Hs | Hs];
+        [apply negb_true_iff in Hs; apply ccOK_spec in HS; congruence |].
+      apply coreOK_spec in Hs.
+      assert (E : forall X, C.PackageSet.ofList (C.PackageSet.elements X) = X).
+      { intro X; apply C.PackageSet.ext; intro p.
+        rewrite C.PackageSet.mem_ofList, R.SOtp.elements_in; reflexivity. }
+      rewrite E in Hs; exact Hs.
+    - intros S' HS'.
+      assert (Hsub : C.PackageSet.Subset S' (C.inst_real I'))
+        by (destruct HS' as [H _ _ _]; exact H).
+      set (l := filter (fun p => C.PackageSet.mem p S')
+                  (C.PackageSet.elements (C.inst_real I'))).
+      assert (El : C.PackageSet.ofList l = S')
+        by exact (ofList_filter_C _ _ Hsub).
+      rewrite <- El in HS' |- *.
+      specialize (Hc l (filter_sublists _ _)); apply orb_true_iff in Hc.
+      destruct Hc as [Hc | Hc];
+        [apply negb_true_iff in Hc; apply coreOK_spec in HS'; congruence |].
+      apply ccOK_spec in Hc.
+      change (CC.AsReduction.decode J (C.PackageSet.ofList l)) with
+        (R.conflictClassResolution (C.PackageSet.ofList l)).
+      rewrite decode_ofList; exact Hc.
+  Qed.
+
+  (* (h) is liftable and outside StructuralHyp, and this lift is not
+     complete on it. *)
+  Theorem ccH_liftable : AsL.Liftable (1, 1) ccH.
+  Proof.
+    exists ccH_witness; split; [reflexivity |].
+    apply liftableBy_spec; vm_compute; reflexivity.
+  Qed.
+
+  Theorem ccH_not_hyp : ~ NatCC.StructuralHyp (1, 1) ccH.
+  Proof.
+    intros [_ H].
+    assert (E : 2 = 1).
+    { refine (H (o 1 1) 0 (cvs [R.Version.Name 2]) _ _ 2 _);
+        first [apply C.PackageSet.mem_spec | apply C.DependencyRel.mem_spec
+              | apply C.VSet.mem_spec]; vm_compute; reflexivity. }
+    discriminate E.
+  Qed.
+
+  Theorem ccH_lift_incomplete : ~ AsL.Complete (NatCC.lift (1, 1) ccH) ccH.
+  Proof.
+    intro Hc.
+    specialize (Hc _ (proj1 (coreOK_spec ccH [o 1 1; kp 0 2; o 2 1])
+                        eq_refl)).
+    change (CC.AsReduction.IsResolution (NatCC.lift (1, 1) ccH)
+              (R.conflictClassResolution
+                 (C.PackageSet.ofList [o 1 1; kp 0 2; o 2 1]))) in Hc.
+    rewrite decode_ofList in Hc; apply ccOK_spec in Hc.
+    vm_compute in Hc; discriminate Hc.
+  Qed.
+
+  (* (p2), (p3): both liftable, both with the root StructuralHyp's first
+     part asks for, and differing only in which member needs (4,1).  Every
+     lift complete on p2 has {(1,1), (2,1)} as a resolution, and none
+     sound on p3 has. *)
+  Theorem p2_liftable : AsL.Liftable (1, 1) p2.
+  Proof.
+    exists (pWitness 2 3); split; [reflexivity |].
+    apply liftableBy_spec; vm_compute; reflexivity.
+  Qed.
+
+  Theorem p3_liftable : AsL.Liftable (1, 1) p3.
+  Proof.
+    exists (pWitness 3 2); split; [reflexivity |].
+    apply liftableBy_spec; vm_compute; reflexivity.
+  Qed.
+
+  Theorem p2_forces : forall J, AsL.Complete J p2 ->
+      CC.IsResolution J (CC.PackageSet.ofList [(1, 1); (2, 1)]).
+  Proof.
+    intros J HJ.
+    specialize (HJ _ (proj1 (coreOK_spec p2 [o 1 1; kp 0 2; o 2 1])
+                        eq_refl)).
+    change (CC.AsReduction.IsResolution J
+              (R.conflictClassResolution
+                 (C.PackageSet.ofList [o 1 1; kp 0 2; o 2 1]))) in HJ.
+    rewrite decode_ofList in HJ; exact HJ.
+  Qed.
+
+  Theorem p3_forbids : forall J, AsL.Sound J p3 ->
+      ~ CC.IsResolution J (CC.PackageSet.ofList [(1, 1); (2, 1)]).
+  Proof.
+    intros J HJ HR; destruct (HJ _ HR) as [_ _ Hdep _].
+    destruct (Hdep (o 2 1)) with (n := R.Name.Orig 4)
+      (vs := cvs [R.Version.Orig 1]) as [w [_ Hw]].
+    - apply NatCC.mem_encode; left; exists 2, 1; split; [| reflexivity].
+      apply CC.PackageSet.mem_ofList; right; left; reflexivity.
+    - apply C.DependencyRel.mem_spec; vm_compute; reflexivity.
+    - apply NatCC.mem_encode in Hw.
+      destruct Hw as [[n [v [Hp E]]] | [n [v [k [_ [_ E]]]]]];
+        unfold NatCC.orig, NatCC.clsPkg in E; [| discriminate E].
+      injection E as <- _; apply CC.PackageSet.mem_ofList in Hp.
+      destruct Hp as [E | [E | []]]; discriminate E.
+  Qed.
+End Liftability.
