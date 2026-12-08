@@ -1152,14 +1152,18 @@ Module Variant (N V : UsualOrderedType) (X : FiniteUsualOrderedType)
          (recogDeps (fst J))
          (liftModelR (fst J) (recogSet (fst J) (fst S)) (snd S))).
 
+  Definition dropped (J : W.Inst) (q : Reduced.Package.t) : bool :=
+    synth q && negb (carried J (fst q)).
+
   (* The reduction's decode drops every synthetic package of a recognised
-     name; every other core package maps to itself. *)
+     name, and reads the assignment off those; every other core package
+     maps to itself. *)
   Definition decodeW (J : W.AsReduction.Inst) (S' : Reduced.PackageSet.t) :
       W.AsReduction.Resolution :=
     (SOcw.filterMap (fun q =>
-         if synth q && negb (carried (fst J) (fst q)) then None
-         else Some (fromCore q)) S',
-     assignment (snd J) (domV (fst J)) S').
+         if dropped (fst J) q then None else Some (fromCore q)) S',
+     assignment (snd J) (domV (fst J))
+       (Reduced.PackageSet.filter (dropped (fst J)) S')).
 
   Definition Sound (J : W.AsReduction.Inst) (I' : Reduced.Inst) : Prop :=
     forall S, W.AsReduction.IsResolution J S ->
@@ -1334,7 +1338,8 @@ Module Variant (N V : UsualOrderedType) (X : FiniteUsualOrderedType)
       cbn [fst snd]; split.
     - apply W.PackageSet.ext; intro q.
       rewrite SOcw.mem_filterMap, SOpw.mem_map; split.
-      + intros [q' [Hq E]]; rewrite carried_embed, Bool.andb_true_r in E.
+      + intros [q' [Hq E]]; unfold dropped in E.
+        rewrite carried_embed, Bool.andb_true_r in E.
         destruct (synth q') eqn:Es; [discriminate E |].
         injection E as <-.
         destruct q' as [[[n | x] | chis] [[v | y] | i |]];
@@ -1343,8 +1348,14 @@ Module Variant (N V : UsualOrderedType) (X : FiniteUsualOrderedType)
         apply mem_variableFormulaResolution; exact Hq.
       + intros [p [Hp ->]]; apply mem_variableFormulaResolution in Hp.
         exists (embedPkg p); split; [exact Hp |].
-        rewrite synth_embedPkg; reflexivity.
-    - intro x; unfold assignment; rewrite domV_embed; reflexivity.
+        unfold dropped; rewrite synth_embedPkg; reflexivity.
+    - intro x; unfold assignment; rewrite domV_embed.
+      replace (assignCand (Reduced.PackageSet.filter
+                 (dropped (embedInst I)) S') x)
+        with (assignCand S' x); [reflexivity |].
+      apply YSet.ext; intro y; rewrite !mem_assignCand.
+      rewrite Reduced.PackageSet.filter_spec'; unfold dropped.
+      rewrite carried_embed; cbn; tauto.
   Qed.
 
   Lemma embed_sat : forall S sigma psi,
