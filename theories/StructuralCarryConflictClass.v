@@ -64,14 +64,13 @@ Module StructuralCarryConflictClass (N V : UsualOrderedType).
     negb (C.PackageSet.exists_ (junkAt k) (C.inst_real I')) &&
     negb (classAt k (C.inst_root I')).
 
-  Definition dropped (I' : C.Inst) (q : C.Package.t) : bool :=
+  (* decodeW's filter, with the recogniser as a parameter. *)
+  Definition keepBy (g : N.t -> bool) (q : C.Package.t) :
+      option W.Package.t :=
     match q with
-    | (Name.Class k, Version.Name _) => recog I' k
-    | _ => false
+    | (Name.Class k, Version.Name _) => if g k then None else Some (fromCore q)
+    | _ => Some (fromCore q)
     end.
-
-  Definition keepPkg (I' : C.Inst) (q : C.Package.t) : option W.Package.t :=
-    if dropped I' q then None else Some (fromCore q).
 
   Definition droppedName (I' : C.Inst) (m : Name.t) : bool :=
     match m with Name.Class k => recog I' k | Name.Orig _ => false end.
@@ -97,10 +96,167 @@ Module StructuralCarryConflictClass (N V : UsualOrderedType).
     end.
 
   Definition lift (_ : CC.Package.t) (I' : C.Inst) : W.Inst :=
-    W.MkInst (SOd'.filterMap (keepPkg I') (C.inst_real I'))
+    W.MkInst (SOd'.filterMap (keepBy (recog I')) (C.inst_real I'))
       (SOdw.filterMap (carryDep I') (C.inst_deps I'))
       (SOdc.filterMap (member I') (C.inst_deps I'))
       (fromCore (C.inst_root I')).
+
+  Definition toName (a : NW.t) : Name.t :=
+    match a with inl n => Name.Orig n | inr k => Name.Class k end.
+  Definition toVer (b : VW.t) : Version.t :=
+    match b with inl v => Version.Orig v | inr n => Version.Name n end.
+
+  Lemma toCore_pair : forall a b, toCore (a, b) = (toName a, toVer b).
+  Proof. intros [n | k] [v | m]; reflexivity. Qed.
+
+  Lemma fromCore_pair : forall m w, fromCore (m, w) = (fromName m, fromVer w).
+  Proof. intros [n | k] [v | m]; reflexivity. Qed.
+
+  Lemma toCore_fromCore : forall q, toCore (fromCore q) = q.
+  Proof. intros [[n | k] [v | m]]; reflexivity. Qed.
+
+  Lemma fromCore_toCore : forall p, fromCore (toCore p) = p.
+  Proof. intros [[n | k] [v | m]]; reflexivity. Qed.
+
+  Lemma toVer_inj : forall b b', toVer b = toVer b' -> b = b'.
+  Proof. intros [v | n] [v' | n'] E; cbn in E; congruence. Qed.
+
+  Lemma fromVer_inj : forall w w', fromVer w = fromVer w' -> w = w'.
+  Proof. intros [v | n] [v' | n'] E; cbn in E; congruence. Qed.
+
+  Lemma fromCore_embedPkg : forall p, fromCore (embedPkg p) = embedPkgW p.
+  Proof. intros [n v]; reflexivity. Qed.
+
+  Lemma toCore_embedPkgW : forall p, toCore (embedPkgW p) = embedPkg p.
+  Proof. intros [n v]; reflexivity. Qed.
+
+  Lemma mem_fromVS : forall ws w',
+      W.VSet.In w' (fromVS ws) <-> exists w, C.VSet.In w ws /\ w' = fromVer w.
+  Proof. intros ws w'; unfold fromVS; apply SOvw.mem_map. Qed.
+
+  Lemma mem_encodeW : forall J T q,
+      C.PackageSet.In q (encodeW J T) <->
+      (exists p, W.PackageSet.In p T /\ q = toCore p) \/
+      (exists n v k,
+         W.ConflictClassRel.In ((inl n, inl v), inl k) (W.inst_cls J) /\
+         W.PackageSet.In (inl n, inl v) T /\
+         q = (Name.Class k, Version.Name n)).
+  Proof.
+    intros J T q; unfold encodeW.
+    rewrite C.PackageSet.union_spec, SOe.mem_map, SOk.mem_filterMap.
+    split; (intros [H | H]; [left; exact H | right]).
+    - destruct H as [[[[n | k0] [v | m]] [k | k1]] [Hc Hf]];
+        cbn beta iota in Hf; try discriminate Hf.
+      apply if_some_iff in Hf; destruct Hf as [Hm <-].
+      exists n, v, k; split; [exact Hc |].
+      split; [apply W.PackageSet.mem_spec; exact Hm | reflexivity].
+    - destruct H as [n [v [k [Hc [Hp ->]]]]].
+      exists ((inl n, inl v), inl k); split; [exact Hc |]; cbn beta iota.
+      rewrite (proj2 (W.PackageSet.mem_spec _ _) Hp); reflexivity.
+  Qed.
+
+  Lemma mem_keepBy : forall g U p,
+      W.PackageSet.In p (SOd'.filterMap (keepBy g) U) <->
+      C.PackageSet.In (toCore p) U /\
+      (forall k n, p = (inr k, inr n) -> g k = false).
+  Proof.
+    intros g U p; rewrite SOd'.mem_filterMap; split.
+    - intros [[[n | k] [v | m]] [Hq Hf]]; cbn [keepBy fromCore] in Hf.
+      4: destruct (g k) eqn:Hg; cbn iota in Hf; [discriminate Hf |].
+      all: injection Hf as <-; split; [exact Hq |].
+      all: intros k' n' E; try discriminate E.
+      injection E as -> ->; exact Hg.
+    - intros [Hp Hg]; exists (toCore p); split; [exact Hp |].
+      destruct p as [[n | k] [v | m]]; cbn [toCore keepBy]; try reflexivity.
+      rewrite (Hg k m eq_refl); reflexivity.
+  Qed.
+
+  Lemma decodeW_keepBy : forall J U,
+      decodeW J U = SOd'.filterMap (keepBy (recognised J)) U.
+  Proof. reflexivity. Qed.
+
+  Lemma recognised_spec : forall J k,
+      recognised J k = true <->
+      exists p, W.ConflictClassRel.In (p, inl k) (W.inst_cls J).
+  Proof.
+    intros J k; unfold recognised; rewrite existsb_exists; split.
+    - intros [[p [k' | k']] [Hin Hf]]; cbn beta iota in Hf;
+        [| discriminate Hf].
+      destruct (N.compare k k') eqn:E; try discriminate Hf.
+      apply NFacts.compare_eq_iff in E; subst k'.
+      exists p; apply SOk.elements_in; exact Hin.
+    - intros [p Hp]; exists (p, inl k); split;
+        [apply SOk.elements_in; exact Hp |].
+      cbn beta iota; rewrite (proj2 (NFacts.compare_eq_iff k k) eq_refl).
+      reflexivity.
+  Qed.
+
+  Lemma mem_embedCls : forall I n v k,
+      W.ConflictClassRel.In ((inl n, inl v), inl k) (W.inst_cls (embedW I))
+      <-> CC.ConflictClassRel.In ((n, v), k) (CC.inst_cls I).
+  Proof.
+    intros I n v k; unfold embedW; cbn [W.inst_cls]; rewrite SOc.mem_map.
+    split.
+    - intros [[[n' v'] k'] [Hc E]]; cbn beta iota in E.
+      unfold embedPkgW in E; cbn [fst snd] in E.
+      injection E as -> -> ->; exact Hc.
+    - intro Hc; exists ((n, v), k); split; [exact Hc | reflexivity].
+  Qed.
+
+  Lemma mem_embedSetW : forall (T : CC.PackageSet.t) n v,
+      W.PackageSet.In (inl n, inl v) (SOp.map embedPkgW T) <->
+      CC.PackageSet.In (n, v) T.
+  Proof.
+    intros T n v; rewrite SOp.mem_map; split.
+    - intros [[n' v'] [Hp E]]; unfold embedPkgW in E; cbn [fst snd] in E.
+      injection E as -> ->; exact Hp.
+    - intro Hp; exists (n, v); split; [exact Hp | reflexivity].
+  Qed.
+
+  (* The codec, on the reduction's output: encodeW and decodeW at the
+     embedded instance are the reduction's encode and decode. *)
+  Theorem encodeW_embedW : forall I (T : CC.PackageSet.t),
+      encodeW (embedW I) (SOp.map embedPkgW T) = coreResolution I T.
+  Proof.
+    intros I T; apply C.PackageSet.ext; intro q.
+    rewrite mem_encodeW; unfold coreResolution; rewrite mem_reduceReal.
+    cbn [CC.inst_real CC.inst_cls]; split.
+    - intros [[p [Hp ->]] | [n [v [k [Hc [Hp ->]]]]]].
+      + apply SOp.mem_map in Hp; destruct Hp as [p' [Hp' ->]].
+        left; exists p'; split; [exact Hp' | apply toCore_embedPkgW].
+      + right; exists n, v, k; split; [apply mem_embedCls; exact Hc |].
+        split; [apply mem_embedSetW; exact Hp | reflexivity].
+    - intros [[p [Hp ->]] | [n [v [k [Hc [Hp ->]]]]]].
+      + left; exists (embedPkgW p); split;
+          [apply SOp.mem_map; exists p; auto
+          | symmetry; apply toCore_embedPkgW].
+      + right; exists n, v, k; split; [apply mem_embedCls; exact Hc |].
+        split; [apply mem_embedSetW; exact Hp | reflexivity].
+  Qed.
+
+  Theorem decodeW_embedW : forall I (U : C.PackageSet.t),
+      C.PackageSet.Subset U (C.inst_real (reduce I)) ->
+      decodeW (embedW I) U = SOp.map embedPkgW (conflictClassResolution U).
+  Proof.
+    intros I U Hsub; apply W.PackageSet.ext; intro p.
+    rewrite decodeW_keepBy, mem_keepBy, SOp.mem_map; split.
+    - intros [Hp Hr]; pose proof (Hsub _ Hp) as Hq.
+      unfold reduce in Hq; cbn [C.inst_real] in Hq.
+      apply mem_reduceReal in Hq.
+      destruct Hq as [[q [_ E]] | [n [v [k [Hc [_ E]]]]]].
+      + exists q; split; [apply mem_conflictClassResolution; rewrite <- E;
+                          exact Hp |].
+        rewrite <- (fromCore_toCore p), E; apply fromCore_embedPkg.
+      + exfalso; rewrite <- (fromCore_toCore p), E in Hr.
+        specialize (Hr k n eq_refl).
+        assert (Ht : recognised (embedW I) k = true)
+          by (apply recognised_spec; exists (inl n, inl v);
+              apply mem_embedCls; exact Hc).
+        congruence.
+    - intros [q [Hq ->]]; apply mem_conflictClassResolution in Hq.
+      split; [rewrite toCore_embedPkgW; exact Hq |].
+      intros k n E; destruct q; discriminate E.
+  Qed.
 End StructuralCarryConflictClass.
 
 Module NatCarry := StructuralCarryConflictClass Nat_as_OT Nat_as_OT.
