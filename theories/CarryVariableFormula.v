@@ -1497,6 +1497,65 @@ Module Variant (N V : UsualOrderedType) (X : FiniteUsualOrderedType)
           (fun x => eq_sym (E2 x))), (Hclo p Hp psi Hd).
       + intro x; rewrite E2; apply Hs.
   Qed.
+  (* The lift.  It recognises a core instance whole, when reducing the
+     variant lift of it gives it back, and otherwise carries every package
+     and edge as it is. *)
+  Definition pkgEqb (a b : Reduced.Package.t) : bool :=
+    match Reduced.Package.compare a b with Eq => true | _ => false end.
+
+  Definition instEqb (A B : Reduced.Inst) : bool :=
+    Reduced.PackageSet.equal (Reduced.inst_real A) (Reduced.inst_real B) &&
+    Reduced.DependencyRel.equal (Reduced.inst_deps A) (Reduced.inst_deps B) &&
+    pkgEqb (Reduced.inst_root A) (Reduced.inst_root B).
+
+  Module SOvc := SetOps FC.Reduction.VersionOT FC.Reduction.VersionOT
+    Reduced.VSet W.VSet.
+  Definition toWV (ws : Reduced.VSet.t) : W.VSet.t := SOvc.map (fun w => w) ws.
+
+  Module NS := FSetUOT FC.Reduction.NameOT.
+  Module SOpn := SetOps Reduced.Package FC.Reduction.NameOT
+    Reduced.PackageSet NS.
+  Module SOdn := SetOps Reduced.DependencyElt FC.Reduction.NameOT
+    Reduced.DependencyRel NS.
+
+  (* Every name the core instance mentions, and every variable. *)
+  Definition allNames (I' : Reduced.Inst) : NS.t :=
+    NS.union (SOpn.map fst (Reduced.inst_real I'))
+      (NS.union (SOdn.map (fun e => fst (fst e)) (Reduced.inst_deps I'))
+        (NS.union (SOdn.map (fun e => fst (snd e)) (Reduced.inst_deps I'))
+           (NS.ofList (List.map (fun x => Name.Orig (inr x)) X.enum)))).
+
+  (* A name with no package (n, Bot) gets one that no resolution can
+     choose, so that W carries the name. *)
+  Definition markerNames (I' : Reduced.Inst) : NS.t :=
+    NS.filter (fun n =>
+        negb (Reduced.PackageSet.mem (n, Version.Bot) (Reduced.inst_real I')))
+      (allNames I').
+
+  Module SOnw := SetOps FC.Reduction.NameOT W.Package NS W.PackageSet.
+  Module SOnd := SetOps FC.Reduction.NameOT W.DependencyElt NS
+    W.DependencyRel.
+  Module SOdd' := SetOps Reduced.DependencyElt W.DependencyElt
+    Reduced.DependencyRel W.DependencyRel.
+
+  Definition carryAll (x : AsLift.LiftInput) (I' : Reduced.Inst) :
+      W.AsReduction.Inst :=
+    let '(Y_x, y0, _) := x in
+    (W.MkInst
+       (W.PackageSet.union (SOcw.map fromCore (Reduced.inst_real I'))
+          (SOnw.map (fun n => (n, Version.Bot)) (markerNames I')))
+       (W.DependencyRel.union
+          (SOdd'.map (fun e => (fromCore (fst e),
+                                W.FAtom (fst (snd e)) (toWV (snd (snd e)))))
+             (Reduced.inst_deps I'))
+          (SOnd.map (fun n => ((n, Version.Bot), W.FAtom n W.VSet.empty))
+             (markerNames I')))
+       (fun z => toWY (Y_x z)) (fromCore (Reduced.inst_root I')), y0).
+
+  Definition lift (x : AsLift.LiftInput) (I' : Reduced.Inst) :
+      W.AsReduction.Inst :=
+    if instEqb (AsReduction.reduce (liftR x I')) I'
+    then embedW (liftR x I') else carryAll x I'.
 End Variant.
 
 Module NatVariant := Variant Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT.
@@ -1529,3 +1588,149 @@ Module VariantExamples.
                 (VF.FVarCmp false OpNe 1))) = true.
   Proof. vm_compute; reflexivity. Qed.
 End VariantExamples.
+
+Module Examples.
+  Import NatVariant NatVariant.VF NatVariant.VF.Reduction.
+  Module C := NatVariant.VF.Reduction.Reduced.
+  Module WW := NatVariant.W.
+  Local Open Scope bool_scope.
+
+  Definition nameEq (a b : Name.t) : bool := nameEqb a b.
+
+  Definition coreOK (I' : C.Inst) (S : C.PackageSet.t) : bool :=
+    C.PackageSet.subset S (C.inst_real I') &&
+    C.PackageSet.mem (C.inst_root I') S &&
+    C.DependencyRel.for_all (fun e =>
+        negb (C.PackageSet.mem (fst e) S) ||
+        C.VSet.exists_ (fun w => C.PackageSet.mem (fst (snd e), w) S)
+          (snd (snd e))) (C.inst_deps I') &&
+    C.PackageSet.for_all (fun a => C.PackageSet.for_all (fun b =>
+        negb (nameEq (fst a) (fst b)) || pkgEqb a b) S) S.
+
+  Definition wOK (J : WW.AsReduction.Inst) (S : WW.AsReduction.Resolution) :
+      bool :=
+    let '(J0, _) := J in let '(S0, sigma) := S in
+    WW.PackageSet.subset S0 (WW.inst_real J0) &&
+    WW.PackageSet.mem (WW.inst_root J0) S0 &&
+    WW.DependencyRel.for_all (fun e =>
+        negb (WW.PackageSet.mem (fst e) S0) ||
+        WW.satisfiesb S0 sigma (snd e)) (WW.inst_deps J0) &&
+    WW.PackageSet.for_all (fun a => WW.PackageSet.for_all (fun b =>
+        negb (nameEq (fst a) (fst b)) || pkgEqb a b) S0) S0 &&
+    List.forallb (fun x => WW.YSet.mem (sigma x) (WW.inst_dom J0 x))
+      BoolFinite.enum.
+
+  Definition o (n v : nat) : C.Package.t :=
+    (Name.Orig (inl n), Version.Orig (inl v)).
+  Definition dom (_ : bool) : YSet.t := YSet.ofList [1; 2].
+  Definition x0 (r : Package.t) : AsLift.LiftInput := (dom, 0, r).
+
+  (* (a) The reduction of a small instance: (0,0) needs x <= 2. *)
+  Definition Ia : AsReduction.Inst :=
+    (MkInst (PackageSet.singleton (0, 0))
+       (DependencyRel.singleton ((0, 0), FVarCmp false OpLe 2)) dom (0, 0),
+     0).
+  Definition Ca := AsReduction.reduce Ia.
+  Definition Sa : AsReduction.Resolution :=
+    (PackageSet.singleton (0, 0), fun _ => 1).
+
+  Example a_recognised :
+    instEqb (AsReduction.reduce (liftR (x0 (0, 0)) Ca)) Ca = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_lift :
+    WW.DependencyRel.equal (WW.inst_deps (fst (lift (x0 (0, 0)) Ca)))
+      (WW.inst_deps (fst (embedW (normalFormR Ia)))) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_w : wOK (lift (x0 (0, 0)) Ca) (embedRes Sa) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_core :
+    coreOK Ca (encodeW (lift (x0 (0, 0)) Ca) (embedRes Sa)) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_core_x2 :
+    coreOK Ca (C.PackageSet.ofList
+      [o 0 0; (Name.Orig (inr false), Version.Orig (inr 2))]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_decode :
+    wOK (lift (x0 (0, 0)) Ca) (decodeW (lift (x0 (0, 0)) Ca)
+      (C.PackageSet.ofList
+         [o 0 0; (Name.Orig (inr false), Version.Orig (inr 2))])) = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (b) No synthetic name: (1,10) needs 2 at 20.  It is not a reduction
+     output (no (n, Bot)), so the lift carries it. *)
+  Definition Cb : C.Inst :=
+    C.MkInst (C.PackageSet.ofList [o 1 10; o 2 20])
+      (C.DependencyRel.singleton
+         (o 1 10, (Name.Orig (inl 2),
+                   C.VSet.singleton (Version.Orig (inl 20)))))
+      (o 1 10).
+  Example b_carried :
+    instEqb (AsReduction.reduce (liftR (x0 (1, 10)) Cb)) Cb = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example b_core : coreOK Cb (C.PackageSet.ofList [o 1 10; o 2 20]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example b_core_no2 : coreOK Cb (C.PackageSet.ofList [o 1 10]) = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example b_w :
+    wOK (lift (x0 (1, 10)) Cb)
+      (decodeW (lift (x0 (1, 10)) Cb)
+         (C.PackageSet.ofList [o 1 10; o 2 20])) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example b_w_no2 :
+    wOK (lift (x0 (1, 10)) Cb)
+      (WW.PackageSet.ofList [o 1 10], fun _ => 1) = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example b_encode :
+    C.PackageSet.equal
+      (encodeW (lift (x0 (1, 10)) Cb)
+         (WW.PackageSet.ofList [o 1 10; o 2 20], fun _ => 1))
+      (C.PackageSet.ofList [o 1 10; o 2 20]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (c) A variable package the reduction never makes: x at 7, outside
+     its domain {1, 2}.  The lift carries it as a package. *)
+  Definition x7 : C.Package.t := (Name.Orig (inr false), Version.Orig (inr 7)).
+  Definition Cc : C.Inst :=
+    C.MkInst (C.PackageSet.ofList [o 1 10; x7])
+      (C.DependencyRel.singleton
+         (o 1 10, (Name.Orig (inr false),
+                   C.VSet.singleton (Version.Orig (inr 7)))))
+      (o 1 10).
+  Example c_carried :
+    instEqb (AsReduction.reduce (liftR (x0 (1, 10)) Cc)) Cc = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example c_core : coreOK Cc (C.PackageSet.ofList [o 1 10; x7]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example c_w :
+    wOK (lift (x0 (1, 10)) Cc)
+      (decodeW (lift (x0 (1, 10)) Cc) (C.PackageSet.ofList [o 1 10; x7]))
+    = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example c_encode :
+    C.PackageSet.equal
+      (encodeW (lift (x0 (1, 10)) Cc)
+         (decodeW (lift (x0 (1, 10)) Cc) (C.PackageSet.ofList [o 1 10; x7])))
+      (C.PackageSet.ofList [o 1 10; x7]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (d) The first design's pair: x <= 2, and x = 1 or x = 2.  Their
+     reductions differ, and so do their lifts; each is recognised. *)
+  Definition I2 : AsReduction.Inst :=
+    (MkInst (PackageSet.singleton (0, 0))
+       (DependencyRel.singleton
+          ((0, 0), FDisj (FVarCmp false OpEq 1) (FVarCmp false OpEq 2)))
+       dom (0, 0), 0).
+  Definition C2 := AsReduction.reduce I2.
+  Example d_recognised :
+    instEqb (AsReduction.reduce (liftR (x0 (0, 0)) C2)) C2 = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example d_lifts_differ :
+    WW.DependencyRel.equal (WW.inst_deps (fst (lift (x0 (0, 0)) Ca)))
+      (WW.inst_deps (fst (lift (x0 (0, 0)) C2))) = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example d_core :
+    coreOK C2 (encodeW (lift (x0 (0, 0)) C2) (embedRes Sa)) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example d_w : wOK (lift (x0 (0, 0)) C2) (embedRes Sa) = true.
+  Proof. vm_compute; reflexivity. Qed.
+End Examples.
