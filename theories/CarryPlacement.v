@@ -1513,6 +1513,507 @@ Module CarryPlacement (N V : UsualOrderedType).
     destruct (placement_soundness K d S' Hres) as [Hr Hdp].
     split; [apply res_embed; exact Hr | apply depth_embed; exact Hdp].
   Qed.
+  (* The carried lift.  Nothing is recognised, so the grid is Root alone,
+     and a layout's top level is a set of core packages. *)
+  Lemma isRoot_true : forall n, isRoot n = true <-> n = Name.Root.
+  Proof. intros [| l a | l a]; cbn [isRoot]; split; congruence. Qed.
+
+  Lemma mem_vsW : forall ws w, W.VSet.In w (vsW ws) <-> C.VSet.In w ws.
+  Proof.
+    intros ws w; unfold vsW; rewrite SOvw.mem_map; split;
+      [intros [w' [H ->]]; exact H | intro H; exists w; split; auto].
+  Qed.
+
+  Lemma mem_carryPeers : forall rv D' q h,
+      W.Source.DependencyRel.In (q, h) (carryPeers rv D') <->
+      exists n ws, C.DependencyRel.In (q, (n, ws)) D' /\
+        isRoot (fst q) = false /\
+        ((isRoot n = true /\ C.VSet.mem rv ws = false /\
+          h = (Name.Root, W.VSet.empty)) \/
+         (isRoot n = false /\ h = (n, vsW ws))).
+  Proof.
+    intros rv D' q h; unfold carryPeers; rewrite SOdw.mem_filterMap; split.
+    - intros [[q' [n ws]] [He E]]; cbn [fst] in E.
+      destruct (isRoot (fst q')) eqn:Hq; [discriminate E |].
+      unfold carryEdge, unsatW, fromCore in E.
+      destruct (isRoot n) eqn:Hn;
+        [destruct (C.VSet.mem rv ws) eqn:Hm; [discriminate E |] |];
+        injection E as <- <-; exists n, ws;
+        (split; [exact He | split; [exact Hq |]]).
+      + left; split; [exact Hn | split; [exact Hm | reflexivity]].
+      + right; split; [exact Hn | reflexivity].
+    - intros [n [ws [He [Hq Hc]]]]; exists (q, (n, ws)).
+      split; [exact He |]; cbn [fst]; rewrite Hq.
+      unfold carryEdge, unsatW, fromCore.
+      destruct Hc as [[Hn [Hm ->]] | [Hn ->]]; rewrite Hn;
+        [rewrite Hm |]; reflexivity.
+  Qed.
+
+  Lemma mem_carryRoot : forall r R' D' q h,
+      W.Source.DependencyRel.In (q, h) (carryRoot r R' D') ->
+      q = r /\
+      ((exists n ws, C.DependencyRel.In (r, (n, ws)) D' /\
+          ((isRoot n = true /\ C.VSet.mem (snd r) ws = false /\
+            h = (Name.Root, W.VSet.empty)) \/
+           (isRoot n = false /\ h = (n, vsW ws)))) \/
+       (C.PackageSet.mem r R' = false /\ h = (Name.Root, W.VSet.empty))).
+  Proof.
+    intros r R' D' q h H; unfold carryRoot in H.
+    apply W.Source.DependencyRel.union_spec in H; destruct H as [H | H].
+    - apply SOdw.mem_filterMap in H; destruct H as [[q' [n ws]] [He E]].
+      cbn [fst] in E; destruct (pkgEqb q' r) eqn:Hq; [| discriminate E].
+      apply pkgEqb_iff in Hq; subst q'.
+      unfold carryEdge, unsatW, fromCore in E.
+      destruct (isRoot n) eqn:Hn;
+        [destruct (C.VSet.mem (snd r) ws) eqn:Hm; [discriminate E |] |];
+        injection E as <- <-; (split; [reflexivity | left]);
+        exists n, ws; (split; [exact He |]).
+      + left; split; [exact Hn | split; [exact Hm | reflexivity]].
+      + right; split; [exact Hn | reflexivity].
+    - destruct (C.PackageSet.mem r R') eqn:Hm;
+        [destruct (W.Source.DependencyRel.empty_spec H) |].
+      apply W.Source.DependencyRel.singleton_spec in H.
+      unfold unsatW, fromCore in H; injection H as -> ->.
+      split; [reflexivity | right; split; reflexivity].
+  Qed.
+
+  Lemma carryRoot_edge : forall r R' D' n ws,
+      C.DependencyRel.In (r, (n, ws)) D' -> isRoot n = false ->
+      W.Source.DependencyRel.In (r, (n, vsW ws)) (carryRoot r R' D').
+  Proof.
+    intros r R' D' n ws He Hn; unfold carryRoot.
+    apply W.Source.DependencyRel.union_spec; left.
+    apply SOdw.mem_filterMap; exists (r, (n, ws)); split; [exact He |].
+    cbn [fst]; rewrite (proj2 (pkgEqb_iff r r) eq_refl).
+    unfold carryEdge; rewrite Hn; reflexivity.
+  Qed.
+
+  Lemma carryRoot_unsat : forall r R' D' n ws,
+      C.DependencyRel.In (r, (n, ws)) D' -> isRoot n = true ->
+      C.VSet.mem (snd r) ws = false ->
+      W.Source.DependencyRel.In (unsatW r) (carryRoot r R' D').
+  Proof.
+    intros r R' D' n ws He Hn Hm; unfold carryRoot.
+    apply W.Source.DependencyRel.union_spec; left.
+    apply SOdw.mem_filterMap; exists (r, (n, ws)); split; [exact He |].
+    cbn [fst]; rewrite (proj2 (pkgEqb_iff r r) eq_refl).
+    unfold carryEdge; rewrite Hn, Hm; reflexivity.
+  Qed.
+
+  Lemma carryRoot_guard : forall r R' D',
+      C.PackageSet.mem r R' = false ->
+      W.Source.DependencyRel.In (unsatW r) (carryRoot r R' D').
+  Proof.
+    intros r R' D' Hm; unfold carryRoot.
+    apply W.Source.DependencyRel.union_spec; right; rewrite Hm.
+    apply W.Source.DependencyRel.singleton_spec; reflexivity.
+  Qed.
+
+  Lemma mem_markerDeps : forall I' e,
+      W.Source.DependencyRel.In e (markerDeps I') <->
+      exists a, NSet.In a (markNames I') /\
+        C.PackageSet.mem (marker a) (C.inst_real I') = false /\
+        e = unsatW (marker a).
+  Proof.
+    intros I' e; unfold markerDeps; rewrite SOnd.mem_filterMap; split.
+    - intros [a [Ha E]].
+      destruct (C.PackageSet.mem (marker a) (C.inst_real I')) eqn:Hm;
+        [discriminate E |].
+      injection E as <-; exists a; auto.
+    - intros [a [Ha [Hm ->]]]; exists a; split; [exact Ha |].
+      rewrite Hm; reflexivity.
+  Qed.
+
+  Lemma rel_carry : forall x I' peer optional,
+      W.rel (fst (carryAll x I')) peer optional =
+      if optional then W.Source.DependencyRel.empty
+      else if peer then
+        W.Source.DependencyRel.union
+          (carryPeers (snd (rho x)) (C.inst_deps I')) (markerDeps I')
+      else carryRoot (rho x) (C.inst_real I') (C.inst_deps I').
+  Proof. intros x I' [|] [|]; reflexivity. Qed.
+
+  Lemma mem_carryReal : forall x I' q,
+      W.PackageSet.In q (W.inst_real (fst (carryAll x I'))) <->
+      (C.PackageSet.In q (C.inst_real I') /\ isRoot (fst q) = false) \/
+      (exists a, NSet.In a (markNames I') /\ q = marker a).
+  Proof.
+    intros x I' q.
+    unfold carryAll; cbv zeta; cbn [fst W.inst_real].
+    rewrite W.PackageSet.union_spec, SOpw.mem_filterMap, SOnw.mem_map.
+    split.
+    - intros [[q' [Hq E]] | [a [Ha ->]]]; [left | right; exists a; auto].
+      destruct (isRoot (fst q')) eqn:Hn; [discriminate E |].
+      injection E as <-; split; [exact Hq | exact Hn].
+    - intros [[Hq Hn] | [a [Ha ->]]]; [left | right; exists a; auto].
+      exists q; split; [exact Hq | rewrite Hn; reflexivity].
+  Qed.
+
+  Lemma marker_carried : forall x I' a, NSet.In a (markNames I') ->
+      carriedb (fst (carryAll x I')) a = true.
+  Proof.
+    intros x I' a Ha; unfold carriedb; apply W.PackageSet.exists_spec'.
+    exists (marker a); split;
+      [apply mem_carryReal; right; exists a; auto |].
+    unfold markb, marker; apply NEqb.eqb_refl.
+  Qed.
+
+  Lemma markNames_real : forall I' q a, C.PackageSet.In q (C.inst_real I') ->
+      locName (fst q) = Some a -> NSet.In a (markNames I').
+  Proof.
+    intros I' q a Hq E; unfold markNames; apply NSet.union_spec; left.
+    apply SOcn.mem_filterMap; exists q; auto.
+  Qed.
+
+  Lemma markNames_dep : forall I' q n ws a,
+      C.DependencyRel.In (q, (n, ws)) (C.inst_deps I') ->
+      locName n = Some a -> NSet.In a (markNames I').
+  Proof.
+    intros I' q n ws a He E; unfold markNames; apply NSet.union_spec; right.
+    apply SOdn'.mem_filterMap; exists (q, (n, ws)); auto.
+  Qed.
+
+  Lemma namesW_carry : forall x I' a,
+      ~ NSet.In a (namesW (fst (carryAll x I'))).
+  Proof.
+    intros x I' a H; unfold namesW in H.
+    rewrite NSet.filter_spec' in H; destruct H as [H Hc].
+    apply negb_true_iff in Hc.
+    enough (Ha : NSet.In a (markNames I'))
+      by (rewrite (marker_carried x I' a Ha) in Hc; discriminate Hc).
+    rewrite NSet.union_spec, SOwn.mem_filterMap, SOwd.mem_filterMap in H.
+    destruct H as [[q [Hq E]] | [[q [n ws]] [He E]]].
+    - apply mem_carryReal in Hq.
+      destruct Hq as [[Hq _] | [b [Hb ->]]];
+        [exact (markNames_real I' q a Hq E) |].
+      cbn in E; injection E as <-; exact Hb.
+    - cbn [fst snd] in E; apply W.mem_allRel in He.
+      destruct He as [peer [optional He]]; rewrite rel_carry in He.
+      destruct peer, optional; cbn beta iota in He;
+        try (destruct (W.Source.DependencyRel.empty_spec He)).
+      + apply W.Source.DependencyRel.union_spec in He.
+        destruct He as [He | He].
+        * apply mem_carryPeers in He.
+          destruct He as [n0 [ws0 [He [_ [[_ [_ E']] | [_ E']]]]]];
+            injection E' as -> _; [discriminate E |].
+          exact (markNames_dep I' q n0 ws0 a He E).
+        * apply mem_markerDeps in He; destruct He as [b [_ [_ E']]].
+          unfold unsatW in E'; injection E' as _ -> _; discriminate E.
+      + apply mem_carryRoot in He.
+        destruct He as [-> [[n0 [ws0 [He [[_ [_ E']] | [_ E']]]]] | [_ E']]];
+          injection E' as -> _; try discriminate E.
+        exact (markNames_dep I' (rho x) n0 ws0 a He E).
+  Qed.
+
+  Lemma gridb_carry : forall x I' d n,
+      gridb (fst (carryAll x I')) d n = isRoot n.
+  Proof.
+    intros x I' d [| l a | l a]; cbn [gridb isRoot forallb];
+      [reflexivity | |];
+      destruct (NSet.mem a (namesW (fst (carryAll x I')))) eqn:Hm;
+      try (rewrite !andb_false_r; reflexivity);
+      apply NSet.mem_spec, namesW_carry in Hm; destruct Hm.
+  Qed.
+
+  Lemma gridNames_carry : forall x I' d,
+      gridNames (fst (carryAll x I')) d = [Name.Root].
+  Proof.
+    intros x I' d.
+    assert (E : namesW (fst (carryAll x I')) = NSet.empty).
+    { apply NSet.ext; intro a; split; intro H;
+        [destruct (namesW_carry x I' a H) | destruct (NSet.empty_spec H)]. }
+    unfold gridNames; rewrite E.
+    change (NSet.elements NSet.empty) with (@nil N.t); f_equal.
+    induction (within [] d) as [| l ls IH]; [reflexivity |].
+    cbn [List.flat_map List.app]; exact IH.
+  Qed.
+
+  Lemma mem_encode_carry : forall x I' L q,
+      C.PackageSet.In q (encodeW (carryAll x I') L) <->
+      q = rho x \/ (W.LayoutRel.In ([], q) L /\ isRoot (fst q) = false).
+  Proof.
+    intros x I' L q; unfold encodeW.
+    rewrite C.PackageSet.union_spec, C.PackageSet.mem_ofList,
+      gridNames_carry, SOc.mem_filterMap.
+    cbn [List.map List.In]; split.
+    - intros [[<- | []] | [[wl q'] [Hin E]]]; [left; reflexivity |].
+      right; destruct wl as [| b wl]; [| discriminate E].
+      rewrite gridb_carry in E; destruct (isRoot (fst q')) eqn:Hn;
+        [discriminate E |].
+      injection E as <-; split; [exact Hin | exact Hn].
+    - intros [-> | [Hin Hn]]; [left; left; reflexivity |].
+      right; exists ([], q); split; [exact Hin |].
+      cbn beta iota; rewrite gridb_carry, Hn; reflexivity.
+  Qed.
+
+  Lemma mem_decode_carry : forall x I' S o,
+      W.LayoutRel.In o (decodeW (carryAll x I') S) <->
+      exists q, o = ([], q) /\ C.PackageSet.In q S /\
+        isRoot (fst q) = false /\
+        W.PackageSet.In q (W.inst_real (fst (carryAll x I'))).
+  Proof.
+    intros x I' S o; unfold decodeW.
+    rewrite W.LayoutRel.union_spec, W.mem_reachable, SOk.mem_filterMap.
+    split.
+    - intros [[H _] | [q [Hq E]]].
+      + apply mem_embedLayout in H; destruct H as [l [[a v] [_ H]]].
+        apply mem_gridOccupants in H; destruct H as [_ H].
+        rewrite gridb_carry in H; discriminate H.
+      + rewrite gridb_carry in E; destruct (isRoot (fst q)) eqn:Hn;
+          [discriminate E |].
+        destruct (W.PackageSet.mem (fromCore q) _) eqn:Hm;
+          [| discriminate E].
+        injection E as <-; exists q; split; [reflexivity |].
+        split; [exact Hq | split; [exact Hn |]].
+        apply W.PackageSet.mem_spec; exact Hm.
+    - intros [q [-> [Hq [Hn Hr]]]]; right; exists q; split; [exact Hq |].
+      rewrite gridb_carry, Hn.
+      apply W.PackageSet.mem_spec in Hr; change (fromCore q) with q.
+      rewrite Hr; reflexivity.
+  Qed.
+
+  Lemma holds_unsat : forall J L l q peer,
+      W.Source.DependencyRel.In (unsatW q) (W.rel J peer false) ->
+      ~ W.Holds J L l q.
+  Proof.
+    intros J L l q peer He H.
+    destruct (H _ _ _ _ He) as [[l' [u [_ [_ Hu]]]] | [E _]];
+      [destruct (W.VSet.empty_spec Hu) | discriminate E].
+  Qed.
+
+  Lemma suffix_nil_inv : forall l, W.Suffix l [] -> l = [].
+  Proof.
+    intros l H; inversion H; reflexivity.
+  Qed.
+
+  Lemma walk_top : forall (D : W.LayoutRel.t) n w l,
+      (forall l' p, W.LayoutRel.In (l', p) D -> l' = []) ->
+      (forall v, W.LayoutRel.In ([], (n, v)) D -> v = w) ->
+      W.LayoutRel.In ([], (n, w)) D ->
+      W.walk D l n = Some ([], w).
+  Proof.
+    intros D n w l Htop Hu Hin; induction l as [| b l IH]; cbn [W.walk].
+    - destruct (W.VSet.choose (W.occupants D [] n)) as [v |] eqn:Hc.
+      + apply W.VSet.choose_spec1, W.mem_occupants, Hu in Hc.
+        subst; reflexivity.
+      + apply W.VSet.choose_spec2 in Hc; exfalso.
+        apply (Hc w), W.mem_occupants; exact Hin.
+    - destruct (W.VSet.choose (W.occupants D (b :: l) n)) as [v |] eqn:Hc;
+        [| exact IH].
+      apply W.VSet.choose_spec1, W.mem_occupants, Htop in Hc.
+      discriminate Hc.
+  Qed.
+
+  (* Meets at the top: a walk whose result must lie at the top. *)
+  Lemma meets_top : forall L l n ws,
+      W.Meets L l [] n (vsW ws) false ->
+      exists u, W.LayoutRel.In ([], (n, u)) L /\ C.VSet.In u ws.
+  Proof.
+    intros L l n ws [[l' [u [Hw [Hs Hu]]]] | [E _]]; [| discriminate E].
+    apply suffix_nil_inv in Hs; subst l'.
+    apply W.walk_found in Hw; exists u; split; [exact (proj1 Hw) |].
+    apply mem_vsW; exact Hu.
+  Qed.
+
+  Theorem carry_sound : forall x I', StructuralHyp x I' ->
+      Sound (carryAll x I') I'.
+  Proof.
+    intros x I' Hroot L [HL _].
+    destruct HL as [Hsub Hu Htree Hrt Hdep].
+    assert (Hocc : forall q, W.LayoutRel.In ([], q) L ->
+               isRoot (fst q) = false ->
+               C.PackageSet.In q (C.inst_real I')).
+    { intros q Hq Hnr; pose proof (Hsub _ _ Hq) as Hr.
+      apply mem_carryReal in Hr.
+      destruct Hr as [[Hr _] | [a [Ha ->]]]; [exact Hr |].
+      destruct (C.PackageSet.mem (marker a) (C.inst_real I')) eqn:Hm;
+        [apply C.PackageSet.mem_spec; exact Hm |].
+      exfalso; refine (holds_unsat _ L _ (marker a) true _ (Hdep _ _ _ Hq)).
+      rewrite rel_carry; apply W.Source.DependencyRel.union_spec; right.
+      apply mem_markerDeps; exists a; auto. }
+    assert (Hrho : C.PackageSet.In (rho x) (C.inst_real I')).
+    { destruct (C.PackageSet.mem (rho x) (C.inst_real I')) eqn:Hm;
+        [apply C.PackageSet.mem_spec; exact Hm |].
+      exfalso; refine (holds_unsat _ L [] (rho x) false _ Hrt).
+      rewrite rel_carry; apply carryRoot_guard; exact Hm. }
+    constructor.
+    - intros q Hq; apply mem_encode_carry in Hq.
+      destruct Hq as [-> | [Hq Hn]]; [exact Hrho | exact (Hocc q Hq Hn)].
+    - rewrite Hroot; apply mem_encode_carry; left; reflexivity.
+    - intros q Hq n ws He; apply mem_encode_carry in Hq.
+      destruct (isRoot n) eqn:Hn.
+      + apply isRoot_true in Hn; subst n.
+        destruct (C.VSet.mem (snd (rho x)) ws) eqn:Hm.
+        * exists (snd (rho x)); split; [apply C.VSet.mem_spec; exact Hm |].
+          apply mem_encode_carry; left; reflexivity.
+        * exfalso; destruct Hq as [-> | [Hq Hnr]].
+          -- refine (holds_unsat _ L [] (rho x) false _ Hrt).
+             rewrite rel_carry.
+             exact (carryRoot_unsat _ _ _ Name.Root ws He eq_refl Hm).
+          -- destruct q as [qa qv].
+             refine (holds_unsat _ L _ (qa, qv) true _ (Hdep _ _ _ Hq)).
+             rewrite rel_carry; apply W.Source.DependencyRel.union_spec.
+             left; apply mem_carryPeers; exists Name.Root, ws.
+             split; [exact He | split; [exact Hnr |]].
+             left; split; [reflexivity | split; [exact Hm | reflexivity]].
+      + assert (Hm : exists u, W.LayoutRel.In ([], (n, u)) L /\
+                       C.VSet.In u ws).
+        { destruct Hq as [-> | [Hq Hnr]].
+          - apply (meets_top L [] n ws).
+            refine (Hrt false false n (vsW ws) _).
+            rewrite rel_carry; exact (carryRoot_edge _ _ _ n ws He Hn).
+          - destruct q as [qa qv]; apply (meets_top L [qa] n ws).
+            refine (Hdep _ _ _ Hq true false n (vsW ws) _).
+            rewrite rel_carry; apply W.Source.DependencyRel.union_spec.
+            left; apply mem_carryPeers; exists n, ws.
+            split; [exact He | split; [exact Hnr | right; auto]]. }
+        destruct Hm as [u [Hin Hu']]; exists u; split; [exact Hu' |].
+        apply mem_encode_carry; right; split; [exact Hin | exact Hn].
+    - intros n v v' Hv Hv'; apply mem_encode_carry in Hv, Hv'.
+      destruct Hv as [E | [Hv Hn]], Hv' as [E' | [Hv' Hn']].
+      + unfold rho in E, E'; injection E as _ E1; injection E' as _ E2.
+        congruence.
+      + unfold rho in E; injection E as -> _; discriminate Hn'.
+      + unfold rho in E'; injection E' as -> _; discriminate Hn.
+      + exact (Hu _ _ _ _ Hv Hv').
+  Qed.
+
+  Theorem carry_complete : forall x I', StructuralHyp x I' ->
+      Complete (carryAll x I') I'.
+  Proof.
+    intros x I' Hroot S HS; pose proof HS as [Hsub Hrm Hdc Hvu].
+    rewrite Hroot in Hrm.
+    set (D := decodeW (carryAll x I') S).
+    assert (HD : forall o, W.LayoutRel.In o D <->
+               exists q, o = ([], q) /\ C.PackageSet.In q S /\
+                 isRoot (fst q) = false).
+    { intro o; unfold D; rewrite mem_decode_carry; split.
+      - intros [q [-> [Hq [Hn _]]]]; exists q; auto.
+      - intros [q [-> [Hq Hn]]]; exists q; split; [reflexivity |].
+        split; [exact Hq | split; [exact Hn |]].
+        apply mem_carryReal; left; split; [exact (Hsub _ Hq) | exact Hn]. }
+    assert (HR : forall w, C.PackageSet.In (Name.Root, w) S ->
+               w = snd (rho x))
+      by (intros w Hw; exact (Hvu _ _ _ Hw Hrm)).
+    assert (Hwalk : forall n w l, isRoot n = false ->
+               C.PackageSet.In (n, w) S -> W.walk D l n = Some ([], w)).
+    { intros n w l Hn Hw; apply walk_top.
+      - intros l' p Hp; apply HD in Hp; destruct Hp as [q [E _]].
+        injection E as -> _; reflexivity.
+      - intros v Hv; apply HD in Hv; destruct Hv as [q [E [Hq _]]].
+        injection E as <-; exact (Hvu _ _ _ Hq Hw).
+      - apply HD; exists (n, w); auto. }
+    assert (Hmeet : forall l q n ws, C.PackageSet.In q S ->
+               C.DependencyRel.In (q, (n, ws)) (C.inst_deps I') ->
+               isRoot n = false ->
+               W.Meets D l [] n (vsW ws) false).
+    { intros l q n ws Hq He Hn.
+      destruct (Hdc q Hq n ws He) as [w [Hw HwS]].
+      left; exists [], w; split; [exact (Hwalk n w l Hn HwS) |].
+      split; [apply W.SuffixRefl | apply mem_vsW; exact Hw]. }
+    assert (Hroot_edge : forall q ws, C.PackageSet.In q S ->
+               C.DependencyRel.In (q, (Name.Root, ws)) (C.inst_deps I') ->
+               C.VSet.mem (snd (rho x)) ws = true).
+    { intros q ws Hq He; destruct (Hdc q Hq _ ws He) as [w [Hw HwS]].
+      rewrite <- (HR w HwS); apply C.VSet.mem_spec; exact Hw. }
+    split; [constructor |].
+    - intros l q H; apply HD in H; destruct H as [q' [E [Hq Hn]]].
+      injection E as -> <-; apply mem_carryReal; left.
+      split; [exact (Hsub _ Hq) | exact Hn].
+    - intros l a v v' H H'; apply HD in H, H'.
+      destruct H as [q [E [Hq _]]], H' as [q' [E' [Hq' _]]].
+      injection E as -> <-; injection E' as <-.
+      exact (Hvu _ _ _ Hq Hq').
+    - intros b l p H; apply HD in H; destruct H as [q [E _]].
+      discriminate E.
+    - intros peer optional n ws He; rewrite rel_carry in He.
+      destruct peer, optional; cbn beta iota in He;
+        try (destruct (W.Source.DependencyRel.empty_spec He)).
+      + apply W.Source.DependencyRel.union_spec in He.
+        destruct He as [He | He].
+        * apply mem_carryPeers in He; destruct He as [_ [_ [_ [Hn _]]]].
+          discriminate Hn.
+        * apply mem_markerDeps in He; destruct He as [a [_ [_ E]]].
+          discriminate E.
+      + apply mem_carryRoot in He.
+        destruct He as [_ [[n0 [ws0 [He [[Hn [Hm E]] | [Hn E]]]]] |
+                           [Hm _]]].
+        * apply isRoot_true in Hn; subst n0.
+          rewrite (Hroot_edge _ ws0 Hrm He) in Hm; discriminate Hm.
+        * injection E as -> ->; exact (Hmeet [] (rho x) n0 ws0 Hrm He Hn).
+        * apply Hsub, C.PackageSet.mem_spec in Hrm; congruence.
+    - intros l a v H; apply HD in H; destruct H as [q [E [Hq Hn]]].
+      injection E as -> <-; cbn [fst] in Hn.
+      intros peer optional n ws He; rewrite rel_carry in He.
+      destruct peer, optional; cbn beta iota in He;
+        try (destruct (W.Source.DependencyRel.empty_spec He)).
+      + apply W.Source.DependencyRel.union_spec in He.
+        destruct He as [He | He].
+        * apply mem_carryPeers in He.
+          destruct He as [n0 [ws0 [He [_ [[Hn0 [Hm E]] | [Hn0 E]]]]]].
+          -- apply isRoot_true in Hn0; subst n0.
+             rewrite (Hroot_edge _ ws0 Hq He) in Hm; discriminate Hm.
+          -- injection E as -> ->; exact (Hmeet _ _ n0 ws0 Hq He Hn0).
+        * apply mem_markerDeps in He; destruct He as [b [_ [Hm E]]].
+          unfold unsatW, marker in E; injection E as Ea Ev _ _.
+          subst a v; apply Hsub, C.PackageSet.mem_spec in Hq.
+          assert (H' : C.PackageSet.mem (marker b) (C.inst_real I') = true)
+            by exact Hq.
+          congruence.
+      + apply mem_carryRoot in He; destruct He as [E _].
+        unfold rho in E; injection E as E _; rewrite E in Hn.
+        discriminate Hn.
+    - intros l p H; apply HD in H; destruct H as [q [E _]].
+      injection E as -> _; change (0 < Nat.max 1 (snd x)); lia.
+  Qed.
+  Theorem lift_sound : forall x I', StructuralHyp x I' -> Sound (lift x I') I'.
+  Proof.
+    intros [r d] I' Hh; unfold lift.
+    destruct (recogb (r, d) I') eqn:Hr.
+    - apply recogb_spec in Hr; exact (recog_sound r d I' Hr).
+    - exact (carry_sound (r, d) I' Hh).
+  Qed.
+
+  Theorem lift_complete : forall x I', StructuralHyp x I' ->
+      Complete (lift x I') I'.
+  Proof.
+    intros [r d] I' Hh; unfold lift.
+    destruct (recogb (r, d) I') eqn:Hr.
+    - apply recogb_spec in Hr; exact (recog_complete r d I' Hr).
+    - exact (carry_complete (r, d) I' Hh).
+  Qed.
+
+  (* With the root tie and depth > 0, the lift is its own witness, so every
+     such core instance is liftable. *)
+  Theorem liftable_root : forall x I', StructuralHyp x I' -> 0 < snd x ->
+      Liftable x I'.
+  Proof.
+    intros [r d] I' Hh Hd; exists (lift (r, d) I').
+    split; [| split; [exact (lift_sound _ _ Hh) | exact (lift_complete _ _ Hh)]].
+    unfold lift; destruct (recogb (r, d) I'); [reflexivity |].
+    cbn [snd] in Hd; change ((rootW r, Nat.max 1 d) = (rootW r, d)).
+    f_equal; lia.
+  Qed.
+
+  Module AsCarryingLift <: IsCarryingLift.
+    Definition lift := lift.
+    Definition lift_round_trip := lift_round_trip.
+    Definition StructuralHyp := StructuralHyp.
+    Definition structural_hyp_reduce I (_ : P.AsReduction.SoundnessHyp I)
+        (_ : P.AsReduction.CompletenessHyp I)
+        (_ : P.AsLift.RoundTripHyp I) :
+        StructuralHyp (P.AsLift.liftInput I) (P.AsReduction.reduce I) :=
+      eq_refl.
+
+    (* Liftable is not needed: the root tie alone gives correctness. *)
+    Theorem lift_correct : forall x I', Liftable x I' ->
+        StructuralHyp x I' ->
+        Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Proof.
+      intros x I' _ Hh; split;
+        [exact (lift_sound x I' Hh) | exact (lift_complete x I' Hh)].
+    Qed.
+  End AsCarryingLift.
 End CarryPlacement.
 
 Module NatCarry := CarryPlacement Nat_as_OT Nat_as_OT.
