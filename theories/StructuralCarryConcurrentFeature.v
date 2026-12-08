@@ -376,12 +376,14 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
       (liftDepsF (fst x) I') (liftDepsA (fst x) I') granW
       (fromL (fst x) I' (C.inst_root I')).
 
-  (* The core root's own feature packages are not real: the reduction's
-     soundness hypothesis, read on the core. *)
+  (* No real feature package of the core root is one the lift recognises:
+     a resolution could take it, and decode would give the root a feature.
+     This is the reduction's soundness hypothesis, read on the core. *)
   Definition StructuralHyp (x : CF.AsLift.LiftInput) (I' : C.Inst) : Prop :=
     forall n w v f, C.inst_root I' = (Name.GranularOrig n w, v) ->
-      ~ C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
-          (C.inst_real I').
+      C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
+        (C.inst_real I') ->
+      gfpGood (fst x) I' n f w = false.
 
   Lemma famIs_spec : forall h n v m,
       famIs h n v m = true <-> famOf h = Some (n, v, m).
@@ -569,7 +571,2174 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
         + intros (ws' & f0 & [E | [f'' E]]); unfold gfp in E;
             inversion E; subst; split; reflexivity.
     Qed.
+    Definition FamGood (n : N.t) (v : V.t) (m : N.t) : Prop :=
+      NameGood n /\ NameGood m /\
+      (exists e, C.DependencyRel.In e (C.inst_deps I') /\
+         (keyF g n v m e = true \/ keyA g n v m e = true)) /\
+      (forall q h ws, C.PackageSet.In q (C.inst_real I') ->
+         C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') ->
+         famIs h n v m = true -> allowedIn g I' n v m q h = true) /\
+      (forall q h ws, C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') ->
+         keyF g n v m (q, (h, ws)) = true \/
+         keyA g n v m (q, (h, ws)) = true ->
+         forall u, C.VSet.In u ws ->
+         C.PackageSet.In (Name.Intermediate n v m, u) (C.inst_real I') /\
+         C.PackageSet.In (h, u) (C.inst_real I')) /\
+      (forall q, C.PackageSet.In q (C.inst_real I') ->
+         famIs (fst q) n v m = true -> pkgOK g I' n v m q = true) /\
+      famIs (fst (C.inst_root I')) n v m = false.
+
+    Lemma famGood_spec : forall n v m,
+        famGood g I' n v m = true <-> FamGood n v m.
+    Proof.
+      intros n v m; unfold famGood, FamGood.
+      rewrite !andb_true_iff, !nameGood_spec, negb_true_iff,
+        C.DependencyRel.exists_spec', !C.DependencyRel.for_all_spec',
+        C.PackageSet.for_all_spec'.
+      split.
+      - intros [[[[[[Hn Hm] Hk] Hin] Hks] Hp] Hr].
+        split; [exact Hn |]; split; [exact Hm |]; split.
+        { destruct Hk as [e [He Hb]]; exists e; split; [exact He |].
+          apply orb_true_iff; exact Hb. }
+        split.
+        { intros q h ws Hq Hd Hf; specialize (Hin _ Hd); cbn beta iota in Hin.
+          rewrite (proj2 (realb_spec q) Hq), Hf in Hin; exact Hin. }
+        split.
+        { intros q h ws Hd Hk' u Hu; specialize (Hks _ Hd).
+          cbn beta iota in Hks.
+          rewrite (proj2 (orb_true_iff _ _) Hk') in Hks; cbn [negb orb] in Hks.
+          pose proof (proj1 (C.VSet.for_all_spec' _ ws) Hks u Hu) as Hu'.
+          clear Hks; rename Hu' into Hks; cbn beta in Hks.
+          apply andb_true_iff in Hks; destruct Hks as [H1 H2].
+          split; apply realb_spec; assumption. }
+        split; [| exact Hr].
+        intros q Hq Hf; specialize (Hp _ Hq); rewrite Hf in Hp; exact Hp.
+      - intros (Hn & Hm & [e [He Hb]] & Hin & Hks & Hp & Hr).
+        refine (conj (conj (conj (conj (conj (conj Hn Hm) _) _) _) _) Hr).
+        + exists e; split; [exact He | apply orb_true_iff; exact Hb].
+        + intros [q [h ws]] Hd; cbn beta iota.
+          destruct (realb I' q) eqn:Er; [| reflexivity].
+          destruct (famIs h n v m) eqn:Ef; [| reflexivity].
+          apply realb_spec in Er; exact (Hin _ _ _ Er Hd Ef).
+        + intros [q [h ws]] Hd; cbn beta iota.
+          destruct (keyF g n v m (q, (h, ws)) || keyA g n v m (q, (h, ws)))
+            eqn:Eb; [| reflexivity].
+          cbn [negb orb]; apply (proj2 (C.VSet.for_all_spec' _ ws)).
+          intros u Hu.
+          apply orb_true_iff in Eb.
+          destruct (Hks _ _ _ Hd Eb u Hu) as [H1 H2].
+          apply andb_true_iff; split; apply realb_spec; assumption.
+        + intros q Hq; destruct (famIs (fst q) n v m) eqn:Ef; [| reflexivity].
+          exact (Hp _ Hq Ef).
+    Qed.
+
+    Lemma hasE4_spec : forall n v m f, hasE4 g I' n v m f = true <->
+        exists ws, C.DependencyRel.In
+          (go g n v, (Name.IntermediateF n v m f, ws)) (C.inst_deps I').
+    Proof.
+      intros n v m f; unfold hasE4; rewrite C.DependencyRel.exists_spec'.
+      split.
+      - intros [[q [h ws]] [Hd Hb]]; cbn beta iota in Hb.
+        apply andb_true_iff in Hb; destruct Hb as [Hq Hh].
+        apply pkEqb_true_iff in Hq; apply NmEqb.eqb_true_iff in Hh; subst.
+        exists ws; exact Hd.
+      - intros [ws Hd]; exists (go g n v, (Name.IntermediateF n v m f, ws)).
+        split; [exact Hd | cbn beta iota].
+        rewrite pkEqb_refl, NmEqb.eqb_refl; reflexivity.
+    Qed.
+
+    Lemma hasE9_spec : forall n v f m f', hasE9 g I' n v f m f' = true <->
+        exists ws, C.DependencyRel.In
+          (gfp g n f v, (Name.IntermediateA n v f m f', ws)) (C.inst_deps I').
+    Proof.
+      intros n v f m f'; unfold hasE9; rewrite C.DependencyRel.exists_spec'.
+      split.
+      - intros [[q [h ws]] [Hd Hb]]; cbn beta iota in Hb.
+        apply andb_true_iff in Hb; destruct Hb as [Hq Hh].
+        apply pkEqb_true_iff in Hq; apply NmEqb.eqb_true_iff in Hh; subst.
+        exists ws; exact Hd.
+      - intros [ws Hd]; exists (gfp g n f v, (Name.IntermediateA n v f m f', ws)).
+        split; [exact Hd | cbn beta iota].
+        rewrite pkEqb_refl, NmEqb.eqb_refl; reflexivity.
+    Qed.
+
+    Lemma pkgOK_Int : forall n v m a b c u,
+        pkgOK g I' n v m (Name.Intermediate a b c, u) = true <->
+        C.DependencyRel.In ((Name.Intermediate a b c, u),
+          (Name.GranularOrig m (g u), singVS u)) (C.inst_deps I') /\
+        forall h ws, C.DependencyRel.In ((Name.Intermediate a b c, u), (h, ws))
+          (C.inst_deps I') -> (h, ws) = (Name.GranularOrig m (g u), singVS u).
+    Proof.
+      intros n v m a b c u; unfold pkgOK; cbn [fst snd].
+      rewrite andb_true_iff, C.DependencyRel.mem_spec, edgesFrom_spec.
+      split; intros [H1 H2]; split; try exact H1;
+        intros h ws Hd; apply depEqb_spec; exact (H2 _ _ Hd).
+    Qed.
+
+    Lemma pkgOK_IntF : forall n v m a b c f u,
+        pkgOK g I' n v m (Name.IntermediateF a b c f, u) = true <->
+        C.DependencyRel.In ((Name.IntermediateF a b c f, u),
+          (Name.GranularFeaturePackage m f (g u), singVS u)) (C.inst_deps I')
+        /\
+        C.DependencyRel.In ((Name.IntermediateF a b c f, u),
+          (Name.Intermediate n v m, singVS u)) (C.inst_deps I') /\
+        (forall h ws, C.DependencyRel.In ((Name.IntermediateF a b c f, u),
+           (h, ws)) (C.inst_deps I') ->
+           (h, ws) = (Name.GranularFeaturePackage m f (g u), singVS u) \/
+           (h, ws) = (Name.Intermediate n v m, singVS u)) /\
+        gfpGood g I' m f (g u) = true /\ hasE4 g I' n v m f = true.
+    Proof.
+      intros n v m a b c f u; unfold pkgOK; cbn [fst snd].
+      rewrite !andb_true_iff, !C.DependencyRel.mem_spec, edgesFrom_spec.
+      split.
+      - intros [[[[H1 H2] H3] H4] H5]; split; [exact H1 |].
+        split; [exact H2 |]; split; [| split; assumption].
+        intros h ws Hd; specialize (H3 _ _ Hd).
+        apply orb_true_iff in H3; destruct H3 as [E | E];
+          apply depEqb_spec in E; [left | right]; exact E.
+      - intros (H1 & H2 & H3 & H4 & H5).
+        refine (conj (conj (conj (conj H1 H2) _) H4) H5).
+        intros h ws Hd; apply orb_true_iff.
+        destruct (H3 _ _ Hd) as [E | E]; [left | right];
+          apply depEqb_spec; exact E.
+    Qed.
+
+    Lemma pkgOK_IntA : forall n v m a b f c f' u,
+        pkgOK g I' n v m (Name.IntermediateA a b f c f', u) = true <->
+        C.DependencyRel.In ((Name.IntermediateA a b f c f', u),
+          (Name.GranularFeaturePackage m f' (g u), singVS u)) (C.inst_deps I')
+        /\
+        C.DependencyRel.In ((Name.IntermediateA a b f c f', u),
+          (Name.Intermediate n v m, singVS u)) (C.inst_deps I') /\
+        (forall h ws, C.DependencyRel.In ((Name.IntermediateA a b f c f', u),
+           (h, ws)) (C.inst_deps I') ->
+           (h, ws) = (Name.GranularFeaturePackage m f' (g u), singVS u) \/
+           (h, ws) = (Name.Intermediate n v m, singVS u)) /\
+        gfpGood g I' m f' (g u) = true /\ hasE9 g I' n v f m f' = true.
+    Proof.
+      intros n v m a b f c f' u; unfold pkgOK; cbn [fst snd].
+      rewrite !andb_true_iff, !C.DependencyRel.mem_spec, edgesFrom_spec.
+      split.
+      - intros [[[[H1 H2] H3] H4] H5]; split; [exact H1 |].
+        split; [exact H2 |]; split; [| split; assumption].
+        intros h ws Hd; specialize (H3 _ _ Hd).
+        apply orb_true_iff in H3; destruct H3 as [E | E];
+          apply depEqb_spec in E; [left | right]; exact E.
+      - intros (H1 & H2 & H3 & H4 & H5).
+        refine (conj (conj (conj (conj H1 H2) _) H4) H5).
+        intros h ws Hd; apply orb_true_iff.
+        destruct (H3 _ _ Hd) as [E | E]; [left | right];
+          apply depEqb_spec; exact E.
+    Qed.
+
+    (* Membership in the lift's parts. *)
+    Lemma mem_liftReal : forall p,
+        W.PackageSet.In p (liftReal g I') <->
+        exists q, C.PackageSet.In q (C.inst_real I') /\
+          keptL g I' q = true /\ p = fromL g I' q.
+    Proof. intro p; unfold liftReal; apply SOcw.mem_filterMap_if. Qed.
+
+    Lemma mem_liftSupport : forall p f,
+        W.Feature.SupportRel.In (p, f) (liftSupport g I') <->
+        exists n w v, p = (inl n, inl (v, w)) /\
+          C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
+            (C.inst_real I') /\ gfpGood g I' n f w = true.
+    Proof.
+      intros p f; unfold liftSupport; rewrite SOcs.mem_filterMap; split.
+      - intros [[[n0 w0 | n0 f0 w0 | a b c | a b c d | a b c d e] v0]
+                 [Hq E]]; cbn beta iota in E; try discriminate E.
+        match type of E with
+        | (if ?b then _ else _) = _ => destruct b eqn:Eg
+        end; [| cbn iota in E; discriminate E].
+        injection E as E1 E2; subst; exists n0, w0, v0; auto.
+      - intros (n & w & v & -> & Hq & Hg).
+        exists (Name.GranularFeaturePackage n f w, v).
+        split; [exact Hq | cbn beta iota; rewrite Hg; reflexivity].
+    Qed.
+
+    Lemma mem_recF : forall d,
+        W.Feature.ParameterisedDependencyRel.In d
+          (SOeF.filterMap (recF g I') (C.inst_deps I')) <->
+        exists n v m ws,
+          (C.DependencyRel.In (go g n v, (Name.Intermediate n v m, ws))
+             (C.inst_deps I') \/
+           exists f, C.DependencyRel.In
+             (go g n v, (Name.IntermediateF n v m f, ws)) (C.inst_deps I')) /\
+          famGood g I' n v m = true /\
+          d = ((inl n, inl (v, g v)),
+               (inl m, (VSW g ws, embedFS
+                 (Lifting.gatherF (C.inst_deps I') (go g n v) n v m ws)))).
+    Proof.
+      intro d; rewrite SOeF.mem_filterMap; split.
+      - intros [[q [h ws]] [Hd E]]; unfold recF in E.
+        destruct h as [a b | a b c | n v m | n v m f | a b c d' e];
+          cbn beta iota in E; try discriminate E; unfold mkRF in E;
+          match type of E with
+          | (if ?b then _ else _) = _ => destruct b eqn:Eb
+          end; try (cbn iota in E; discriminate E); apply andb_true_iff in Eb;
+          destruct Eb as [Eq Eg]; apply pkEqb_true_iff in Eq; subst q;
+          injection E as <-; exists n, v, m, ws;
+          (split; [| split; [exact Eg | reflexivity]]).
+        + left; exact Hd.
+        + right; exists f; exact Hd.
+      - intros (n & v & m & ws & [Hd | [f Hd]] & Eg & ->);
+          [exists (go g n v, (Name.Intermediate n v m, ws))
+          | exists (go g n v, (Name.IntermediateF n v m f, ws))];
+          (split; [exact Hd |]); unfold recF, mkRF; cbn beta iota;
+          rewrite pkEqb_refl, Eg; reflexivity.
+    Qed.
+
+    Lemma mem_recA : forall d,
+        W.Feature.AdditionalDependencyRel.In d
+          (SOeA.filterMap (recA g I') (C.inst_deps I')) <->
+        exists n v f m ws,
+          (C.DependencyRel.In (gfp g n f v, (Name.Intermediate n v m, ws))
+             (C.inst_deps I') \/
+           exists f', C.DependencyRel.In
+             (gfp g n f v, (Name.IntermediateA n v f m f', ws))
+             (C.inst_deps I')) /\
+          famGood g I' n v m = true /\
+          d = (((inl n, inl (v, g v)), f),
+               (inl m, (VSW g ws, embedFS
+                 (Lifting.gatherA (C.inst_deps I') (gfp g n f v) n v f m
+                    ws)))).
+    Proof.
+      intro d; rewrite SOeA.mem_filterMap; split.
+      - intros [[[hq u] [h ws]] [Hd E]]; unfold recA in E.
+        destruct h as [a b | a b c | n v m | a b c d' | n v f m f'];
+          cbn beta iota in E; try discriminate E.
+        + destruct hq as [a b | n0 f w | a b c | a b c d' | a b c d' e];
+            cbn [fst] in E; try discriminate E; unfold mkRA in E.
+          match type of E with
+          | (if ?b then _ else _) = _ => destruct b eqn:Eb
+          end; [| cbn iota in E; discriminate E].
+          apply andb_true_iff in Eb; destruct Eb as [Eq Eg].
+          apply pkEqb_true_iff in Eq; rewrite Eq in Hd, E.
+          injection E as <-; exists n, v, f, m, ws.
+          split; [left; exact Hd | split; [exact Eg | reflexivity]].
+        + unfold mkRA in E.
+          match type of E with
+          | (if ?b then _ else _) = _ => destruct b eqn:Eb
+          end; [| cbn iota in E; discriminate E].
+          apply andb_true_iff in Eb; destruct Eb as [Eq Eg].
+          apply pkEqb_true_iff in Eq; rewrite Eq in Hd, E.
+          injection E as <-; exists n, v, f, m, ws.
+          split; [right; exists f'; exact Hd | split; [exact Eg | reflexivity]].
+      - intros (n & v & f & m & ws & [Hd | [f' Hd]] & Eg & ->);
+          [exists (gfp g n f v, (Name.Intermediate n v m, ws))
+          | exists (gfp g n f v, (Name.IntermediateA n v f m f', ws))];
+          (split; [exact Hd |]); unfold recA, mkRA, gfp; cbn [fst];
+          rewrite pkEqb_refl, Eg; reflexivity.
+    Qed.
+
+    Lemma mem_carF : forall d,
+        W.Feature.ParameterisedDependencyRel.In d
+          (SOeF.filterMap (carF g I') (C.inst_deps I')) <->
+        exists q h ws, C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') /\
+          C.PackageSet.In q (C.inst_real I') /\
+          absorbed g I' (q, (h, ws)) = false /\
+          isGoodGFP g I' q = false /\ d = (fromL g I' q, tgt g I' h ws).
+    Proof.
+      intro d; rewrite SOeF.mem_filterMap; split.
+      - intros [[q [h ws]] [Hd E]]; unfold carF in E; cbn beta iota in E.
+        match type of E with
+        | (if ?b then _ else _) = _ => destruct b eqn:Eb
+        end; [| cbn iota in E; discriminate E].
+        rewrite !andb_true_iff, !negb_true_iff in Eb.
+        destruct Eb as [[Hr Ha] Hg]; apply realb_spec in Hr.
+        injection E as <-; exists q, h, ws; auto.
+      - intros (q & h & ws & Hd & Hq & Ha & Hg & ->).
+        exists (q, (h, ws)); split; [exact Hd |].
+        unfold carF; cbn beta iota.
+        rewrite (proj2 (realb_spec q) Hq), Ha, Hg; reflexivity.
+    Qed.
+
+    Lemma mem_carA : forall d,
+        W.Feature.AdditionalDependencyRel.In d
+          (SOeA.filterMap (carA g I') (C.inst_deps I')) <->
+        exists n f w v h ws, C.DependencyRel.In
+          ((Name.GranularFeaturePackage n f w, v), (h, ws)) (C.inst_deps I') /\
+          C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
+            (C.inst_real I') /\
+          absorbed g I' ((Name.GranularFeaturePackage n f w, v), (h, ws))
+            = false /\
+          gfpGood g I' n f w = true /\
+          d = (((inl n, inl (v, w)), f), tgt g I' h ws).
+    Proof.
+      intro d; rewrite SOeA.mem_filterMap; split.
+      - intros [[q [h ws]] [Hd E]]; unfold carA in E; cbn beta iota in E.
+        destruct q as [[a b | n f w | a b c | a b c d' | a b c d' e] v];
+          try discriminate E.
+        match type of E with
+        | (if ?b then _ else _) = _ => destruct b eqn:Eb; [| cbn iota in E; discriminate E]
+        end.
+        rewrite !andb_true_iff, negb_true_iff in Eb.
+        destruct Eb as [[Hr Ha] Hg]; apply realb_spec in Hr.
+        injection E as <-; exists n, f, w, v, h, ws; auto.
+      - intros (n & f & w & v & h & ws & Hd & Hq & Ha & Hg & ->).
+        exists ((Name.GranularFeaturePackage n f w, v), (h, ws)).
+        split; [exact Hd |]; unfold carA; cbn beta iota.
+        rewrite (proj2 (realb_spec _) Hq), Ha, Hg; reflexivity.
+    Qed.
+
+    Lemma mem_VW1 : forall w ws x,
+        W.VSet.In x (VW1 w ws) <-> exists u, x = inl (u, w) /\ C.VSet.In u ws.
+    Proof.
+      intros w ws x; unfold VW1; rewrite SOvx.mem_map.
+      split; intros [u [H E]]; exists u; auto.
+    Qed.
+
+    Lemma mem_inrV : forall ws x,
+        W.VSet.In x (inrV ws) <-> exists u, x = inr u /\ C.VSet.In u ws.
+    Proof.
+      intros ws x; unfold inrV; rewrite SOvx.mem_map.
+      split; intros [u [H E]]; exists u; auto.
+    Qed.
+
+    Lemma mem_VSW : forall ws x,
+        W.VSet.In x (VSW g ws) <->
+        exists u, x = inl (u, g u) /\ C.VSet.In u ws.
+    Proof.
+      intros ws x; unfold VSW; rewrite SOvx.mem_map.
+      split; intros [u [H E]]; exists u; auto.
+    Qed.
+
+    Lemma tgt_inter : forall h ws, isInter h = true ->
+        tgt g I' h ws = (inr h, (inrV ws, W.Feature.FSet.empty)).
+    Proof.
+      intros [a b | a b c | a b c | a b c d | a b c d e] ws H;
+        try discriminate H; reflexivity.
+    Qed.
+
+    Lemma toCore_fromL : forall q, toCore (fromL g I' q) = Some q.
+    Proof.
+      intros [[n w | n f w | a b c | a b c d | a b c d e] u]; cbn;
+        try reflexivity.
+      destruct (nameGood g I' n); reflexivity.
+    Qed.
+
+    Lemma fromL_inj : forall q q', fromL g I' q = fromL g I' q' -> q = q'.
+    Proof.
+      intros q q' E; pose proof (toCore_fromL q) as E1.
+      rewrite E, toCore_fromL in E1; injection E1 as ->; reflexivity.
+    Qed.
+
+    (* A carried dependency from an original goes to an intermediate. *)
+    Lemma carF_inl_inter : forall q h ws n x,
+        C.PackageSet.In q (C.inst_real I') ->
+        C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') ->
+        fromL g I' q = (inl n, x) -> isInter h = true.
+    Proof.
+      intros [[n0 w | n0 f w | a b c | a b c d | a b c d e] v] h ws n x Hq Hd E;
+        cbn in E; try discriminate E.
+      destruct (nameGood g I' n0) eqn:Eg; [| discriminate E].
+      apply nameGood_spec in Eg; destruct Eg as [Eg _].
+      exact (proj2 (Eg _ _ Hq) _ _ Hd).
+    Qed.
+
+    Lemma carA_inter : forall n f w v h ws,
+        C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
+          (C.inst_real I') ->
+        C.DependencyRel.In ((Name.GranularFeaturePackage n f w, v), (h, ws))
+          (C.inst_deps I') ->
+        absorbed g I' ((Name.GranularFeaturePackage n f w, v), (h, ws))
+          = false ->
+        gfpGood g I' n f w = true -> isInter h = true.
+    Proof.
+      intros n f w v h ws Hq Hd Ha Hg.
+      pose proof Hg as Hg'; apply gfpGood_spec in Hg'.
+      destruct Hg' as [_ [_ Hg']]; destruct (Hg' _ Hq) as [_ [_ He]].
+      specialize (He _ _ Hd).
+      destruct h as [n' w' | a b c | a b c | a b c d | a b c d e];
+        try reflexivity; try discriminate He.
+      unfold gfpEdge in He; rewrite !andb_true_iff in He.
+      destruct He as [[En Ew] _].
+      unfold absorbed in Ha; cbn beta iota in Ha.
+      rewrite Hg, En, Ew in Ha; rewrite !orb_true_r in Ha; discriminate Ha.
+    Qed.
+
   End Specs.
+
+  Section Main.
+    Variable g : V.t -> G.t.
+    Variable r : CF.Package.t.
+    Variable I' : C.Inst.
+
+    Lemma recName_lift : forall n,
+        recName (lift (g, r) I') n = true <->
+        nameGood g I' n = true /\
+        exists w v, C.PackageSet.In (Name.GranularOrig n w, v)
+                      (C.inst_real I').
+    Proof.
+      intro n; unfold recName; rewrite W.PackageSet.exists_spec'.
+      cbn [lift W.inst_real fst]; split.
+      - intros [p [Hp Hb]]; apply mem_liftReal in Hp.
+        destruct Hp as (q & Hq & _ & ->).
+        destruct q as [[n' w | a b c | a b c | a b c d | a b c d e] v];
+          unfold fromL in Hb; cbn beta iota in Hb; try discriminate Hb.
+        destruct (nameGood g I' n') eqn:Eg; cbn beta iota in Hb;
+          [| discriminate Hb].
+        apply NEqb.eqb_true_iff in Hb; subst n'.
+        split; [exact Eg | exists w, v; exact Hq].
+      - intros [Hg (w & v & Hq)]; exists (inl n, inl (v, w)); split.
+        + apply mem_liftReal; exists (Name.GranularOrig n w, v).
+          split; [exact Hq |]; split; [reflexivity |].
+          unfold fromL; rewrite Hg; reflexivity.
+        + cbn beta iota; apply NEqb.eqb_refl.
+    Qed.
+
+    Lemma fromCore_lift : forall q, C.PackageSet.In q (C.inst_real I') ->
+        fromCore (lift (g, r) I') q = fromL g I' q.
+    Proof.
+      intros [[n w | a b c | a b c | a b c d | a b c d e] v] Hq;
+        try reflexivity.
+      unfold fromCore, fromL.
+      destruct (nameGood g I' n) eqn:Eg.
+      - rewrite (proj2 (recName_lift n)
+                   (conj Eg (ex_intro _ w (ex_intro _ v Hq)))).
+        reflexivity.
+      - destruct (recName (lift (g, r) I') n) eqn:Er; [| reflexivity].
+        apply recName_lift in Er; rewrite Eg in Er; destruct Er as [Er _].
+        discriminate Er.
+    Qed.
+
+    Lemma recGFP_lift : forall n f w v,
+        recGFP (lift (g, r) I') n f w v = true <->
+        C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
+          (C.inst_real I') /\ gfpGood g I' n f w = true.
+    Proof.
+      intros n f w v; unfold recGFP; rewrite W.Feature.SupportRel.mem_spec.
+      cbn [lift W.inst_support fst]; rewrite mem_liftSupport; split.
+      - intros (n' & w' & v' & E & Hq & Hg); injection E as -> -> ->; auto.
+      - intros [Hq Hg]; exists n, w, v; auto.
+    Qed.
+
+    Lemma depF_lift : forall d,
+        W.Feature.ParameterisedDependencyRel.In d
+          (W.inst_depsF (lift (g, r) I')) <->
+        W.Feature.ParameterisedDependencyRel.In d
+          (SOeF.filterMap (recF g I') (C.inst_deps I')) \/
+        W.Feature.ParameterisedDependencyRel.In d
+          (SOeF.filterMap (carF g I') (C.inst_deps I')).
+    Proof.
+      intro d; cbn [lift W.inst_depsF fst]; unfold liftDepsF.
+      apply W.Feature.ParameterisedDependencyRel.union_spec.
+    Qed.
+
+    Lemma depA_lift : forall d,
+        W.Feature.AdditionalDependencyRel.In d
+          (W.inst_depsA (lift (g, r) I')) <->
+        W.Feature.AdditionalDependencyRel.In d
+          (SOeA.filterMap (recA g I') (C.inst_deps I')) \/
+        W.Feature.AdditionalDependencyRel.In d
+          (SOeA.filterMap (carA g I') (C.inst_deps I')).
+    Proof.
+      intro d; cbn [lift W.inst_depsA fst]; unfold liftDepsA.
+      apply W.Feature.AdditionalDependencyRel.union_spec.
+    Qed.
+
+    (* A dependency of the lift between originals is a recognised one. *)
+    Lemma recDepF : forall n v w m vs fs,
+        W.Feature.ParameterisedDependencyRel.In
+          ((inl n, inl (v, w)), (inl m, (vs, fs)))
+          (W.inst_depsF (lift (g, r) I')) ->
+        famGood g I' n v m = true /\ w = g v /\
+        exists ws, vs = VSW g ws /\
+          fs = embedFS (Lifting.gatherF (C.inst_deps I') (go g n v) n v m ws)
+          /\
+          (C.DependencyRel.In (go g n v, (Name.Intermediate n v m, ws))
+             (C.inst_deps I') \/
+           exists f, C.DependencyRel.In
+             (go g n v, (Name.IntermediateF n v m f, ws)) (C.inst_deps I')).
+    Proof.
+      intros n v w m vs fs Hd; apply depF_lift in Hd.
+      destruct Hd as [Hd | Hd].
+      - apply mem_recF in Hd; destruct Hd as (n' & v' & m' & ws & Hk & Hg & E).
+        injection E as -> -> -> -> -> ->.
+        split; [exact Hg |]; split; [reflexivity |]; exists ws; auto.
+      - apply mem_carF in Hd.
+        destruct Hd as (q & h & ws & Hd & Hq & _ & _ & E).
+        assert (E1 : fromL g I' q = (inl n, inl (v, w))) by congruence.
+        pose proof (carF_inl_inter g I' _ _ _ _ _ Hq Hd E1) as Hi.
+        rewrite (tgt_inter g I' _ ws Hi) in E; discriminate E.
+    Qed.
+
+    Lemma recDepA : forall n v w f m vs fs,
+        W.Feature.AdditionalDependencyRel.In
+          (((inl n, inl (v, w)), f), (inl m, (vs, fs)))
+          (W.inst_depsA (lift (g, r) I')) ->
+        famGood g I' n v m = true /\ w = g v /\
+        exists ws, vs = VSW g ws /\
+          fs = embedFS
+                 (Lifting.gatherA (C.inst_deps I') (gfp g n f v) n v f m ws)
+          /\
+          (C.DependencyRel.In (gfp g n f v, (Name.Intermediate n v m, ws))
+             (C.inst_deps I') \/
+           exists f', C.DependencyRel.In
+             (gfp g n f v, (Name.IntermediateA n v f m f', ws))
+             (C.inst_deps I')).
+    Proof.
+      intros n v w f m vs fs Hd; apply depA_lift in Hd.
+      destruct Hd as [Hd | Hd].
+      - apply mem_recA in Hd.
+        destruct Hd as (n' & v' & f' & m' & ws & Hk & Hg & E).
+        injection E as -> -> -> -> -> -> ->.
+        split; [exact Hg |]; split; [reflexivity |]; exists ws; auto.
+      - apply mem_carA in Hd.
+        destruct Hd as (n' & f' & w' & v' & h & ws & Hd & Hq & Ha & Hg & E).
+        pose proof (carA_inter g I' _ _ _ _ _ _ Hq Hd Ha Hg) as Hi.
+        rewrite (tgt_inter g I' _ ws Hi) in E; discriminate E.
+    Qed.
+
+    Lemma recInt_lift : forall n v m,
+        recInt (lift (g, r) I') n v m = famGood g I' n v m.
+    Proof.
+      intros n v m; apply Bool.eq_iff_eq_true; split.
+      - unfold recInt; intro H; apply orb_true_iff in H.
+        destruct H as [H | H].
+        + apply W.Feature.ParameterisedDependencyRel.exists_spec' in H.
+          destruct H as [[p [a [vs fs]]] [Hd Hb]]; cbn beta iota in Hb.
+          apply andb_true_iff in Hb; destruct Hb as [Hp Ha].
+          destruct p as [[n' | h'] [[v' w] | u]]; cbn [isParent] in Hp;
+            try discriminate Hp.
+          destruct a as [m' | h'']; cbn [isOrigName] in Ha;
+            [| discriminate Ha].
+          apply andb_true_iff in Hp; destruct Hp as [E1 E2].
+          apply NEqb.eqb_true_iff in E1; apply VEqb.eqb_true_iff in E2.
+          apply NEqb.eqb_true_iff in Ha; subst.
+          exact (proj1 (recDepF _ _ _ _ _ _ Hd)).
+        + apply W.Feature.AdditionalDependencyRel.exists_spec' in H.
+          destruct H as [[[p f] [a [vs fs]]] [Hd Hb]]; cbn beta iota in Hb.
+          apply andb_true_iff in Hb; destruct Hb as [Hp Ha].
+          destruct p as [[n' | h'] [[v' w] | u]]; cbn [isParent] in Hp;
+            try discriminate Hp.
+          destruct a as [m' | h'']; cbn [isOrigName] in Ha;
+            [| discriminate Ha].
+          apply andb_true_iff in Hp; destruct Hp as [E1 E2].
+          apply NEqb.eqb_true_iff in E1; apply VEqb.eqb_true_iff in E2.
+          apply NEqb.eqb_true_iff in Ha; subst.
+          exact (proj1 (recDepA _ _ _ _ _ _ _ Hd)).
+      - intro Hg; pose proof Hg as Hg'; apply famGood_spec in Hg'.
+        destruct Hg' as (_ & _ & [e [He [Hk | Hk]]] & _); unfold recInt;
+          apply orb_true_iff.
+        + apply keyF_spec in Hk; destruct Hk as [ws Hk]; left.
+          apply W.Feature.ParameterisedDependencyRel.exists_spec'.
+          eexists; split.
+          * apply depF_lift; left; apply mem_recF; exists n, v, m, ws.
+            split; [destruct Hk as [-> | [f ->]];
+                    [left | right; exists f]; exact He |].
+            split; [exact Hg | reflexivity].
+          * cbn beta iota; rewrite isParent_refl, isOrigName_refl.
+            reflexivity.
+        + apply keyA_spec in Hk; destruct Hk as [ws [f Hk]]; right.
+          apply W.Feature.AdditionalDependencyRel.exists_spec'.
+          eexists; split.
+          * apply depA_lift; left; apply mem_recA; exists n, v, f, m, ws.
+            split; [destruct Hk as [-> | [f' ->]];
+                    [left | right; exists f']; exact He |].
+            split; [exact Hg | reflexivity].
+          * cbn beta iota; rewrite isParent_refl, isOrigName_refl.
+            reflexivity.
+    Qed.
+
+    Lemma recIntF_lift : forall n v m f u,
+        C.PackageSet.In (Name.IntermediateF n v m f, u) (C.inst_real I') ->
+        recIntF (lift (g, r) I') n v m f = famGood g I' n v m.
+    Proof.
+      intros n v m f u Hq; apply Bool.eq_iff_eq_true; split.
+      - unfold recIntF; intro H.
+        apply W.Feature.ParameterisedDependencyRel.exists_spec' in H.
+        destruct H as [[p [a [vs fs]]] [Hd Hb]]; cbn beta iota in Hb.
+        apply andb_true_iff in Hb; destruct Hb as [Hb _].
+        apply andb_true_iff in Hb; destruct Hb as [Hp Ha].
+        destruct p as [[n' | h'] [[v' w] | u']]; cbn [isParent] in Hp;
+          try discriminate Hp.
+        destruct a as [m' | h'']; cbn [isOrigName] in Ha; [| discriminate Ha].
+        apply andb_true_iff in Hp; destruct Hp as [E1 E2].
+        apply NEqb.eqb_true_iff in E1; apply VEqb.eqb_true_iff in E2.
+        apply NEqb.eqb_true_iff in Ha; subst.
+        exact (proj1 (recDepF _ _ _ _ _ _ Hd)).
+      - intro Hg; pose proof Hg as Hg'; apply famGood_spec in Hg'.
+        destruct Hg' as (_ & _ & _ & _ & _ & Hp & _).
+        assert (Hf : famIs (fst (Name.IntermediateF n v m f, u)) n v m = true)
+          by (apply famIs_spec; reflexivity).
+        specialize (Hp _ Hq Hf); apply pkgOK_IntF in Hp.
+        destruct Hp as (_ & _ & _ & _ & H4); apply hasE4_spec in H4.
+        destruct H4 as [ws Hd]; unfold recIntF.
+        apply W.Feature.ParameterisedDependencyRel.exists_spec'.
+        eexists; split.
+        + apply depF_lift; left; apply mem_recF; exists n, v, m, ws.
+          split; [right; exists f; exact Hd |].
+          split; [exact Hg | reflexivity].
+        + cbn beta iota; rewrite isParent_refl, isOrigName_refl.
+          apply W.Feature.FSet.mem_spec, mem_embedFS, Lifting.mem_gatherF.
+          exact Hd.
+    Qed.
+
+    Lemma recIntA_lift : forall n v f m f' u,
+        C.PackageSet.In (Name.IntermediateA n v f m f', u) (C.inst_real I') ->
+        recIntA (lift (g, r) I') n v f m f' = famGood g I' n v m.
+    Proof.
+      intros n v f m f' u Hq; apply Bool.eq_iff_eq_true; split.
+      - unfold recIntA; intro H.
+        apply W.Feature.AdditionalDependencyRel.exists_spec' in H.
+        destruct H as [[[p f0] [a [vs fs]]] [Hd Hb]]; cbn beta iota in Hb.
+        apply andb_true_iff in Hb; destruct Hb as [Hb _].
+        apply andb_true_iff in Hb; destruct Hb as [Hb Ha].
+        apply andb_true_iff in Hb; destruct Hb as [Hp _].
+        destruct p as [[n' | h'] [[v' w] | u']]; cbn [isParent] in Hp;
+          try discriminate Hp.
+        destruct a as [m' | h'']; cbn [isOrigName] in Ha; [| discriminate Ha].
+        apply andb_true_iff in Hp; destruct Hp as [E1 E2].
+        apply NEqb.eqb_true_iff in E1; apply VEqb.eqb_true_iff in E2.
+        apply NEqb.eqb_true_iff in Ha; subst.
+        exact (proj1 (recDepA _ _ _ _ _ _ _ Hd)).
+      - intro Hg; pose proof Hg as Hg'; apply famGood_spec in Hg'.
+        destruct Hg' as (_ & _ & _ & _ & _ & Hp & _).
+        assert (Hf : famIs (fst (Name.IntermediateA n v f m f', u)) n v m
+                     = true) by (apply famIs_spec; reflexivity).
+        specialize (Hp _ Hq Hf); apply pkgOK_IntA in Hp.
+        destruct Hp as (_ & _ & _ & _ & H4); apply hasE9_spec in H4.
+        destruct H4 as [ws Hd]; unfold recIntA.
+        apply W.Feature.AdditionalDependencyRel.exists_spec'.
+        eexists; split.
+        + apply depA_lift; left; apply mem_recA; exists n, v, f, m, ws.
+          split; [right; exists f'; exact Hd |].
+          split; [exact Hg | reflexivity].
+        + cbn beta iota; rewrite isParent_refl, isOrigName_refl,
+            FEqb.eqb_refl.
+          apply W.Feature.FSet.mem_spec, mem_embedFS, Lifting.mem_gatherA.
+          exact Hd.
+    Qed.
+
+    Lemma kept_lift : forall q, C.PackageSet.In q (C.inst_real I') ->
+        kept (lift (g, r) I') q = keptL g I' q.
+    Proof.
+      intros [[n w | n f w | n v m | n v m f | n v f m f'] u] Hq;
+        unfold kept, keptL; cbn [isGO fst orb recognised].
+      - reflexivity.
+      - cbn [isGoodGFP]; f_equal; apply Bool.eq_iff_eq_true.
+        rewrite recGFP_lift; split; [intros [_ H]; exact H | auto].
+      - cbn [famGoodOf famOf]; f_equal; apply recInt_lift.
+      - cbn [famGoodOf famOf]; f_equal; exact (recIntF_lift _ _ _ _ u Hq).
+      - cbn [famGoodOf famOf]; f_equal; exact (recIntA_lift _ _ _ _ _ u Hq).
+    Qed.
+
+    Lemma keysReal_F : forall n v m h ws u, famGood g I' n v m = true ->
+        C.DependencyRel.In (go g n v, (h, ws)) (C.inst_deps I') ->
+        (h = Name.Intermediate n v m \/
+         exists f, h = Name.IntermediateF n v m f) ->
+        C.VSet.In u ws ->
+        C.PackageSet.In (Name.Intermediate n v m, u) (C.inst_real I') /\
+        C.PackageSet.In (h, u) (C.inst_real I').
+    Proof.
+      intros n v m h ws u Hg Hd Hh Hu; apply famGood_spec in Hg.
+      destruct Hg as (_ & _ & _ & _ & Hks & _).
+      apply (Hks _ _ _ Hd); [left | exact Hu].
+      apply keyF_spec; exists ws.
+      destruct Hh as [-> | [f ->]]; [left | right; exists f]; reflexivity.
+    Qed.
+
+    Lemma keysReal_A : forall n v f m h ws u, famGood g I' n v m = true ->
+        C.DependencyRel.In (gfp g n f v, (h, ws)) (C.inst_deps I') ->
+        (h = Name.Intermediate n v m \/
+         exists f', h = Name.IntermediateA n v f m f') ->
+        C.VSet.In u ws ->
+        C.PackageSet.In (Name.Intermediate n v m, u) (C.inst_real I') /\
+        C.PackageSet.In (h, u) (C.inst_real I').
+    Proof.
+      intros n v f m h ws u Hg Hd Hh Hu; apply famGood_spec in Hg.
+      destruct Hg as (_ & _ & _ & _ & Hks & _).
+      apply (Hks _ _ _ Hd); [right | exact Hu].
+      apply keyA_spec; exists ws, f.
+      destruct Hh as [-> | [f' ->]]; [left | right; exists f']; reflexivity.
+    Qed.
+
+    Lemma allowed_kept : forall n v m q h,
+        famGood g I' n v m = true -> keptL g I' q = true ->
+        allowedIn g I' n v m q h = true -> famIs h n v m = true ->
+        q = go g n v /\ (h = Name.Intermediate n v m \/
+                         exists f, h = Name.IntermediateF n v m f).
+    Proof.
+      intros n v m q h Hg Hk Ha Hf; apply famIs_spec in Hf.
+      destruct h as [a b | a b c | a b c | a b c f | a b f c f'];
+        cbn [famOf] in Hf; try discriminate Hf; injection Hf as -> -> ->;
+        unfold allowedIn in Ha.
+      - apply orb_true_iff in Ha; destruct Ha as [Ha | Ha].
+        + apply pkEqb_true_iff in Ha; auto.
+        + exfalso.
+          destruct q as [[a b | n' f w | a b c | a b c d | a b c d e] u];
+            cbn beta iota in Ha; try discriminate Ha; unfold keptL in Hk;
+            cbn [fst] in Hk.
+          * apply andb_true_iff in Ha; destruct Ha as [Ha Hg'].
+            apply pkEqb_true_iff in Ha; unfold gfp in Ha.
+            injection Ha as -> -> ->; cbn [isGoodGFP] in Hk.
+            rewrite Hg' in Hk; discriminate Hk.
+          * cbn [fst] in Ha; apply famIs_spec in Ha; cbn [famOf] in Ha.
+            injection Ha as -> -> ->; cbn [famGoodOf famOf] in Hk.
+            rewrite Hg in Hk; discriminate Hk.
+          * cbn [fst] in Ha; apply famIs_spec in Ha; cbn [famOf] in Ha.
+            injection Ha as -> -> ->; cbn [famGoodOf famOf] in Hk.
+            rewrite Hg in Hk; discriminate Hk.
+      - apply pkEqb_true_iff in Ha; split; [exact Ha | right; exists f].
+        reflexivity.
+      - exfalso; apply andb_true_iff in Ha; destruct Ha as [Ha Hg'].
+        apply pkEqb_true_iff in Ha; subst q; unfold keptL, gfp in Hk.
+        cbn [fst isGoodGFP] in Hk; rewrite Hg' in Hk; discriminate Hk.
+    Qed.
+
+    Lemma allowed_gfp : forall n v m n' f w v' h,
+        allowedIn g I' n v m (Name.GranularFeaturePackage n' f w, v') h
+          = true -> famIs h n v m = true ->
+        (Name.GranularFeaturePackage n' f w, v') = gfp g n f v /\
+        (h = Name.Intermediate n v m \/
+         exists f', h = Name.IntermediateA n v f m f').
+    Proof.
+      intros n v m n' f w v' h Ha Hf; apply famIs_spec in Hf.
+      destruct h as [a b | a b c | a b c | a b c f0 | a b f0 c f''];
+        cbn [famOf] in Hf; try discriminate Hf; injection Hf as -> -> ->;
+        unfold allowedIn in Ha.
+      - apply orb_true_iff in Ha; destruct Ha as [Ha | Ha].
+        + apply pkEqb_true_iff in Ha; unfold go in Ha; discriminate Ha.
+        + cbn beta iota in Ha; apply andb_true_iff in Ha.
+          destruct Ha as [Ha _]; apply pkEqb_true_iff in Ha; auto.
+      - apply pkEqb_true_iff in Ha; unfold go in Ha; discriminate Ha.
+      - apply andb_true_iff in Ha; destruct Ha as [Ha _].
+        apply pkEqb_true_iff in Ha; pose proof Ha as Ha'.
+        unfold gfp in Ha'; injection Ha' as -> -> -> ->.
+        split; [exact Ha | right; exists f''; reflexivity].
+    Qed.
+
+    Lemma tgt_sound : forall h ws Sx pi a vs0 fs0 x fs',
+        tgt g I' h ws = (a, (vs0, fs0)) -> W.VSet.In x vs0 ->
+        W.Feature.FeaturedSet.In ((a, x), fs') Sx ->
+        W.Feature.FSet.Subset fs0 fs' ->
+        exists u, C.VSet.In u ws /\ EncW (lift (g, r) I') Sx pi (h, u).
+    Proof.
+      intros [m w | m f w | a1 b c | a1 b c d | a1 b c d e] ws Sx pi a vs0
+        fs0 x fs' Et Hx HS Hs; cbn [tgt] in Et.
+      - destruct (nameGood g I' m); injection Et as <- <- <-.
+        + apply mem_VW1 in Hx; destruct Hx as (u & -> & Hu).
+          exists u; split; [exact Hu | exact (EncPkg _ _ _ _ _ _ HS eq_refl)].
+        + apply mem_inrV in Hx; destruct Hx as (u & -> & Hu).
+          exists u; split; [exact Hu | exact (EncPkg _ _ _ _ _ _ HS eq_refl)].
+      - destruct (gfpGood g I' m f w); injection Et as <- <- <-.
+        + apply mem_VW1 in Hx; destruct Hx as (u & -> & Hu).
+          exists u; split; [exact Hu |].
+          apply (EncFeat _ _ _ m u w fs' f HS); apply Hs.
+          apply W.Feature.FSet.singleton_spec; reflexivity.
+        + apply mem_inrV in Hx; destruct Hx as (u & -> & Hu).
+          exists u; split; [exact Hu | exact (EncPkg _ _ _ _ _ _ HS eq_refl)].
+      - injection Et as <- <- <-; apply mem_inrV in Hx.
+        destruct Hx as (u & -> & Hu).
+        exists u; split; [exact Hu | exact (EncPkg _ _ _ _ _ _ HS eq_refl)].
+      - injection Et as <- <- <-; apply mem_inrV in Hx.
+        destruct Hx as (u & -> & Hu).
+        exists u; split; [exact Hu | exact (EncPkg _ _ _ _ _ _ HS eq_refl)].
+      - injection Et as <- <- <-; apply mem_inrV in Hx.
+        destruct Hx as (u & -> & Hu).
+        exists u; split; [exact Hu | exact (EncPkg _ _ _ _ _ _ HS eq_refl)].
+    Qed.
+
+    (* What an encoded package comes from. *)
+    Lemma enc_view : forall Sx pi q,
+        W.AsReduction.IsResolution (lift (g, r) I') (Sx, pi) ->
+        EncW (lift (g, r) I') Sx pi q ->
+        (exists fs, W.Feature.FeaturedSet.In (fromL g I' q, fs) Sx /\
+           keptL g I' q = true /\ C.PackageSet.In q (C.inst_real I')) \/
+        (exists n f w v fs, q = (Name.GranularFeaturePackage n f w, v) /\
+           W.Feature.FeaturedSet.In ((inl n, inl (v, w)), fs) Sx /\
+           W.Feature.FSet.In f fs /\ gfpGood g I' n f w = true /\
+           C.PackageSet.In q (C.inst_real I')) \/
+        (exists n v m, famOf (fst q) = Some (n, v, m) /\
+           famGood g I' n v m = true /\
+           W.ParentRel.In ((inl m, inl (snd q, g (snd q))),
+                           (inl n, inl (v, g v))) pi /\
+           C.PackageSet.In q (C.inst_real I')).
+    Proof.
+      intros Sx pi q HW Hq.
+      destruct HW as [Hsub _ _ _ _ _ Hsupp _]; cbn [fst snd] in Hsub, Hsupp.
+      destruct Hq as [p fs q H E | n v w fs f H Hf | n v w m vs fs u w' Hd Hx Ha
+             | n v w m vs fs u w' f Hd Hx Ha Hf | n v w f m vs fs u w' Hd Hx Ha
+             | n v w f m vs fs u w' f' Hd Hx Ha Hf].
+      - left; pose proof (Hsub _ _ H) as Hp.
+        cbn [lift W.inst_real fst] in Hp; apply mem_liftReal in Hp.
+        destruct Hp as (q0 & Hq0 & Hk & ->).
+        rewrite toCore_fromL in E; injection E as <-.
+        exists fs; auto.
+      - right; left; pose proof (Hsupp _ _ _ H Hf) as Hs.
+        cbn [lift W.inst_support fst] in Hs; apply mem_liftSupport in Hs.
+        destruct Hs as (n' & w' & v' & E & Hq & Hg).
+        injection E as <- <- <-; exists n, f, w, v, fs; auto.
+      - right; right; destruct (recDepF _ _ _ _ _ _ Hd) as (Hg & -> & ws & -> & _ & Hk).
+        apply mem_VSW in Hx; destruct Hx as (u0 & E & Hu).
+        injection E as E1 E2; subst u0 w'.
+        apply W.Reduction.activeb_iff in Ha; destruct Ha as (_ & _ & Hpi).
+        exists n, v, m; split; [reflexivity |]; split; [exact Hg |].
+        split; [exact Hpi |].
+        destruct Hk as [Hk | [f0 Hk]];
+          exact (proj1 (keysReal_F _ _ _ _ _ _ Hg Hk
+                          ltac:(eauto) Hu)).
+      - right; right; destruct (recDepF _ _ _ _ _ _ Hd) as (Hg & -> & ws & -> & -> & _).
+        apply mem_VSW in Hx; destruct Hx as (u0 & E & Hu).
+        injection E as E1 E2; subst u0 w'.
+        apply W.Reduction.activeb_iff in Ha; destruct Ha as (_ & _ & Hpi).
+        exists n, v, m; split; [reflexivity |]; split; [exact Hg |].
+        split; [exact Hpi |].
+        apply mem_embedFS, Lifting.mem_gatherF in Hf.
+        exact (proj2 (keysReal_F _ _ _ _ _ _ Hg Hf
+                        (or_intror (ex_intro _ f eq_refl)) Hu)).
+      - right; right.
+        destruct (recDepA _ _ _ _ _ _ _ Hd) as (Hg & -> & ws & -> & _ & Hk).
+        apply mem_VSW in Hx; destruct Hx as (u0 & E & Hu).
+        injection E as E1 E2; subst u0 w'.
+        apply W.Reduction.activeb_iff in Ha; destruct Ha as (_ & _ & Hpi).
+        exists n, v, m; split; [reflexivity |]; split; [exact Hg |].
+        split; [exact Hpi |].
+        destruct Hk as [Hk | [f0 Hk]];
+          exact (proj1 (keysReal_A _ _ _ _ _ _ _ Hg Hk
+                          ltac:(eauto) Hu)).
+      - right; right.
+        destruct (recDepA _ _ _ _ _ _ _ Hd) as (Hg & -> & ws & -> & -> & _).
+        apply mem_VSW in Hx; destruct Hx as (u0 & E & Hu).
+        injection E as E1 E2; subst u0 w'.
+        apply W.Reduction.activeb_iff in Ha; destruct Ha as (_ & _ & Hpi).
+        exists n, v, m; split; [reflexivity |]; split; [exact Hg |].
+        split; [exact Hpi |].
+        apply mem_embedFS, Lifting.mem_gatherA in Hf.
+        exact (proj2 (keysReal_A _ _ _ _ _ _ _ Hg Hf
+                        (or_intror (ex_intro _ f' eq_refl)) Hu)).
+    Qed.
+
+    Lemma enc_real : forall Sx pi q,
+        W.AsReduction.IsResolution (lift (g, r) I') (Sx, pi) ->
+        EncW (lift (g, r) I') Sx pi q -> C.PackageSet.In q (C.inst_real I').
+    Proof.
+      intros Sx pi q HW Hq.
+      destruct (enc_view _ _ _ HW Hq)
+        as [(_ & _ & _ & H) | [(_ & _ & _ & _ & _ & _ & _ & _ & _ & H)
+                              | (_ & _ & _ & _ & _ & _ & H)]]; exact H.
+    Qed.
+
+    Lemma fromL_same : forall h u1 u2, exists a x1 x2,
+        fromL g I' (h, u1) = (a, x1) /\ fromL g I' (h, u2) = (a, x2) /\
+        granW x1 = granW x2 /\ (x1 = x2 -> u1 = u2).
+    Proof.
+      intros [n w | a b c | a b c | a b c d | a b c d e] u1 u2;
+        unfold fromL; try (do 3 eexists; split; [reflexivity |];
+          split; [reflexivity |]; split; [reflexivity |];
+          intro E; injection E as ->; reflexivity).
+      destruct (nameGood g I' n); (do 3 eexists; split; [reflexivity |];
+        split; [reflexivity |]; split; [reflexivity |];
+        intro E; injection E as ->; reflexivity).
+    Qed.
+
+    Lemma keptL_inter : forall h u n v m, famOf h = Some (n, v, m) ->
+        famGood g I' n v m = true -> keptL g I' (h, u) = false.
+    Proof.
+      intros [a b | a b c | a b c | a b c d | a b c d e] u n v m E Hg;
+        cbn [famOf] in E; try discriminate E; injection E as -> -> ->;
+        unfold keptL; cbn [fst famGoodOf famOf]; rewrite Hg; reflexivity.
+    Qed.
+
+    Theorem lift_sound : Sound (lift (g, r) I') I'.
+    Proof.
+      intros [Sx pi] HW.
+      pose proof HW as [Hsub Hroot [Hcf Hca] Hfun Hgran Hunif Hsupp Hps].
+      cbn [fst snd] in Hsub, Hroot, Hcf, Hca, Hfun, Hgran, Hunif, Hsupp, Hps.
+      constructor.
+      - intros q Hq; apply mem_encodeW in Hq; exact (enc_real _ _ _ HW Hq).
+      - apply mem_encodeW; cbn [fst snd].
+        exact (EncPkg _ _ _ _ _ _ Hroot (toCore_fromL g I' _)).
+      - intros q Hq h ws Hd; apply mem_encodeW in Hq; cbn [fst snd] in Hq.
+        assert (HqR := enc_real _ _ _ HW Hq).
+        cut (exists u, C.VSet.In u ws /\ EncW (lift (g, r) I') Sx pi (h, u)).
+        { intros [u [Hu He]]; exists u; split; [exact Hu |].
+          apply mem_encodeW; exact He. }
+        destruct Hq as [p fs q0 H E | n v w fs f H Hf
+          | n v w m vs fs u w' Hd' Hx Ha | n v w m vs fs u w' f Hd' Hx Ha Hf
+          | n v w f m vs fs u w' Hd' Hx Ha
+          | n v w f m vs fs u w' f' Hd' Hx Ha Hf].
+        + pose proof (Hsub _ _ H) as Hp; cbn [lift W.inst_real fst] in Hp.
+          apply mem_liftReal in Hp; destruct Hp as (q1 & Hq1 & Hk & ->).
+          rewrite toCore_fromL in E; injection E as <-.
+          destruct (absorbed g I' (q1, (h, ws))) eqn:Ea.
+          * unfold absorbed in Ea; cbn beta iota in Ea.
+            apply orb_true_iff in Ea; destruct Ea as [Ea | Ea].
+            1: apply orb_true_iff in Ea; destruct Ea as [Ea | Ea].
+            -- unfold famGoodOf in Ea.
+               destruct (famOf h) as [[[n v] m] |] eqn:Ef; [| discriminate Ea].
+               assert (Hfi : famIs h n v m = true)
+                 by (apply famIs_spec; exact Ef).
+               pose proof Ea as Hg; apply famGood_spec in Hg.
+               destruct Hg as (Hn & _ & _ & Hin & _).
+               destruct (allowed_kept _ _ _ _ _ Ea Hk (Hin _ _ _ Hq1 Hd Hfi) Hfi)
+                 as [-> Hh].
+               assert (Ep : fromL g I' (go g n v) = (inl n, inl (v, g v))).
+               { unfold fromL, go.
+                 rewrite (proj2 (nameGood_spec g I' n) Hn); reflexivity. }
+               rewrite Ep in H.
+               set (fsd := embedFS
+                 (Lifting.gatherF (C.inst_deps I') (go g n v) n v m ws)).
+               assert (Hdep : W.Feature.ParameterisedDependencyRel.In
+                   ((inl n, inl (v, g v)), (inl m, (VSW g ws, fsd)))
+                   (W.inst_depsF (lift (g, r) I'))).
+               { apply depF_lift; left; apply mem_recF; exists n, v, m, ws.
+                 split; [destruct Hh as [-> | [f ->]];
+                         [left | right; exists f]; exact Hd |].
+                 split; [exact Ea | reflexivity]. }
+               destruct (Hcf _ _ H _ _ _ Hdep)
+                 as (x & Hx & (fs' & Hs & HS) & Hpi).
+               apply mem_VSW in Hx; destruct Hx as (u & -> & Hu).
+               assert (Hact : W.Reduction.activeb Sx pi (inl n, inl (v, g v))
+                         fsd (inl m) (inl (u, g u)) = true).
+               { apply W.Reduction.activeb_iff; split; [exists fs; exact H |].
+                 split; [exists fs'; auto | exact Hpi]. }
+               assert (Hx : W.VSet.In (inl (u, g u)) (VSW g ws))
+                 by (apply mem_VSW; exists u; auto).
+               exists u; split; [exact Hu |].
+               destruct Hh as [-> | [f ->]].
+               ++ exact (EncFInt _ _ _ n v (g v) m _ fsd u (g u) Hdep Hx Hact).
+               ++ apply (EncFIntF _ _ _ n v (g v) m _ fsd u (g u) f Hdep Hx
+                           Hact).
+                  apply mem_embedFS, Lifting.mem_gatherF; exact Hd.
+            -- exfalso; destruct q1 as [h1 u1].
+               destruct (famOf h1) as [[[n v] m] |] eqn:Ef.
+               ++ unfold famGoodOf in Ea; cbn [fst] in Ea; rewrite Ef in Ea.
+                  rewrite (keptL_inter _ _ _ _ _ Ef Ea) in Hk; discriminate Hk.
+               ++ unfold famGoodOf in Ea; cbn [fst] in Ea; rewrite Ef in Ea.
+                  discriminate Ea.
+            -- exfalso.
+               destruct q1 as [[a b | n f w | a b c | a b c d | a b c d e] v];
+                 try discriminate Ea.
+               destruct h; try discriminate Ea.
+               apply andb_true_iff in Ea; destruct Ea as [Ea _].
+               apply andb_true_iff in Ea; destruct Ea as [Ea _].
+               unfold keptL in Hk; cbn [fst isGoodGFP] in Hk.
+               rewrite Ea in Hk; discriminate Hk.
+          * assert (Hng : isGoodGFP g I' q1 = false).
+            { destruct q1 as [[a b | n f w | a b c | a b c d | a b c d e] v];
+                try reflexivity.
+              unfold keptL in Hk; cbn [fst] in Hk.
+              apply negb_true_iff in Hk; exact Hk. }
+            destruct (tgt g I' h ws) as [a [vs0 fs0]] eqn:Et.
+            assert (Hdep : W.Feature.ParameterisedDependencyRel.In
+                (fromL g I' q1, (a, (vs0, fs0)))
+                (W.inst_depsF (lift (g, r) I'))).
+            { apply depF_lift; right; apply mem_carF.
+              exists q1, h, ws; split; [exact Hd |]; split; [exact Hq1 |].
+              split; [exact Ea |]; split; [exact Hng | rewrite Et; reflexivity].
+            }
+            destruct (Hcf _ _ H _ _ _ Hdep) as (x & Hx & (fs' & Hs & HS) & _).
+            exact (tgt_sound _ _ _ _ _ _ _ _ _ Et Hx HS Hs).
+        + pose proof (Hsupp _ _ _ H Hf) as Hsp.
+          cbn [lift W.inst_support fst] in Hsp; apply mem_liftSupport in Hsp.
+          destruct Hsp as (n' & w' & v' & E & Hq' & Hg).
+          injection E as <- <- <-.
+          pose proof Hg as Hg'; apply gfpGood_spec in Hg'.
+          destruct Hg' as (_ & _ & Hgv); destruct (Hgv _ Hq') as (Hw & _ & He).
+          destruct (absorbed g I'
+                      ((Name.GranularFeaturePackage n f w, v), (h, ws))) eqn:Ea.
+          * unfold absorbed in Ea; cbn beta iota in Ea.
+            apply orb_true_iff in Ea; destruct Ea as [Ea | Ea].
+            1: apply orb_true_iff in Ea; destruct Ea as [Ea | Ea].
+            -- unfold famGoodOf in Ea.
+               destruct (famOf h) as [[[n0 v0] m] |] eqn:Ef;
+                 [| discriminate Ea].
+               assert (Hfi : famIs h n0 v0 m = true)
+                 by (apply famIs_spec; exact Ef).
+               pose proof Ea as Hgf; apply famGood_spec in Hgf.
+               destruct Hgf as (_ & _ & _ & Hin & _).
+               destruct (allowed_gfp _ _ _ _ _ _ _ _ (Hin _ _ _ Hq' Hd Hfi) Hfi)
+                 as [Eq Hh].
+               unfold gfp in Eq; injection Eq as -> -> ->.
+               set (fsd := embedFS (Lifting.gatherA (C.inst_deps I')
+                                      (gfp g n0 f v0) n0 v0 f m ws)).
+               assert (Hdep : W.Feature.AdditionalDependencyRel.In
+                   (((inl n0, inl (v0, g v0)), f),
+                    (inl m, (VSW g ws, fsd)))
+                   (W.inst_depsA (lift (g, r) I'))).
+               { apply depA_lift; left; apply mem_recA.
+                 exists n0, v0, f, m, ws.
+                 split; [destruct Hh as [-> | [f' ->]];
+                         [left | right; exists f']; exact Hd |].
+                 split; [exact Ea | reflexivity]. }
+               destruct (Hca _ _ H _ Hf _ _ _ Hdep)
+                 as (x & Hx & (fs' & Hs & HS) & Hpi).
+               apply mem_VSW in Hx; destruct Hx as (u & -> & Hu).
+               assert (Hact : W.Reduction.activeb Sx pi
+                         (inl n0, inl (v0, g v0)) fsd (inl m) (inl (u, g u))
+                         = true).
+               { apply W.Reduction.activeb_iff; split; [exists fs; exact H |].
+                 split; [exists fs'; auto | exact Hpi]. }
+               assert (Hx : W.VSet.In (inl (u, g u)) (VSW g ws))
+                 by (apply mem_VSW; exists u; auto).
+               exists u; split; [exact Hu |].
+               destruct Hh as [-> | [f' ->]].
+               ++ exact (EncAInt _ _ _ n0 v0 (g v0) f m _ fsd u (g u) Hdep Hx
+                           Hact).
+               ++ apply (EncAIntA _ _ _ n0 v0 (g v0) f m _ fsd u (g u) f' Hdep
+                           Hx Hact).
+                  apply mem_embedFS, Lifting.mem_gatherA; exact Hd.
+            -- discriminate Ea.
+            -- destruct h as [n' w'' | a b c | a b c | a b c d | a b c d e];
+                 try discriminate Ea.
+               rewrite !andb_true_iff in Ea; destruct Ea as [[_ En] Ew].
+               apply NEqb.eqb_true_iff in En; apply GEqb.eqb_true_iff in Ew.
+               subst n' w''; specialize (He _ _ Hd); unfold gfpEdge in He.
+               rewrite !andb_true_iff in He; destruct He as [_ Hv].
+               exists v; split; [apply C.VSet.mem_spec; exact Hv |].
+               exact (EncPkg _ _ _ _ _ _ H eq_refl).
+          * destruct (tgt g I' h ws) as [a [vs0 fs0]] eqn:Et.
+            assert (Hdep : W.Feature.AdditionalDependencyRel.In
+                (((inl n, inl (v, w)), f), (a, (vs0, fs0)))
+                (W.inst_depsA (lift (g, r) I'))).
+            { apply depA_lift; right; apply mem_carA.
+              exists n, f, w, v, h, ws; split; [exact Hd |].
+              split; [exact Hq' |]; split; [exact Ea |].
+              split; [exact Hg | rewrite Et; reflexivity]. }
+            destruct (Hca _ _ H _ Hf _ _ _ Hdep)
+              as (x & Hx & (fs' & Hs & HS) & _).
+            exact (tgt_sound _ _ _ _ _ _ _ _ _ Et Hx HS Hs).
+        + destruct (recDepF _ _ _ _ _ _ Hd') as (Hg & -> & ws' & -> & _ & _).
+          apply mem_VSW in Hx; destruct Hx as (u0 & E & _).
+          injection E as E1 E2; subst u0 w'.
+          apply famGood_spec in Hg; destruct Hg as (_ & _ & _ & _ & _ & Hp & _).
+          assert (Hf : famIs (fst (Name.Intermediate n v m, u)) n v m = true)
+            by (apply famIs_spec; reflexivity).
+          specialize (Hp _ HqR Hf); apply pkgOK_Int in Hp.
+          destruct Hp as [_ Hp]; specialize (Hp _ _ Hd).
+          injection Hp as -> ->.
+          apply W.Reduction.activeb_iff in Ha.
+          destruct Ha as (_ & (fs' & _ & HS) & _).
+          exists u; split; [apply mem_singVS; reflexivity |].
+          exact (EncPkg _ _ _ _ _ _ HS eq_refl).
+        + destruct (recDepF _ _ _ _ _ _ Hd') as (Hg & -> & ws' & -> & _ & _).
+          pose proof Hx as Hx0.
+          apply mem_VSW in Hx; destruct Hx as (u0 & E & _).
+          injection E as E1 E2; subst u0 w'.
+          apply famGood_spec in Hg; destruct Hg as (_ & _ & _ & _ & _ & Hp & _).
+          assert (Hfi : famIs (fst (Name.IntermediateF n v m f, u)) n v m
+                        = true) by (apply famIs_spec; reflexivity).
+          specialize (Hp _ HqR Hfi); apply pkgOK_IntF in Hp.
+          destruct Hp as (_ & _ & Hp & _); specialize (Hp _ _ Hd).
+          pose proof Ha as Ha'; apply W.Reduction.activeb_iff in Ha.
+          destruct Ha as (_ & (fs' & Hs & HS) & _).
+          destruct Hp as [E | E]; injection E as -> ->;
+            (exists u; split; [apply mem_singVS; reflexivity |]).
+          * exact (EncFeat _ _ _ m u (g u) fs' f HS (Hs _ Hf)).
+          * exact (EncFInt _ _ _ n v (g v) m _ _ u (g u) Hd' Hx0 Ha').
+        + destruct (recDepA _ _ _ _ _ _ _ Hd') as (Hg & -> & ws' & -> & _ & _).
+          apply mem_VSW in Hx; destruct Hx as (u0 & E & _).
+          injection E as E1 E2; subst u0 w'.
+          apply famGood_spec in Hg; destruct Hg as (_ & _ & _ & _ & _ & Hp & _).
+          assert (Hf : famIs (fst (Name.Intermediate n v m, u)) n v m = true)
+            by (apply famIs_spec; reflexivity).
+          specialize (Hp _ HqR Hf); apply pkgOK_Int in Hp.
+          destruct Hp as [_ Hp]; specialize (Hp _ _ Hd).
+          injection Hp as -> ->.
+          apply W.Reduction.activeb_iff in Ha.
+          destruct Ha as (_ & (fs' & _ & HS) & _).
+          exists u; split; [apply mem_singVS; reflexivity |].
+          exact (EncPkg _ _ _ _ _ _ HS eq_refl).
+        + destruct (recDepA _ _ _ _ _ _ _ Hd') as (Hg & -> & ws' & -> & _ & _).
+          pose proof Hx as Hx0.
+          apply mem_VSW in Hx; destruct Hx as (u0 & E & _).
+          injection E as E1 E2; subst u0 w'.
+          apply famGood_spec in Hg; destruct Hg as (_ & _ & _ & _ & _ & Hp & _).
+          assert (Hfi : famIs (fst (Name.IntermediateA n v f m f', u)) n v m
+                        = true) by (apply famIs_spec; reflexivity).
+          specialize (Hp _ HqR Hfi); apply pkgOK_IntA in Hp.
+          destruct Hp as (_ & _ & Hp & _); specialize (Hp _ _ Hd).
+          pose proof Ha as Ha'; apply W.Reduction.activeb_iff in Ha.
+          destruct Ha as (_ & (fs' & Hs & HS) & _).
+          destruct Hp as [E | E]; injection E as -> ->;
+            (exists u; split; [apply mem_singVS; reflexivity |]).
+          * exact (EncFeat _ _ _ m u (g u) fs' f' HS (Hs _ Hf)).
+          * exact (EncAInt _ _ _ n v (g v) f m _ _ u (g u) Hd' Hx0 Ha').
+      - intros h u1 u2 H1 H2.
+        apply mem_encodeW in H1, H2; cbn [fst snd] in H1, H2.
+        destruct (enc_view _ _ _ HW H1)
+          as [(fs1 & S1 & K1 & R1)
+             | [(n1 & f1 & w1 & v1 & fs1 & E1 & S1 & F1 & G1 & R1)
+             | (n1 & v1 & m1 & Ef1 & G1 & P1 & R1)]];
+        destruct (enc_view _ _ _ HW H2)
+          as [(fs2 & S2 & K2 & R2)
+             | [(n2 & f2 & w2 & v2 & fs2 & E2 & S2 & F2 & G2 & R2)
+             | (n2 & v2 & m2 & Ef2 & G2 & P2 & R2)]].
+        + destruct (fromL_same h u1 u2) as (a & x1 & x2 & Ex1 & Ex2 & Eg & Ei).
+          rewrite Ex1 in S1; rewrite Ex2 in S2; apply Ei.
+          destruct (VW.eq_dec x1 x2) as [E | Ne]; [exact E | exfalso].
+          exact (Hgran _ _ _ _ _ S1 S2 Ne Eg).
+        + injection E2 as -> ->; unfold keptL in K1; cbn [fst isGoodGFP] in K1.
+          rewrite G2 in K1; discriminate K1.
+        + cbn [fst] in Ef2; rewrite (keptL_inter _ _ _ _ _ Ef2 G2) in K1.
+          discriminate K1.
+        + injection E1 as -> ->; unfold keptL in K2; cbn [fst isGoodGFP] in K2.
+          rewrite G1 in K2; discriminate K2.
+        + injection E1 as -> ->; injection E2 as <- <- <- <-.
+          destruct (V.eq_dec v1 u2) as [E | Ne]; [exact E | exfalso].
+          apply (Hgran _ _ _ _ _ S1 S2); [| reflexivity].
+          intro E; injection E as E; exact (Ne E).
+        + injection E1 as -> ->; cbn [fst famOf] in Ef2; discriminate Ef2.
+        + cbn [fst] in Ef1; rewrite (keptL_inter _ _ _ _ _ Ef1 G1) in K2.
+          discriminate K2.
+        + injection E2 as -> ->; cbn [fst famOf] in Ef1; discriminate Ef1.
+        + cbn [fst] in Ef1, Ef2; rewrite Ef1 in Ef2.
+          injection Ef2 as <- <- <-; cbn [snd] in P1, P2.
+          pose proof (Hfun _ _ _ _ P1 P2) as E; injection E as E; exact E.
+    Qed.
+
+    Lemma mem_chosenAny : forall J S' p a vs e,
+        W.ParentRel.In e (chosenAny J S' p a vs) <->
+        exists x, e = ((a, x), p) /\ W.VSet.In x vs /\ inDec J S' (a, x) = true.
+    Proof.
+      intros J S' p a vs e; unfold chosenAny; rewrite SOxp.mem_filterMap_if.
+      split; intros (x & H1 & H2 & H3); exists x; auto.
+    Qed.
+
+    Lemma fromL_inl : forall q n x, fromL g I' q = (inl n, x) ->
+        exists w v, q = (Name.GranularOrig n w, v) /\ x = inl (v, w) /\
+          nameGood g I' n = true.
+    Proof.
+      intros [[n0 w | a b c | a b c | a b c d | a b c d e] v] n x E;
+        unfold fromL in E; try discriminate E.
+      destruct (nameGood g I' n0) eqn:Eg; [| discriminate E].
+      injection E as -> <-; exists w, v; auto.
+    Qed.
+
+    Lemma fromL_inr : forall q h x, fromL g I' q = (inr h, x) ->
+        exists u, q = (h, u) /\ x = inr u.
+    Proof.
+      intros [[n0 w | a b c | a b c | a b c d | a b c d e] v] h x E;
+        unfold fromL in E;
+        try (injection E as <- <-; exists v; auto).
+      destruct (nameGood g I' n0); [discriminate E |].
+      injection E as <- <-; exists v; auto.
+    Qed.
+
+    Lemma fromL_go : forall n v, nameGood g I' n = true ->
+        fromL g I' (go g n v) = (inl n, inl (v, g v)).
+    Proof. intros n v Hn; unfold fromL, go; rewrite Hn; reflexivity. Qed.
+
+    Lemma allowed_gfp_good : forall n v m n' f w v' h,
+        allowedIn g I' n v m (Name.GranularFeaturePackage n' f w, v') h
+          = true -> famIs h n v m = true -> gfpGood g I' n f (g v) = true.
+    Proof.
+      intros n v m n' f w v' h Ha Hf; apply famIs_spec in Hf.
+      destruct h as [a b | a b c | a b c | a b c f0 | a b f0 c f''];
+        cbn [famOf] in Hf; try discriminate Hf; injection Hf as -> -> ->;
+        unfold allowedIn in Ha.
+      - apply orb_true_iff in Ha; destruct Ha as [Ha | Ha].
+        + apply pkEqb_true_iff in Ha; unfold go in Ha; discriminate Ha.
+        + cbn beta iota in Ha; apply andb_true_iff in Ha; exact (proj2 Ha).
+      - apply pkEqb_true_iff in Ha; unfold go in Ha; discriminate Ha.
+      - apply andb_true_iff in Ha; destruct Ha as [Ha Hg].
+        apply pkEqb_true_iff in Ha; unfold gfp in Ha.
+        injection Ha as -> -> -> ->; exact Hg.
+    Qed.
+
+    Section Complete.
+      Variable S' : C.PackageSet.t.
+      Hypothesis HS' : C.IsResolution I' S'.
+
+      Lemma S'_real : forall q, C.PackageSet.In q S' ->
+          C.PackageSet.In q (C.inst_real I').
+      Proof. intros q Hq; destruct HS' as [Hs _ _ _]; exact (Hs _ Hq). Qed.
+
+      Lemma S'_dep : forall q h ws, C.PackageSet.In q S' ->
+          C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') ->
+          exists u, C.VSet.In u ws /\ C.PackageSet.In (h, u) S'.
+      Proof.
+        intros q h ws Hq Hd; destruct HS' as [_ _ Hdep _].
+        exact (Hdep _ Hq _ _ Hd).
+      Qed.
+
+      Lemma S'_single : forall q h u, C.PackageSet.In q S' ->
+          C.DependencyRel.In (q, (h, singVS u)) (C.inst_deps I') ->
+          C.PackageSet.In (h, u) S'.
+      Proof.
+        intros q h u Hq Hd; destruct (S'_dep _ _ _ Hq Hd) as [u' [Hu H]].
+        apply mem_singVS in Hu; subst u'; exact H.
+      Qed.
+
+      Lemma S'_uniq : forall h u u', C.PackageSet.In (h, u) S' ->
+          C.PackageSet.In (h, u') S' -> u = u'.
+      Proof.
+        intros h u u' H1 H2; destruct HS' as [_ _ _ Hu].
+        exact (Hu _ _ _ H1 H2).
+      Qed.
+
+      Lemma dec_in : forall q, C.PackageSet.In q S' -> keptL g I' q = true ->
+          W.Feature.FeaturedSet.In (fromL g I' q,
+            featsDec (lift (g, r) I') q S') (decSet (lift (g, r) I') S').
+      Proof.
+        intros q Hq Hk; apply mem_decSet; exists q; split; [exact Hq |].
+        rewrite kept_lift, fromCore_lift by exact (S'_real _ Hq).
+        auto.
+      Qed.
+
+      Lemma dec_inv : forall p fs,
+          W.Feature.FeaturedSet.In (p, fs) (decSet (lift (g, r) I') S') ->
+          exists q, C.PackageSet.In q S' /\ keptL g I' q = true /\
+            p = fromL g I' q /\ fs = featsDec (lift (g, r) I') q S'.
+      Proof.
+        intros p fs H; apply mem_decSet in H.
+        destruct H as (q & Hq & Hk & -> & ->); exists q.
+        rewrite kept_lift, fromCore_lift in * by exact (S'_real _ Hq).
+        auto.
+      Qed.
+
+      Lemma dec_in' : forall q p, C.PackageSet.In q S' ->
+          keptL g I' q = true -> fromL g I' q = p ->
+          W.Feature.FeaturedSet.In (p, featsDec (lift (g, r) I') q S')
+            (decSet (lift (g, r) I') S').
+      Proof. intros q p Hq Hk <-; exact (dec_in _ Hq Hk). Qed.
+
+      Lemma inDec_lift : forall p, inDec (lift (g, r) I') S' p = true <->
+          exists q, C.PackageSet.In q S' /\ keptL g I' q = true /\
+            p = fromL g I' q.
+      Proof.
+        intro p; unfold inDec; split.
+        - destruct (toCore p) as [q |] eqn:Et; [| discriminate].
+          intro H; apply andb_true_iff in H; destruct H as [H Hk].
+          apply andb_true_iff in H; destruct H as [Hm He].
+          apply C.PackageSet.mem_spec in Hm; apply WPEqb.eqb_true_iff in He.
+          rewrite kept_lift, fromCore_lift in * by exact (S'_real _ Hm).
+          exists q; auto.
+        - intros (q & Hq & Hk & ->); rewrite toCore_fromL.
+          rewrite kept_lift, fromCore_lift by exact (S'_real _ Hq).
+          rewrite (proj2 (C.PackageSet.mem_spec _ _) Hq), WPEqb.eqb_refl, Hk.
+          reflexivity.
+      Qed.
+
+      Lemma inDec_dec : forall p, inDec (lift (g, r) I') S' p = true ->
+          exists fs, W.Feature.FeaturedSet.In (p, fs)
+                       (decSet (lift (g, r) I') S').
+      Proof.
+        intros p H; apply inDec_lift in H; destruct H as (q & Hq & Hk & ->).
+        eexists; exact (dec_in _ Hq Hk).
+      Qed.
+
+      Lemma featsDec_go : forall n w v f,
+          C.PackageSet.In (Name.GranularOrig n w, v) S' ->
+          nameGood g I' n = true ->
+          W.Feature.FSet.In f
+            (featsDec (lift (g, r) I') (Name.GranularOrig n w, v) S') <->
+          C.PackageSet.In (Name.GranularFeaturePackage n f w, v) S' /\
+          gfpGood g I' n f w = true.
+      Proof.
+        intros n w v f Hq Hn; unfold featsDec.
+        rewrite (proj2 (recName_lift n)
+                   (conj Hn (ex_intro _ w (ex_intro _ v (S'_real _ Hq))))).
+        rewrite mem_featsW, recGFP_lift; split.
+        - intros [H1 [_ H2]]; auto.
+        - intros [H1 H2]; split; [exact H1 |]; split; [exact (S'_real _ H1) |].
+          exact H2.
+      Qed.
+
+      (* The version an intermediate of a recognised family picks, with
+         its feature intermediates and their targets. *)
+      Lemma choiceF : forall n v m h ws,
+          famGood g I' n v m = true ->
+          C.PackageSet.In (go g n v) S' ->
+          C.DependencyRel.In (go g n v, (h, ws)) (C.inst_deps I') ->
+          (h = Name.Intermediate n v m \/
+           exists f, h = Name.IntermediateF n v m f) ->
+          exists u, C.VSet.In u ws /\
+            C.PackageSet.In (Name.Intermediate n v m, u) S' /\
+            C.PackageSet.In (Name.GranularOrig m (g u), u) S' /\
+            forall f, C.DependencyRel.In
+              (go g n v, (Name.IntermediateF n v m f, ws)) (C.inst_deps I') ->
+              C.PackageSet.In (Name.GranularFeaturePackage m f (g u), u) S'
+              /\ gfpGood g I' m f (g u) = true.
+      Proof.
+        intros n v m h ws Hg Hq Hd Hh.
+        pose proof Hg as Hg'; apply famGood_spec in Hg'.
+        destruct Hg' as (_ & _ & _ & _ & _ & Hp & _).
+        assert (HF : forall f u, C.PackageSet.In
+                    (Name.IntermediateF n v m f, u) S' ->
+                  C.PackageSet.In (Name.Intermediate n v m, u) S' /\
+                  C.PackageSet.In (Name.GranularFeaturePackage m f (g u), u) S'
+                  /\ gfpGood g I' m f (g u) = true).
+        { intros f u Hu.
+          assert (Hf : famIs (fst (Name.IntermediateF n v m f, u)) n v m
+                       = true) by (apply famIs_spec; reflexivity).
+          pose proof (Hp _ (S'_real _ Hu) Hf) as Hk; apply pkgOK_IntF in Hk.
+          destruct Hk as (H5 & H6 & _ & Hgf & _).
+          split; [exact (S'_single _ _ _ Hu H6) |].
+          split; [exact (S'_single _ _ _ Hu H5) | exact Hgf]. }
+        assert (Hu0 : exists u, C.VSet.In u ws /\
+                  C.PackageSet.In (Name.Intermediate n v m, u) S').
+        { destruct (S'_dep _ _ _ Hq Hd) as [u [Hu Hh']].
+          destruct Hh as [-> | [f ->]]; exists u; split; auto.
+          exact (proj1 (HF _ _ Hh')). }
+        destruct Hu0 as [u [Hu Hi]]; exists u; split; [exact Hu |].
+        split; [exact Hi |]; split.
+        - assert (Hf : famIs (fst (Name.Intermediate n v m, u)) n v m = true)
+            by (apply famIs_spec; reflexivity).
+          pose proof (Hp _ (S'_real _ Hi) Hf) as Hk; apply pkgOK_Int in Hk.
+          exact (S'_single _ _ _ Hi (proj1 Hk)).
+        - intros f Hdf; destruct (S'_dep _ _ _ Hq Hdf) as [u1 [_ Hu1]].
+          destruct (HF _ _ Hu1) as (Hi1 & HG & Hgf).
+          rewrite <- (S'_uniq _ _ _ Hi Hi1) in HG, Hgf; auto.
+      Qed.
+
+      Lemma choiceA : forall n v f m h ws,
+          famGood g I' n v m = true ->
+          C.PackageSet.In (gfp g n f v) S' ->
+          C.DependencyRel.In (gfp g n f v, (h, ws)) (C.inst_deps I') ->
+          (h = Name.Intermediate n v m \/
+           exists f', h = Name.IntermediateA n v f m f') ->
+          exists u, C.VSet.In u ws /\
+            C.PackageSet.In (Name.Intermediate n v m, u) S' /\
+            C.PackageSet.In (Name.GranularOrig m (g u), u) S' /\
+            forall f', C.DependencyRel.In
+              (gfp g n f v, (Name.IntermediateA n v f m f', ws))
+              (C.inst_deps I') ->
+              C.PackageSet.In (Name.GranularFeaturePackage m f' (g u), u) S'
+              /\ gfpGood g I' m f' (g u) = true.
+      Proof.
+        intros n v f m h ws Hg Hq Hd Hh.
+        pose proof Hg as Hg'; apply famGood_spec in Hg'.
+        destruct Hg' as (_ & _ & _ & _ & _ & Hp & _).
+        assert (HF : forall f' u, C.PackageSet.In
+                    (Name.IntermediateA n v f m f', u) S' ->
+                  C.PackageSet.In (Name.Intermediate n v m, u) S' /\
+                  C.PackageSet.In (Name.GranularFeaturePackage m f' (g u), u)
+                    S' /\ gfpGood g I' m f' (g u) = true).
+        { intros f' u Hu.
+          assert (Hf : famIs (fst (Name.IntermediateA n v f m f', u)) n v m
+                       = true) by (apply famIs_spec; reflexivity).
+          pose proof (Hp _ (S'_real _ Hu) Hf) as Hk; apply pkgOK_IntA in Hk.
+          destruct Hk as (H10 & H11 & _ & Hgf & _).
+          split; [exact (S'_single _ _ _ Hu H11) |].
+          split; [exact (S'_single _ _ _ Hu H10) | exact Hgf]. }
+        assert (Hu0 : exists u, C.VSet.In u ws /\
+                  C.PackageSet.In (Name.Intermediate n v m, u) S').
+        { destruct (S'_dep _ _ _ Hq Hd) as [u [Hu Hh']].
+          destruct Hh as [-> | [f' ->]]; exists u; split; auto.
+          exact (proj1 (HF _ _ Hh')). }
+        destruct Hu0 as [u [Hu Hi]]; exists u; split; [exact Hu |].
+        split; [exact Hi |]; split.
+        - assert (Hf : famIs (fst (Name.Intermediate n v m, u)) n v m = true)
+            by (apply famIs_spec; reflexivity).
+          pose proof (Hp _ (S'_real _ Hi) Hf) as Hk; apply pkgOK_Int in Hk.
+          exact (S'_single _ _ _ Hi (proj1 Hk)).
+        - intros f' Hdf; destruct (S'_dep _ _ _ Hq Hdf) as [u1 [_ Hu1]].
+          destruct (HF _ _ Hu1) as (Hi1 & HG & Hgf).
+          rewrite <- (S'_uniq _ _ _ Hi Hi1) in HG, Hgf; auto.
+      Qed.
+
+      (* A carried edge's target is chosen in the decoded set. *)
+      Lemma tgt_complete : forall h ws u a vs0 fs0,
+          C.PackageSet.In (h, u) S' -> C.VSet.In u ws ->
+          famGoodOf g I' h = false ->
+          tgt g I' h ws = (a, (vs0, fs0)) ->
+          exists x, W.VSet.In x vs0 /\
+            (exists fs', W.Feature.FSet.Subset fs0 fs' /\
+               W.Feature.FeaturedSet.In ((a, x), fs')
+                 (decSet (lift (g, r) I') S')) /\
+            inDec (lift (g, r) I') S' (a, x) = true.
+      Proof.
+        intros h ws u a vs0 fs0 Hh Hu Hf Et.
+        destruct h as [m w | m f w | a1 b c | a1 b c d | a1 b c d e];
+          cbn [tgt] in Et.
+        - destruct (nameGood g I' m) eqn:Eg; injection Et as <- <- <-.
+          + assert (Ef : fromL g I' (Name.GranularOrig m w, u) =
+                         (inl m, inl (u, w)))
+              by (unfold fromL; rewrite Eg; reflexivity).
+            exists (inl (u, w)); split; [apply mem_VW1; exists u; auto |].
+            split; [eexists; split; [apply W.Feature.FSet.empty_subset |] |].
+            * exact (dec_in' _ _ Hh eq_refl Ef).
+            * apply inDec_lift; exists (Name.GranularOrig m w, u).
+              split; [exact Hh | split; [reflexivity | symmetry; exact Ef]].
+          + assert (Ef : fromL g I' (Name.GranularOrig m w, u) =
+                         (inr (Name.GranularOrig m w), inr u))
+              by (unfold fromL; rewrite Eg; reflexivity).
+            exists (inr u); split; [apply mem_inrV; exists u; auto |].
+            split; [eexists; split; [apply W.Feature.FSet.empty_subset |] |].
+            * exact (dec_in' _ _ Hh eq_refl Ef).
+            * apply inDec_lift; exists (Name.GranularOrig m w, u).
+              split; [exact Hh | split; [reflexivity | symmetry; exact Ef]].
+        - destruct (gfpGood g I' m f w) eqn:Eg; injection Et as <- <- <-.
+          + pose proof Eg as Eg'; apply gfpGood_spec in Eg'.
+            destruct Eg' as (Hn & _ & Hv).
+            destruct (Hv _ (S'_real _ Hh)) as (_ & H1 & _).
+            pose proof (S'_single _ _ _ Hh H1) as Ho.
+            assert (Hn' : nameGood g I' m = true)
+              by (apply nameGood_spec; exact Hn).
+            assert (Ef : fromL g I' (Name.GranularOrig m w, u) =
+                         (inl m, inl (u, w)))
+              by (unfold fromL; rewrite Hn'; reflexivity).
+            exists (inl (u, w)); split; [apply mem_VW1; exists u; auto |].
+            split.
+            * eexists; split; [| exact (dec_in' _ _ Ho eq_refl Ef)].
+              intros f' Hf'; apply W.Feature.FSet.singleton_spec in Hf'.
+              subst f'; apply featsDec_go; auto.
+            * apply inDec_lift; exists (Name.GranularOrig m w, u).
+              split; [exact Ho | split; [reflexivity | symmetry; exact Ef]].
+          + exists (inr u); split; [apply mem_inrV; exists u; auto |].
+            assert (Hk : keptL g I' (Name.GranularFeaturePackage m f w, u)
+                         = true) by (unfold keptL; cbn [fst isGoodGFP];
+                                     rewrite Eg; reflexivity).
+            split.
+            * eexists; split; [apply W.Feature.FSet.empty_subset |].
+              exact (dec_in _ Hh Hk).
+            * apply inDec_lift; exists (Name.GranularFeaturePackage m f w, u).
+              auto.
+        - injection Et as <- <- <-.
+          assert (Hk : keptL g I' (Name.Intermediate a1 b c, u) = true)
+            by (unfold keptL; cbn [fst]; rewrite Hf; reflexivity).
+          exists (inr u); split; [apply mem_inrV; exists u; auto |].
+          split; [eexists; split; [apply W.Feature.FSet.empty_subset |];
+                  exact (dec_in _ Hh Hk) |].
+          apply inDec_lift; eexists; split; [exact Hh |]; split; [exact Hk |].
+          reflexivity.
+        - injection Et as <- <- <-.
+          assert (Hk : keptL g I' (Name.IntermediateF a1 b c d, u) = true)
+            by (unfold keptL; cbn [fst]; rewrite Hf; reflexivity).
+          exists (inr u); split; [apply mem_inrV; exists u; auto |].
+          split; [eexists; split; [apply W.Feature.FSet.empty_subset |];
+                  exact (dec_in _ Hh Hk) |].
+          apply inDec_lift; eexists; split; [exact Hh |]; split; [exact Hk |].
+          reflexivity.
+        - injection Et as <- <- <-.
+          assert (Hk : keptL g I' (Name.IntermediateA a1 b c d e, u) = true)
+            by (unfold keptL; cbn [fst]; rewrite Hf; reflexivity).
+          exists (inr u); split; [apply mem_inrV; exists u; auto |].
+          split; [eexists; split; [apply W.Feature.FSet.empty_subset |];
+                  exact (dec_in _ Hh Hk) |].
+          apply inDec_lift; eexists; split; [exact Hh |]; split; [exact Hk |].
+          reflexivity.
+      Qed.
+
+      Lemma carF_orig : forall q h ws, C.PackageSet.In q (C.inst_real I') ->
+          C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') ->
+          OrigDep (fromL g I' q) (fst (tgt g I' h ws)) = false.
+      Proof.
+        intros q h ws Hq Hd.
+        destruct (fromL g I' q) as [[n | h0] [x0 | x0]] eqn:Ef;
+          try reflexivity.
+        rewrite (tgt_inter g I' _ ws (carF_inl_inter g I' _ _ _ _ _ Hq Hd Ef)).
+        reflexivity.
+      Qed.
+
+      Lemma absorbed_tgt : forall q h ws,
+          absorbed g I' (q, (h, ws)) = false -> famGoodOf g I' h = false.
+      Proof.
+        intros q h ws Ha; unfold absorbed in Ha; cbn beta iota in Ha.
+        apply orb_false_iff in Ha; destruct Ha as [Ha _].
+        apply orb_false_iff in Ha; exact (proj1 Ha).
+      Qed.
+
+      (* An entry of the decoded parent relation: the reduction's, through
+         an intermediate, or a carried edge's. *)
+      Lemma entry_view : forall a x p,
+          W.ParentRel.In ((a, x), p) (decPi (lift (g, r) I') S') ->
+          (exists n v m u, a = inl m /\ p = (inl n, inl (v, g v)) /\
+             x = inl (u, g u) /\ famGood g I' n v m = true /\
+             C.PackageSet.In (Name.Intermediate n v m, u) S' /\
+             C.PackageSet.In (Name.GranularOrig n (g v), v) S') \/
+          (OrigDep p a = false /\
+           inDec (lift (g, r) I') S' p = true /\
+           inDec (lift (g, r) I') S' (a, x) = true /\
+           forall m, a = inl m -> exists q h ws w u,
+             C.PackageSet.In q (C.inst_real I') /\
+             C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') /\
+             p = fromL g I' q /\ granOf m h = Some w /\ x = inl (u, w) /\
+             nameGood g I' m = true).
+      Proof.
+        intros a x p H; apply mem_decPi in H.
+        destruct H as [(n & v & w & m & vs & fs & Hd & Hgo & He)
+                     | [(p' & a' & vs & fs & Hd & Ho & Hp & He)
+                     | [(n & v & w & f & m & vs & fs & Hd & Hgfp & He)
+                     | (p' & f & a' & vs & fs & Hd & Ho & Hp & He)]]].
+        - left; destruct (recDepF _ _ _ _ _ _ Hd) as (Hg & -> & ws & -> & _).
+          apply mem_chosenInt in He; destruct He as (u & w' & E & Hx & Hi).
+          apply mem_VSW in Hx; destruct Hx as (u0 & E' & _).
+          injection E' as E1 E2; subst u0 w'; injection E as -> -> ->.
+          exists n, v, m, u; auto 7.
+        - right; apply mem_chosenAny in He; destruct He as (x0 & E & Hx & Hin).
+          injection E as -> -> ->; split; [exact Ho |]; split; [exact Hp |].
+          split; [exact Hin |]; intros m ->.
+          apply depF_lift in Hd; destruct Hd as [Hd | Hd].
+          + apply mem_recF in Hd; destruct Hd as (n & v & m' & ws & _ & _ & E).
+            injection E as -> -> _ _; discriminate Ho.
+          + apply mem_carF in Hd.
+            destruct Hd as (q & h & ws & Hd & Hq & _ & _ & E).
+            injection E as Ep Et; exists q, h, ws.
+            destruct h as [m' w | m' f w | a1 b c | a1 b c d | a1 b c d e];
+              cbn [tgt] in Et.
+            * destruct (nameGood g I' m') eqn:Eg; [| discriminate Et].
+              injection Et as <- -> _; apply mem_VW1 in Hx.
+              destruct Hx as (u & -> & _); exists w, u.
+              cbn [granOf]; rewrite NEqb.eqb_refl; auto 7.
+            * destruct (gfpGood g I' m' f w) eqn:Eg; [| discriminate Et].
+              injection Et as <- -> _; apply mem_VW1 in Hx.
+              destruct Hx as (u & -> & _); exists w, u.
+              cbn [granOf]; rewrite NEqb.eqb_refl.
+              apply gfpGood_spec in Eg; destruct Eg as (Hn & _).
+              apply nameGood_spec in Hn; auto 7.
+            * discriminate Et.
+            * discriminate Et.
+            * discriminate Et.
+        - left; destruct (recDepA _ _ _ _ _ _ _ Hd) as (Hg & -> & ws & -> & _ & Hk).
+          apply mem_chosenInt in He; destruct He as (u & w' & E & Hx & Hi).
+          apply mem_VSW in Hx; destruct Hx as (u0 & E' & _).
+          injection E' as E1 E2; subst u0 w'; injection E as -> -> ->.
+          exists n, v, m, u; split; [reflexivity |]; split; [reflexivity |].
+          split; [reflexivity |]; split; [exact Hg |]; split; [exact Hi |].
+          pose proof Hg as Hg'; apply famGood_spec in Hg'.
+          destruct Hg' as (_ & _ & _ & Hin & _).
+          assert (Hgg : gfpGood g I' n f (g v) = true).
+          { destruct Hk as [Hk | [f' Hk]].
+            - apply (allowed_gfp_good n v m n f (g v) v
+                       (Name.Intermediate n v m));
+                [apply (Hin _ _ ws (S'_real _ Hgfp) Hk) |];
+                apply famIs_spec; reflexivity.
+            - apply (allowed_gfp_good n v m n f (g v) v
+                       (Name.IntermediateA n v f m f'));
+                [apply (Hin _ _ ws (S'_real _ Hgfp) Hk) |];
+                apply famIs_spec; reflexivity. }
+          apply gfpGood_spec in Hgg; destruct Hgg as (_ & _ & Hv).
+          destruct (Hv _ (S'_real _ Hgfp)) as (_ & H1 & _).
+          exact (S'_single _ _ _ Hgfp H1).
+        - right; apply mem_chosenAny in He; destruct He as (x0 & E & Hx & Hin).
+          injection E as -> -> ->; split; [exact Ho |].
+          split; [unfold hasFeat in Hp; apply andb_true_iff in Hp;
+                  exact (proj1 Hp) |].
+          split; [exact Hin |]; intros m ->.
+          apply depA_lift in Hd; destruct Hd as [Hd | Hd].
+          + apply mem_recA in Hd; destruct Hd as (n & v & f' & m' & ws & _ & _ & E).
+            injection E as -> -> _ _ _; discriminate Ho.
+          + apply mem_carA in Hd.
+            destruct Hd as (n & f' & w & v & h & ws & Hd & Hq & Ha & Hg & E).
+            pose proof (carA_inter g I' _ _ _ _ _ _ Hq Hd Ha Hg) as Hi.
+            rewrite (tgt_inter g I' _ ws Hi) in E; discriminate E.
+      Qed.
+
+      Lemma root_kept : keptL g I' (C.inst_root I') = true.
+      Proof.
+        destruct (C.inst_root I') as [h u] eqn:Er.
+        destruct h as [n w | n f w | a b c | a b c d | a b c d e];
+          unfold keptL; cbn [fst]; try reflexivity.
+        1: { cbn [isGoodGFP]; destruct (gfpGood g I' n f w) eqn:Eg;
+               [| reflexivity].
+             apply gfpGood_spec in Eg; destruct Eg as (_ & Hnr & _).
+             destruct (Hnr u Er). }
+        all: cbn [famGoodOf famOf].
+        all: match goal with
+               | |- negb (famGood g I' ?n ?v ?m) = true =>
+                   destruct (famGood g I' n v m) eqn:Eg; [| reflexivity];
+                   apply famGood_spec in Eg;
+                   destruct Eg as (_ & _ & _ & _ & _ & _ & Hr);
+                   rewrite Er in Hr; cbn [fst] in Hr;
+                   match type of Hr with
+                   | famIs ?h _ _ _ = false =>
+                       rewrite (proj2 (famIs_spec h n v m) eq_refl) in Hr
+                   end; discriminate Hr
+               end.
+      Qed.
+
+      Theorem lift_complete_at : StructuralHyp (g, r) I' ->
+          W.AsReduction.IsResolution (lift (g, r) I')
+            (decodeW (lift (g, r) I') S').
+      Proof.
+        intro Hh; unfold decodeW, W.AsReduction.IsResolution; cbn [fst snd].
+        constructor.
+        - intros p fs Hp; apply dec_inv in Hp.
+          destruct Hp as (q & Hq & Hk & -> & _).
+          cbn [lift W.inst_real fst]; apply mem_liftReal.
+          exists q; split; [exact (S'_real _ Hq) | auto].
+        - cbn [lift W.inst_root fst].
+          assert (Hr : C.PackageSet.In (C.inst_root I') S')
+            by (destruct HS' as [_ H _ _]; exact H).
+          assert (Hf : featsDec (lift (g, r) I') (C.inst_root I') S' =
+                       W.Feature.FSet.empty).
+          { destruct (C.inst_root I') as [h u] eqn:Er.
+            destruct h as [n w | n f w | a b c | a b c d | a b c d e];
+              try reflexivity.
+            unfold featsDec; destruct (recName (lift (g, r) I') n);
+              [| reflexivity].
+            apply W.Feature.FSet.ext; intro f; split; intro H;
+              [| destruct (W.Feature.FSet.empty_spec H)].
+            exfalso; apply mem_featsW in H; destruct H as [H Hrg].
+            apply recGFP_lift in Hrg; destruct Hrg as [Hq Hgg].
+            pose proof (Hh n w u f Er Hq) as Hb; cbn [fst] in Hb.
+            rewrite Hb in Hgg; discriminate Hgg. }
+          rewrite <- Hf; exact (dec_in _ Hr root_kept).
+        - split.
+          + intros p fs_p Hp a vs fs Hd; apply dec_inv in Hp.
+            destruct Hp as (q0 & Hq0 & Hk0 & -> & ->).
+            apply depF_lift in Hd; destruct Hd as [Hd | Hd].
+            * apply mem_recF in Hd; destruct Hd as (n & v & m & ws & Hkey & Hg & E).
+              injection E as Ep -> -> ->.
+              pose proof Hg as Hg'; apply famGood_spec in Hg'.
+              destruct Hg' as (Hn & Hm & _).
+              apply nameGood_spec in Hn; apply nameGood_spec in Hm.
+              rewrite <- (fromL_go n v Hn) in Ep; apply fromL_inj in Ep.
+              subst q0; rewrite (fromL_go n v Hn).
+              assert (Hc : exists u, C.VSet.In u ws /\
+                  C.PackageSet.In (Name.Intermediate n v m, u) S' /\
+                  C.PackageSet.In (Name.GranularOrig m (g u), u) S' /\
+                  forall f, C.DependencyRel.In
+                    (go g n v, (Name.IntermediateF n v m f, ws))
+                    (C.inst_deps I') ->
+                  C.PackageSet.In (Name.GranularFeaturePackage m f (g u), u)
+                    S' /\ gfpGood g I' m f (g u) = true)
+                by (destruct Hkey as [Hk | [f Hk]];
+                    [exact (choiceF _ _ _ _ _ Hg Hq0 Hk (or_introl eq_refl))
+                    | exact (choiceF _ _ _ _ _ Hg Hq0 Hk
+                               (or_intror (ex_intro _ f eq_refl)))]).
+              destruct Hc as (u & Hu & Hi & Ho & Hfeat).
+              exists (inl (u, g u)); split; [apply mem_VSW; exists u; auto |].
+              split.
+              -- eexists; split;
+                   [| exact (dec_in' _ _ Ho eq_refl (fromL_go m u Hm))].
+                 intros f Hf; apply mem_embedFS, Lifting.mem_gatherF in Hf.
+                 apply featsDec_go; [exact Ho | exact Hm | exact (Hfeat _ Hf)].
+              -- apply mem_decPi; left.
+                 exists n, v, (g v), m, (VSW g ws),
+                   (embedFS (Lifting.gatherF (C.inst_deps I') (go g n v) n v m
+                               ws)).
+                 split.
+                 { apply depF_lift; left; apply mem_recF.
+                   exists n, v, m, ws; auto. }
+                 split; [exact Hq0 |].
+                 apply mem_chosenInt; exists u, (g u); split; [reflexivity |].
+                 split; [apply mem_VSW; exists u; auto | exact Hi].
+            * apply mem_carF in Hd.
+              destruct Hd as (q & h & ws & Hd & Hq & Ha & Hng & E).
+              injection E as Ep Et; apply fromL_inj in Ep; subst q0.
+              destruct (S'_dep _ _ _ Hq0 Hd) as [u [Hu Hhu]].
+              destruct (tgt_complete h ws u a vs fs Hhu Hu
+                          (absorbed_tgt _ _ _ Ha) (eq_sym Et))
+                as (x & Hx & [fs' [Hs HS]] & Hin).
+              exists x; split; [exact Hx |]; split; [exists fs'; auto |].
+              apply mem_decPi; right; left.
+              exists (fromL g I' q), a, vs, fs; split.
+              { apply depF_lift; right; apply mem_carF.
+                exists q, h, ws; repeat split; auto.
+                rewrite <- Et; reflexivity. }
+              split; [pose proof (carF_orig _ _ ws Hq Hd) as Ho;
+                      rewrite <- Et in Ho; exact Ho |].
+              split; [apply inDec_lift; exists q; auto |].
+              apply mem_chosenAny; exists x; auto.
+          + intros p fs_p Hp f Hf a vs fs Hd; apply dec_inv in Hp.
+            destruct Hp as (q0 & Hq0 & Hk0 & Ep & ->).
+            destruct q0 as [[n0 w0 | a1 b c | a1 b c | a1 b c d | a1 b c d e]
+                            v0]; cbn [featsDec] in Hf;
+              try destruct (W.Feature.FSet.empty_spec Hf).
+            destruct (recName (lift (g, r) I') n0) eqn:Er;
+              [| destruct (W.Feature.FSet.empty_spec Hf)].
+            pose proof Er as Er'; apply recName_lift in Er'.
+            destruct Er' as [Hn0 _].
+            assert (Ef0 : fromL g I' (Name.GranularOrig n0 w0, v0) =
+                          (inl n0, inl (v0, w0)))
+              by (unfold fromL; rewrite Hn0; reflexivity).
+            assert (Ep' : p = (inl n0, inl (v0, w0)))
+              by (rewrite Ep; exact Ef0).
+            clear Ep; subst p.
+            apply mem_featsW in Hf; destruct Hf as [Hgfp Hrg].
+            apply recGFP_lift in Hrg; destruct Hrg as [_ Hgg].
+            apply depA_lift in Hd; destruct Hd as [Hd | Hd].
+            * apply mem_recA in Hd.
+              destruct Hd as (n & v & f' & m & ws & Hkey & Hg & E).
+              injection E as -> -> Ew <- -> -> ->.
+              subst w0.
+              assert (Hc : exists u, C.VSet.In u ws /\
+                  C.PackageSet.In (Name.Intermediate n v m, u) S' /\
+                  C.PackageSet.In (Name.GranularOrig m (g u), u) S' /\
+                  forall f'', C.DependencyRel.In
+                    (gfp g n f v, (Name.IntermediateA n v f m f'', ws))
+                    (C.inst_deps I') ->
+                  C.PackageSet.In (Name.GranularFeaturePackage m f'' (g u), u)
+                    S' /\ gfpGood g I' m f'' (g u) = true)
+                by (destruct Hkey as [Hk | [f'' Hk]];
+                    [exact (choiceA _ _ _ _ _ _ Hg Hgfp Hk (or_introl eq_refl))
+                    | exact (choiceA _ _ _ _ _ _ Hg Hgfp Hk
+                               (or_intror (ex_intro _ f'' eq_refl)))]).
+              destruct Hc as (u & Hu & Hi & Ho & Hfeat).
+              pose proof Hg as Hg'; apply famGood_spec in Hg'.
+              destruct Hg' as (_ & Hm & _); apply nameGood_spec in Hm.
+              exists (inl (u, g u)); split; [apply mem_VSW; exists u; auto |].
+              split.
+              -- eexists; split;
+                   [| exact (dec_in' _ _ Ho eq_refl (fromL_go m u Hm))].
+                 intros f'' Hf''; apply mem_embedFS, Lifting.mem_gatherA in Hf''.
+                 apply featsDec_go; [exact Ho | exact Hm | exact (Hfeat _ Hf'')].
+              -- apply mem_decPi; right; right; left.
+                 exists n, v, (g v), f, m, (VSW g ws),
+                   (embedFS (Lifting.gatherA (C.inst_deps I') (gfp g n f v)
+                               n v f m ws)).
+                 split.
+                 { apply depA_lift; left; apply mem_recA.
+                   exists n, v, f, m, ws; auto. }
+                 split; [exact Hgfp |].
+                 apply mem_chosenInt; exists u, (g u); split; [reflexivity |].
+                 split; [apply mem_VSW; exists u; auto | exact Hi].
+            * apply mem_carA in Hd.
+              destruct Hd as (n & f' & w & v & h & ws & Hd & Hq & Ha & Hg & E).
+              injection E as <- <- <- <- Et.
+              destruct (S'_dep _ _ _ Hgfp Hd) as [u [Hu Hhu]].
+              destruct (tgt_complete h ws u a vs fs Hhu Hu
+                          (absorbed_tgt _ _ _ Ha) (eq_sym Et))
+                as (x & Hx & [fs' [Hs HS]] & Hin).
+              exists x; split; [exact Hx |]; split; [exists fs'; auto |].
+              apply mem_decPi; right; right; right.
+              exists (inl n0, inl (v0, w0)), f, a, vs, fs; split.
+              { apply depA_lift; right; apply mem_carA.
+                exists n0, f, w0, v0, h, ws; repeat split; auto.
+                rewrite <- Et; reflexivity. }
+              split.
+              { pose proof (carA_inter g I' _ _ _ _ _ _ Hq Hd Ha Hg) as Hi.
+                rewrite (tgt_inter g I' _ ws Hi) in Et.
+                injection Et as -> _ _; reflexivity. }
+              split.
+              { unfold hasFeat; apply andb_true_iff; split.
+                - apply inDec_lift; exists (Name.GranularOrig n0 w0, v0).
+                  split; [exact Hq0 |]; split; [exact Hk0 |].
+                  symmetry; exact Ef0.
+                - apply andb_true_iff; split;
+                    [apply C.PackageSet.mem_spec; exact Hgfp |].
+                  apply recGFP_lift; split; [exact Hq | exact Hg]. }
+              apply mem_chosenAny; exists x; auto.
+        - intros a x x' p H1 H2.
+          destruct (entry_view _ _ _ H1)
+            as [(n & v & m & u & -> & -> & -> & _ & Hi & _)
+               | (Ho & _ & Hx & Hv)];
+          destruct (entry_view _ _ _ H2)
+            as [(n' & v' & m' & u' & E1 & E2 & -> & _ & Hi' & _)
+               | (Ho' & _ & Hx' & Hv')].
+          + injection E1 as <-; injection E2 as <- <- _.
+            rewrite (S'_uniq _ _ _ Hi Hi'); reflexivity.
+          + discriminate Ho'.
+          + subst a p; discriminate Ho.
+          + destruct a as [m | h].
+            * destruct (Hv m eq_refl) as (q & h & ws & w & u & Hq & Hd & Ep & Eg
+                                         & -> & Hm).
+              destruct (Hv' m eq_refl)
+                as (q' & h' & ws' & w' & u' & Hq' & Hd' & Ep' & Eg' & -> & _).
+              rewrite Ep in Ep'; apply fromL_inj in Ep'; subst q'.
+              apply nameGood_spec in Hm; destruct Hm as [_ Hm].
+              pose proof (Hm _ _ _ _ _ Hq Hd Hd') as Es.
+              rewrite Eg, Eg' in Es; cbn [sameGran] in Es.
+              apply GEqb.eqb_true_iff in Es; subst w'.
+              apply inDec_lift in Hx, Hx'.
+              destruct Hx as (q1 & Hq1 & _ & E1).
+              destruct Hx' as (q2 & Hq2 & _ & E2).
+              destruct (fromL_inl q1 m (inl (u, w)) (eq_sym E1))
+                as (w1 & v1 & -> & E1' & _).
+              destruct (fromL_inl q2 m (inl (u', w)) (eq_sym E2))
+                as (w2 & v2 & -> & E2' & _).
+              injection E1' as <- <-; injection E2' as <- E; subst w2.
+              rewrite (S'_uniq _ _ _ Hq1 Hq2); reflexivity.
+            * apply inDec_lift in Hx, Hx'.
+              destruct Hx as (q1 & Hq1 & _ & E1).
+              destruct Hx' as (q2 & Hq2 & _ & E2).
+              destruct (fromL_inr q1 h x (eq_sym E1)) as (u1 & -> & ->).
+              destruct (fromL_inr q2 h x' (eq_sym E2)) as (u2 & -> & ->).
+              rewrite (S'_uniq _ _ _ Hq1 Hq2); reflexivity.
+        - intros a x1 x2 fs1 fs2 H1 H2 Hne Hgr.
+          apply dec_inv in H1, H2.
+          destruct H1 as (q1 & Hq1 & _ & E1 & _).
+          destruct H2 as (q2 & Hq2 & _ & E2 & _).
+          apply Hne; destruct a as [n | h].
+          + destruct (fromL_inl q1 n x1 (eq_sym E1)) as (w1 & v1 & -> & -> & _).
+            destruct (fromL_inl q2 n x2 (eq_sym E2)) as (w2 & v2 & -> & -> & _).
+            cbn [lift W.inst_gran granW] in Hgr; injection Hgr as <-.
+            rewrite (S'_uniq _ _ _ Hq1 Hq2); reflexivity.
+          + destruct (fromL_inr q1 h x1 (eq_sym E1)) as (u1 & -> & ->).
+            destruct (fromL_inr q2 h x2 (eq_sym E2)) as (u2 & -> & ->).
+            rewrite (S'_uniq _ _ _ Hq1 Hq2); reflexivity.
+        - intros a x fs1 fs2 H1 H2.
+          apply dec_inv in H1, H2.
+          destruct H1 as (q1 & Hq1 & _ & E1 & ->).
+          destruct H2 as (q2 & Hq2 & _ & E2 & ->).
+          rewrite E1 in E2; apply fromL_inj in E2; subst q2; reflexivity.
+        - intros p fs f Hp Hf; apply dec_inv in Hp.
+          destruct Hp as (q & Hq & _ & -> & ->).
+          destruct q as [[n w | a1 b c | a1 b c | a1 b c d | a1 b c d e] v];
+            cbn [featsDec] in Hf; try destruct (W.Feature.FSet.empty_spec Hf).
+          destruct (recName (lift (g, r) I') n) eqn:Er;
+            [| destruct (W.Feature.FSet.empty_spec Hf)].
+          apply recName_lift in Er; destruct Er as [Hn _].
+          apply mem_featsW in Hf; destruct Hf as [_ Hrg].
+          unfold recGFP in Hrg; apply W.Feature.SupportRel.mem_spec in Hrg.
+          unfold fromL; rewrite Hn; exact Hrg.
+        - intros [a x] p H.
+          destruct (entry_view _ _ _ H)
+            as [(n & v & m & u & -> & -> & -> & Hg & Hi & Hgo)
+               | (_ & Hp & Hx & _)].
+          + pose proof Hg as Hg'; apply famGood_spec in Hg'.
+            destruct Hg' as (Hn & Hm & _ & _ & _ & Hpk & _).
+            apply nameGood_spec in Hn; apply nameGood_spec in Hm.
+            assert (Hf : famIs (fst (Name.Intermediate n v m, u)) n v m = true)
+              by (apply famIs_spec; reflexivity).
+            pose proof (Hpk _ (S'_real _ Hi) Hf) as Hk; apply pkgOK_Int in Hk.
+            pose proof (S'_single _ _ _ Hi (proj1 Hk)) as Ho.
+            split; eexists.
+            * exact (dec_in' _ _ Ho eq_refl (fromL_go m u Hm)).
+            * exact (dec_in' _ _ Hgo eq_refl (fromL_go n v Hn)).
+          + split; [exact (inDec_dec _ Hx) | exact (inDec_dec _ Hp)].
+      Qed.
+    End Complete.
+  End Main.
+
+  Section RoundTrip.
+    Variable I : CF.Inst.
+
+    Lemma rt_edge_gran : forall q h ws n w,
+        C.DependencyRel.In (q, (h, ws)) (reduceDeps I) ->
+        granOf n h = Some w -> w = CF.inst_gran I (snd q).
+    Proof.
+      intros q h ws n w Hd Hg; apply mem_reduceDeps in Hd.
+      inversion Hd; subst; cbn [granOf snd] in *; try discriminate Hg;
+        destruct (NEqb.eqb _ _); try discriminate Hg;
+        injection Hg as <-; reflexivity.
+    Qed.
+
+    Lemma rt_nameGood : forall n,
+        nameGood (CF.inst_gran I) (reduce I) n = true.
+    Proof.
+      intro n; apply nameGood_spec; split.
+      - intros w v Hq; unfold reduce in Hq; cbn [C.inst_real] in Hq.
+        apply mem_reduceReal in Hq; inversion Hq; subst.
+        split; [reflexivity |].
+        intros h ws Hd; unfold reduce in Hd; cbn [C.inst_deps] in Hd.
+        apply mem_reduceDeps in Hd; inversion Hd; subst; reflexivity.
+      - intros q h1 ws1 h2 ws2 _ Hd1 Hd2; unfold sameGran.
+        destruct (granOf n h1) as [w1 |] eqn:E1;
+          destruct (granOf n h2) as [w2 |] eqn:E2; try reflexivity.
+        rewrite (rt_edge_gran _ _ _ _ _ Hd1 E1),
+          (rt_edge_gran _ _ _ _ _ Hd2 E2).
+        apply GEqb.eqb_refl.
+    Qed.
+
+    Lemma rt_gfpGood : forall n f w,
+        gfpGood (CF.inst_gran I) (reduce I) n f w = true.
+    Proof.
+      intros n f w; apply gfpGood_spec; split;
+        [apply nameGood_spec, rt_nameGood |]; split.
+      - intros v E; unfold reduce in E; cbn [C.inst_root] in E.
+        unfold embedOrigPkg in E; destruct (CF.inst_root I); discriminate E.
+      - intros v Hq; unfold reduce in Hq; cbn [C.inst_real] in Hq.
+        apply mem_reduceReal in Hq; inversion Hq; subst.
+        match goal with
+        | H : CF.Feature.Reduction.Reduced.PackageSet.In _ _ |- _ =>
+            apply CF.Feature.Reduction.mem_reduceReal_featurePackage in H;
+            destruct H as [Hs Hr]
+        end.
+        split; [reflexivity |]; split.
+        + unfold reduce; cbn [C.inst_deps]; apply mem_reduceDeps.
+          exact (EdgeSupport _ _ _ _ Hs Hr).
+        + intros h ws Hd; unfold reduce in Hd; cbn [C.inst_deps] in Hd.
+          apply mem_reduceDeps in Hd; inversion Hd; subst; try reflexivity.
+          unfold gfpEdge; rewrite NEqb.eqb_refl, GEqb.eqb_refl.
+          cbn [andb]; apply C.VSet.mem_spec, mem_singVS; reflexivity.
+    Qed.
+
+    Lemma rt_famGood : forall n v m,
+        (exists vs fs, CF.Feature.ParameterisedDependencyRel.In
+           ((n, v), (m, (vs, fs))) (CF.inst_depsF I)) \/
+        (exists f vs fs, CF.Feature.AdditionalDependencyRel.In
+           (((n, v), f), (m, (vs, fs))) (CF.inst_depsA I)) ->
+        famGood (CF.inst_gran I) (reduce I) n v m = true.
+    Proof.
+      intros n v m Hdep; apply famGood_spec.
+      split; [apply nameGood_spec, rt_nameGood |].
+      split; [apply nameGood_spec, rt_nameGood |].
+      split; [| split; [| split; [| split]]].
+      - destruct Hdep as [(vs & fs & Hd) | (f & vs & fs & Hd)].
+        + exists (go (CF.inst_gran I) n v, (Name.Intermediate n v m,
+                                              embedVS vs)).
+          split; [unfold reduce; cbn [C.inst_deps]; apply mem_reduceDeps;
+                  exact (EdgeFDepToIntermediate _ _ _ _ _ _ Hd) |].
+          left; apply keyF_spec; exists (embedVS vs); left; reflexivity.
+        + exists (gfp (CF.inst_gran I) n f v, (Name.Intermediate n v m,
+                                                 embedVS vs)).
+          split; [unfold reduce; cbn [C.inst_deps]; apply mem_reduceDeps;
+                  exact (EdgeADepToIntermediate _ _ _ _ _ _ _ Hd) |].
+          right; apply keyA_spec; exists (embedVS vs), f; left; reflexivity.
+      - intros q h ws _ Hd Hf; apply famIs_spec in Hf.
+        unfold reduce in Hd; cbn [C.inst_deps] in Hd.
+        apply mem_reduceDeps in Hd; inversion Hd; subst;
+          cbn [famOf] in Hf; try discriminate Hf; injection Hf as -> -> ->;
+          unfold allowedIn, go, gfp.
+        + rewrite pkEqb_refl; reflexivity.
+        + rewrite pkEqb_refl; reflexivity.
+        + apply orb_true_iff; right; cbn beta iota; apply famIs_spec.
+          reflexivity.
+        + apply orb_true_iff; right; cbn beta iota.
+          rewrite pkEqb_refl, rt_gfpGood; reflexivity.
+        + rewrite pkEqb_refl, rt_gfpGood; reflexivity.
+        + apply orb_true_iff; right; cbn beta iota; apply famIs_spec.
+          reflexivity.
+      - intros q h ws Hd Hk u Hu; unfold reduce in Hd; cbn [C.inst_deps] in Hd.
+        unfold reduce; cbn [C.inst_real]; rewrite !mem_reduceReal.
+        destruct Hk as [Hk | Hk].
+        + apply keyF_spec in Hk; destruct Hk as [ws' [E | [f E]]];
+            injection E as -> -> ->; apply mem_reduceDeps in Hd;
+            inversion Hd; subst; apply mem_embedVS in Hu.
+          * split; eapply RealFIntermediate; eassumption.
+          * split; [eapply RealFIntermediate | eapply RealFIntermediateF];
+              eassumption.
+        + apply keyA_spec in Hk; destruct Hk as [ws' [f [E | [f' E]]]];
+            injection E as -> -> ->; apply mem_reduceDeps in Hd;
+            inversion Hd; subst; apply mem_embedVS in Hu.
+          * split; eapply RealAIntermediate; eassumption.
+          * split; [eapply RealAIntermediate | eapply RealAIntermediateA];
+              eassumption.
+      - intros q Hq Hf; unfold reduce in Hq; cbn [C.inst_real] in Hq.
+        apply mem_reduceReal in Hq; inversion Hq; subst;
+          cbn [fst] in Hf; apply famIs_spec in Hf; cbn [famOf] in Hf;
+          try discriminate Hf; injection Hf as -> -> ->.
+        + apply pkgOK_Int; unfold reduce; cbn [C.inst_deps]; split.
+          * apply mem_reduceDeps; eapply EdgeFIntermediateToOrig; eassumption.
+          * intros h ws Hd; apply mem_reduceDeps in Hd; inversion Hd; subst;
+              reflexivity.
+        + apply pkgOK_IntF; unfold reduce; cbn [C.inst_deps].
+          split; [apply mem_reduceDeps; eapply EdgeFIntermediateToFeat;
+                  eassumption |].
+          split; [apply mem_reduceDeps;
+                  eapply EdgeFIntermediateFeatToIntermediate; eassumption |].
+          split; [| split; [apply rt_gfpGood |]].
+          * intros h ws Hd; apply mem_reduceDeps in Hd; inversion Hd; subst;
+              [left | right]; reflexivity.
+          * apply hasE4_spec; exists (embedVS vs); apply mem_reduceDeps.
+            eapply EdgeFDepToIntermediateFeat; eassumption.
+        + apply pkgOK_Int; unfold reduce; cbn [C.inst_deps]; split.
+          * apply mem_reduceDeps; eapply EdgeAIntermediateToOrig; eassumption.
+          * intros h ws Hd; apply mem_reduceDeps in Hd; inversion Hd; subst;
+              reflexivity.
+        + apply pkgOK_IntA; unfold reduce; cbn [C.inst_deps].
+          split; [apply mem_reduceDeps; eapply EdgeAIntermediateToFeat;
+                  eassumption |].
+          split; [apply mem_reduceDeps;
+                  eapply EdgeAIntermediateFeatToIntermediate; eassumption |].
+          split; [| split; [apply rt_gfpGood |]].
+          * intros h ws Hd; apply mem_reduceDeps in Hd; inversion Hd; subst;
+              [left | right]; reflexivity.
+          * apply hasE9_spec; exists (embedVS vs); apply mem_reduceDeps.
+            eapply EdgeADepToIntermediateFeat; eassumption.
+      - unfold reduce; cbn [C.inst_root]; unfold embedOrigPkg.
+        destruct (CF.inst_root I); reflexivity.
+    Qed.
+
+    Lemma rt_absorbed : forall e, C.DependencyRel.In e (reduceDeps I) ->
+        absorbed (CF.inst_gran I) (reduce I) e = true.
+    Proof.
+      intros [q [h ws]] Hd; pose proof Hd as Hd'; apply mem_reduceDeps in Hd.
+      unfold absorbed; cbn beta iota.
+      inversion Hd; subst.
+      all: try (apply orb_true_iff; left; apply orb_true_iff; left;
+                unfold famGoodOf; cbn [famOf]; apply rt_famGood;
+                solve [left; eauto | right; eauto]).
+      all: try (apply orb_true_iff; left; apply orb_true_iff; right;
+                unfold famGoodOf; cbn [famOf fst]; apply rt_famGood;
+                solve [left; eauto | right; eauto]).
+      apply orb_true_iff; right; rewrite rt_gfpGood, NEqb.eqb_refl,
+        GEqb.eqb_refl; reflexivity.
+    Qed.
+
+    Lemma rt_VSW : forall vs,
+        VSW (CF.inst_gran I) (embedVS vs) = embedVSW (CF.inst_gran I) vs.
+    Proof.
+      intro vs; apply W.VSet.ext; intro x; rewrite mem_VSW, mem_embedVSW.
+      split; intros [u [-> Hu]]; exists u; split; auto;
+        apply mem_embedVS; exact Hu.
+    Qed.
+
+    Lemma rt_real : liftReal (CF.inst_gran I) (reduce I) =
+        SOp.map (embedPkgW (CF.inst_gran I)) (CF.inst_real I).
+    Proof.
+      apply W.PackageSet.ext; intro p; rewrite mem_liftReal, SOp.mem_map.
+      unfold reduce; cbn [C.inst_real]; split.
+      - intros (q & Hq & Hk & ->); pose proof Hq as Hq'.
+        apply mem_reduceReal in Hq; inversion Hq; subst;
+          unfold keptL in Hk; cbn [fst isGoodGFP famGoodOf famOf] in Hk.
+        + exists (n, v); split.
+          * match goal with
+            | H : CF.Feature.Reduction.Reduced.PackageSet.In _ _ |- _ =>
+                apply CF.Feature.Reduction.mem_reduceReal_orig in H; exact H
+            end.
+          * unfold fromL; rewrite rt_nameGood; reflexivity.
+        + rewrite rt_gfpGood in Hk; discriminate Hk.
+        + rewrite rt_famGood in Hk; [discriminate Hk | left; eauto].
+        + rewrite rt_famGood in Hk; [discriminate Hk | left; eauto].
+        + rewrite rt_famGood in Hk; [discriminate Hk | right; eauto].
+        + rewrite rt_famGood in Hk; [discriminate Hk | right; eauto].
+      - intros [[n v] [Hr ->]].
+        exists (Name.GranularOrig n (CF.inst_gran I v), v); split.
+        + apply mem_reduceReal, RealOrig.
+          apply CF.Feature.Reduction.mem_reduceReal_orig; exact Hr.
+        + split; [reflexivity |].
+          unfold fromL; rewrite rt_nameGood; reflexivity.
+    Qed.
+
+    Lemma rt_support : liftSupport (CF.inst_gran I) (reduce I) =
+        SOs.map (fun '(p, f) => (embedPkgW (CF.inst_gran I) p, f))
+          (Lifting.restrictReal (CF.inst_real I) (CF.inst_support I)).
+    Proof.
+      apply W.Feature.SupportRel.ext; intros [p f].
+      rewrite mem_liftSupport, SOs.mem_map; unfold reduce; cbn [C.inst_real].
+      split.
+      - intros (n & w & v & -> & Hq & _).
+        apply mem_reduceReal in Hq; inversion Hq; subst.
+        match goal with
+        | H : CF.Feature.Reduction.Reduced.PackageSet.In _ _ |- _ =>
+            apply CF.Feature.Reduction.mem_reduceReal_featurePackage in H;
+            destruct H as [Hs Hr]
+        end.
+        exists ((n, v), f); split; [| reflexivity].
+        apply Lifting.mem_restrictReal; auto.
+      - intros [[[n v] f'] [Hs E]]; cbn beta iota in E.
+        injection E as -> <-; apply Lifting.mem_restrictReal in Hs.
+        destruct Hs as [Hs Hr].
+        exists n, (CF.inst_gran I v), v; split; [reflexivity |].
+        split; [| apply rt_gfpGood].
+        apply mem_reduceReal, RealFeaturePackage.
+        apply CF.Feature.Reduction.mem_reduceReal_featurePackage; auto.
+    Qed.
+
+    Lemma rt_carF : forall d, ~ W.Feature.ParameterisedDependencyRel.In d
+        (SOeF.filterMap (carF (CF.inst_gran I) (reduce I))
+           (C.inst_deps (reduce I))).
+    Proof.
+      intros d H; apply mem_carF in H.
+      destruct H as (q & h & ws & Hd & _ & Ha & _).
+      rewrite (rt_absorbed _ Hd) in Ha; discriminate Ha.
+    Qed.
+
+    Lemma rt_carA : forall d, ~ W.Feature.AdditionalDependencyRel.In d
+        (SOeA.filterMap (carA (CF.inst_gran I) (reduce I))
+           (C.inst_deps (reduce I))).
+    Proof.
+      intros d H; apply mem_carA in H.
+      destruct H as (n & f & w & v & h & ws & Hd & _ & Ha & _).
+      rewrite (rt_absorbed _ Hd) in Ha; discriminate Ha.
+    Qed.
+
+    Lemma rt_depsF : liftDepsF (CF.inst_gran I) (reduce I) =
+        SOdF.map (fun '(p, (m, (vs, fs))) =>
+            (embedPkgW (CF.inst_gran I) p,
+             (inl m, (embedVSW (CF.inst_gran I) vs, embedFS fs))))
+          (Lifting.mergeDepsF (CF.inst_depsF I)).
+    Proof.
+      apply W.Feature.ParameterisedDependencyRel.ext; intro d.
+      unfold liftDepsF; rewrite W.Feature.ParameterisedDependencyRel.union_spec,
+        SOdF.mem_map.
+      split.
+      - intros [H | H]; [| destruct (rt_carF _ H)].
+        apply mem_recF in H; destruct H as (n & v & m & ws & Hk & _ & ->).
+        unfold reduce in Hk; cbn [C.inst_deps] in Hk.
+        destruct Hk as [Hk | [f Hk]]; apply mem_reduceDeps in Hk;
+          inversion Hk; subst;
+          exists ((n, v), (m, (vs, Lifting.mergedFsF (CF.inst_depsF I)
+                                  (n, v) m vs)));
+          (split; [eapply Lifting.mergeDepsF_of; eassumption |]);
+          cbn beta iota; unfold go, reduce; cbn [C.inst_deps];
+          rewrite rt_VSW, Lifting.gatherF_reduceDeps; reflexivity.
+      - intros [[[n v] [m [vs fs]]] [Hd ->]]; cbn beta iota; left.
+        apply Lifting.mem_mergeDepsF in Hd; destruct Hd as [[fs0 Hd] ->].
+        apply mem_recF; exists n, v, m, (embedVS vs); split.
+        + left; unfold reduce; cbn [C.inst_deps]; apply mem_reduceDeps.
+          exact (EdgeFDepToIntermediate _ _ _ _ _ _ Hd).
+        + split; [apply rt_famGood; left; eauto |].
+          unfold go, reduce; cbn [C.inst_deps].
+          rewrite rt_VSW, Lifting.gatherF_reduceDeps; reflexivity.
+    Qed.
+
+    Lemma rt_depsA : liftDepsA (CF.inst_gran I) (reduce I) =
+        SOdA.map (fun '((p, f), (m, (vs, fs))) =>
+            ((embedPkgW (CF.inst_gran I) p, f),
+             (inl m, (embedVSW (CF.inst_gran I) vs, embedFS fs))))
+          (Lifting.mergeDepsA (CF.inst_depsA I)).
+    Proof.
+      apply W.Feature.AdditionalDependencyRel.ext; intro d.
+      unfold liftDepsA; rewrite W.Feature.AdditionalDependencyRel.union_spec,
+        SOdA.mem_map.
+      split.
+      - intros [H | H]; [| destruct (rt_carA _ H)].
+        apply mem_recA in H; destruct H as (n & v & f & m & ws & Hk & _ & ->).
+        unfold reduce in Hk; cbn [C.inst_deps] in Hk.
+        destruct Hk as [Hk | [f' Hk]]; apply mem_reduceDeps in Hk;
+          inversion Hk; subst;
+          exists (((n, v), f), (m, (vs, Lifting.mergedFsA (CF.inst_depsA I)
+                                       ((n, v), f) m vs)));
+          (split; [eapply Lifting.mergeDepsA_of; eassumption |]);
+          cbn beta iota; unfold gfp, reduce; cbn [C.inst_deps];
+          rewrite rt_VSW, Lifting.gatherA_reduceDeps; reflexivity.
+      - intros [[[[n v] f] [m [vs fs]]] [Hd ->]]; cbn beta iota; left.
+        apply Lifting.mem_mergeDepsA in Hd; destruct Hd as [[fs0 Hd] ->].
+        apply mem_recA; exists n, v, f, m, (embedVS vs); split.
+        + left; unfold reduce; cbn [C.inst_deps]; apply mem_reduceDeps.
+          exact (EdgeADepToIntermediate _ _ _ _ _ _ _ Hd).
+        + split; [apply rt_famGood; right; eauto |].
+          unfold gfp, reduce; cbn [C.inst_deps].
+          rewrite rt_VSW, Lifting.gatherA_reduceDeps; reflexivity.
+    Qed.
+
+    Theorem lift_round_trip :
+        lift (CF.AsLift.liftInput I) (CF.AsReduction.reduce I) =
+        embedW (CF.AsLift.normalForm I).
+    Proof.
+      unfold lift, embedW, CF.AsLift.liftInput, CF.AsLift.normalForm,
+        Lifting.normalForm, CF.AsReduction.reduce; cbv zeta.
+      cbn [fst snd CF.inst_real CF.inst_support CF.inst_depsF CF.inst_depsA
+           CF.inst_gran CF.inst_root].
+      rewrite rt_real, rt_support, rt_depsF, rt_depsA; f_equal.
+      change (C.inst_root (reduce I)) with
+        (embedOrigPkg (CF.inst_gran I) (CF.inst_root I)).
+      unfold embedOrigPkg, fromL.
+      destruct (CF.inst_root I) as [n v]; rewrite rt_nameGood; reflexivity.
+    Qed.
+
+    Theorem structural_hyp_reduce :
+        CF.AsReduction.SoundnessHyp I ->
+        StructuralHyp (CF.AsLift.liftInput I) (CF.AsReduction.reduce I).
+    Proof.
+      intros Hs n w v f Er Hq; exfalso.
+      unfold CF.AsReduction.reduce, reduce in Er, Hq.
+      cbn [C.inst_root C.inst_real] in Er, Hq.
+      unfold CF.AsReduction.SoundnessHyp in Hs.
+      destruct (CF.inst_root I) as [rn rv] eqn:Er0; cbn in Er.
+      injection Er as <- <- <-.
+      apply mem_reduceReal in Hq; inversion Hq; subst.
+      match goal with
+      | H : CF.Feature.Reduction.Reduced.PackageSet.In _ _ |- _ =>
+          apply CF.Feature.Reduction.mem_reduceReal_featurePackage in H;
+          destruct H as [Hsp _]
+      end.
+      apply (Hs f); try rewrite Er0; exact Hsp.
+    Qed.
+  End RoundTrip.
+
+  Theorem lift_correct_all : forall x I', StructuralHyp x I' ->
+      Sound (lift x I') I' /\ Complete (lift x I') I'.
+  Proof.
+    intros [g r] I' Hh; split; [apply lift_sound |].
+    intros S' HS'; exact (lift_complete_at g r I' S' HS' Hh).
+  Qed.
+
+  Module AsCarryingLift <: S.IsCarryingLift.
+    Definition lift := lift.
+    Definition lift_round_trip I (_ : CF.AsLift.RoundTripHyp I) :
+        lift (CF.AsLift.liftInput I) (CF.AsReduction.reduce I) =
+        embedW (CF.AsLift.normalForm I) := lift_round_trip I.
+
+    Definition StructuralHyp := StructuralHyp.
+    Definition structural_hyp_reduce I (Hs : CF.AsReduction.SoundnessHyp I)
+        (_ : CF.AsReduction.CompletenessHyp I)
+        (_ : CF.AsLift.RoundTripHyp I) :
+        StructuralHyp (CF.AsLift.liftInput I) (CF.AsReduction.reduce I) :=
+      structural_hyp_reduce I Hs.
+
+    Theorem lift_correct : forall x I', Liftable x I' ->
+        StructuralHyp x I' -> Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Proof. intros x I' _ Hh; exact (lift_correct_all x I' Hh). Qed.
+  End AsCarryingLift.
 End StructuralCarryConcurrentFeature.
 
 Module NatCarryLift := StructuralCarryConcurrentFeature Nat_as_OT Nat_as_OT
