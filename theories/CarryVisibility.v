@@ -2248,6 +2248,83 @@ Module CarryVisibility (N V : UsualOrderedType).
     split; [apply coherentSb_spec | apply coherentCb_spec]; apply H.
   Qed.
 
+  (* Tools for the liftability of concrete core instances. *)
+
+  Definition removePkg (z : C.Package.t) (K : C.Inst) : C.Inst :=
+    C.MkInst (C.PackageSet.remove z (C.inst_real K))
+      (C.DependencyRel.filter (fun e => negb (ceqb (fst e) z))
+         (C.inst_deps K))
+      (C.inst_root K).
+
+  (* Each of B's edges from x is implied by one of A's, on B's real
+     packages. *)
+  Definition meetsInb (A B : C.Inst) (x : C.Package.t) : bool :=
+    forallb (fun '(y, (o, ws)) =>
+        negb (ceqb y x) ||
+        existsb (fun '(y', (o', ws')) =>
+            ceqb y' x && neqb o' o &&
+            forallb (fun u =>
+                negb (C.PackageSet.mem (o, u) (C.inst_real B)) ||
+                C.VSet.mem u ws)
+              (C.VSet.elements ws'))
+          (C.DependencyRel.elements (C.inst_deps A)))
+      (C.DependencyRel.elements (C.inst_deps B)).
+
+  Definition transferb (A B : C.Inst) : bool :=
+    forallb (fun x => negb (C.PackageSet.mem x (C.inst_real B)) ||
+                      meetsInb A B x)
+      (C.PackageSet.elements (C.inst_real A)).
+
+  Lemma res_transfer : forall A B S, C.IsResolution A S ->
+      C.PackageSet.Subset S (C.inst_real B) ->
+      C.inst_root A = C.inst_root B -> transferb A B = true ->
+      C.IsResolution B S.
+  Proof.
+    intros A B S [Hsub Hr Hdc Hvu] HB Hrt Ht; constructor.
+    - exact HB.
+    - rewrite <- Hrt; exact Hr.
+    - intros x Hx o ws Hd; unfold transferb in Ht.
+      rewrite forallb_forall in Ht.
+      specialize (Ht x (proj2 (SOcw.elements_in _ _) (Hsub _ Hx))).
+      apply orb_true_iff in Ht; destruct Ht as [Ht | Ht].
+      { apply negb_true_iff in Ht; exfalso.
+        exact (Bool.eq_true_false_abs _
+                 (proj2 (C.PackageSet.mem_spec _ _) (HB _ Hx)) Ht). }
+      unfold meetsInb in Ht; rewrite forallb_forall in Ht.
+      specialize (Ht _ (proj2 (SOcwd.elements_in _ _) Hd)).
+      cbn beta iota in Ht; rewrite (proj2 (ceqb_iff x x) eq_refl) in Ht.
+      cbn [negb orb] in Ht; apply existsb_exists in Ht.
+      destruct Ht as [[y' [o' ws']] [He Hb]]; cbn beta iota in Hb.
+      apply andb_true_iff in Hb; destruct Hb as [Hb Hu].
+      apply andb_true_iff in Hb; destruct Hb as [Hy Ho].
+      apply ceqb_iff in Hy; apply neqb_iff in Ho; subst y' o'.
+      apply SOcwd.elements_in in He.
+      destruct (Hdc _ Hx _ _ He) as [u [Hu' HuS]].
+      exists u; split; [| exact HuS].
+      rewrite forallb_forall in Hu.
+      specialize (Hu u (proj2 (SOcwv.elements_in _ _) Hu')); cbn beta in Hu.
+      apply orb_true_iff in Hu; destruct Hu as [Hu | Hu].
+      + apply negb_true_iff in Hu; exfalso.
+        exact (Bool.eq_true_false_abs _
+                 (proj2 (C.PackageSet.mem_spec _ _) (HB _ HuS)) Hu).
+      + apply C.VSet.mem_spec; exact Hu.
+    - exact Hvu.
+  Qed.
+
+  Lemma shape_embedW : forall X, Shape (embedW X).
+  Proof.
+    intro X; constructor.
+    - reflexivity.
+    - intros p Hp E; cbn [embedW W.inst_real] in Hp; apply mem_embS' in Hp.
+      destruct Hp as [p0 [_ ->]]; rewrite rootOf_embedW, isOrig_embed in E.
+      discriminate E.
+    - intros p y ws Hd E; cbn [embedW W.inst_deps] in Hd; unfold embDeps in Hd.
+      apply SOd.mem_map in Hd; destruct Hd as [[p0 [m vs]] [_ Ed]].
+      cbn beta iota in Ed; injection Ed as -> -> ->.
+      rewrite rootOf_embedW, isOrig_embed in E; cbn [isOrig andb] in E.
+      rewrite PackageEqb.eqb_refl in E; discriminate E.
+  Qed.
+
 End CarryVisibility.
 
 Module NatCarryVis := CarryVisibility Nat_as_OT Nat_as_OT.
@@ -2468,3 +2545,295 @@ Module Examples.
     [((xN, 1), occ 0 r0 0)] = false.
   Proof. vm_compute; reflexivity. Qed.
 End Examples.
+
+(* The pair px and py, from the first design, under the carrying codec.
+   The root (0,0) needs 1 at 0 or 1 and 2 at 0; (1,0) needs 2 at 0,
+   privately, so it is an origin; (2,0) needs 3 at 1 or 2, publicly.  One
+   branch of the root's choice of 1 is dead: (1,0) in px, (1,1) in py,
+   each by a public dependency on 9, which is not real.  Both lack the
+   package for (2,0) choosing (3,2) seen from (1,0).  Both are liftable;
+   no instance of W is complete for px and sound for py. *)
+Module Pair.
+  Import Examples.
+
+  Definition pxI (dead : nat * nat) (vs3 : list nat) : Vis.Inst :=
+    mkVis [(0, 0); (1, 0); (1, 1); (2, 0); (3, 1); (3, 2)]
+      [((0, 0), (1, vsl [0; 1])); ((0, 0), (2, vsl [0]));
+       ((1, 0), (2, vsl [0])); (dead, (9, vsl [0]));
+       ((2, 0), (3, vsl vs3))]
+      [(dead, 9); ((2, 0), 3)] r0.
+  Definition z := itm 2 0 3 p0 2.
+  Definition jx := pxI (1, 0) [1; 2].
+  Definition jy := pxI (1, 1) [1].
+  Definition px := S.removePkg z (R.reduce jx).
+  Definition py := S.removePkg z (R.reduce (pxI (1, 1) [1; 2])).
+
+  Definition sxL :=
+    C.PackageSet.elements
+      (R.coreResolution jx (Vis.PackageSet.ofList [(0, 0); (1, 1); (2, 0);
+                                                  (3, 2)])
+         (Vis.ParentRel.ofList [((1, 1), (0, 0)); ((2, 0), (0, 0));
+                                ((3, 2), (2, 0))])).
+  Example px_core : coreOK px sxL = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example px_hyp : S.hypb r0 px = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example py_hyp : S.hypb r0 py = false.
+  Proof. vm_compute; reflexivity. Qed.
+
+  Lemma nameEq_iff : forall n m, nameEq n m = true <-> n = m.
+  Proof.
+    intros n m; unfold nameEq; rewrite <- R.Name.compare_eq_iff.
+    destruct (R.Name.compare n m); split; intro H;
+      solve [reflexivity | discriminate H].
+  Qed.
+
+  Lemma coreOK_spec : forall I' l,
+      coreOK I' l = true -> C.IsResolution I' (C.PackageSet.ofList l).
+  Proof.
+    intros [R' D' r] l; unfold coreOK; cbv zeta.
+    cbn [C.inst_real C.inst_deps C.inst_root].
+    rewrite !andb_true_iff, !forallb_forall.
+    intros [[[Hs Hr] Hd] Hu]; constructor;
+      cbn [C.inst_real C.inst_deps C.inst_root].
+    - intros p Hp; apply C.PackageSet.mem_ofList in Hp.
+      apply C.PackageSet.mem_spec; exact (Hs p Hp).
+    - apply C.PackageSet.mem_spec; exact Hr.
+    - intros p Hp n vs He; apply S.SOcwd.elements_in in He.
+      specialize (Hd _ He); cbv beta iota in Hd.
+      apply orb_true_iff in Hd; destruct Hd as [Hd | Hd].
+      + apply C.PackageSet.mem_spec in Hp; rewrite Hp in Hd.
+        discriminate Hd.
+      + apply existsb_exists in Hd; destruct Hd as [[m w] [Hq Hm]].
+        apply andb_true_iff in Hm; destruct Hm as [Hn Hw];
+          cbn [fst snd] in Hn, Hw.
+        apply nameEq_iff in Hn; subst m; exists w; split;
+          [apply C.VSet.mem_spec; exact Hw
+          | apply C.PackageSet.mem_ofList; exact Hq].
+    - intros n v v' Hv Hv'; apply C.PackageSet.mem_ofList in Hv, Hv'.
+      specialize (Hu _ Hv); cbv beta in Hu; rewrite forallb_forall in Hu.
+      specialize (Hu _ Hv'); cbn [fst snd] in Hu.
+      apply orb_true_iff in Hu; destruct Hu as [Hu | Hu].
+      + rewrite (proj2 (nameEq_iff n n) eq_refl) in Hu; discriminate Hu.
+      + apply Nat.eqb_eq in Hu; exact Hu.
+  Qed.
+
+  Lemma step : forall I' S' x o ws, C.IsResolution I' S' ->
+      C.PackageSet.In x S' ->
+      C.DependencyRel.mem (x, (o, ws)) (C.inst_deps I') = true ->
+      exists u, C.VSet.In u ws /\ C.PackageSet.In (o, u) S'.
+  Proof.
+    intros I' S' x o ws [_ _ Hdc _] Hx Hm.
+    apply C.DependencyRel.mem_spec in Hm; exact (Hdc _ Hx _ _ Hm).
+  Qed.
+
+  Lemma unreal : forall I' S' y, C.IsResolution I' S' ->
+      C.PackageSet.In y S' ->
+      C.PackageSet.mem y (C.inst_real I') = false -> False.
+  Proof.
+    intros I' S' y [Hsub _ _ _] Hy Hm.
+    exact (Bool.eq_true_false_abs _
+             (proj2 (C.PackageSet.mem_spec _ _) (Hsub _ Hy)) Hm).
+  Qed.
+
+  Lemma in_emb : forall u l,
+      C.VSet.In u (R.embedVS (vsl l)) -> List.In u l.
+  Proof.
+    intros u l H; apply R.mem_embedVS in H; apply Vis.VSet.mem_ofList in H.
+    exact H.
+  Qed.
+
+  Lemma in_single : forall u w, C.VSet.In u (C.VSet.singleton w) -> u = w.
+  Proof. intros u w H; apply C.VSet.singleton_spec in H; exact H. Qed.
+
+  (* Every resolution of py has (1,0), and so (2,0) seen from it, and so
+     (2,0) choosing (3,1). *)
+  Theorem py_forced : forall S', C.IsResolution py S' ->
+      C.PackageSet.In (agr 2 0 3 1) S'.
+  Proof.
+    intros S' H.
+    assert (H0 : C.PackageSet.In (occ 0 r0 0) S')
+      by exact (C.res_root_mem _ _ H).
+    destruct (step _ _ _ (R.Name.Intermediate 0 0 1 r0)
+                (R.embedVS (vsl [0; 1])) H H0 ltac:(vm_compute; reflexivity))
+      as [u [Hu H1]].
+    apply in_emb in Hu; destruct Hu as [<- | [<- | []]].
+    - destruct (step _ _ (itm 0 0 1 r0 0) (R.Name.Occurrence 1 r0)
+                  (C.VSet.singleton 0) H H1 ltac:(vm_compute; reflexivity))
+        as [w [Hw H2]]; apply in_single in Hw; subst w.
+      destruct (step _ _ (occ 1 r0 0) (R.Name.Occurrence 1 p0)
+                  (C.VSet.singleton 0) H H2 ltac:(vm_compute; reflexivity))
+        as [w [Hw H3]]; apply in_single in Hw; subst w.
+      destruct (step _ _ (occ 1 p0 0) (R.Name.Intermediate 1 0 2 p0)
+                  (R.embedVS (vsl [0])) H H3 ltac:(vm_compute; reflexivity))
+        as [w [Hw H4]]; apply in_emb in Hw; destruct Hw as [<- | []].
+      destruct (step _ _ (itm 1 0 2 p0 0) (R.Name.Occurrence 2 p0)
+                  (C.VSet.singleton 0) H H4 ltac:(vm_compute; reflexivity))
+        as [w [Hw H5]]; apply in_single in Hw; subst w.
+      destruct (step _ _ (occ 2 p0 0) (R.Name.Intermediate 2 0 3 p0)
+                  (R.embedVS (vsl [1; 2])) H H5 ltac:(vm_compute; reflexivity))
+        as [w [Hw H6]]; apply in_emb in Hw; destruct Hw as [<- | [<- | []]].
+      + destruct (step _ _ (itm 2 0 3 p0 1) (R.Name.Agreement 2 0 3)
+                    (C.VSet.singleton 1) H H6
+                    ltac:(vm_compute; reflexivity))
+          as [w [Hw H7]]; apply in_single in Hw; subst w; exact H7.
+      + exfalso; exact (unreal _ _ _ H H6 ltac:(vm_compute; reflexivity)).
+    - exfalso.
+      destruct (step _ _ (itm 0 0 1 r0 1) (R.Name.Occurrence 1 r0)
+                  (C.VSet.singleton 1) H H1 ltac:(vm_compute; reflexivity))
+        as [w [Hw H2]]; apply in_single in Hw; subst w.
+      destruct (step _ _ (occ 1 r0 1) (R.Name.Intermediate 1 1 9 r0)
+                  (R.embedVS (vsl [0])) H H2 ltac:(vm_compute; reflexivity))
+        as [w [Hw H3]]; apply in_emb in Hw; destruct Hw as [<- | []].
+      destruct (step _ _ (itm 1 1 9 r0 0) (R.Name.Occurrence 9 r0)
+                  (C.VSet.singleton 0) H H3 ltac:(vm_compute; reflexivity))
+        as [w [Hw H4]]; apply in_single in Hw; subst w.
+      exact (unreal _ _ _ H H4 ltac:(vm_compute; reflexivity)).
+  Qed.
+
+  Lemma Wroot_embed : forall X,
+      W.inst_root (S.embedW X) = S.embedPkg (Vis.inst_root X)
+                                   (Vis.inst_root X).
+  Proof. reflexivity. Qed.
+
+  Lemma not_z_enc : forall Sw pi,
+      W.IsResolution (S.embedW jx) Sw pi ->
+      ~ C.PackageSet.In z (S.encodeW (S.embedW jx) Sw pi).
+  Proof.
+    intros Sw pi Hres Hz; unfold S.encodeW in Hz.
+    apply C.PackageSet.union_spec in Hz; destruct Hz as [Hz | Hz].
+    - rewrite S.unembed_embedW, S.rootOf_embedW in Hz.
+      apply R.mem_coreResolution in Hz.
+      inversion Hz as [| n v m vs q u HD Hq Hu Ho Hins Hc Hpi E |]; subst.
+      assert (H0 := S.orig_res _ _ _ (eq_refl : S.RootShape (S.embedW jx))
+                      Hres).
+      rewrite S.unembed_embedW, S.rootOf_embedW in H0.
+      destruct H0 as [[Hsub _ Hpc _ _ _] _].
+      cbn [Vis.Concurrent.inst_real Vis.Concurrent.inst_deps] in Hsub, Hpc.
+      destruct Ho as [E | [HpS _]]; [discriminate E |].
+      assert (Hd : Vis.Source.DependencyRel.In ((1, 0), (9, vsl [0]))
+                     (Vis.inst_deps jx))
+        by (apply Vis.Source.DependencyRel.mem_spec; vm_compute;
+            reflexivity).
+      destruct (Hpc _ HpS _ _ Hd) as [w [Hw [H9 _]]].
+      apply Vis.VSet.mem_ofList in Hw; destruct Hw as [<- | []].
+      apply Hsub, Vis.PackageSet.mem_spec in H9; vm_compute in H9.
+      discriminate H9.
+    - apply S.mem_carriedEnc in Hz; destruct Hz as [Hz _].
+      destruct Hres as [[Wsub _ _ _ _ _] _].
+      apply Wsub in Hz; cbn [S.embedW W.inst_real] in Hz.
+      apply S.mem_embS' in Hz; destruct Hz as [p [_ E]].
+      unfold S.embedPkg in E; discriminate E.
+  Qed.
+
+  Theorem px_liftable : S.Liftable r0 px.
+  Proof.
+    exists (S.embedW jx); split; [reflexivity | split].
+    - intros Sw pi Hres.
+      assert (HE := S.carry_sound _ (S.shape_embedW jx) _ _ Hres).
+      apply (S.res_transfer (S.coreImage (S.embedW jx)) px);
+        [exact HE | | reflexivity | vm_compute; reflexivity].
+      intros x Hx; cbn [px S.removePkg C.inst_real].
+      apply C.PackageSet.remove_spec; split.
+      + destruct HE as [Hsub _ _ _]; apply Hsub in Hx.
+        rewrite S.coreImage_embedW_real in Hx; exact Hx.
+      + intros ->; exact (not_z_enc _ _ Hres Hx).
+    - intros S' Hs; apply (S.carry_complete _ (S.shape_embedW jx)).
+      apply (S.res_transfer px (S.coreImage (S.embedW jx)));
+        [exact Hs | | reflexivity | vm_compute; reflexivity].
+      intros x Hx; rewrite S.coreImage_embedW_real.
+      destruct Hs as [Hsub _ _ _]; apply Hsub in Hx.
+      cbn [px S.removePkg C.inst_real] in Hx.
+      apply C.PackageSet.remove_spec in Hx; exact (proj1 Hx).
+  Qed.
+
+  Theorem py_liftable : S.Liftable r0 py.
+  Proof.
+    exists (S.embedW jy); split; [reflexivity | split].
+    - intros Sw pi Hres.
+      assert (HE := S.carry_sound _ (S.shape_embedW jy) _ _ Hres).
+      apply (S.res_transfer (S.coreImage (S.embedW jy)) py);
+        [exact HE | | reflexivity | vm_compute; reflexivity].
+      destruct HE as [Hsub _ _ _]; intros x Hx; apply Hsub in Hx.
+      assert (Hs : C.PackageSet.subset
+                     (C.inst_real (S.coreImage (S.embedW jy)))
+                     (C.inst_real py) = true)
+        by (vm_compute; reflexivity).
+      apply C.PackageSet.subset_spec in Hs; exact (Hs _ Hx).
+    - intros S' Hs; apply (S.carry_complete _ (S.shape_embedW jy)).
+      apply (S.res_transfer py (S.coreImage (S.embedW jy)));
+        [exact Hs | | reflexivity | vm_compute; reflexivity].
+      assert (H1 := py_forced _ Hs).
+      assert (Hdiff : forallb (fun x =>
+                 C.PackageSet.mem x (C.inst_real (S.coreImage (S.embedW jy)))
+                 || S.ceqb x (itm 2 0 3 r0 2) || S.ceqb x (agr 2 0 3 2))
+                 (C.PackageSet.elements (C.inst_real py)) = true)
+        by (vm_compute; reflexivity).
+      intros x Hx; destruct Hs as [Hsub Hr Hdc Hvu].
+      rewrite forallb_forall in Hdiff.
+      specialize (Hdiff x (proj2 (S.SOcw.elements_in _ _) (Hsub _ Hx))).
+      apply orb_true_iff in Hdiff; destruct Hdiff as [Hd | Hd].
+      + apply orb_true_iff in Hd; destruct Hd as [Hd | Hd];
+          [apply C.PackageSet.mem_spec; exact Hd |].
+        apply S.ceqb_iff in Hd; subst x; exfalso.
+        assert (Hm : C.DependencyRel.In
+                       (itm 2 0 3 r0 2, (R.Name.Agreement 2 0 3,
+                                         C.VSet.singleton 2))
+                       (C.inst_deps py))
+          by (apply C.DependencyRel.mem_spec; vm_compute; reflexivity).
+        destruct (Hdc _ Hx _ _ Hm) as [w [Hw H2]]; apply in_single in Hw.
+        subst w; discriminate (Hvu _ _ _ H1 H2).
+      + apply S.ceqb_iff in Hd; subst x; exfalso.
+        discriminate (Hvu _ _ _ H1 Hx).
+  Qed.
+
+  (* A complete J for px has a resolution whose encoding lacks (2,0)
+     choosing (3,1), whatever J is. *)
+  Theorem px_forces : forall J, S.Complete J px ->
+      exists Sw pi, W.IsResolution J Sw pi /\
+        ~ C.PackageSet.In (agr 2 0 3 1) (S.encodeW J Sw pi).
+  Proof.
+    intros J HJ.
+    assert (Hx : C.IsResolution px (C.PackageSet.ofList sxL))
+      by (apply coreOK_spec; vm_compute; reflexivity).
+    set (Sx := C.PackageSet.ofList sxL) in *.
+    assert (Hn : C.PackageSet.mem (agr 2 0 3 1) Sx = false)
+      by (vm_compute; reflexivity).
+    exists (fst (S.decodeW J Sx)), (snd (S.decodeW J Sx)).
+    split; [exact (HJ _ Hx) |]; intro H.
+    unfold S.encodeW in H; apply C.PackageSet.union_spec in H.
+    destruct H as [H | H].
+    - apply R.mem_coreResolution in H.
+      inversion H as [| | n v m vs u HD Hu HS Hpi E]; subst.
+      apply S.mem_origPi in Hpi; unfold S.decodeW in Hpi; cbn [snd] in Hpi.
+      apply W.ParentRel.union_spec in Hpi; destruct Hpi as [Hpi | Hpi].
+      + apply S.mem_embPi in Hpi; destruct Hpi as (c0 & q0 & Hpi & E2).
+        assert (Ec := f_equal fst E2); assert (Eq := f_equal snd E2).
+        cbn [fst snd] in Ec, Eq.
+        apply S.embedPkg_inj in Ec, Eq; subst c0 q0.
+        apply R.mem_parents in Hpi.
+        destruct Hpi as (vs' & _ & _ & _ & Ha).
+        apply C.PackageSet.mem_spec in Ha; change (agr 2 0 3 1) with
+          (R.Name.Agreement 2 0 3, 1) in Hn; congruence.
+      + apply S.mem_carriedParents in Hpi.
+        destruct Hpi as (_ & _ & E2 & _); cbn [fst] in E2.
+        rewrite !S.isOrig_embed in E2; discriminate E2.
+    - apply S.mem_carriedEnc in H; destruct H as [H _].
+      unfold S.decodeW in H; cbn [fst] in H; apply S.mem_decodeS in H.
+      destruct H as [[p [_ E]] | [H _]].
+      + unfold S.embedPkg in E; discriminate E.
+      + apply C.PackageSet.mem_spec in H; change (S.toCore (S.fromCore
+          (agr 2 0 3 1))) with (agr 2 0 3 1) in H; congruence.
+  Qed.
+
+  Theorem py_forbids : forall J, S.Sound J py -> forall Sw pi,
+      W.IsResolution J Sw pi ->
+      C.PackageSet.In (agr 2 0 3 1) (S.encodeW J Sw pi).
+  Proof. intros J HJ Sw pi H; exact (py_forced _ (HJ _ _ H)). Qed.
+
+  Theorem no_lift_for_both : forall J, ~ (S.Complete J px /\ S.Sound J py).
+  Proof.
+    intros J [Hc Hs]; destruct (px_forces J Hc) as (Sw & pi & H & Hn).
+    exact (Hn (py_forbids J Hs _ _ H)).
+  Qed.
+End Pair.
