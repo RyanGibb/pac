@@ -531,6 +531,175 @@ Module CarryVirtual (N V : UsualOrderedType).
       pose proof (Hfun _ _ _ _ _ _ H1 H2) as E; injection E; intros; subst.
       reflexivity.
   Qed.
+
+  (* The lift.  Every edge into a package's own selector becomes the
+     dependency the reduction made it from, and its provider versions
+     become provides; its selector packages and their edges are dropped.
+     This is done only when every part of the core instance has the
+     shape the reduction produces; otherwise the lift carries the core
+     instance as it is. *)
+  Module VEqb := UOTEqb V.
+
+  Definition origVS (ws : C.VSet.t) : Vt.VSet.t :=
+    Lifting.SOtv.filterMap (fun w =>
+        match w with Version.Orig u => Some u | _ => None end) ws.
+
+  Module SOcp := SetOps VersionOT Vt.ProvidesElt C.VSet Vt.ProvidesRel.
+  Definition provsOf (n : N.t) (ws : C.VSet.t) : Vt.ProvidesRel.t :=
+    SOcp.filterMap (fun w =>
+        match w with
+        | Version.Provider m u v => Some ((m, u), (n, v))
+        | _ => None
+        end) ws.
+
+  Definition liftProv (D' : C.DependencyRel.t) : Vt.ProvidesRel.t :=
+    Lifting.SOlp.unionMap (fun e =>
+        match e with
+        | ((Name.Orig a, Version.Orig b), (Name.Selector p n, ws)) =>
+            if PEqb.eqb p (a, b) then provsOf n ws
+            else Vt.ProvidesRel.empty
+        | _ => Vt.ProvidesRel.empty
+        end) D'.
+
+  Definition hasOwnb (D' : C.DependencyRel.t) (p : Vt.Package.t)
+      (n : N.t) : bool :=
+    C.DependencyRel.exists_ (fun '(q, (h, _)) =>
+        match q, h with
+        | (Name.Orig a, Version.Orig b), Name.Selector p' n' =>
+            PEqb.eqb (a, b) p && PEqb.eqb p' p && NEqb.eqb n' n
+        | _, _ => false
+        end) D'.
+
+  Definition droppedb (D' : C.DependencyRel.t) (q : C.Package.t) : bool :=
+    match q with
+    | (Name.Selector p n, _) => hasOwnb D' p n
+    | _ => false
+    end.
+
+  Definition selTarget (n : N.t) (w : Version.t) : Vt.Package.t :=
+    match w with
+    | Version.Orig u => (n, u)
+    | Version.Provider m u _ => (m, u)
+    end.
+
+  Definition cpeqb (a b : C.Package.t) : bool :=
+    match C.Package.compare a b with Eq => true | _ => false end.
+  Definition nameIsb (h : Name.t) (a : N.t) : bool :=
+    match h with Name.Orig a' => NEqb.eqb a' a | _ => false end.
+  Definition verIsb (w : Version.t) (b : V.t) : bool :=
+    match w with Version.Orig b' => VEqb.eqb b' b | _ => false end.
+
+  (* A selector package with the reduction's edges: each needs the
+     package it selects, and one needs nothing else that is real. *)
+  Definition selOKb (R' : C.PackageSet.t) (D' : C.DependencyRel.t)
+      (s : C.Package.t) (t : Vt.Package.t) : bool :=
+    C.DependencyRel.for_all (fun '(q, (h, ws)) =>
+        negb (cpeqb q s) ||
+        (nameIsb h (fst t) && C.VSet.mem (Version.Orig (snd t)) ws)) D' &&
+    C.DependencyRel.exists_ (fun '(q, (h, ws)) =>
+        cpeqb q s && nameIsb h (fst t) &&
+        C.VSet.for_all (fun w =>
+            negb (C.PackageSet.mem (Name.Orig (fst t), w) R') ||
+            verIsb w (snd t)) ws) D'.
+
+  (* An own selector edge offers what the dependency would in Virtual:
+     every real provider and real version of n it admits there has its
+     selector package, of the reduction's shape. *)
+  Definition ownOKb (R' : C.PackageSet.t) (D' : C.DependencyRel.t)
+      (Pi : Vt.ProvidesRel.t) (p : Vt.Package.t) (n : N.t)
+      (ws : C.VSet.t) : bool :=
+    Vt.ProvidesRel.for_all (fun '((m, u), (n', v)) =>
+        negb (NEqb.eqb n' n && Vt.memTopb v (Lifting.liftVS ws) &&
+              C.PackageSet.mem (embedPkg (m, u)) R') ||
+        (C.VSet.mem (Version.Provider m u v) ws &&
+         C.PackageSet.mem (Name.Selector p n, Version.Provider m u v) R'))
+      Pi &&
+    Vt.VSet.for_all (fun u =>
+        negb (C.PackageSet.mem (embedPkg (n, u)) R') ||
+        (C.VSet.mem (Version.Orig u) ws &&
+         C.PackageSet.mem (Name.Selector p n, Version.Orig u) R'))
+      (Lifting.liftVS ws) &&
+    C.VSet.for_all (fun w =>
+        negb (C.PackageSet.mem (Name.Selector p n, w) R') ||
+        selOKb R' D' (Name.Selector p n, w) (selTarget n w)) ws.
+
+  Definition hasProvb (ws : C.VSet.t) : bool :=
+    C.VSet.exists_ (fun w =>
+        match w with Version.Provider _ _ _ => true | _ => false end) ws.
+
+  (* An edge into a selector name is its source's own, admits a provider,
+     and, from a real source, offers what Virtual would.  An edge into an
+     original name, from a package the lift keeps, is met by no provide:
+     in Virtual a provide could meet it. *)
+  Definition edgeOKb (R' : C.PackageSet.t) (D' : C.DependencyRel.t)
+      (Pi : Vt.ProvidesRel.t) (e : C.DependencyElt.t) : bool :=
+    match e with
+    | (q, (Name.Selector p n, ws)) =>
+        match q with
+        | (Name.Orig a, Version.Orig b) => PEqb.eqb (a, b) p
+        | _ => false
+        end &&
+        hasProvb ws &&
+        (negb (C.PackageSet.mem (embedPkg p) R') || ownOKb R' D' Pi p n ws)
+    | (q, (Name.Orig m, ws)) =>
+        droppedb D' q || negb (provb Pi m (origVS ws))
+    end.
+
+  Definition recognisesb (I' : C.Inst) : bool :=
+    C.DependencyRel.for_all
+      (edgeOKb (C.inst_real I') (C.inst_deps I') (liftProv (C.inst_deps I')))
+      (C.inst_deps I') &&
+    negb (droppedb (C.inst_deps I') (C.inst_root I')).
+
+  Module SOcv := SetOps VersionOT VersionOT C.VSet W.VSet.
+  Definition cvW (ws : C.VSet.t) : W.VSet.t := SOcv.map (fun w => w) ws.
+
+  Module SOcd := SetOps C.DependencyElt W.Source.DependencyElt
+    C.DependencyRel W.Source.DependencyRel.
+
+  Definition carryEdge (e : C.DependencyElt.t) : W.Source.DependencyElt.t :=
+    let '(q, (h, ws)) := e in (fromCore q, (h, cvW ws)).
+
+  Definition liftDepsW (D' : C.DependencyRel.t) : W.Source.DependencyRel.t :=
+    SOcd.filterMap (fun e =>
+        match e with
+        | ((Name.Orig a, Version.Orig b), (Name.Selector p n, ws)) =>
+            if PEqb.eqb p (a, b)
+            then Some (embedPkgW p,
+                       (Name.Orig n, embedVSW (Lifting.liftVS ws)))
+            else Some (carryEdge e)
+        | (q, _) => if droppedb D' q then None else Some (carryEdge e)
+        end) D'.
+
+  Definition liftRec (I' : C.Inst) : W.Inst :=
+    W.MkInst
+      (SOd'.filterMap (fun q =>
+          if droppedb (C.inst_deps I') q then None else Some (fromCore q))
+         (C.inst_real I'))
+      (liftDepsW (C.inst_deps I'))
+      (embedProvW (liftProv (C.inst_deps I')))
+      (fromCore (C.inst_root I')).
+
+  Definition carryAll (I' : C.Inst) : W.Inst :=
+    W.MkInst (SOd'.map fromCore (C.inst_real I'))
+      (SOcd.map carryEdge (C.inst_deps I')) W.ProvidesRel.empty
+      (fromCore (C.inst_root I')).
+
+  Definition lift (_ : Vt.Package.t) (I' : C.Inst) : W.Inst :=
+    if recognisesb I' then liftRec I' else carryAll I'.
+
+  (* The reduction's completeness hypothesis, read on the core: a real
+     original package's edges into its own selector at one name agree. *)
+  Definition OwnFIN (I' : C.Inst) : Prop :=
+    forall p n ws ws', C.PackageSet.In (embedPkg p) (C.inst_real I') ->
+      C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws))
+        (C.inst_deps I') ->
+      C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws'))
+        (C.inst_deps I') ->
+      ws = ws'.
+
+  Definition StructuralHyp (_ : Vt.Package.t) (I' : C.Inst) : Prop :=
+    recognisesb I' = true -> OwnFIN I'.
 End CarryVirtual.
 
 Module NatCarry := CarryVirtual Nat_as_OT Nat_as_OT.
@@ -691,3 +860,227 @@ Module EncodeNeedsReal.
     false.
   Proof. vm_compute; reflexivity. Qed.
 End EncodeNeedsReal.
+
+(* Before any proof: the lift on the reduction's output, on core instances
+   it never produces, and on either side of StructuralHyp. *)
+Module Examples.
+  Module S := NatCarry.
+  Module Vt := NatCarry.Vt.
+  Module R := NatCarry.Vt.Reduction.
+  Module C := R.Reduced.
+  Module Wt := NatCarry.W.
+
+  Definition o (n v : nat) : C.Package.t := (R.Name.Orig n, R.Version.Orig v).
+  Definition sel (p : nat * nat) (n : nat) (w : R.Version.t) : C.Package.t :=
+    (R.Name.Selector p n, w).
+  Definition ov (u : nat) : R.Version.t := R.Version.Orig u.
+  Definition pv (m w v : nat) : R.Version.t :=
+    R.Version.Provider m w (Vt.VTVal v).
+
+  Definition nameEq (n m : R.Name.t) : bool :=
+    match R.Name.compare n m with Eq => true | _ => false end.
+  Definition verEq (v w : R.Version.t) : bool :=
+    match R.Version.compare v w with Eq => true | _ => false end.
+  Definition pkgEq (p q : C.Package.t) : bool :=
+    nameEq (fst p) (fst q) && verEq (snd p) (snd q).
+
+  (* Core's and W's resolution conditions as booleans, by membership. *)
+  Definition coreOK (I' : C.Inst) (Sl : list C.Package.t) : bool :=
+    let SS := C.PackageSet.ofList Sl in
+    forallb (fun p => C.PackageSet.mem p (C.inst_real I')) Sl &&
+    C.PackageSet.mem (C.inst_root I') SS &&
+    forallb (fun '((p, (n, vs))) =>
+        negb (C.PackageSet.mem p SS) ||
+        existsb (fun q => nameEq n (fst q) && C.VSet.mem (snd q) vs) Sl)
+      (C.DependencyRel.elements (C.inst_deps I')) &&
+    forallb (fun p => forallb (fun q =>
+        negb (nameEq (fst p) (fst q)) || verEq (snd p) (snd q)) Sl) Sl.
+
+  Definition wOK (J : Wt.Inst) (Sl : list C.Package.t)
+      (rl : list (C.Package.t * (R.Name.t * C.Package.t))) : bool :=
+    let SS := Wt.PackageSet.ofList Sl in
+    forallb (fun p => Wt.PackageSet.mem p (Wt.inst_real J)) Sl &&
+    Wt.PackageSet.mem (Wt.inst_root J) SS &&
+    forallb (fun '((p, (n, vs))) =>
+        negb (Wt.PackageSet.mem p SS) ||
+        existsb (fun q => nameEq n (fst q) && Wt.VSet.mem (snd q) vs) Sl ||
+        existsb (fun '((q, (n', p'))) =>
+            nameEq n' n && pkgEq p' p && Wt.PackageSet.mem q SS &&
+            Wt.ProvidesRel.exists_ (fun '((q', (n'', v))) =>
+                pkgEq q' q && nameEq n'' n && Wt.memTopb v vs)
+              (Wt.inst_prov J)) rl)
+      (Wt.Source.DependencyRel.elements (Wt.inst_deps J)) &&
+    forallb (fun p => forallb (fun q =>
+        negb (nameEq (fst p) (fst q)) || verEq (snd p) (snd q)) Sl) Sl &&
+    forallb (fun '((q, (_, p))) =>
+        Wt.PackageSet.mem q SS && Wt.PackageSet.mem p SS) rl &&
+    forallb (fun '((q, (n, p))) => forallb (fun '((q', (n', p'))) =>
+        negb (nameEq n n' && pkgEq p p') || pkgEq q q') rl) rl.
+
+  Definition sameW (I J : Wt.Inst) : bool :=
+    Wt.PackageSet.equal (Wt.inst_real I) (Wt.inst_real J) &&
+    Wt.Source.DependencyRel.equal (Wt.inst_deps I) (Wt.inst_deps J) &&
+    Wt.ProvidesRel.equal (Wt.inst_prov I) (Wt.inst_prov J) &&
+    pkgEq (Wt.inst_root I) (Wt.inst_root J).
+
+  (* A W resolution's encoding is a core resolution, and a core
+     resolution's decoding is a W resolution. *)
+  Definition encOK (J : Wt.Inst) (I' : C.Inst) (Sl : list C.Package.t)
+      (rl : list (C.Package.t * (R.Name.t * C.Package.t))) : bool :=
+    coreOK I' (C.PackageSet.elements
+      (S.encodeW J (Wt.PackageSet.ofList Sl) (Wt.ProviderRel.ofList rl))).
+  Definition decOK (J : Wt.Inst) (Sl : list C.Package.t) : bool :=
+    let d := S.decodeW J (C.PackageSet.ofList Sl) in
+    wOK J (Wt.PackageSet.elements (fst d)) (Wt.ProviderRel.elements (snd d)).
+
+  Definition mkV Rl Dl Pl r : Vt.Inst :=
+    Vt.MkInst (Vt.PackageSet.ofList Rl) (Vt.Source.DependencyRel.ofList Dl)
+      (Vt.ProvidesRel.ofList Pl) r.
+  Definition mkCore Rl Dl r : C.Inst :=
+    C.MkInst (C.PackageSet.ofList Rl) (C.DependencyRel.ofList Dl) r.
+  Definition vs (l : list nat) := Vt.VSet.ofList l.
+  Definition cvs (l : list R.Version.t) := C.VSet.ofList l.
+
+  (* (a) A reduction: (1,10) needs 5 at 1, provided by (2,20) and also real
+     as (5,1), and needs 3 at 30, which nothing provides.  The lift
+     recognises it and gives the embedded instance back.  Each side has
+     two resolutions, by the provider and by (5,1), and they correspond
+     through encodeW and decodeW; neither has one without name 5. *)
+  Definition Ia := mkV [(1, 10); (2, 20); (5, 1); (3, 30)]
+    [((1, 10), (5, vs [1])); ((1, 10), (3, vs [30]))]
+    [((2, 20), (5, Vt.VTVal 1))] (1, 10).
+  Definition aCore := R.reduce Ia.
+  Definition aJ := S.lift (1, 10) aCore.
+  Definition aProv := [o 1 10; o 2 20; o 3 30; sel (1, 10) 5 (pv 2 20 1)].
+  Definition aDir := [o 1 10; o 5 1; o 3 30; sel (1, 10) 5 (ov 1)].
+  Definition aProvW := [o 1 10; o 2 20; o 3 30].
+  Definition aDirW := [o 1 10; o 5 1; o 3 30].
+  Definition aRho := [(o 2 20, (R.Name.Orig 5, o 1 10))].
+
+  Example a_recognised : S.recognisesb aCore = true.
+  Proof. reflexivity. Qed.
+  Example a_lift : sameW aJ (S.embedW Ia) = true.
+  Proof. reflexivity. Qed.
+  Example a_w_prov : wOK aJ aProvW aRho = true.
+  Proof. reflexivity. Qed.
+  Example a_w_dir : wOK aJ aDirW [] = true.
+  Proof. reflexivity. Qed.
+  Example a_w_excl : wOK aJ [o 1 10; o 3 30] [] = false.
+  Proof. reflexivity. Qed.
+  Example a_core_prov : coreOK aCore aProv = true.
+  Proof. reflexivity. Qed.
+  Example a_core_dir : coreOK aCore aDir = true.
+  Proof. reflexivity. Qed.
+  Example a_core_excl :
+    coreOK aCore [o 1 10; o 3 30; sel (1, 10) 5 (pv 2 20 1)] = false.
+  Proof. reflexivity. Qed.
+  Example a_enc_prov : encOK aJ aCore aProvW aRho = true.
+  Proof. reflexivity. Qed.
+  Example a_enc_dir : encOK aJ aCore aDirW [] = true.
+  Proof. reflexivity. Qed.
+  Example a_dec_prov : decOK aJ aProv = true.
+  Proof. reflexivity. Qed.
+  Example a_dec_dir : decOK aJ aDir = true.
+  Proof. reflexivity. Qed.
+
+  (* (b) No synthetic name: (1,10) needs 2 at 20.  Recognised, and the
+     lift is the embedded instance with no provide; both sides have
+     {(1,10), (2,20)}. *)
+  Definition bCore := mkCore [o 1 10; o 2 20]
+    [(o 1 10, (R.Name.Orig 2, cvs [ov 20]))] (o 1 10).
+  Definition bJ := S.lift (1, 10) bCore.
+
+  Example b_recognised : S.recognisesb bCore = true.
+  Proof. reflexivity. Qed.
+  Example b_lift : sameW bJ
+    (S.embedW (mkV [(1, 10); (2, 20)] [((1, 10), (2, vs [20]))] []
+       (1, 10))) = true.
+  Proof. reflexivity. Qed.
+  Example b_core : coreOK bCore [o 1 10; o 2 20] = true.
+  Proof. reflexivity. Qed.
+  Example b_w : wOK bJ [o 1 10; o 2 20] [] = true.
+  Proof. reflexivity. Qed.
+  Example b_w_excl : wOK bJ [o 1 10] [] = false.
+  Proof. reflexivity. Qed.
+
+  (* (c) A selector the reduction never makes: the root needs another
+     package's selector, of which nothing is real.  Not recognised, so
+     carried as it is: neither side has a resolution.  The first design
+     left the root out to the same effect. *)
+  Definition cCore := mkCore [o 1 10; o 5 1]
+    [(o 1 10, (R.Name.Selector (2, 20) 5, cvs [ov 1]))] (o 1 10).
+  Definition cJ := S.lift (1, 10) cCore.
+
+  Example c_recognised : S.recognisesb cCore = false.
+  Proof. reflexivity. Qed.
+  Example c_lift : sameW cJ (S.carryAll cCore) = true.
+  Proof. reflexivity. Qed.
+  Example c_core : coreOK cCore [o 1 10; o 5 1] = false.
+  Proof. reflexivity. Qed.
+  Example c_w : wOK cJ [o 1 10; o 5 1] [] = false.
+  Proof. reflexivity. Qed.
+
+  (* (d) The first design's instance outside its hypothesis: the root's
+     own selector at 5 admits only (5,1) itself, which no provide stands
+     behind.  Not recognised, so carried: both sides have {(1,10), the
+     selector, (5,1)}, where the first design's lift had no resolution. *)
+  Definition dCore := mkCore [o 1 10; o 5 1; sel (1, 10) 5 (ov 1)]
+    [(o 1 10, (R.Name.Selector (1, 10) 5, cvs [ov 1]));
+     (sel (1, 10) 5 (ov 1), (R.Name.Orig 5, cvs [ov 1]))] (o 1 10).
+  Definition dJ := S.lift (1, 10) dCore.
+  Definition dRes := [o 1 10; o 5 1; sel (1, 10) 5 (ov 1)].
+
+  Example d_recognised : S.recognisesb dCore = false.
+  Proof. reflexivity. Qed.
+  Example d_core : coreOK dCore dRes = true.
+  Proof. reflexivity. Qed.
+  Example d_w : wOK dJ dRes [] = true.
+  Proof. reflexivity. Qed.
+  Example d_w_excl : wOK dJ [o 1 10; o 5 1] [] = false.
+  Proof. reflexivity. Qed.
+  Example d_enc : encOK dJ dCore dRes [] = true.
+  Proof. reflexivity. Qed.
+  Example d_dec : decOK dJ dRes = true.
+  Proof. reflexivity. Qed.
+
+  (* (e) Attack 3's H1: the reduction of VirtualNoTrue.Ibad, where (0,0)
+     needs 1 at 1 and 1 at 2, both provided by (2,0).  Recognised, as
+     Round-Trip demands, and the lift is the embedded normal form, which
+     has a resolution; the core has none.  StructuralHyp excludes it, as
+     VirtualNoTrue shows every carrying lift must. *)
+  Definition eCore := R.reduce VirtualNoTrue.Ibad.
+  Definition eJ := S.lift (0, 0) eCore.
+
+  Example e_recognised : S.recognisesb eCore = true.
+  Proof. reflexivity. Qed.
+  Example e_lift :
+    sameW eJ (S.embedW (R.Lifting.normalForm VirtualNoTrue.Ibad)) = true.
+  Proof. reflexivity. Qed.
+  Example e_w : wOK eJ [o 0 0; o 2 0] [(o 2 0, (R.Name.Orig 1, o 0 0))] =
+    true.
+  Proof. reflexivity. Qed.
+  Example e_core_1 :
+    coreOK eCore [o 0 0; o 2 0; sel (0, 0) 1 (pv 2 0 1)] = false.
+  Proof. reflexivity. Qed.
+  Example e_core_2 :
+    coreOK eCore [o 0 0; o 2 0; sel (0, 0) 1 (pv 2 0 2)] = false.
+  Proof. reflexivity. Qed.
+
+  (* (f) The same, with one more edge the reduction never makes: (2,0)
+     needs another package's selector.  Not recognised, so carried; W
+     then has no resolution either, and StructuralHyp holds. *)
+  Definition fCore := C.MkInst (C.inst_real eCore)
+    (C.DependencyRel.add
+       (o 2 0, (R.Name.Selector (7, 7) 3, cvs []))
+       (C.inst_deps eCore)) (C.inst_root eCore).
+  Definition fJ := S.lift (0, 0) fCore.
+
+  Example f_recognised : S.recognisesb fCore = false.
+  Proof. reflexivity. Qed.
+  Example f_w_1 :
+    wOK fJ [o 0 0; o 2 0; sel (0, 0) 1 (pv 2 0 1)] [] = false.
+  Proof. reflexivity. Qed.
+  Example f_w_2 :
+    wOK fJ [o 0 0; o 2 0; sel (0, 0) 1 (pv 2 0 2)] [] = false.
+  Proof. reflexivity. Qed.
+End Examples.
