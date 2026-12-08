@@ -357,3 +357,219 @@ Module Examples.
   Example vfR_source_2 : vfOK (S.lift (2, 20) vfR) [(2, 20)] = false.
   Proof. reflexivity. Qed.
 End Examples.
+
+(* Liftable, decided on small instances: decode and encode are the
+   identity, so a witness is sound and complete when the core instance and
+   it have the same resolutions among the subsets of their packages. *)
+Module Liftability.
+  Import Examples.
+  Module AsL := NatVF.AsStructuralLift.
+
+  Fixpoint sublists {A : Type} (l : list A) : list (list A) :=
+    match l with
+    | [] => [[]]
+    | a :: t => let r := sublists t in map (cons a) r ++ r
+    end.
+
+  Lemma filter_sublists : forall {A : Type} (f : A -> bool) l,
+      In (filter f l) (sublists l).
+  Proof.
+    intros A f l; induction l as [| a t IH]; cbn [filter sublists].
+    - left; reflexivity.
+    - apply in_or_app; destruct (f a); [left; apply in_map | right]; exact IH.
+  Qed.
+
+  Lemma unique_spec : forall l,
+      forallb (fun p => forallb (fun q =>
+          negb (Nat.eqb (fst p) (fst q)) || Nat.eqb (snd p) (snd q)) l) l
+        = true <-> C.VersionUnique (C.PackageSet.ofList l).
+  Proof.
+    intro l; rewrite forallb_forall; split.
+    - intros Hu n v v' Hv Hv'; apply C.PackageSet.mem_ofList in Hv, Hv'.
+      specialize (Hu _ Hv); cbv beta in Hu; rewrite forallb_forall in Hu.
+      specialize (Hu _ Hv'); cbn [fst snd] in Hu.
+      apply orb_true_iff in Hu; destruct Hu as [Hu | Hu].
+      + rewrite Nat.eqb_refl in Hu; discriminate Hu.
+      + apply Nat.eqb_eq in Hu; exact Hu.
+    - intros Hu [n v] Hv; cbv beta; apply forallb_forall.
+      intros [n' v'] Hv'; cbn [fst snd]; apply orb_true_iff.
+      destruct (Nat.eqb n n') eqn:E; [right | left; reflexivity].
+      apply Nat.eqb_eq in E; subst n'.
+      apply Nat.eqb_eq; apply (Hu n v v');
+        apply C.PackageSet.mem_ofList; assumption.
+  Qed.
+
+  Lemma coreOK_spec : forall I' l,
+      coreOK I' l = true <-> C.IsResolution I' (C.PackageSet.ofList l).
+  Proof.
+    intros [R' D' r] l; unfold coreOK; cbv zeta.
+    cbn [C.inst_real C.inst_deps C.inst_root].
+    rewrite !andb_true_iff, unique_spec, !forallb_forall; split.
+    - intros [[[Hs Hr] Hd] Hu]; constructor;
+        cbn [C.inst_real C.inst_deps C.inst_root].
+      + intros p Hp; apply C.PackageSet.mem_ofList in Hp.
+        apply C.PackageSet.mem_spec; exact (Hs p Hp).
+      + apply C.PackageSet.mem_spec; exact Hr.
+      + intros p Hp n vs He; apply L.SOrr.elements_in in He.
+        specialize (Hd _ He); cbv beta iota in Hd.
+        apply orb_true_iff in Hd; destruct Hd as [Hd | Hd].
+        * apply C.PackageSet.mem_spec in Hp; rewrite Hp in Hd.
+          discriminate Hd.
+        * apply existsb_exists in Hd; destruct Hd as [[m w] [Hq Hm]].
+          apply andb_true_iff in Hm; destruct Hm as [Hn Hw];
+            cbn [fst snd] in Hn, Hw.
+          apply Nat.eqb_eq in Hn; subst m; exists w; split;
+            [apply C.VSet.mem_spec; exact Hw
+            | apply C.PackageSet.mem_ofList; exact Hq].
+      + exact Hu.
+    - intros [Hs Hr Hd Hu]; cbn [C.inst_real C.inst_deps C.inst_root] in *.
+      split; [split; [split |] |].
+      + intros p Hp; apply C.PackageSet.mem_spec, Hs.
+        apply C.PackageSet.mem_ofList; exact Hp.
+      + apply C.PackageSet.mem_spec; exact Hr.
+      + intros [p [n vs]] He; apply L.SOrr.elements_in in He.
+        cbv beta iota; apply orb_true_iff.
+        destruct (C.PackageSet.mem p (C.PackageSet.ofList l)) eqn:Hp;
+          [right | left; reflexivity].
+        apply C.PackageSet.mem_spec in Hp.
+        destruct (Hd p Hp n vs He) as [w [Hw HwS]].
+        apply existsb_exists; exists (n, w); split;
+          [apply C.PackageSet.mem_ofList; exact HwS |].
+        cbn [fst snd]; apply andb_true_iff; split;
+          [apply Nat.eqb_refl | apply C.VSet.mem_spec; exact Hw].
+      + exact Hu.
+  Qed.
+
+  Lemma vfOK_spec : forall I l,
+      vfOK I l = true <-> VF.IsResolution I (VF.PackageSet.ofList l).
+  Proof.
+    intros [R0 D0 r] l; unfold vfOK; cbv zeta.
+    cbn [VF.inst_real VF.inst_deps VF.inst_root].
+    rewrite !andb_true_iff, unique_spec, !forallb_forall; split.
+    - intros [[[Hs Hr] Hd] Hu]; constructor;
+        cbn [VF.inst_real VF.inst_deps VF.inst_root].
+      + intros p Hp; apply VF.PackageSet.mem_ofList in Hp.
+        apply VF.PackageSet.mem_spec; exact (Hs p Hp).
+      + apply VF.PackageSet.mem_spec; exact Hr.
+      + intros p Hp n phi He; apply L.SOdd.elements_in in He.
+        specialize (Hd _ He); cbv beta iota in Hd.
+        apply orb_true_iff in Hd; destruct Hd as [Hd | Hd].
+        * apply VF.PackageSet.mem_spec in Hp; rewrite Hp in Hd.
+          discriminate Hd.
+        * apply existsb_exists in Hd; destruct Hd as [[m w] [Hq Hm]].
+          apply andb_true_iff in Hm; destruct Hm as [Hn Hw];
+            cbn [fst snd] in Hn, Hw.
+          apply Nat.eqb_eq in Hn; subst m; exists w; split;
+            [apply VF.satisfiesb_iff; exact Hw
+            | apply VF.PackageSet.mem_ofList; exact Hq].
+      + exact Hu.
+    - intros [Hs Hr Hd Hu];
+        cbn [VF.inst_real VF.inst_deps VF.inst_root] in *.
+      split; [split; [split |] |].
+      + intros p Hp; apply VF.PackageSet.mem_spec, Hs.
+        apply VF.PackageSet.mem_ofList; exact Hp.
+      + apply VF.PackageSet.mem_spec; exact Hr.
+      + intros [p [n phi]] He; apply L.SOdd.elements_in in He.
+        cbv beta iota; apply orb_true_iff.
+        destruct (VF.PackageSet.mem p (VF.PackageSet.ofList l)) eqn:Hp;
+          [right | left; reflexivity].
+        apply VF.PackageSet.mem_spec in Hp.
+        destruct (Hd p Hp n phi He) as [w [Hw HwS]].
+        apply existsb_exists; exists (n, w); split;
+          [apply VF.PackageSet.mem_ofList; exact HwS |].
+        cbn [fst snd]; apply andb_true_iff; split;
+          [apply Nat.eqb_refl | apply VF.satisfiesb_iff; exact Hw].
+      + exact Hu.
+  Qed.
+
+  Lemma ofList_filter : forall S R',
+      C.PackageSet.Subset S R' ->
+      C.PackageSet.ofList
+        (filter (fun p => C.PackageSet.mem p S) (C.PackageSet.elements R'))
+      = S.
+  Proof.
+    intros S R' Hs; apply C.PackageSet.ext; intro p.
+    rewrite C.PackageSet.mem_ofList, filter_In, C.SOpv.elements_in,
+      C.PackageSet.mem_spec.
+    split; [intros [_ H]; exact H | intro H; split; [exact (Hs _ H) | exact H]].
+  Qed.
+
+  Definition liftableBy (J : VF.Inst) (I' : C.Inst) : bool :=
+    forallb (fun l => negb (coreOK I' l) || vfOK J l)
+      (sublists (C.PackageSet.elements (C.inst_real I'))) &&
+    forallb (fun l => negb (vfOK J l) || coreOK I' l)
+      (sublists (VF.PackageSet.elements (VF.inst_real J))).
+
+  Lemma liftableBy_spec : forall J I', liftableBy J I' = true ->
+      AsL.Sound J I' /\ AsL.Complete J I'.
+  Proof.
+    intros J I' H; unfold liftableBy in H.
+    apply andb_true_iff in H; destruct H as [Hc Hs].
+    rewrite forallb_forall in Hc, Hs; split.
+    - intros S HS.
+      assert (Hsub : C.PackageSet.Subset S (VF.inst_real J))
+        by (destruct HS as [H _ _ _]; exact H).
+      set (l := filter (fun p => C.PackageSet.mem p S)
+                  (C.PackageSet.elements (VF.inst_real J))).
+      assert (El : C.PackageSet.ofList l = S)
+        by exact (ofList_filter _ _ Hsub).
+      change (C.IsResolution I' S); change (VF.IsResolution J S) in HS.
+      rewrite <- El in HS |- *.
+      specialize (Hs l (filter_sublists _ _)); apply orb_true_iff in Hs.
+      destruct Hs as [Hs | Hs];
+        [apply negb_true_iff in Hs; apply vfOK_spec in HS; congruence |].
+      apply coreOK_spec; exact Hs.
+    - intros S HS.
+      assert (Hsub : C.PackageSet.Subset S (C.inst_real I'))
+        by (destruct HS as [H _ _ _]; exact H).
+      set (l := filter (fun p => C.PackageSet.mem p S)
+                  (C.PackageSet.elements (C.inst_real I'))).
+      assert (El : C.PackageSet.ofList l = S)
+        by exact (ofList_filter _ _ Hsub).
+      change (VF.IsResolution J S); change (C.IsResolution I' S) in HS.
+      rewrite <- El in HS |- *.
+      specialize (Hc l (filter_sublists _ _)); apply orb_true_iff in Hc.
+      destruct Hc as [Hc | Hc];
+        [apply negb_true_iff in Hc; apply coreOK_spec in HS; congruence |].
+      apply vfOK_spec; exact Hc.
+  Qed.
+
+  (* (r) is liftable, this lift is correct on it, and lift_0 is
+     not sound on it. *)
+  Definition vfR_witness := mkVF [(1, 10); (2, 20)]
+    [((1, 10), (2, veq 20)); ((2, 20), (1, veq 10))] (2, 20).
+
+  Theorem vfR_liftable : AsL.Liftable (2, 20) vfR.
+  Proof.
+    exists vfR_witness; split; [reflexivity |].
+    apply liftableBy_spec; vm_compute; reflexivity.
+  Qed.
+
+  Theorem vfR_lift_correct :
+      AsL.Sound (NatVF.lift (2, 20) vfR) vfR /\
+      AsL.Complete (NatVF.lift (2, 20) vfR) vfR.
+  Proof. exact (AsL.lift_correct _ _ vfR_liftable Logic.I). Qed.
+
+  Theorem vfR_main_unsound : ~ AsL.Sound (L.lift (2, 20) vfR) vfR.
+  Proof.
+    intro Hs.
+    specialize (Hs _ (proj1 (vfOK_spec (L.lift (2, 20) vfR) [(2, 20)])
+                        vfR_lift_main)).
+    change (C.IsResolution vfR (C.PackageSet.ofList [(2, 20)])) in Hs.
+    apply coreOK_spec in Hs; rewrite vfR_core_2 in Hs; discriminate Hs.
+  Qed.
+
+  (* A given root that a core resolution lacks: no instance rooted there
+     has that resolution, so no lift is correct. *)
+  Theorem vfB_not_liftable : ~ AsL.Liftable (3, 30) vfB.
+  Proof.
+    intros [J [HJr [_ HJc]]].
+    specialize (HJc _ (proj1 (coreOK_spec vfB [(1, 10); (2, 20)]) vfB_core)).
+    change (VF.IsResolution J (C.PackageSet.ofList [(1, 10); (2, 20)]))
+      in HJc.
+    change (VF.inst_root J = (3, 30)) in HJr.
+    assert (H := VF.res_root_mem _ _ HJc); rewrite HJr in H.
+    apply C.PackageSet.mem_ofList in H.
+    destruct H as [E | [E | []]]; discriminate E.
+  Qed.
+End Liftability.
