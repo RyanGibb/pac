@@ -1606,8 +1606,66 @@ Module CarryVisibility (N V : UsualOrderedType).
              else None) (C.inst_deps I')))
       (embedPkg (inst_root I0) (inst_root I0)).
 
+  (* What lift_0 reads, cut to the reduction's local shape: an
+     Occurrence at x or at a package real at x, an Agreement whose
+     Intermediate at x is real, and an Occurrence-to-Intermediate edge
+     whose names agree.  On a reduction output it cuts nothing. *)
+  Module VEqb := UOTEqb V.
+  Definition okPkg (x : Package.t) (R' : C.PackageSet.t)
+      (p : C.Package.t) : bool :=
+    match p with
+    | (Name.Occurrence n q, v) =>
+        PackageEqb.eqb q x ||
+        C.PackageSet.mem (Name.Occurrence (fst q) x, snd q) R'
+    | (Name.Agreement n v m, u) =>
+        C.PackageSet.mem (Name.Intermediate n v m x, u) R'
+    | _ => true
+    end.
+
+  Definition okEdge (e : C.DependencyElt.t) : bool :=
+    match e with
+    | ((Name.Occurrence n q, v), (Name.Intermediate n' v' _ q', _)) =>
+        Lifting.NEqb.eqb n n' && VEqb.eqb v v' && PackageEqb.eqb q q'
+    | _ => true
+    end.
+
+  Definition filt (x : Package.t) (I' : C.Inst) : C.Inst :=
+    C.MkInst (C.PackageSet.filter (okPkg x (C.inst_real I')) (C.inst_real I'))
+      (C.DependencyRel.filter okEdge (C.inst_deps I')) (C.inst_root I').
+
+  Definition recog0 (x : Package.t) (I' : C.Inst) : Inst :=
+    Lifting.lift x (filt x I').
+
   Definition lift (x : Package.t) (I' : C.Inst) : W.Inst :=
-    liftW (Lifting.lift x I') I'.
+    liftW (recog0 x I') I'.
+
+  Lemma root_origin' : forall I, PackageSet.In (inst_root I) (origins I).
+  Proof. intro I; apply mem_origins; left; reflexivity. Qed.
+
+  Lemma filt_reduce : forall I, filt (inst_root I) (reduce I) = reduce I.
+  Proof.
+    intro I; unfold filt, reduce; cbn [C.inst_real C.inst_deps C.inst_root].
+    f_equal.
+    - apply C.PackageSet.ext; intro p; rewrite C.PackageSet.filter_spec'.
+      split; [intros [H _]; exact H | intro H; split; [exact H |]].
+      assert (H' := H); apply mem_reduceReal in H'.
+      destruct H' as [n v q HR Hq | n v m vs q u HD Hq Hu
+                     | n v m vs u HD Hu]; cbn [okPkg]; [| reflexivity |].
+      + apply orb_true_iff; apply mem_origins in Hq.
+        destruct Hq as [-> | [HqR _]];
+          [left; apply PackageEqb.eqb_refl | right].
+        apply C.PackageSet.mem_spec, mem_reduceReal.
+        destruct q as [a b]; constructor; [exact HqR | apply root_origin'].
+      + apply C.PackageSet.mem_spec, mem_reduceReal.
+        econstructor; [exact HD | apply root_origin' | exact Hu].
+    - apply C.DependencyRel.ext; intro e;
+        rewrite C.DependencyRel.filter_spec'.
+      split; [intros [H _]; exact H | intro H; split; [exact H |]].
+      apply mem_reduceDeps in H.
+      destruct H; cbn [okEdge]; try reflexivity.
+      rewrite Lifting.NEqb.eqb_refl, VEqb.eqb_refl, PackageEqb.eqb_refl.
+      reflexivity.
+  Qed.
 
   Lemma rootOf_liftW : forall I0 I', rootOf (liftW I0 I') = inst_root I0.
   Proof. reflexivity. Qed.
@@ -1925,7 +1983,8 @@ Module CarryVisibility (N V : UsualOrderedType).
   Theorem lift_round_trip : forall I,
       lift (inst_root I) (reduce I) = embedW (Lifting.normalForm I).
   Proof.
-    intro I; unfold lift; rewrite Lifting.visibility_lift_round_trip.
+    intro I; unfold lift, recog0; rewrite filt_reduce,
+      Lifting.visibility_lift_round_trip.
     unfold liftW, embedW; cbn [reduce C.inst_real C.inst_deps].
     f_equal.
     - apply W.PackageSet.ext; intro y; rewrite W.PackageSet.union_spec.
@@ -1959,7 +2018,7 @@ Module CarryVisibility (N V : UsualOrderedType).
   Theorem lift_correct : forall x I', StructuralHyp x I' ->
       Sound (lift x I') I' /\ Complete (lift x I') I'.
   Proof.
-    intros x I' [HS HC]; pose proof (shape_liftW (Lifting.lift x I') I')
+    intros x I' [HS HC]; pose proof (shape_liftW (recog0 x I') I')
       as Sh.
     split.
     - intros S pi Hres.
@@ -1969,7 +2028,7 @@ Module CarryVisibility (N V : UsualOrderedType).
       assert (Hw := carry_complete _ Sh _ H0).
       unfold lift in *.
       rewrite (decodeW_cut _ _ (C.inst_real (coreImage
-                 (liftW (Lifting.lift x I') I')))) in Hw; [exact Hw | |].
+                 (liftW (recog0 x I') I')))) in Hw; [exact Hw | |].
       + intros y Hy; cbn [coreImage C.inst_real].
         apply C.PackageSet.union_spec; left; exact Hy.
       + intros y Hy E; cbn [coreImage C.inst_real].
@@ -1979,7 +2038,7 @@ Module CarryVisibility (N V : UsualOrderedType).
         * apply mem_liftW_real; right; split;
             [destruct Hres as [Hsub _ _ _]; exact (Hsub _ Hy) | exact E].
         * rewrite rootOf_liftW.
-          destruct (isOrig (inst_root (Lifting.lift x I')) (fst y)) eqn:Eo;
+          destruct (isOrig (inst_root (recog0 x I')) (fst y)) eqn:Eo;
             [| reflexivity].
           rewrite (recogI_orig _ _ Eo) in E; discriminate E.
   Qed.
@@ -2052,6 +2111,143 @@ Module CarryVisibility (N V : UsualOrderedType).
       lift_correct x I' H.
   End AsCarryingLift.
 
+  (* StructuralHyp as a boolean, to decide it on examples. *)
+
+  Definition ceqb (a b : C.Package.t) : bool :=
+    match C.Package.compare a b with Eq => true | _ => false end.
+  Definition neqb (a b : Name.t) : bool :=
+    match Name.compare a b with Eq => true | _ => false end.
+  Module CPF := UOTCompareFacts C.Package.
+
+  Lemma ceqb_iff : forall a b, ceqb a b = true <-> a = b.
+  Proof.
+    intros a b; unfold ceqb.
+    destruct (C.Package.compare a b) eqn:E.
+    - split; [intros _ | reflexivity]; apply CPF.compare_eq_iff; exact E.
+    - split; [discriminate | intros <-].
+      discriminate (eq_trans (eq_sym E) (proj2 (CPF.compare_eq_iff a a)
+                                           eq_refl)).
+    - split; [discriminate | intros <-].
+      discriminate (eq_trans (eq_sym E) (proj2 (CPF.compare_eq_iff a a)
+                                           eq_refl)).
+  Qed.
+
+  Lemma neqb_iff : forall a b, neqb a b = true <-> a = b.
+  Proof.
+    intros a b; unfold neqb; rewrite <- Name.compare_eq_iff.
+    destruct (Name.compare a b); split; intro H;
+      solve [reflexivity | discriminate H].
+  Qed.
+
+  Definition deadb (A : C.Inst) (x : C.Package.t) : bool :=
+    existsb (fun '(y, (o, ws)) =>
+        ceqb y x &&
+        forallb (fun u => negb (C.PackageSet.mem (o, u) (C.inst_real A)))
+          (C.VSet.elements ws))
+      (C.DependencyRel.elements (C.inst_deps A)).
+
+  Definition meetsb (A B : C.Inst) (x : C.Package.t) : bool :=
+    forallb (fun '(y, (o, ws)) =>
+        negb (ceqb y x) ||
+        existsb (fun '(y', (o', ws')) =>
+            ceqb y' x && neqb o' o &&
+            forallb (fun u =>
+                negb (C.PackageSet.mem (o, u) (C.inst_real A)) ||
+                (C.VSet.mem u ws && C.PackageSet.mem (o, u) (C.inst_real B)))
+              (C.VSet.elements ws'))
+          (C.DependencyRel.elements (C.inst_deps A)))
+      (C.DependencyRel.elements (C.inst_deps B)).
+
+  Definition coherentSb (K I' : C.Inst) : bool :=
+    ceqb (C.inst_root I') (C.inst_root K) &&
+    forallb (fun x => deadb K x ||
+        (C.PackageSet.mem x (C.inst_real I') && meetsb K I' x))
+      (C.PackageSet.elements (C.inst_real K)).
+
+  Definition coherentCb (K I' : C.Inst) : bool :=
+    ceqb (C.inst_root I') (C.inst_root K) &&
+    (negb (C.PackageSet.mem (C.inst_root K) (C.inst_real I')) ||
+     C.PackageSet.mem (C.inst_root K) (C.inst_real K)) &&
+    forallb (fun x => negb (C.PackageSet.mem x (C.inst_real I')) ||
+        meetsb I' K x || deadb I' x)
+      (C.PackageSet.elements (C.inst_real K)).
+
+  Definition hypb (x : Package.t) (I' : C.Inst) : bool :=
+    coherentSb (coreImage (lift x I')) I' &&
+    coherentCb (coreImage (lift x I')) I'.
+
+  Lemma deadb_spec : forall A x, deadb A x = true -> DeadIn A x.
+  Proof.
+    intros A x H; unfold deadb in H; apply existsb_exists in H.
+    destruct H as [[y [o ws]] [He Hb]]; cbn beta iota in Hb.
+    apply SOcwd.elements_in in He.
+    apply andb_true_iff in Hb; destruct Hb as [Hy Hu].
+    apply ceqb_iff in Hy; subst y.
+    exists o, ws; split; [exact He |].
+    intros u Hu' Hr; rewrite forallb_forall in Hu.
+    specialize (Hu u (proj2 (SOcwv.elements_in _ _) Hu')); cbn beta in Hu.
+    apply negb_true_iff in Hu.
+    exact (Bool.eq_true_false_abs _ (proj2 (C.PackageSet.mem_spec _ _) Hr) Hu).
+  Qed.
+
+  Lemma meetsb_spec : forall A B x, meetsb A B x = true -> Meets A B x.
+  Proof.
+    intros A B x H o ws Hd; unfold meetsb in H; rewrite forallb_forall in H.
+    specialize (H _ (proj2 (SOcwd.elements_in _ _) Hd)); cbn beta iota in H.
+    rewrite (proj2 (ceqb_iff x x) eq_refl) in H; cbn [negb orb] in H.
+    apply existsb_exists in H; destruct H as [[y' [o' ws']] [He Hb]].
+    cbn beta iota in Hb; apply andb_true_iff in Hb; destruct Hb as [Hb Hu].
+    apply andb_true_iff in Hb; destruct Hb as [Hy Ho].
+    apply ceqb_iff in Hy; apply neqb_iff in Ho; subst y' o'.
+    apply SOcwd.elements_in in He; exists ws'; split; [exact He |].
+    intros u Hu' Hr; rewrite forallb_forall in Hu.
+    specialize (Hu u (proj2 (SOcwv.elements_in _ _) Hu')); cbn beta in Hu.
+    apply orb_true_iff in Hu; destruct Hu as [Hu | Hu].
+    { apply negb_true_iff in Hu; exfalso.
+      exact (Bool.eq_true_false_abs _ (proj2 (C.PackageSet.mem_spec _ _) Hr)
+               Hu). }
+    apply andb_true_iff in Hu; destruct Hu as [H1 H2].
+    split; [apply C.VSet.mem_spec | apply C.PackageSet.mem_spec]; assumption.
+  Qed.
+
+  Lemma coherentSb_spec : forall K I', coherentSb K I' = true ->
+      CoherentS K I'.
+  Proof.
+    intros K I' H; unfold coherentSb in H; apply andb_true_iff in H.
+    destruct H as [Hr H]; apply ceqb_iff in Hr; split; [exact Hr |].
+    intros x Hx; rewrite forallb_forall in H.
+    specialize (H x (proj2 (SOcw.elements_in _ _) Hx)).
+    apply orb_true_iff in H; destruct H as [H | H];
+      [left; apply deadb_spec; exact H | right].
+    apply andb_true_iff in H; destruct H as [H1 H2].
+    split; [apply C.PackageSet.mem_spec; exact H1 |].
+    apply meetsb_spec; exact H2.
+  Qed.
+
+  Lemma coherentCb_spec : forall K I', coherentCb K I' = true ->
+      CoherentC K I'.
+  Proof.
+    intros K I' H; unfold coherentCb in H.
+    apply andb_true_iff in H; destruct H as [H H3].
+    apply andb_true_iff in H; destruct H as [Hr H2].
+    apply ceqb_iff in Hr; split; [exact Hr | split].
+    - intro Hm; apply C.PackageSet.mem_spec in Hm.
+      rewrite Hm in H2; cbn [negb orb] in H2.
+      apply C.PackageSet.mem_spec; exact H2.
+    - intros x Hx Hx'; rewrite forallb_forall in H3.
+      specialize (H3 x (proj2 (SOcw.elements_in _ _) Hx)).
+      apply C.PackageSet.mem_spec in Hx'; rewrite Hx' in H3.
+      cbn [negb orb] in H3; apply orb_true_iff in H3.
+      destruct H3 as [H | H]; [left; apply meetsb_spec | right;
+        apply deadb_spec]; exact H.
+  Qed.
+
+  Lemma hypb_spec : forall x I', hypb x I' = true -> StructuralHyp x I'.
+  Proof.
+    intros x I' H; unfold hypb in H; apply andb_true_iff in H.
+    split; [apply coherentSb_spec | apply coherentCb_spec]; apply H.
+  Qed.
+
 End CarryVisibility.
 
 Module NatCarryVis := CarryVisibility Nat_as_OT Nat_as_OT.
@@ -2080,3 +2276,195 @@ Module CodecExamples.
       (R.coreResolution (R.Lifting.normalForm eI) eS ePi) = false.
   Proof. vm_compute; reflexivity. Qed.
 End CodecExamples.
+
+(* Examples, decided by membership booleans. *)
+Module Examples.
+  Module S := NatCarryVis.
+  Module Vis := S.Vis.
+  Module R := Vis.Reduction.
+  Module C := R.Reduced.
+  Module W := S.W.
+
+  Definition occ (n : nat) (q : nat * nat) (v : nat) : C.Package.t :=
+    (R.Name.Occurrence n q, v).
+  Definition itm (n v m : nat) (q : nat * nat) (u : nat) : C.Package.t :=
+    (R.Name.Intermediate n v m q, u).
+  Definition agr (n v m u : nat) : C.Package.t :=
+    (R.Name.Agreement n v m, u).
+
+  Definition nameEq (n m : R.Name.t) : bool :=
+    match R.Name.compare n m with Eq => true | _ => false end.
+
+  Definition coreOK (I' : C.Inst) (Sl : list C.Package.t) : bool :=
+    let SS := C.PackageSet.ofList Sl in
+    forallb (fun p => C.PackageSet.mem p (C.inst_real I')) Sl &&
+    C.PackageSet.mem (C.inst_root I') SS &&
+    forallb (fun '((p, (n, vs))) =>
+        negb (C.PackageSet.mem p SS) ||
+        existsb (fun q => nameEq n (fst q) && C.VSet.mem (snd q) vs) Sl)
+      (C.DependencyRel.elements (C.inst_deps I')) &&
+    forallb (fun p => forallb (fun q =>
+        negb (nameEq (fst p) (fst q)) || Nat.eqb (snd p) (snd q)) Sl) Sl.
+
+  (* W's resolution conditions; granularity is the identity. *)
+  Definition wOK (J : W.Inst) (Sl : list W.Package.t)
+      (Pl : list (W.Package.t * W.Package.t)) : bool :=
+    let SS := W.PackageSet.ofList Sl in
+    let P := W.ParentRel.ofList Pl in
+    forallb (fun p => W.PackageSet.mem p (W.inst_real J)) Sl &&
+    W.PackageSet.mem (W.inst_root J) SS &&
+    forallb (fun '((p, (n, vs))) =>
+        negb (W.PackageSet.mem p SS) ||
+        existsb (fun q => nameEq n (fst q) && W.VSet.mem (snd q) vs &&
+                          W.ParentRel.mem (q, p) P) Sl)
+      (W.Source.DependencyRel.elements (W.inst_deps J)) &&
+    forallb (fun '((c, p)) => forallb (fun '((c', p')) =>
+        negb (S.wpeqb p p' && nameEq (fst c) (fst c')) || S.wpeqb c c') Pl)
+      Pl &&
+    forallb (fun '((c, p)) =>
+        W.PackageSet.mem c SS && W.PackageSet.mem p SS) Pl &&
+    forallb (fun p =>
+        let X := W.PackageSet.elements (S.subW (W.inst_pub J) P p) in
+        forallb (fun a => forallb (fun b =>
+            negb (nameEq (fst a) (fst b)) || Nat.eqb (snd a) (snd b)) X) X)
+      Sl.
+
+  Definition sameW (J K : W.Inst) : bool :=
+    W.PackageSet.equal (W.inst_real J) (W.inst_real K) &&
+    W.Source.DependencyRel.equal (W.inst_deps J) (W.inst_deps K) &&
+    W.PublicDependencyRel.equal (W.inst_pub J) (W.inst_pub K) &&
+    S.wpeqb (W.inst_root J) (W.inst_root K).
+
+  Definition vsl (l : list nat) : Vis.VSet.t := Vis.VSet.ofList l.
+  Definition cvs (l : list nat) : C.VSet.t := C.VSet.ofList l.
+  Definition mkVis Rl Dl Pl r : Vis.Inst :=
+    Vis.MkInst (Vis.PackageSet.ofList Rl) (Vis.Source.DependencyRel.ofList Dl)
+      (Vis.PublicDependencyRel.ofList Pl) r.
+  Definition mkCore Rl Dl r : C.Inst :=
+    C.MkInst (C.PackageSet.ofList Rl) (C.DependencyRel.ofList Dl) r.
+
+  Definition encL (J : W.Inst) (Sl : list W.Package.t)
+      (Pl : list (W.Package.t * W.Package.t)) : C.PackageSet.t :=
+    S.encodeW J (W.PackageSet.ofList Sl) (W.ParentRel.ofList Pl).
+
+  Definition r0 : nat * nat := (0, 0).
+  Definition p0 : nat * nat := (1, 0).
+
+  (* (a) The reduction of a small instance with a private dependency: the
+     root (0,0) needs 1 at 0 and 2 at 1; (1,0) needs 2 at 0, privately.
+     The lift recognises all of it and carries nothing. *)
+  Definition aI : Vis.Inst :=
+    mkVis [(0, 0); (1, 0); (2, 0); (2, 1)]
+      [((0, 0), (1, vsl [0])); ((0, 0), (2, vsl [1]));
+       ((1, 0), (2, vsl [0]))] [] r0.
+  Definition aCore := R.reduce aI.
+  Definition aEnc :=
+    [occ 0 r0 0; occ 1 r0 0; occ 2 r0 1; occ 1 p0 0; occ 2 p0 0;
+     itm 0 0 1 r0 0; itm 0 0 2 r0 1; itm 1 0 2 p0 0;
+     agr 0 0 1 0; agr 0 0 2 1; agr 1 0 2 0].
+  Definition aW := [occ 0 r0 0; occ 1 r0 0; occ 2 r0 0; occ 2 r0 1].
+  Definition aWP := [(occ 1 r0 0, occ 0 r0 0); (occ 2 r0 1, occ 0 r0 0);
+                     (occ 2 r0 0, occ 1 r0 0)].
+  Example a_lift : sameW (S.lift r0 aCore) (S.embedW aI) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_hyp : S.hypb r0 aCore = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_w : wOK (S.lift r0 aCore) aW aWP = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_core : coreOK aCore aEnc = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_enc : C.PackageSet.equal (encL (S.lift r0 aCore) aW aWP)
+    (C.PackageSet.ofList aEnc) = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (i) The instance that motivated encoding only visible carried
+     packages: the root needs a carried name X at 1 or 2.  The lift
+     carries both versions and the root's edge.  W accepts both versions
+     with only one a child of the root; the encoding keeps the visible
+     one. *)
+  Definition xN := R.Name.Intermediate 5 5 5 (5, 5).
+  Definition i12 :=
+    mkCore [occ 0 r0 0; (xN, 1); (xN, 2)]
+      [(occ 0 r0 0, (xN, cvs [1; 2]))] (occ 0 r0 0).
+  Example i12_core1 : coreOK i12 [occ 0 r0 0; (xN, 1)] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example i12_core2 : coreOK i12 [occ 0 r0 0; (xN, 2)] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example i12_core12 : coreOK i12 [occ 0 r0 0; (xN, 1); (xN, 2)] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example i12_hypb : S.hypb r0 i12 = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example i12_w : wOK (S.lift r0 i12) [occ 0 r0 0; (xN, 1); (xN, 2)]
+    [((xN, 1), occ 0 r0 0)] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example i12_enc :
+    C.PackageSet.equal
+      (encL (S.lift r0 i12) [occ 0 r0 0; (xN, 1); (xN, 2)]
+         [((xN, 1), occ 0 r0 0)])
+      (C.PackageSet.ofList [occ 0 r0 0; (xN, 1)]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  Theorem i12_hyp : S.StructuralHyp r0 i12.
+  Proof. apply S.hypb_spec; vm_compute; reflexivity. Qed.
+
+  Theorem i12_correct :
+    S.Sound (S.lift r0 i12) i12 /\ S.Complete (S.lift r0 i12) i12.
+  Proof. exact (S.lift_correct _ _ i12_hyp). Qed.
+
+  Theorem i12_liftable : S.Liftable r0 i12.
+  Proof. exists (S.lift r0 i12); split; [reflexivity | exact i12_correct].
+  Qed.
+
+  (* (b) Only Occurrence names, and an edge the reduction never makes:
+     (1,10) seen from itself needs 2 at 20 seen from (1,10), directly.
+     Both packages are original, so the edge is between recognised
+     packages and is not carried; outside StructuralHyp. *)
+  Definition b1 : nat * nat := (1, 10).
+  Definition bCore :=
+    mkCore [occ 1 b1 10; occ 2 b1 20]
+      [(occ 1 b1 10, (R.Name.Occurrence 2 b1, cvs [20]))] (occ 1 b1 10).
+  Example b_hyp : S.hypb b1 bCore = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example b_core : coreOK bCore [occ 1 b1 10; occ 2 b1 20] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example b_core_root : coreOK bCore [occ 1 b1 10] = false.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (c) A synthetic name used as the reduction never does: an edge from
+     an Agreement package to a package that is not real.  The core has no
+     resolution.  The Agreement package is recognised, so the edge is not
+     carried; outside StructuralHyp. *)
+  Definition cI : Vis.Inst :=
+    mkVis [(0, 0); (1, 1)] [((0, 0), (1, vsl [1]))] [] r0.
+  Definition cCore : C.Inst :=
+    C.MkInst (C.inst_real (R.reduce cI))
+      (C.DependencyRel.add
+         (agr 0 0 1 1, (R.Name.Occurrence 9 r0, cvs [0]))
+         (C.inst_deps (R.reduce cI)))
+      (C.inst_root (R.reduce cI)).
+  Example c_hyp : S.hypb r0 cCore = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example c_core : coreOK cCore [occ 0 r0 0; itm 0 0 1 r0 1; occ 1 r0 1;
+                                 agr 0 0 1 1] = false.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (d) Carried structure reached from the root: i12 with X at 1 needing
+     another carried name Y at 3.  Inside StructuralHyp. *)
+  Definition yN := R.Name.Intermediate 6 6 6 (6, 6).
+  Definition dCore :=
+    mkCore [occ 0 r0 0; (xN, 1); (xN, 2); (yN, 3)]
+      [(occ 0 r0 0, (xN, cvs [1; 2])); ((xN, 1), (yN, cvs [3]))]
+      (occ 0 r0 0).
+  Example d_hyp : S.hypb r0 dCore = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example d_core : coreOK dCore [occ 0 r0 0; (xN, 1); (yN, 3)] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example d_core_no3 : coreOK dCore [occ 0 r0 0; (xN, 1)] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example d_w : wOK (S.lift r0 dCore) [occ 0 r0 0; (xN, 1); (yN, 3)]
+    [((xN, 1), occ 0 r0 0); ((yN, 3), (xN, 1))] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example d_w_no3 : wOK (S.lift r0 dCore) [occ 0 r0 0; (xN, 1)]
+    [((xN, 1), occ 0 r0 0)] = false.
+  Proof. vm_compute; reflexivity. Qed.
+End Examples.
