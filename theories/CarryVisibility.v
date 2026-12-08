@@ -45,16 +45,19 @@ Module CarryVisibility (N V : UsualOrderedType).
   Definition embPi (r : Package.t) (pi : ParentRel.t) : W.ParentRel.t :=
     SOr.map (fun '(c, p) => (embedPkg r c, embedPkg r p)) pi.
 
+  Definition embDeps (r : Package.t) (D : Source.DependencyRel.t) :
+      W.Source.DependencyRel.t :=
+    SOd.map (fun '(p, (m, vs)) =>
+               (embedPkg r p, (Name.Occurrence m r, embedVSW vs))) D.
+  Definition embPub (r : Package.t) (P : PublicDependencyRel.t) :
+      W.PublicDependencyRel.t :=
+    SOu.map (fun '(p, m) => (embedPkg r p, Name.Occurrence m r)) P.
+
   (* An instance of Visibility, read in W at its root's origin. *)
   Definition embedW (I : Inst) : W.Inst :=
     W.MkInst (embS (inst_root I) (inst_real I))
-      (SOd.map (fun '(p, (m, vs)) =>
-                  (embedPkg (inst_root I) p,
-                   (Name.Occurrence m (inst_root I), embedVSW vs)))
-         (inst_deps I))
-      (SOu.map (fun '(p, m) =>
-                  (embedPkg (inst_root I) p, Name.Occurrence m (inst_root I)))
-         (inst_pub I))
+      (embDeps (inst_root I) (inst_deps I))
+      (embPub (inst_root I) (inst_pub I))
       (embedPkg (inst_root I) (inst_root I)).
 
   (* The origin J's root names: for embedW I, I's root. *)
@@ -118,28 +121,74 @@ Module CarryVisibility (N V : UsualOrderedType).
   Module SOwc := SetOps W.Package C.Package W.PackageSet C.PackageSet.
   Module SOcw := SetOps C.Package W.Package C.PackageSet W.PackageSet.
 
-  (* The reduction's encode on the original part, and each carried
-     package as itself. *)
+  (* W's visible subgraph, as Visibility.sub computes it but with
+     equality decided by compare, so that it evaluates. *)
+  Definition wpeqb (a b : W.Package.t) : bool :=
+    match W.Package.compare a b with Eq => true | _ => false end.
+
+  Definition childrenW (pi : W.ParentRel.t) (p : W.Package.t) :
+      W.PackageSet.t :=
+    W.SOpp.filterMap (fun '(q, p') => if wpeqb p' p then Some q else None) pi.
+
+  Definition pubChildrenW (pub : W.PublicDependencyRel.t)
+      (pi : W.ParentRel.t) (p : W.Package.t) : W.PackageSet.t :=
+    W.SOpp.filterMap (fun '(q, p') =>
+        if wpeqb p' p
+        then if W.PublicDependencyRel.mem (p, fst q) pub then Some q else None
+        else None) pi.
+
+  Definition subStepW (pub : W.PublicDependencyRel.t) (pi : W.ParentRel.t)
+      (acc : W.PackageSet.t) : W.PackageSet.t :=
+    W.PackageSet.union acc (W.SOppp.unionMap (pubChildrenW pub pi) acc).
+
+  Fixpoint subIterW (pub : W.PublicDependencyRel.t) (pi : W.ParentRel.t)
+      (fuel : nat) (acc : W.PackageSet.t) : W.PackageSet.t :=
+    match fuel with
+    | O => acc
+    | Datatypes.S k => subIterW pub pi k (subStepW pub pi acc)
+    end.
+
+  Definition subW (pub : W.PublicDependencyRel.t) (pi : W.ParentRel.t)
+      (q : W.Package.t) : W.PackageSet.t :=
+    subIterW pub pi (W.PackageSet.cardinal (W.subUniverse pi q))
+      (W.PackageSet.add q (childrenW pi q)).
+
+  (* p is visible from J's root, by J's own publicity. *)
+  Definition visibleW (J : W.Inst) (pi : W.ParentRel.t) (p : W.Package.t) :
+      bool :=
+    W.PackageSet.mem p (subW (W.inst_pub J) pi (W.inst_root J)).
+
+  (* Each chosen carried package visible from the root, as itself: the
+     root's visible subgraph is where W, like the core, has one version
+     per name. *)
+  Definition carriedEnc (J : W.Inst) (S : W.PackageSet.t)
+      (pi : W.ParentRel.t) : C.PackageSet.t :=
+    SOwc.filterMap (fun p =>
+        if isOrig (rootOf J) (fst p) then None
+        else if visibleW J pi p then Some (toCore p) else None) S.
+
+  (* The reduction's encode on the original part, and the carried part. *)
   Definition encodeW (J : W.Inst) (S : W.PackageSet.t) (pi : W.ParentRel.t) :
       C.PackageSet.t :=
     C.PackageSet.union
       (coreResolution (unembed J) (origS (rootOf J) S)
          (origPi (rootOf J) pi))
-      (SOwc.filterMap (fun p =>
-          if isOrig (rootOf J) (fst p) then None else Some (toCore p)) S).
+      (carriedEnc J S pi).
 
-  (* A core name in the reduction's image of J's original part: an
-     Occurrence at one of its origins, or the Intermediate or Agreement
-     of one of its dependencies. *)
-  Definition recogName (J : W.Inst) (x : Name.t) : bool :=
+  (* A core name in the reduction's image of I0: an Occurrence at one of
+     its origins, or the Intermediate or Agreement of one of its
+     dependencies. *)
+  Definition recogI (I0 : Inst) (x : Name.t) : bool :=
     match x with
-    | Name.Occurrence _ q => PackageSet.mem q (origins (unembed J))
+    | Name.Occurrence _ q => PackageSet.mem q (origins I0)
     | Name.Intermediate n v m q =>
-        PackageSet.mem q (origins (unembed J)) &&
-        Lifting.carriesb (inst_deps (unembed J)) (n, v) m
-    | Name.Agreement n v m =>
-        Lifting.carriesb (inst_deps (unembed J)) (n, v) m
+        PackageSet.mem q (origins I0) &&
+        Lifting.carriesb (inst_deps I0) (n, v) m
+    | Name.Agreement n v m => Lifting.carriesb (inst_deps I0) (n, v) m
     end.
+
+  Definition recogName (J : W.Inst) (x : Name.t) : bool :=
+    recogI (unembed J) x.
 
   Module SOdw := SetOps W.Source.DependencyElt W.ParentElt
     W.Source.DependencyRel W.ParentRel.
@@ -285,7 +334,7 @@ Module CarryVisibility (N V : UsualOrderedType).
   Proof.
     intros [R D P r]; unfold unembed; rewrite rootOf_embedW.
     cbn [inst_root W.inst_real W.inst_deps W.inst_pub embedW inst_real
-      inst_deps inst_pub]; f_equal.
+      inst_deps inst_pub]; unfold embDeps, embPub; f_equal.
     - exact (origS_embS r R).
     - apply Source.DependencyRel.ext; intros [p [m vs]].
       rewrite SOwd.mem_filterMap; split.
@@ -313,12 +362,11 @@ Module CarryVisibility (N V : UsualOrderedType).
             reflexivity.
   Qed.
 
-  Lemma carried_embS : forall r S,
-      SOwc.filterMap (fun p =>
-          if isOrig r (fst p) then None else Some (toCore p)) (embS r S) =
-      C.PackageSet.empty.
+  Lemma carried_embS : forall I S pi,
+      carriedEnc (embedW I) (embS (inst_root I) S) pi = C.PackageSet.empty.
   Proof.
-    intros r S; apply C.PackageSet.ext; intro x.
+    intros I S pi; apply C.PackageSet.ext; intro x; unfold carriedEnc.
+    rewrite rootOf_embedW; set (r := inst_root I).
     rewrite SOwc.mem_filterMap; split; [| intro H;
       destruct (C.PackageSet.empty_spec H)].
     intros [y [Hy Hf]]; unfold embS in Hy; apply SOp.mem_map in Hy.
@@ -332,8 +380,8 @@ Module CarryVisibility (N V : UsualOrderedType).
       coreResolution I S pi.
   Proof.
     intros I S pi; unfold encodeW.
-    rewrite unembed_embedW, rootOf_embedW, origS_embS, origPi_embPi,
-      carried_embS.
+    rewrite carried_embS, unembed_embedW, rootOf_embedW, origS_embS,
+      origPi_embPi.
     apply C.PackageSet.ext; intro x; rewrite C.PackageSet.union_spec.
     split; [intros [H | H]; [exact H | destruct (C.PackageSet.empty_spec H)]
            | intro H; left; exact H].
@@ -553,7 +601,7 @@ Module CarryVisibility (N V : UsualOrderedType).
       C.PackageSet.In (x, u) (reduceReal I) ->
       recogName (embedW (Lifting.normalForm I)) x = true.
   Proof.
-    intros I x u H; unfold recogName; rewrite unembed_embedW,
+    intros I x u H; unfold recogName, recogI; rewrite unembed_embedW,
       origins_normal.
     apply mem_reduceReal in H.
     inversion H as [n v q HR Hq | n v m vs q u' HD Hq Hu | n v m vs u' HD Hu];
@@ -571,7 +619,8 @@ Module CarryVisibility (N V : UsualOrderedType).
     rewrite SOdw.mem_unionMap; split; [| intro H;
       destruct (W.ParentRel.empty_spec H)].
     intros [[p [y ws]] [Hd He]]; rewrite rootOf_embedW in He.
-    cbn [embedW W.inst_deps] in Hd; apply SOd.mem_map in Hd.
+    cbn [embedW W.inst_deps] in Hd; unfold embDeps in Hd.
+    apply SOd.mem_map in Hd.
     destruct Hd as [[p1 [m1 vs1]] [_ E]]; cbn beta iota in E.
     injection E as -> -> ->; cbn beta iota in He.
     unfold embedPkg in He; cbn [fst isOrig] in He.
@@ -604,6 +653,536 @@ Module CarryVisibility (N V : UsualOrderedType).
     split; [intros [H | H]; [exact H | destruct (W.ParentRel.empty_spec H)]
            | intro H; left; exact H].
   Qed.
+  (* Phase B.  First, what the codec reads, as membership. *)
+
+  Module WPF := UOTCompareFacts W.Package.
+
+  Lemma wpeqb_iff : forall a b, wpeqb a b = true <-> a = b.
+  Proof.
+    intros a b; unfold wpeqb.
+    destruct (W.Package.compare a b) eqn:E.
+    - split; [intros _ | reflexivity]; apply WPF.compare_eq_iff; exact E.
+    - split; [discriminate | intros <-].
+      discriminate (eq_trans (eq_sym E) (proj2 (WPF.compare_eq_iff a a)
+                                           eq_refl)).
+    - split; [discriminate | intros <-].
+      discriminate (eq_trans (eq_sym E) (proj2 (WPF.compare_eq_iff a a)
+                                           eq_refl)).
+  Qed.
+
+  Lemma childrenW_eq : forall pi p, childrenW pi p = W.children pi p.
+  Proof.
+    intros pi p; apply W.PackageSet.ext; intro q.
+    rewrite W.mem_children; unfold childrenW; rewrite W.SOpp.mem_filterMap.
+    split.
+    - intros [[q' p'] [He Hc]]; cbn beta iota in Hc.
+      destruct (wpeqb p' p) eqn:E; [| discriminate Hc].
+      apply wpeqb_iff in E; subst p'; injection Hc as <-; exact He.
+    - intro H; exists (q, p); split; [exact H |]; cbn beta iota.
+      rewrite (proj2 (wpeqb_iff p p) eq_refl); reflexivity.
+  Qed.
+
+  Lemma pubChildrenW_eq : forall pub pi p,
+      pubChildrenW pub pi p = W.pubChildren pub pi p.
+  Proof.
+    intros pub pi p; apply W.PackageSet.ext; intros [n v].
+    rewrite W.mem_pubChildren; unfold pubChildrenW.
+    rewrite W.SOpp.mem_filterMap; split.
+    - intros [[q' p'] [He Hc]]; cbn beta iota in Hc.
+      destruct (wpeqb p' p) eqn:E; [| discriminate Hc].
+      apply wpeqb_iff in E; subst p'.
+      destruct (W.PublicDependencyRel.mem (p, fst q') pub) eqn:Hm;
+        [| discriminate Hc].
+      injection Hc as ->; cbn [fst] in Hm.
+      split; [exact He | apply W.PublicDependencyRel.mem_spec; exact Hm].
+    - intros [He Hm]; exists ((n, v), p); split; [exact He |].
+      cbn beta iota; rewrite (proj2 (wpeqb_iff p p) eq_refl); cbn [fst].
+      apply W.PublicDependencyRel.mem_spec in Hm; rewrite Hm; reflexivity.
+  Qed.
+
+  Lemma subStepW_eq : forall pub pi acc,
+      subStepW pub pi acc = W.subStep pub pi acc.
+  Proof.
+    intros pub pi acc; unfold subStepW, W.subStep; f_equal.
+    apply W.PackageSet.ext; intro y; rewrite !W.SOppp.mem_unionMap.
+    split; intros [x [Hx Hy]]; exists x; split; try exact Hx;
+      [rewrite <- pubChildrenW_eq | rewrite pubChildrenW_eq]; exact Hy.
+  Qed.
+
+  Lemma subIterW_eq : forall pub pi fuel acc,
+      subIterW pub pi fuel acc = W.subIter pub pi fuel acc.
+  Proof.
+    intros pub pi fuel; induction fuel as [| k IH]; intro acc;
+      [reflexivity |].
+    cbn [subIterW W.subIter]; rewrite subStepW_eq; apply IH.
+  Qed.
+
+  Lemma visibleW_iff : forall J pi p,
+      visibleW J pi p = true <->
+      W.InSub (W.inst_pub J) pi (W.inst_root J) p.
+  Proof.
+    intros J pi p; unfold visibleW, subW.
+    rewrite W.PackageSet.mem_spec, childrenW_eq, subIterW_eq, <- W.mem_sub.
+    reflexivity.
+  Qed.
+
+  Lemma embedPkg_inj : forall r p p', embedPkg r p = embedPkg r p' -> p = p'.
+  Proof.
+    intros r p p' E.
+    assert (H := f_equal (unembedPkg r) E).
+    rewrite !unembedPkg_embed in H; injection H as ->; reflexivity.
+  Qed.
+
+  Lemma unembedPkg_orig : forall r p p0,
+      unembedPkg r p = Some p0 -> isOrig r (fst p) = true.
+  Proof.
+    intros r p p0 H; apply unembedPkg_some in H; subst p.
+    unfold embedPkg; cbn [fst isOrig]; apply PackageEqb.eqb_refl.
+  Qed.
+
+  Lemma isOrig_embed : forall r p, isOrig r (fst (embedPkg r p)) = true.
+  Proof.
+    intros r p; unfold embedPkg; cbn [fst isOrig]; apply PackageEqb.eqb_refl.
+  Qed.
+
+  Lemma isOrig_inv : forall r p,
+      isOrig r (fst p) = true -> exists p0, p = embedPkg r p0.
+  Proof.
+    intros r [[n q | n v m q | n v m] u] H; cbn [fst isOrig] in H;
+      try discriminate H.
+    apply PackageEqb.eqb_true_iff in H; subst q.
+    exists (n, u); reflexivity.
+  Qed.
+
+  Lemma mem_unembed_real : forall J p0,
+      PackageSet.In p0 (inst_real (unembed J)) <->
+      W.PackageSet.In (embedPkg (rootOf J) p0) (W.inst_real J).
+  Proof.
+    intros J p0; unfold unembed; cbn [inst_real].
+    rewrite SOwp.mem_filterMap; split.
+    - intros [y [Hy Hu]]; apply unembedPkg_some in Hu; subst y; exact Hy.
+    - intro H; exists (embedPkg (rootOf J) p0); split;
+        [exact H | apply unembedPkg_embed].
+  Qed.
+
+  Lemma mem_unembed_deps : forall J p0 m vs,
+      Source.DependencyRel.In (p0, (m, vs)) (inst_deps (unembed J)) <->
+      exists ws, W.Source.DependencyRel.In
+        (embedPkg (rootOf J) p0, (Name.Occurrence m (rootOf J), ws))
+        (W.inst_deps J) /\ vs = unembedVS ws.
+  Proof.
+    intros J p0 m vs; unfold unembed; cbn [inst_deps].
+    rewrite SOwd.mem_filterMap; split.
+    - intros [[p [y ws]] [Hd Hf]]; cbn beta iota in Hf.
+      destruct (unembedPkg (rootOf J) p) as [p1 |] eqn:Ep;
+        [| discriminate Hf].
+      destruct y as [m' q | n' v' m'' q | n' v' m'']; try discriminate Hf.
+      destruct (PackageEqb.eqb q (rootOf J)) eqn:Eq; [| discriminate Hf].
+      apply PackageEqb.eqb_true_iff in Eq; subst q.
+      injection Hf as -> -> <-; apply unembedPkg_some in Ep; subst p.
+      exists ws; auto.
+    - intros [ws [Hd ->]].
+      exists (embedPkg (rootOf J) p0, (Name.Occurrence m (rootOf J), ws)).
+      split; [exact Hd |]; cbn beta iota.
+      rewrite unembedPkg_embed, PackageEqb.eqb_refl; reflexivity.
+  Qed.
+
+  Lemma mem_unembed_pub : forall J p0 m,
+      PublicDependencyRel.In (p0, m) (inst_pub (unembed J)) <->
+      W.PublicDependencyRel.In
+        (embedPkg (rootOf J) p0, Name.Occurrence m (rootOf J))
+        (W.inst_pub J).
+  Proof.
+    intros J p0 m; unfold unembed; cbn [inst_pub].
+    rewrite SOwu.mem_filterMap; split.
+    - intros [[p y] [Hd Hf]]; cbn beta iota in Hf.
+      destruct (unembedPkg (rootOf J) p) as [p1 |] eqn:Ep;
+        [| discriminate Hf].
+      destruct y as [m' q | n' v' m'' q | n' v' m'']; try discriminate Hf.
+      destruct (PackageEqb.eqb q (rootOf J)) eqn:Eq; [| discriminate Hf].
+      apply PackageEqb.eqb_true_iff in Eq; subst q.
+      injection Hf as -> ->; apply unembedPkg_some in Ep; subst p.
+      exact Hd.
+    - intro Hd; exists (embedPkg (rootOf J) p0, Name.Occurrence m (rootOf J)).
+      split; [exact Hd |]; cbn beta iota.
+      rewrite unembedPkg_embed, PackageEqb.eqb_refl; reflexivity.
+  Qed.
+
+  Lemma mem_origS : forall r S p0,
+      PackageSet.In p0 (origS r S) <-> W.PackageSet.In (embedPkg r p0) S.
+  Proof.
+    intros r S p0; unfold origS; rewrite SOwp.mem_filterMap; split.
+    - intros [y [Hy Hu]]; apply unembedPkg_some in Hu; subst y; exact Hy.
+    - intro H; exists (embedPkg r p0); split;
+        [exact H | apply unembedPkg_embed].
+  Qed.
+
+  Lemma mem_origPi : forall r pi c0 p0,
+      ParentRel.In (c0, p0) (origPi r pi) <->
+      W.ParentRel.In (embedPkg r c0, embedPkg r p0) pi.
+  Proof.
+    intros r pi c0 p0; unfold origPi; rewrite SOwr.mem_filterMap; split.
+    - intros [[c p] [Hy Hu]]; cbn beta iota in Hu.
+      destruct (unembedPkg r c) as [c1 |] eqn:Ec; [| discriminate Hu].
+      destruct (unembedPkg r p) as [p1 |] eqn:Ep; [| discriminate Hu].
+      injection Hu as -> ->; apply unembedPkg_some in Ec, Ep; subst c p.
+      exact Hy.
+    - intro H; exists (embedPkg r c0, embedPkg r p0); split; [exact H |].
+      cbn beta iota; rewrite !unembedPkg_embed; reflexivity.
+  Qed.
+
+  Lemma mem_embS' : forall r S y,
+      W.PackageSet.In y (embS r S) <->
+      exists p0, PackageSet.In p0 S /\ y = embedPkg r p0.
+  Proof. intros r S y; unfold embS; apply SOp.mem_map. Qed.
+
+  Lemma mem_embPi : forall r pi e,
+      W.ParentRel.In e (embPi r pi) <->
+      exists c0 p0, ParentRel.In (c0, p0) pi /\
+        e = (embedPkg r c0, embedPkg r p0).
+  Proof.
+    intros r pi e; unfold embPi; rewrite SOr.mem_map; split.
+    - intros [[c0 p0] [H ->]]; exists c0, p0; auto.
+    - intros (c0 & p0 & H & ->); exists (c0, p0); auto.
+  Qed.
+
+  Lemma carriesb_iff' : forall D p m,
+      Lifting.carriesb D p m = true <->
+      exists vs, Source.DependencyRel.In (p, (m, vs)) D.
+  Proof.
+    intros D p m; unfold Lifting.carriesb.
+    rewrite Source.DependencyRel.exists_spec'; split.
+    - intros [[p' [m' vs]] [Hin Hb]]; cbn beta iota in Hb.
+      rewrite Bool.andb_true_iff, PackageEqb.eqb_true_iff,
+        Lifting.NEqb.eqb_true_iff in Hb.
+      destruct Hb as [-> ->]; exists vs; exact Hin.
+    - intros [vs H]; exists (p, (m, vs)); split; [exact H |].
+      cbn beta iota; rewrite PackageEqb.eqb_refl, Lifting.NEqb.eqb_refl;
+        reflexivity.
+  Qed.
+
+  Lemma recogI_root : forall I0 n,
+      recogI I0 (Name.Occurrence n (inst_root I0)) = true.
+  Proof.
+    intros I0 n; cbn [recogI]; apply PackageSet.mem_spec, mem_origins.
+    left; reflexivity.
+  Qed.
+
+  Lemma recog_orig : forall J x,
+      isOrig (rootOf J) x = true -> recogName J x = true.
+  Proof.
+    intros J [n q | n v m q | n v m] H; cbn [isOrig] in H;
+      try discriminate H.
+    apply PackageEqb.eqb_true_iff in H; subst q.
+    exact (recogI_root (unembed J) n).
+  Qed.
+
+  Lemma recogI_orig : forall I0 x,
+      isOrig (inst_root I0) x = true -> recogI I0 x = true.
+  Proof.
+    intros I0 [n q | n v m q | n v m] H; cbn [isOrig] in H;
+      try discriminate H.
+    apply PackageEqb.eqb_true_iff in H; subst q; apply recogI_root.
+  Qed.
+
+  Lemma coreRes_recog : forall I0 S pi o u,
+      C.PackageSet.In (o, u) (coreResolution I0 S pi) -> recogI I0 o = true.
+  Proof.
+    intros I0 S pi o u H; apply mem_coreResolution in H.
+    inversion H as [n v q _ Hq _ _ | n v m vs q u' HD Hq _ _ _ _ _
+                   | n v m vs u' HD _ _ _]; subst; cbn [recogI].
+    - apply PackageSet.mem_spec; exact Hq.
+    - apply andb_true_iff; split; [apply PackageSet.mem_spec; exact Hq |].
+      apply carriesb_iff'; exists vs; exact HD.
+    - apply carriesb_iff'; exists vs; exact HD.
+  Qed.
+
+  Lemma reduceReal_recog : forall I0 o u,
+      C.PackageSet.In (o, u) (reduceReal I0) -> recogI I0 o = true.
+  Proof.
+    intros I0 o u H; apply mem_reduceReal in H.
+    inversion H as [n v q _ Hq | n v m vs q u' HD Hq _ | n v m vs u' HD _];
+      subst; cbn [recogI].
+    - apply PackageSet.mem_spec; exact Hq.
+    - apply andb_true_iff; split; [apply PackageSet.mem_spec; exact Hq |].
+      apply carriesb_iff'; exists vs; exact HD.
+    - apply carriesb_iff'; exists vs; exact HD.
+  Qed.
+
+  Lemma reduceDeps_recog : forall I0 x o ws,
+      C.DependencyRel.In (x, (o, ws)) (reduceDeps I0) ->
+      recogI I0 (fst x) = true /\ recogI I0 o = true.
+  Proof.
+    intros I0 x o ws H; apply mem_reduceDeps in H.
+    inversion H as [n v q HR Hq Hp _ | n v m vs q HD Hq _
+                   | n v m vs q u HD Hq _ _ | n v m vs q u HD Hq _ _];
+      subst; cbn [fst recogI];
+      repeat rewrite andb_true_iff; repeat split;
+      try (apply PackageSet.mem_spec; exact Hq);
+      try (apply carriesb_iff'; exists vs; exact HD).
+    apply PackageSet.mem_spec, mem_origins; right; split; assumption.
+  Qed.
+
+  (* J's resolution, cut to its original part, is one of unembed J. *)
+
+  Lemma inSub_embed : forall J pi p0 x0,
+      InSub (inst_pub (unembed J)) (origPi (rootOf J) pi) p0 x0 ->
+      W.InSub (W.inst_pub J) pi (embedPkg (rootOf J) p0)
+        (embedPkg (rootOf J) x0).
+  Proof.
+    intros J pi p0 x0 H.
+    induction H as [| n v He | q n v _ IH He Hm]; [apply W.Self | |].
+    - apply mem_origPi in He; apply (W.Children _ _ _ _ _ He).
+    - apply mem_origPi in He; apply mem_unembed_pub in Hm.
+      exact (W.PublicPropagation _ _ _ _ _ _ IH He Hm).
+  Qed.
+
+  Definition RootShape (J : W.Inst) : Prop :=
+    W.inst_root J = embedPkg (rootOf J) (rootOf J).
+
+  Lemma orig_res : forall J S pi, RootShape J ->
+      W.IsResolution J S pi ->
+      IsResolution (unembed J) (origS (rootOf J) S) (origPi (rootOf J) pi).
+  Proof.
+    intros J S pi Hr [Hconc Hvv].
+    destruct Hconc as [Hsub Hroot Hpc Hpif Hvg Hps].
+    cbn [W.Concurrent.inst_real W.Concurrent.inst_deps W.Concurrent.inst_gran
+      W.Concurrent.inst_root] in *.
+    constructor; [constructor |];
+      cbn [Vis.Concurrent.inst_real Vis.Concurrent.inst_deps
+        Vis.Concurrent.inst_gran Vis.Concurrent.inst_root].
+    - intros p0 Hp; apply mem_origS in Hp; apply mem_unembed_real.
+      exact (Hsub _ Hp).
+    - apply mem_origS; change (inst_root (unembed J)) with (rootOf J).
+      rewrite <- Hr; exact Hroot.
+    - intros p0 Hp m vs Hd; apply mem_origS in Hp.
+      apply mem_unembed_deps in Hd; destruct Hd as [ws [Hd ->]].
+      destruct (Hpc _ Hp _ _ Hd) as [u [Hu [HuS Hpi]]].
+      exists u; split; [apply mem_unembedVS; exact Hu |].
+      split; [apply mem_origS; exact HuS | apply mem_origPi; exact Hpi].
+    - intros n v v' p0 H1 H2; apply mem_origPi in H1, H2.
+      exact (Hpif _ _ _ _ H1 H2).
+    - intros n v v' _ _ E; exact E.
+    - intros c0 p0 H; apply mem_origPi in H.
+      destruct (Hps _ _ H) as [H1 H2].
+      split; apply mem_origS; assumption.
+    - intros p0 Hp n v v' H1 H2; apply mem_origS in Hp.
+      apply inSub_embed in H1, H2.
+      exact (Hvv _ Hp (Name.Occurrence n (rootOf J)) v v' H1 H2).
+  Qed.
+
+  (* The core instance a J of the right shape stands for: the reduction
+     of its original part, and its carried packages and edges as
+     themselves. *)
+
+  Module SOwcd := SetOps W.Source.DependencyElt C.DependencyElt
+    W.Source.DependencyRel C.DependencyRel.
+  Module SOwcv := SetOps V V W.VSet C.VSet.
+  Module SOcwv := SetOps V V C.VSet W.VSet.
+  Definition toCVS (ws : W.VSet.t) : C.VSet.t := SOwcv.map (fun v => v) ws.
+  Definition toWVS (ws : C.VSet.t) : W.VSet.t := SOcwv.map (fun v => v) ws.
+
+  Lemma mem_toCVS : forall ws v, C.VSet.In v (toCVS ws) <-> W.VSet.In v ws.
+  Proof.
+    intros ws v; unfold toCVS; rewrite SOwcv.mem_map.
+    split; [intros [u [Hu ->]]; exact Hu | intro H; exists v; auto].
+  Qed.
+
+  Lemma mem_toWVS : forall ws v, W.VSet.In v (toWVS ws) <-> C.VSet.In v ws.
+  Proof.
+    intros ws v; unfold toWVS; rewrite SOcwv.mem_map.
+    split; [intros [u [Hu ->]]; exact Hu | intro H; exists v; auto].
+  Qed.
+
+  Lemma toCVS_toWVS : forall ws, toCVS (toWVS ws) = ws.
+  Proof.
+    intro ws; apply C.VSet.ext; intro v.
+    rewrite mem_toCVS, mem_toWVS; reflexivity.
+  Qed.
+
+  Definition carriedRealC (J : W.Inst) : C.PackageSet.t :=
+    SOwc.filterMap (fun p =>
+        if isOrig (rootOf J) (fst p) then None else Some (toCore p))
+      (W.inst_real J).
+
+  Definition carriedDepsC (J : W.Inst) : C.DependencyRel.t :=
+    SOwcd.filterMap (fun '(p, (y, ws)) =>
+        if isOrig (rootOf J) (fst p) && isOrig (rootOf J) y then None
+        else Some (toCore p, (y, toCVS ws)))
+      (W.inst_deps J).
+
+  Definition coreImage (J : W.Inst) : C.Inst :=
+    C.MkInst
+      (C.PackageSet.union (reduceReal (unembed J)) (carriedRealC J))
+      (C.DependencyRel.union (reduceDeps (unembed J)) (carriedDepsC J))
+      (toCore (W.inst_root J)).
+
+  (* Carried packages have names the original part does not recognise;
+     a carried edge goes to such a name, is public, and leaves either such
+     a name or, when the original part has the root as sole origin, an
+     original package. *)
+  Record Shape (J : W.Inst) : Prop :=
+    { shape_root : RootShape J
+    ; shape_real : forall p, W.PackageSet.In p (W.inst_real J) ->
+        isOrig (rootOf J) (fst p) = false -> recogName J (fst p) = false
+    ; shape_deps : forall p y ws,
+        W.Source.DependencyRel.In (p, (y, ws)) (W.inst_deps J) ->
+        isOrig (rootOf J) (fst p) && isOrig (rootOf J) y = false ->
+        recogName J y = false /\
+        (if isOrig (rootOf J) (fst p)
+         then Lifting.soleOriginb (unembed J) = true
+         else recogName J (fst p) = false) /\
+        W.PublicDependencyRel.In (p, y) (W.inst_pub J) }.
+
+  Lemma mem_carriedRealC : forall J x,
+      C.PackageSet.In x (carriedRealC J) <->
+      W.PackageSet.In (fromCore x) (W.inst_real J) /\
+      isOrig (rootOf J) (fst x) = false.
+  Proof.
+    intros J x; unfold carriedRealC; rewrite SOwc.mem_filterMap; split.
+    - intros [p [Hp Hf]].
+      destruct (isOrig (rootOf J) (fst p)) eqn:E; [discriminate Hf |].
+      injection Hf as <-; auto.
+    - intros [Hp E]; exists (fromCore x); split; [exact Hp |].
+      change (fst (fromCore x)) with (fst x); rewrite E; reflexivity.
+  Qed.
+
+  Lemma mem_carriedDepsC : forall J x o ws,
+      C.DependencyRel.In (x, (o, ws)) (carriedDepsC J) <->
+      exists ws', W.Source.DependencyRel.In (fromCore x, (o, ws'))
+                    (W.inst_deps J) /\
+        isOrig (rootOf J) (fst x) && isOrig (rootOf J) o = false /\
+        ws = toCVS ws'.
+  Proof.
+    intros J x o ws; unfold carriedDepsC; rewrite SOwcd.mem_filterMap; split.
+    - intros [[p [y ws']] [Hd Hf]]; cbn beta iota in Hf.
+      destruct (isOrig (rootOf J) (fst p) && isOrig (rootOf J) y) eqn:E;
+        [discriminate Hf |].
+      injection Hf as <- <- <-; exists ws'; auto.
+    - intros [ws' [Hd [E ->]]]; exists (fromCore x, (o, ws')).
+      split; [exact Hd |]; cbn beta iota.
+      change (fst (fromCore x)) with (fst x); rewrite E; reflexivity.
+  Qed.
+
+  Lemma mem_carriedEnc : forall J S pi x,
+      C.PackageSet.In x (carriedEnc J S pi) <->
+      W.PackageSet.In (fromCore x) S /\ isOrig (rootOf J) (fst x) = false /\
+      W.InSub (W.inst_pub J) pi (W.inst_root J) (fromCore x).
+  Proof.
+    intros J S pi x; unfold carriedEnc; rewrite SOwc.mem_filterMap; split.
+    - intros [p [Hp Hf]].
+      destruct (isOrig (rootOf J) (fst p)) eqn:E; [discriminate Hf |].
+      destruct (visibleW J pi p) eqn:Hv; [| discriminate Hf].
+      injection Hf as <-; apply visibleW_iff in Hv; auto.
+    - intros [Hp [E Hv]]; exists (fromCore x); split; [exact Hp |].
+      change (fst (fromCore x)) with (fst x); rewrite E.
+      apply visibleW_iff in Hv; rewrite Hv; reflexivity.
+  Qed.
+
+  Lemma shape_real' : forall J o u, Shape J ->
+      W.PackageSet.In (fromCore (o, u)) (W.inst_real J) ->
+      isOrig (rootOf J) o = false -> recogI (unembed J) o = false.
+  Proof. intros J o u Sh H E; exact (shape_real _ Sh _ H E). Qed.
+
+  Lemma real_split : forall J x, Shape J ->
+      C.PackageSet.In x (C.inst_real (coreImage J)) ->
+      recogName J (fst x) = true ->
+      C.PackageSet.In x (reduceReal (unembed J)).
+  Proof.
+    intros J x Sh H Hr; cbn [coreImage C.inst_real] in H.
+    apply C.PackageSet.union_spec in H; destruct H as [H | H]; [exact H |].
+    apply mem_carriedRealC in H; destruct H as [Hp E]; destruct x as [o u].
+    unfold recogName in Hr; cbn [fst] in Hr.
+    rewrite (shape_real' _ _ _ Sh Hp E) in Hr.
+    discriminate Hr.
+  Qed.
+
+  Theorem carry_sound : forall J, Shape J -> Sound J (coreImage J).
+  Proof.
+    intros J Sh S pi Hres.
+    pose proof (shape_root _ Sh) as Hr; unfold RootShape in Hr.
+    assert (H0 := orig_res J S pi Hr Hres).
+    destruct (visibility_completeness _ _ _ H0)
+      as [Hsub0 Hroot0 Hdc0 Hvu0].
+    cbn [C.inst_real C.inst_deps C.inst_root reduce] in *.
+    destruct Hres as [Hconc Hvv].
+    destruct Hconc as [Wsub Wroot Wpc Wpif Wvg Wps].
+    cbn [W.Concurrent.inst_real W.Concurrent.inst_deps W.Concurrent.inst_gran
+      W.Concurrent.inst_root] in *.
+    constructor; cbn [coreImage C.inst_real C.inst_deps C.inst_root].
+    - intros x Hx; apply C.PackageSet.union_spec in Hx.
+      apply C.PackageSet.union_spec.
+      destruct Hx as [Hx | Hx]; [left; exact (Hsub0 _ Hx) | right].
+      apply mem_carriedEnc in Hx; destruct Hx as [Hp [E _]].
+      apply mem_carriedRealC; split; [exact (Wsub _ Hp) | exact E].
+    - apply C.PackageSet.union_spec; left.
+      unfold toCore; rewrite Hr; exact Hroot0.
+    - intros x Hx o ws Hd.
+      apply C.DependencyRel.union_spec in Hd.
+      apply C.PackageSet.union_spec in Hx; destruct Hx as [Hx | Hx].
+      + destruct Hd as [Hd | Hd].
+        * destruct (Hdc0 _ Hx _ _ Hd) as [u [Hu HuS]].
+          exists u; split; [exact Hu |].
+          apply C.PackageSet.union_spec; left; exact HuS.
+        * apply mem_carriedDepsC in Hd; destruct Hd as [ws' [Hd [E ->]]].
+          destruct (shape_deps _ Sh _ _ _ Hd E) as [Hy [Hsrc Hpub]].
+          destruct x as [xn xu].
+          assert (Hrx := coreRes_recog _ _ _ _ _ Hx).
+          destruct (isOrig (rootOf J) (fst (fromCore (xn, xu)))) eqn:Ex;
+            [| change (fst (fromCore (xn, xu))) with xn in Hsrc;
+               unfold recogName in Hsrc; rewrite Hrx in Hsrc;
+               discriminate Hsrc].
+          destruct (isOrig_inv _ _ Ex) as [[n v] Ep].
+          unfold fromCore, embedPkg in Ep; cbn [fst snd] in Ep.
+          rewrite Ep in Hx.
+          apply mem_coreResolution in Hx.
+          inversion Hx as [n1 v1 q HS Hq Ho Hins E1 | |]; subst.
+          apply mem_origS in HS.
+          apply inSub_embed in Hins; rewrite <- Hr in Hins.
+          unfold fromCore in Hd, Hpub; rewrite Ep in Hd, Hpub.
+          change (Name.Occurrence n (rootOf J), v) with
+            (embedPkg (rootOf J) (n, v)) in Hd, Hpub.
+          destruct (Wpc _ HS _ _ Hd) as [u [Hu [HuS Hpi]]].
+          exists u; split; [apply mem_toCVS; exact Hu |].
+          apply C.PackageSet.union_spec; right; apply mem_carriedEnc.
+          split; [exact HuS |].
+          split; [cbn [fst]; destruct (isOrig (rootOf J) o) eqn:Ey;
+                  [| reflexivity];
+                  rewrite (recog_orig _ _ Ey) in Hy; discriminate Hy |].
+          exact (W.PublicPropagation _ _ _ _ _ _ Hins Hpi Hpub).
+      + apply mem_carriedEnc in Hx; destruct Hx as [Hp [E Hv]].
+        destruct Hd as [Hd | Hd].
+        * destruct (reduceDeps_recog _ _ _ _ Hd) as [Hrx _].
+          destruct x as [xo xu]; cbn [fst] in Hrx.
+          rewrite (shape_real' _ _ _ Sh (Wsub _ Hp) E) in Hrx.
+          discriminate Hrx.
+        * apply mem_carriedDepsC in Hd; destruct Hd as [ws' [Hd [E' ->]]].
+          destruct (shape_deps _ Sh _ _ _ Hd E') as [Hy [_ Hpub]].
+          destruct (Wpc _ Hp _ _ Hd) as [u [Hu [HuS Hpi]]].
+          exists u; split; [apply mem_toCVS; exact Hu |].
+          apply C.PackageSet.union_spec; right; apply mem_carriedEnc.
+          split; [exact HuS |].
+          split; [cbn [fst]; destruct (isOrig (rootOf J) o) eqn:Ey;
+                  [| reflexivity];
+                  rewrite (recog_orig _ _ Ey) in Hy; discriminate Hy |].
+          exact (W.PublicPropagation _ _ _ _ _ _ Hv Hpi Hpub).
+    - intros o u1 u2 H1 H2.
+      apply C.PackageSet.union_spec in H1, H2.
+      destruct H1 as [H1 | H1]; destruct H2 as [H2 | H2].
+      + exact (Hvu0 _ _ _ H1 H2).
+      + exfalso; assert (Hrx := coreRes_recog _ _ _ _ _ H1).
+        apply mem_carriedEnc in H2; destruct H2 as [Hp [E _]].
+        rewrite (shape_real' _ _ _ Sh (Wsub _ Hp) E) in Hrx.
+        discriminate Hrx.
+      + exfalso; assert (Hrx := coreRes_recog _ _ _ _ _ H2).
+        apply mem_carriedEnc in H1; destruct H1 as [Hp [E _]].
+        rewrite (shape_real' _ _ _ Sh (Wsub _ Hp) E) in Hrx.
+        discriminate Hrx.
+      + apply mem_carriedEnc in H1, H2.
+        destruct H1 as [_ [_ H1]]; destruct H2 as [_ [_ H2]].
+        exact (Hvv _ Wroot o u1 u2 H1 H2).
+  Qed.
+
 End CarryVisibility.
 
 Module NatCarryVis := CarryVisibility Nat_as_OT Nat_as_OT.
