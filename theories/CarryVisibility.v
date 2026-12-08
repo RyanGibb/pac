@@ -2883,4 +2883,62 @@ Module Pair.
     intros J [Hc Hs]; destruct (px_forces J Hc) as (Sw & pi & H & Hn).
     exact (Hn (py_forbids J Hs _ _ H)).
   Qed.
+  (* gCore: the root needs carried X at 1, and (X,1) needs the original
+     (7,0).  No instance of W is sound and complete for it: the original
+     part shows (7,0) to the root only through an Agreement package, and
+     the core instance has none, while a carried package's edge into an
+     original name is not seen by the reduction's encode. *)
+  Definition s1 := [occ 0 r0 0; (xN, 1); occ 7 r0 0].
+
+  Lemma g_noAgr : forall n v m u,
+      ~ C.PackageSet.In (R.Name.Agreement n v m, u) (C.PackageSet.ofList s1).
+  Proof.
+    intros n v m u H; apply C.PackageSet.mem_ofList in H.
+    destruct H as [H | [H | [H | []]]]; discriminate H.
+  Qed.
+
+  Theorem g_not_liftable : ~ S.Liftable r0 gCore.
+  Proof.
+    intros [J [Hr [Hs Hc]]].
+    assert (H1 : C.IsResolution gCore (C.PackageSet.ofList s1))
+      by (apply coreOK_spec; vm_compute; reflexivity).
+    assert (HE := Hs _ _ (Hc _ H1)).
+    assert (Hro : S.rootOf J = r0) by (unfold S.rootOf; rewrite Hr;
+                                        reflexivity).
+    assert (H0 : C.PackageSet.In (occ 0 r0 0)
+                   (S.encodeW J (fst (S.decodeW J (C.PackageSet.ofList s1)))
+                      (snd (S.decodeW J (C.PackageSet.ofList s1)))))
+      by exact (C.res_root_mem _ _ HE).
+    destruct (step _ _ _ xN (cvs [1]) HE H0 ltac:(vm_compute; reflexivity))
+      as [u [Hu Hx]].
+    apply C.VSet.mem_ofList in Hu; destruct Hu as [<- | []].
+    destruct (step _ _ (xN, 1) (R.Name.Occurrence 7 r0) (cvs [0]) HE Hx
+                ltac:(vm_compute; reflexivity)) as [w [Hw H7]].
+    apply C.VSet.mem_ofList in Hw; destruct Hw as [<- | []].
+    unfold S.encodeW in H7; apply C.PackageSet.union_spec in H7.
+    destruct H7 as [H7 | H7].
+    - rewrite Hro in H7; apply R.mem_coreResolution in H7.
+      inversion H7 as [n v q HS Hq Ho Hins E | |]; subst.
+      assert (Hno : forall c p, ~ Vis.ParentRel.In (c, p)
+                (S.origPi r0 (snd (S.decodeW J (C.PackageSet.ofList s1))))).
+      { intros [c1 c2] [p1 p2] He; apply S.mem_origPi in He.
+        unfold S.decodeW in He; cbn [snd] in He; rewrite Hro in He.
+        apply W.ParentRel.union_spec in He; destruct He as [He | He].
+        - apply S.mem_embPi in He; destruct He as (c0 & q0 & He & E2).
+          assert (Ec := f_equal fst E2); assert (Eq := f_equal snd E2).
+          cbn [fst snd] in Ec, Eq.
+          apply S.embedPkg_inj in Ec, Eq; subst c0 q0.
+          apply R.mem_parents in He; destruct He as (_ & _ & _ & _ & Ha).
+          exact (g_noAgr _ _ _ _ Ha).
+        - apply S.mem_carriedParents in He.
+          destruct He as (_ & _ & E2 & _); cbn [fst] in E2.
+          rewrite Hro, !S.isOrig_embed in E2; discriminate E2. }
+      inversion Hins; subst;
+        solve [exact (Hno _ _ ltac:(eassumption)) | unfold r0 in *;
+                                                    congruence].
+    - apply S.mem_carriedEnc in H7; destruct H7 as [_ [E _]].
+      rewrite Hro in E; cbn [fst S.isOrig] in E.
+      rewrite R.PackageEqb.eqb_refl in E; discriminate E.
+  Qed.
+
 End Pair.
