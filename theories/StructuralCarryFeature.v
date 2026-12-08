@@ -1229,3 +1229,135 @@ Module Examples.
     = true.
   Proof. reflexivity. Qed.
 End Examples.
+
+(* Why StructuralHyp cannot be True, and an instance on each side of it. *)
+Module Liftability.
+  Import Examples.
+  Module AsL := NatCarry.AsCarryingLift.
+
+  Lemma nameEq_iff : forall n m, nameEq n m = true <-> n = m.
+  Proof.
+    intros n m; unfold nameEq; rewrite <- R.Name.compare_eq_iff.
+    destruct (R.Name.compare n m); split; congruence.
+  Qed.
+
+  Lemma coreOK_spec : forall I' l,
+      coreOK I' l = true <-> C.IsResolution I' (C.PackageSet.ofList l).
+  Proof.
+    intros [R' D' r] l; unfold coreOK; cbv zeta.
+    cbn [C.inst_real C.inst_deps C.inst_root].
+    rewrite !andb_true_iff, !forallb_forall; split.
+    - intros [[[Hs Hr] Hd] Hu]; constructor;
+        cbn [C.inst_real C.inst_deps C.inst_root].
+      + intros p Hp; apply C.PackageSet.mem_ofList in Hp.
+        apply C.PackageSet.mem_spec; exact (Hs p Hp).
+      + apply C.PackageSet.mem_spec; exact Hr.
+      + intros p Hp n ws He; apply R.Lifting.SOdf.elements_in in He.
+        specialize (Hd _ He); cbv beta iota in Hd.
+        apply orb_true_iff in Hd; destruct Hd as [Hd | Hd].
+        * apply C.PackageSet.mem_spec in Hp; rewrite Hp in Hd.
+          discriminate Hd.
+        * apply existsb_exists in Hd; destruct Hd as [[m w] [Hq Hm]].
+          apply andb_true_iff in Hm; destruct Hm as [Hn Hw];
+            cbn [fst snd] in Hn, Hw.
+          apply nameEq_iff in Hn; subst m; exists w; split;
+            [apply C.VSet.mem_spec; exact Hw
+            | apply C.PackageSet.mem_ofList; exact Hq].
+      + intros n v v' Hv Hv'; apply C.PackageSet.mem_ofList in Hv, Hv'.
+        specialize (Hu _ Hv); cbv beta in Hu; rewrite forallb_forall in Hu.
+        specialize (Hu _ Hv'); cbn [fst snd] in Hu.
+        apply orb_true_iff in Hu; destruct Hu as [Hu | Hu].
+        * rewrite (proj2 (nameEq_iff n n) eq_refl) in Hu; discriminate Hu.
+        * apply Nat.eqb_eq in Hu; exact Hu.
+    - intros [Hs Hr Hd Hu]; cbn [C.inst_real C.inst_deps C.inst_root] in *.
+      split; [split; [split |] |].
+      + intros p Hp; apply C.PackageSet.mem_spec, Hs.
+        apply C.PackageSet.mem_ofList; exact Hp.
+      + apply C.PackageSet.mem_spec; exact Hr.
+      + intros [p [n ws]] He; apply R.Lifting.SOdf.elements_in in He.
+        cbv beta iota; apply orb_true_iff.
+        destruct (C.PackageSet.mem p (C.PackageSet.ofList l)) eqn:Hp;
+          [right | left; reflexivity].
+        apply C.PackageSet.mem_spec in Hp.
+        destruct (Hd p Hp n ws He) as [w [Hw HwS]].
+        apply existsb_exists; exists (n, w); split;
+          [apply C.PackageSet.mem_ofList; exact HwS |].
+        cbn [fst snd]; apply andb_true_iff; split;
+          [apply nameEq_iff; reflexivity | apply C.VSet.mem_spec; exact Hw].
+      + intros [n v] Hv; cbv beta; apply forallb_forall.
+        intros [n' v'] Hv'; cbn [fst snd]; apply orb_true_iff.
+        destruct (nameEq n n') eqn:E; [right | left; reflexivity].
+        apply nameEq_iff in E; subst n'.
+        apply Nat.eqb_eq; apply (Hu n v v');
+          apply C.PackageSet.mem_ofList; assumption.
+  Qed.
+
+  (* (e): featRootI meets Round-Trip's hypothesis, so every lift with
+     Round-Trip is the embedded normal form on featE, which is not complete
+     there; yet featE is liftable, by carrying everything. *)
+  Lemma featRootI_rt : Fe.AsLift.RoundTripHyp featRootI.
+  Proof.
+    split; intros p n vs0 fs0 vs1 fs1 H _; unfold featRootI, mkFe in H;
+      cbn [Fe.inst_depsF Fe.inst_depsA] in H;
+      [apply Fe.ParameterisedDependencyRel.mem_ofList in H
+      | apply Fe.AdditionalDependencyRel.mem_ofList in H]; destruct H.
+  Qed.
+
+  Theorem featE_liftable : CF.Liftable (1, 1) featE.
+  Proof. apply SC.liftable_root; reflexivity. Qed.
+
+  Theorem featE_incomplete : forall J,
+      J = CF.embedW (R.Lifting.normalForm featRootI) ->
+      ~ CF.Complete J featE.
+  Proof.
+    intros J -> HC.
+    assert (HS : C.IsResolution featE (C.PackageSet.ofList [o 1 1; fp 1 0 1]))
+      by (apply coreOK_spec; vm_compute; reflexivity).
+    pose proof (W.res_root_mem _ _ (HC _ HS)) as Hr.
+    apply W.FeaturedSet.mem_spec in Hr; vm_compute in Hr; discriminate Hr.
+  Qed.
+
+  Theorem true_unreachable :
+      forall lift' : Fe.AsLift.LiftInput -> C.Inst -> W.Inst,
+      (forall I, Fe.AsLift.RoundTripHyp I ->
+         lift' (Fe.AsLift.liftInput I) (Fe.AsReduction.reduce I) =
+         CF.embedW (Fe.AsLift.normalForm I)) ->
+      CF.Liftable (1, 1) featE /\ ~ CF.Complete (lift' (1, 1) featE) featE.
+  Proof.
+    intros lift' Hrt; split; [exact featE_liftable |].
+    apply featE_incomplete; exact (Hrt featRootI featRootI_rt).
+  Qed.
+
+  (* Outside StructuralHyp: featE.  Inside: featD and featM, which the
+     reduction never makes. *)
+  Theorem featE_not_hyp : ~ SC.StructuralHyp (1, 1) featE.
+  Proof.
+    intro H; apply (H 1 1 0 eq_refl).
+    - apply SC.recB_spec; vm_compute; reflexivity.
+    - apply C.PackageSet.mem_spec; vm_compute; reflexivity.
+  Qed.
+
+  Theorem featD_hyp : SC.StructuralHyp (1, 1) featD.
+  Proof.
+    intros a b g Er _ Hin; unfold featD, mkCore, o, fp in Er, Hin.
+    cbn [C.inst_root C.inst_real] in Er, Hin; injection Er as <- <-.
+    apply C.PackageSet.mem_ofList in Hin.
+    destruct Hin as [E | [E | [E | []]]]; congruence.
+  Qed.
+
+  Theorem featM_hyp : SC.StructuralHyp (1, 1) featM.
+  Proof.
+    intros a b g Er _ Hin; unfold featM, mkCore, o, fp in Er, Hin.
+    cbn [C.inst_root C.inst_real] in Er, Hin; injection Er as <- <-.
+    apply C.PackageSet.mem_ofList in Hin.
+    destruct Hin as [E | [E | [E | [E | [E | []]]]]]; congruence.
+  Qed.
+
+  Theorem featD_lift_correct :
+      CF.Sound (SC.lift (1, 1) featD) featD /\
+      CF.Complete (SC.lift (1, 1) featD) featD.
+  Proof.
+    exact (AsL.lift_correct _ _ (SC.liftable_root (1, 1) featD eq_refl)
+      featD_hyp).
+  Qed.
+End Liftability.
