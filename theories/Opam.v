@@ -23,9 +23,9 @@ Module Opam (N V X Y E : UsualOrderedType).
   | FlFalse
   | FlCmp (omega : CmpOp) (x : X.t) (y : Y.t)
   | FlDef (x : X.t)
-  | FlAnd (c1 c2 : Filter)
-  | FlOr (c1 c2 : Filter)
-  | FlNot (c' : Filter).
+  | FlAnd (xi1 xi2 : Filter)
+  | FlOr (xi1 xi2 : Filter)
+  | FlNot (xi' : Filter).
 
   Definition andK (a b : option bool) : option bool :=
     match a, b with
@@ -49,8 +49,8 @@ Module Opam (N V X Y E : UsualOrderedType).
     | None => None
     end.
 
-  Fixpoint evalF (sigma : Valuation) (c : Filter) : option bool :=
-    match c with
+  Fixpoint evalF (sigma : Valuation) (xi : Filter) : option bool :=
+    match xi with
     | FlTrue => Some true
     | FlFalse => Some false
     | FlCmp omega x y =>
@@ -60,13 +60,13 @@ Module Opam (N V X Y E : UsualOrderedType).
         end
     | FlDef x =>
         Some (match sigma x with Some _ => true | None => false end)
-    | FlAnd c1 c2 => andK (evalF sigma c1) (evalF sigma c2)
-    | FlOr c1 c2 => orK (evalF sigma c1) (evalF sigma c2)
-    | FlNot c' => notK (evalF sigma c')
+    | FlAnd xi1 xi2 => andK (evalF sigma xi1) (evalF sigma xi2)
+    | FlOr xi1 xi2 => orK (evalF sigma xi1) (evalF sigma xi2)
+    | FlNot xi' => notK (evalF sigma xi')
     end.
 
-  Definition defTrue (sigma : Valuation) (c : Filter) : bool :=
-    match evalF sigma c with Some true => true | _ => false end.
+  Definition defTrue (sigma : Valuation) (xi : Filter) : bool :=
+    match evalF sigma xi with Some true => true | _ => false end.
 
   Inductive VFormula : Type :=
   | VFTop
@@ -85,7 +85,7 @@ Module Opam (N V X Y E : UsualOrderedType).
     end.
 
   Inductive OFormula : Type :=
-  | OFAtom (n : N.t) (c : Filter) (phi : VFormula)
+  | OFAtom (n : N.t) (xi : Filter) (phi : VFormula)
   | OFAnd (d1 d2 : OFormula)
   | OFOr (d1 d2 : OFormula).
 
@@ -104,8 +104,8 @@ Module Opam (N V X Y E : UsualOrderedType).
 
   Fixpoint reduceFormula (sigma : Valuation) (d : OFormula) : option RFormula :=
     match d with
-    | OFAtom n c phi =>
-        if defTrue sigma c then Some (RAtom n phi) else None
+    | OFAtom n xi phi =>
+        if defTrue sigma xi then Some (RAtom n phi) else None
     | OFAnd d1 d2 =>
         rMerge RAnd (reduceFormula sigma d1) (reduceFormula sigma d2)
     | OFOr d1 d2 =>
@@ -142,7 +142,7 @@ Module Opam (N V X Y E : UsualOrderedType).
     ; inst_inv : OFormula }.
 
   Definition availOK (sigma : Valuation) (I : Inst) (p : Package.t) : Prop :=
-    forall c, In (p, c) (inst_av I) -> defTrue sigma c = true.
+    forall xi, In (p, xi) (inst_av I) -> defTrue sigma xi = true.
 
   Record IsResolution (sigma : Valuation) (I : Inst) (S : PackageSet.t)
     : Prop := MkRes
@@ -156,8 +156,8 @@ Module Opam (N V X Y E : UsualOrderedType).
         forall d, In (p, d) (inst_dep I) -> oSat sigma S d
     ; res_conflict_avoidance :
         forall n v, PackageSet.In (n, v) S ->
-        forall m c phi, In ((n, v), (m, (c, phi))) (inst_cfl I) ->
-          defTrue sigma c = true ->
+        forall m xi phi, In ((n, v), (m, (xi, phi))) (inst_cfl I) ->
+          defTrue sigma xi = true ->
         ~ exists u, PackageSet.In (m, u) S /\ m <> n /\ vfHolds phi u = true
     ; res_class_exclusion : ConflictClass.ClassExclusion (inst_cls I) S
     ; res_pin_depends :
@@ -178,37 +178,37 @@ Module Opam (N V X Y E : UsualOrderedType).
 
   Lemma mem_depexts : forall sigma I S e,
       ESet.In e (depexts sigma I S) <->
-      exists p c, PackageSet.In p S /\ In (p, (e, c)) (inst_depexts I) /\
-                  defTrue sigma c = true.
+      exists p xi, PackageSet.In p S /\ In (p, (e, xi)) (inst_depexts I) /\
+                   defTrue sigma xi = true.
   Proof.
     intros sigma I S e; unfold depexts.
-    induction (inst_depexts I) as [| [p [e' c]] l IH];
+    induction (inst_depexts I) as [| [p [e' xi]] l IH];
       cbn [List.fold_right fst snd].
     - split.
       + intro H; apply ESet.empty_spec in H; destruct H.
-      + intros [q [c [_ [[] _]]]].
-    - destruct (andb (PackageSet.mem p S) (defTrue sigma c)) eqn:Hc.
+      + intros [q [xi [_ [[] _]]]].
+    - destruct (andb (PackageSet.mem p S) (defTrue sigma xi)) eqn:Hc.
       + rewrite ESet.add_spec, IH; split.
-        * intros [-> | [q [c' [Hq [Hin Hg]]]]].
+        * intros [-> | [q [xi' [Hq [Hin Hg]]]]].
           -- apply Bool.andb_true_iff in Hc; destruct Hc as [Hm Hg].
-             exists p, c; split;
+             exists p, xi; split;
                [apply PackageSet.mem_spec; exact Hm
                | split; [left; reflexivity | exact Hg]].
-          -- exists q, c'; split;
+          -- exists q, xi'; split;
                [exact Hq | split; [right; exact Hin | exact Hg]].
-        * intros [q [c' [Hq [[Heq | Hin] Hg]]]].
+        * intros [q [xi' [Hq [[Heq | Hin] Hg]]]].
           -- injection Heq as <- <- <-; left; reflexivity.
-          -- right; exists q, c'; repeat split; assumption.
+          -- right; exists q, xi'; repeat split; assumption.
       + rewrite IH; split.
-        * intros [q [c' [Hq [Hin Hg]]]].
-          exists q, c'; split;
+        * intros [q [xi' [Hq [Hin Hg]]]].
+          exists q, xi'; split;
             [exact Hq | split; [right; exact Hin | exact Hg]].
-        * intros [q [c' [Hq [[Heq | Hin] Hg]]]].
+        * intros [q [xi' [Hq [[Heq | Hin] Hg]]]].
           -- injection Heq as <- <- <-.
              apply Bool.andb_false_iff in Hc; destruct Hc as [Hm | Hg'].
              ++ apply PackageSet.mem_spec in Hq; rewrite Hq in Hm; discriminate.
              ++ rewrite Hg in Hg'; discriminate.
-          -- exists q, c'; repeat split; assumption.
+          -- exists q, xi'; repeat split; assumption.
   Qed.
 
   Module Reduction.
@@ -308,7 +308,7 @@ Module Opam (N V X Y E : UsualOrderedType).
     Definition availb (sigma : Valuation) (av : list (Package.t * Filter))
         (p : Package.t) : bool :=
       forallb
-        (fun '(q, c) => if Package.eq_dec q p then defTrue sigma c else true)
+        (fun '(q, xi) => if Package.eq_dec q p then defTrue sigma xi else true)
         av.
 
     Definition effRepo (sigma : Valuation) (I : Inst) : PackageSet.t :=
@@ -593,7 +593,7 @@ Module Opam (N V X Y E : UsualOrderedType).
             [| contradiction NE].
           destruct (V.eq_dec w v) as [E | _];
             [exact E | discriminate].
-        + intros c Hg.
+        + intros xi Hg.
           rewrite List.forallb_forall in Hav.
           specialize (Hav _ Hg); cbv beta iota in Hav; rewrite dec_refl in Hav.
           exact Hav.
@@ -602,7 +602,7 @@ Module Opam (N V X Y E : UsualOrderedType).
           destruct (N.eq_dec m n) as [E | _]; [| reflexivity].
           destruct (V.eq_dec w v) as [_ | NE]; [reflexivity |].
           contradiction NE; exact (Hpin _ _ Hm E).
-        + rewrite List.forallb_forall; intros [q c] Hg; simpl.
+        + rewrite List.forallb_forall; intros [q xi] Hg; simpl.
           destruct (Package.eq_dec q (n, v)) as [-> |]; [| reflexivity].
           exact (Hav _ Hg).
     Qed.
@@ -904,13 +904,13 @@ Module Opam (N V X Y E : UsualOrderedType).
         { apply (Hdeps _ _ _ Hp); unfold dependees.
           apply mem_dependees_real; left; exists d; auto. }
         apply (encodeOF_correct sigma _ _ HV Hroot) in Hs; exact Hs.
-      - intros n v Hp m c phi Hcfl Hg [u [Hu [Hne Hh]]].
+      - intros n v Hp m xi phi Hcfl Hg [u [Hu [Hne Hh]]].
         assert (Hs : PackageFormula.Satisfies S
                        (cflForm sigma (srcVersions sigma I) (n, v)
-                          (m, (c, phi)))).
+                          (m, (xi, phi)))).
         { apply (Hdeps _ _ _ Hp); unfold dependees.
           apply mem_dependees_real; right; left.
-          exists (m, (c, phi)); auto. }
+          exists (m, (xi, phi)); auto. }
         unfold cflForm in Hs; cbn [fst snd] in Hs; rewrite Hg in Hs.
         cbn [PackageFormula.Satisfies] in Hs; apply Hs; clear Hs.
         exists (Version.RV u); split; [| apply mem_opamResolution; exact Hu].
@@ -1004,8 +1004,8 @@ Module Opam (N V X Y E : UsualOrderedType).
           * apply (encodeOF_correct sigma _ _ HV Hr).
             rewrite opam_retraction.
             exact (res_dep_closure _ _ _ HR _ Hp0 _ Hin).
-          * destruct nc as [m [c phi]]; unfold cflForm; cbn [fst snd].
-            destruct (defTrue sigma c) eqn:Hg;
+          * destruct nc as [m [xi phi]]; unfold cflForm; cbn [fst snd].
+            destruct (defTrue sigma xi) eqn:Hg;
               [| exact (PTrue_sat (coreResolution (inst_cls I) S) Hr)].
             cbn [PackageFormula.Satisfies]; intros [u' [Hu' Hm]].
             unfold confVS in Hu'.
@@ -1206,7 +1206,7 @@ Module Opam (N V X Y E : UsualOrderedType).
           encR Vq d' = encR Vq' d'.
       Proof.
         intros sigma Vq Vq'.
-        induction d as [n c phi | d1 IHd1 d2 IHd2 | d1 IHd1 d2 IHd2];
+        induction d as [n xi phi | d1 IHd1 d2 IHd2 | d1 IHd1 d2 IHd2];
           intros H d' Hred; simpl in Hred.
         2,3: assert (Hd1 : forall m, NSet.In m (ofNames d1) -> Vq m = Vq' m)
                by (intros m Hm; apply H; simpl; apply NSet.union_spec; auto);
@@ -1217,7 +1217,7 @@ Module Opam (N V X Y E : UsualOrderedType).
             simpl in Hred; try discriminate; injection Hred as <-; simpl;
             [rewrite (IHd1 Hd1 _ eq_refl), (IHd2 Hd2 _ eq_refl); reflexivity
             | exact (IHd1 Hd1 _ eq_refl) | exact (IHd2 Hd2 _ eq_refl)].
-        destruct (defTrue sigma c); [| discriminate].
+        destruct (defTrue sigma xi); [| discriminate].
         injection Hred as <-; simpl.
         rewrite (versSetBy_agree Vq Vq' n phi); [reflexivity |].
         apply H; simpl; apply NSet.singleton_spec; reflexivity.
@@ -1232,13 +1232,14 @@ Module Opam (N V X Y E : UsualOrderedType).
           [exact (encR_agree sigma Vq Vq' d H d' Hred) | reflexivity].
       Qed.
 
-      Lemma cflForm_agree : forall sigma Vq Vq' p n c phi,
+      Lemma cflForm_agree : forall sigma Vq Vq' p n xi phi,
           Vq n = Vq' n ->
-          cflForm sigma Vq p (n, (c, phi)) = cflForm sigma Vq' p (n, (c, phi)).
+          cflForm sigma Vq p (n, (xi, phi)) =
+          cflForm sigma Vq' p (n, (xi, phi)).
       Proof.
-        intros sigma Vq Vq' p n c phi H; unfold cflForm, confVS;
+        intros sigma Vq Vq' p n xi phi H; unfold cflForm, confVS;
           cbn [fst snd].
-        destruct (defTrue sigma c); [| reflexivity].
+        destruct (defTrue sigma xi); [| reflexivity].
         destruct (N.eq_dec (fst p) n); [reflexivity |].
         rewrite (versSetBy_agree Vq Vq' n phi H); reflexivity.
       Qed.
@@ -1395,7 +1396,7 @@ Module Opam (N V X Y E : UsualOrderedType).
         - f_equal; apply List.map_ext_in; intros d Hin.
           apply encodeOF_agree; intros m Hm; apply HVq.
           apply NSet.union_spec; left; exact (listNames_in _ _ _ _ _ Hin Hm).
-        - f_equal; apply List.map_ext_in; intros [m [c phi]] Hin.
+        - f_equal; apply List.map_ext_in; intros [m [xi phi]] Hin.
           apply cflForm_agree, HVq; rewrite !NSet.union_spec; right; left.
           apply (listNames_in _ _ _ _ _ Hin), NSet.singleton_spec; reflexivity.
         - apply PackageFormulaSet.ext; intro psi; apply SOcf.filterMap_restrict.
@@ -1507,11 +1508,11 @@ Module Opam (N V X Y E : UsualOrderedType).
           apply PackageFormula.Reduction.NSet.union_spec in Hm.
           destruct Hm as [Hm | Hm]; destruct (Henc _ Hm).
         - apply mem_dependees_real in Hf.
-          destruct Hf as [[d [_ ->]] | [[[m' [c phi]] [_ ->]]
+          destruct Hf as [[d [_ ->]] | [[[m' [xi phi]] [_ ->]]
                            | [[k [_ ->]] | [_ [[[n u] url] [_ ->]]]]]].
           + destruct (Henc d Hm).
           + unfold cflForm in Hm; cbn [fst snd] in Hm.
-            destruct (defTrue sigma c); [| destruct (HT Hm)].
+            destruct (defTrue sigma xi); [| destruct (HT Hm)].
             cbn [PackageFormula.Reduction.Locality.negNames
               PackageFormula.Reduction.fnames] in Hm.
             apply PackageFormula.Reduction.NSet.singleton_spec in Hm;
