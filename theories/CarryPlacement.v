@@ -1,4 +1,4 @@
-From Stdlib Require Import Orders List Bool PeanoNat Lia.
+From Stdlib Require Import Orders OrdersEx List Bool PeanoNat Lia.
 From PackageCalculus Require Import Prelude Core Placement.
 From PackageCalculus Require Signatures.
 Import ListNotations.
@@ -1100,4 +1100,397 @@ Module CarryPlacement (N V : UsualOrderedType).
         apply res_embed, Lifting.placement_lift_resolutions; exact Hr.
       + apply depth_embed; exact Hd.
   Qed.
+  (* The lift.  Recognition is all or nothing: a location is a path over
+     every name, so one name's grid depends on all the others.  The lift
+     recognises when the core instance is, on every name the reduction of
+     lift_0 uses, that reduction (the first design's condition,
+     Recog); it then returns the embedding of lift_0.  Otherwise it
+     carries everything at the top. *)
+  Definition SameOn (R' : C.PackageSet.t) (n : Name.t) (ws ws' : C.VSet.t)
+      : Prop :=
+    forall w, C.PackageSet.In (n, w) R' ->
+      C.VSet.In w ws <-> C.VSet.In w ws'.
+
+  Definition rho (x : P.AsLift.LiftInput) : C.Package.t :=
+    (Name.Root, Version.Occupant (snd (fst x))).
+
+  Definition Recog (x : P.AsLift.LiftInput) (I' : C.Inst) : Prop :=
+    let K := Lifting.lift (fst x) I' in
+    let R := reduce K (snd x) in
+    C.inst_root I' = rho x /\
+    (forall n w, InRange K (snd x) n ->
+       C.PackageSet.In (n, w) (C.inst_real I') <->
+       C.PackageSet.In (n, w) (C.inst_real R)) /\
+    (forall q n ws, C.PackageSet.In q (C.inst_real R) ->
+       C.DependencyRel.In (q, (n, ws)) (C.inst_deps I') ->
+       exists ws', C.DependencyRel.In (q, (n, ws')) (C.inst_deps R) /\
+         SameOn (C.inst_real R) n ws ws') /\
+    (forall q n ws', C.PackageSet.In q (C.inst_real R) ->
+       C.DependencyRel.In (q, (n, ws')) (C.inst_deps R) ->
+       exists ws, C.DependencyRel.In (q, (n, ws)) (C.inst_deps I') /\
+         SameOn (C.inst_real R) n ws ws').
+
+  (* By compare: the eq_dec of a pair of these does not reduce. *)
+  Definition nameEqb (n m : Name.t) : bool :=
+    match Name.compare n m with Eq => true | _ => false end.
+  Definition versionEqb (v w : Version.t) : bool :=
+    match Version.compare v w with Eq => true | _ => false end.
+  Definition pkgEqb (p q : C.Package.t) : bool :=
+    nameEqb (fst p) (fst q) && versionEqb (snd p) (snd q).
+
+  Definition sameOnb (R' : C.PackageSet.t) (n : Name.t) (ws ws' : C.VSet.t)
+      : bool :=
+    forallb (fun q => negb (nameEqb (fst q) n) ||
+        Bool.eqb (C.VSet.mem (snd q) ws) (C.VSet.mem (snd q) ws'))
+      (C.PackageSet.elements R').
+
+  Definition matchb (R' : C.PackageSet.t) (D : C.DependencyRel.t)
+      (e : C.DependencyElt.t) : bool :=
+    negb (C.PackageSet.mem (fst e) R') ||
+    existsb (fun e' => pkgEqb (fst e) (fst e') &&
+        nameEqb (fst (snd e)) (fst (snd e')) &&
+        sameOnb R' (fst (snd e)) (snd (snd e)) (snd (snd e')))
+      (C.DependencyRel.elements D).
+
+  Definition recogb (x : P.AsLift.LiftInput) (I' : C.Inst) : bool :=
+    let K := Lifting.lift (fst x) I' in
+    let R := reduce K (snd x) in
+    let E := embedInstW K in
+    pkgEqb (C.inst_root I') (rho x) &&
+    forallb (fun q => negb (gridb E (snd x) (fst q)) ||
+        C.PackageSet.mem q (C.inst_real R))
+      (C.PackageSet.elements (C.inst_real I')) &&
+    forallb (fun q => C.PackageSet.mem q (C.inst_real I'))
+      (C.PackageSet.elements (C.inst_real R)) &&
+    forallb (matchb (C.inst_real R) (C.inst_deps R))
+      (C.DependencyRel.elements (C.inst_deps I')) &&
+    forallb (matchb (C.inst_real R) (C.inst_deps I'))
+      (C.DependencyRel.elements (C.inst_deps R)).
+
+  (* Carrying everything.  Every core package not named Root is itself,
+     at the top; every edge from it is a peer edge, so it is met at the
+     top, where encodeW reads.  The root is rho x, with the edges of rho x
+     in the core.  An edge into Root can only be met by rho x, so it is
+     dropped when it accepts rho x's version and is otherwise one no
+     layout meets, an edge to Root with no version. *)
+  Module SOvw := SetOps VersionOT VersionOT C.VSet W.VSet.
+  Definition vsW (ws : C.VSet.t) : W.VSet.t := SOvw.map (fun w => w) ws.
+
+  Definition unsatW (q : W.Package.t) : W.Source.DependencyElt.t :=
+    (q, (Name.Root, W.VSet.empty)).
+
+  Definition isRoot (n : Name.t) : bool :=
+    match n with Name.Root => true | _ => false end.
+
+  Definition carryEdge (rv : Version.t) (e : C.DependencyElt.t) :
+      option W.Source.DependencyElt.t :=
+    let '(q, (n, ws)) := e in
+    if isRoot n then
+      if C.VSet.mem rv ws then None else Some (unsatW (fromCore q))
+    else Some (fromCore q, (n, vsW ws)).
+
+  Module SOdw := SetOps C.DependencyElt W.Source.DependencyElt
+    C.DependencyRel W.Source.DependencyRel.
+  Module SOpw := SetOps C.Package W.Package C.PackageSet W.PackageSet.
+
+  Definition carryPeers (rv : Version.t) (D' : C.DependencyRel.t) :
+      W.Source.DependencyRel.t :=
+    SOdw.filterMap (fun e =>
+        if isRoot (fst (fst e)) then None else carryEdge rv e) D'.
+
+  Definition carryRoot (r : C.Package.t) (R' : C.PackageSet.t)
+      (D' : C.DependencyRel.t) : W.Source.DependencyRel.t :=
+    W.Source.DependencyRel.union
+      (SOdw.filterMap (fun e =>
+          if pkgEqb (fst e) r then carryEdge (snd r) e else None) D')
+      (if C.PackageSet.mem r R' then W.Source.DependencyRel.empty
+       else W.Source.DependencyRel.singleton (unsatW (fromCore r))).
+
+  (* The carry marker: (Location nil a, Bot) for every name a that the
+     core mentions at the top, so that no name is recognised.  When the
+     core does not have it, it gets an edge no layout meets. *)
+  Module SOcn := SetOps C.Package N C.PackageSet NSet.
+  Module SOdn' := SetOps C.DependencyElt N C.DependencyRel NSet.
+  Module SOnw := SetOps N W.Package NSet W.PackageSet.
+  Module SOnd := SetOps N W.Source.DependencyElt NSet W.Source.DependencyRel.
+
+  Definition marker (a : N.t) : W.Package.t :=
+    (Name.Location [] a, Version.Bot).
+
+  Definition markNames (I' : C.Inst) : NSet.t :=
+    NSet.union (SOcn.filterMap (fun q => locName (fst q)) (C.inst_real I'))
+      (SOdn'.filterMap (fun e => locName (fst (snd e))) (C.inst_deps I')).
+
+  Definition markerDeps (I' : C.Inst) : W.Source.DependencyRel.t :=
+    SOnd.filterMap (fun a =>
+        if C.PackageSet.mem (marker a) (C.inst_real I') then None
+        else Some (unsatW (marker a))) (markNames I').
+
+  Definition carryAll (x : P.AsLift.LiftInput) (I' : C.Inst) :
+      W.AsReduction.Inst :=
+    let R' := C.inst_real I' in
+    let D' := C.inst_deps I' in
+    (W.MkInst
+       (W.PackageSet.union
+          (SOpw.filterMap (fun q =>
+              if isRoot (fst q) then None else Some (fromCore q)) R')
+          (SOnw.map marker (markNames I')))
+       (carryRoot (rho x) R' D')
+       (W.Source.DependencyRel.union (carryPeers (snd (rho x)) D')
+          (markerDeps I'))
+       W.Source.DependencyRel.empty W.Source.DependencyRel.empty
+       (fromCore (rho x)),
+     Nat.max 1 (snd x)).
+
+  Definition lift (x : P.AsLift.LiftInput) (I' : C.Inst) :
+      W.AsReduction.Inst :=
+    if recogb x I' then (embedInstW (Lifting.lift (fst x) I'), snd x)
+    else carryAll x I'.
+
+  Definition StructuralHyp (x : P.AsLift.LiftInput) (I' : C.Inst) : Prop :=
+    C.inst_root I' = rho x.
 End CarryPlacement.
+
+Module NatCarry := CarryPlacement Nat_as_OT Nat_as_OT.
+
+(* Before any proof: the lift on the reduction's output, on core instances
+   it never produces, and on the first design's examples.  decodeW is not
+   checked here: W.reachable tests W's package equality, whose eq_dec does
+   not reduce. *)
+Module Examples.
+  Module S := NatCarry.
+  Module P := S.P.
+  Module R := P.Reduction.
+  Module C := R.Reduced.
+  Module W := S.W.
+
+  Definition root0 : C.Package.t := (R.Name.Root, R.Version.Occupant 0).
+  Definition occ (l : list nat) (a v : nat) : C.Package.t :=
+    (R.Name.Location l a, R.Version.Occupant v).
+
+  (* Membership booleans, as in StructuralExamples.v. *)
+  Definition nameEq (n m : R.Name.t) : bool :=
+    match R.Name.compare n m with Eq => true | _ => false end.
+  Definition verEq (v w : R.Version.t) : bool :=
+    match R.Version.compare v w with Eq => true | _ => false end.
+  Definition pkgEq (p q : C.Package.t) : bool :=
+    nameEq (fst p) (fst q) && verEq (snd p) (snd q).
+
+  Definition coreOK (I' : C.Inst) (Sl : list C.Package.t) : bool :=
+    let SS := C.PackageSet.ofList Sl in
+    forallb (fun p => C.PackageSet.mem p (C.inst_real I')) Sl &&
+    C.PackageSet.mem (C.inst_root I') SS &&
+    forallb (fun '((p, (n, vs))) =>
+        negb (C.PackageSet.mem p SS) ||
+        existsb (fun q => nameEq n (fst q) && C.VSet.mem (snd q) vs) Sl)
+      (C.DependencyRel.elements (C.inst_deps I')) &&
+    forallb (fun p => forallb (fun q =>
+        negb (nameEq (fst p) (fst q)) || verEq (snd p) (snd q)) Sl) Sl.
+
+  Fixpoint locEq (l l' : list R.Name.t) : bool :=
+    match l, l' with
+    | [], [] => true
+    | a :: t, b :: t' => nameEq a b && locEq t t'
+    | _, _ => false
+    end.
+  Fixpoint suffixb (l' l : list R.Name.t) : bool :=
+    locEq l' l || match l with [] => false | _ :: t => suffixb l' t end.
+
+  Definition meetsb (L : W.LayoutRel.t) (l la : list R.Name.t)
+      (n : R.Name.t) (vs : W.VSet.t) (optional : bool) : bool :=
+    match W.walk L l n with
+    | Some (l', u) => suffixb l' la && W.VSet.mem u vs
+    | None => optional
+    end.
+
+  Definition holdsb (J : W.Inst) (L : W.LayoutRel.t) (l : list R.Name.t)
+      (p : C.Package.t) : bool :=
+    forallb (fun '(peer, optional) =>
+      forallb (fun '((q, (n, vs))) =>
+          negb (pkgEq q p) || meetsb L l (W.land peer l) n vs optional)
+        (W.Source.DependencyRel.elements (W.rel J peer optional)))
+      [(false, false); (true, false); (false, true); (true, true)].
+
+  (* A layout of the lift, as a W resolution with its depth. *)
+  Definition wOK (J : W.AsReduction.Inst)
+      (Ll : list (list R.Name.t * C.Package.t)) : bool :=
+    let L := W.LayoutRel.ofList Ll in
+    forallb (fun '((l, p)) =>
+        W.PackageSet.mem p (W.inst_real (fst J)) &&
+        Nat.ltb (length l) (snd J)) Ll &&
+    forallb (fun '((l, p)) => forallb (fun '((l', p')) =>
+        negb (locEq l l' && nameEq (fst p) (fst p')) ||
+        verEq (snd p) (snd p')) Ll) Ll &&
+    forallb (fun '((l, _)) => match l with [] => true | b :: l0 =>
+        existsb (fun '((l1, p1)) => locEq l1 l0 && nameEq (fst p1) b) Ll
+        end) Ll &&
+    holdsb (fst J) L [] (W.inst_root (fst J)) &&
+    forallb (fun '((l, p)) => holdsb (fst J) L (fst p :: l) p) Ll.
+
+  Definition sameW (J K : W.Inst) : bool :=
+    W.PackageSet.equal (W.inst_real J) (W.inst_real K) &&
+    forallb (fun '(peer, optional) =>
+        W.Source.DependencyRel.equal (W.rel J peer optional)
+          (W.rel K peer optional))
+      [(false, false); (true, false); (false, true); (true, true)] &&
+    pkgEq (W.inst_root J) (W.inst_root K).
+
+  Definition vs (l : list nat) := P.VSet.ofList l.
+  Definition cvs (l : list R.Version.t) := C.VSet.ofList l.
+  Definition dep (p : nat * nat) (n : nat) (l : list nat) := (p, (n, vs l)).
+
+  Definition mkPlc Rl D Pe OD OP r : P.Inst :=
+    P.MkInst (P.PackageSet.ofList Rl) (P.Source.DependencyRel.ofList D)
+      (P.Source.DependencyRel.ofList Pe) (P.Source.DependencyRel.ofList OD)
+      (P.Source.DependencyRel.ofList OP) r.
+  Definition mkCore Rl D r : C.Inst :=
+    C.MkInst (C.PackageSet.ofList Rl) (C.DependencyRel.ofList D) r.
+
+  Definition lay (Ll : list (list nat * (nat * nat))) := P.LayoutRel.ofList Ll.
+  Definition enc (I : P.Inst) (d : nat) Ll :=
+    C.PackageSet.elements (R.coreResolution I d (lay Ll)).
+  Definition wlay (Ll : list (list nat * (nat * nat))) :=
+    W.LayoutRel.elements (S.embedLayout (lay Ll)).
+  (* A core resolution carried as it stands: its packages at the top. *)
+  Definition top (Sl : list C.Package.t) :=
+    map (fun q => (@nil R.Name.t, q))
+      (filter (fun q => negb (S.isRoot (fst q))) Sl).
+  Definition encW (J : W.AsReduction.Inst) Ll :=
+    C.PackageSet.elements (S.encodeW J (W.LayoutRel.ofList Ll)).
+  Definition sameC (Sl Sl' : list C.Package.t) :=
+    C.PackageSet.equal (C.PackageSet.ofList Sl) (C.PackageSet.ofList Sl').
+
+  (* (a) The first design's (a): root (0,0) needs 1 at 10 and 2 at 20,
+     and (1,10) has a peer edge to 2 at 20; depth 2.  Recognised: the lift
+     is the embedding.  Its resolution has both at the top, and a second
+     2 under 1 is excluded; the core's resolutions are their
+     encodings. *)
+  Definition iA := mkPlc [(1, 10); (2, 20)]
+    [dep (0, 0) 1 [10]; dep (0, 0) 2 [20]] [dep (1, 10) 2 [20]] [] []
+    (0, 0).
+  Definition coreA := R.reduce iA 2.
+  Definition layA : list (list nat * (nat * nat)) :=
+    [([], (1, 10)); ([], (2, 20))].
+  Definition layA' : list (list nat * (nat * nat)) :=
+    [([], (1, 10)); ([], (2, 20)); ([1], (2, 20))].
+  Definition liftA := S.lift ((0, 0), 2) coreA.
+  Example a_recog : S.recogb ((0, 0), 2) coreA = true.
+  Proof. reflexivity. Qed.
+  Example a_lift : sameW (fst liftA) (S.embedInstW iA) = true.
+  Proof. reflexivity. Qed.
+  Example a_W : wOK liftA (wlay layA) = true.
+  Proof. reflexivity. Qed.
+  Example a_W_excl : wOK liftA (wlay layA') = false.
+  Proof. reflexivity. Qed.
+  Example a_enc : sameC (encW liftA (wlay layA)) (enc iA 2 layA) = true.
+  Proof. reflexivity. Qed.
+  Example a_core : coreOK coreA (enc iA 2 layA) = true.
+  Proof. reflexivity. Qed.
+  Example a_core_excl : coreOK coreA (enc iA 2 layA') = false.
+  Proof. reflexivity. Qed.
+
+  (* (b) No walk name and no Found or Bot version: the root needs (1,10)
+     at the top directly.  Not recognised: the lift carries (1,10) at the
+     top, gives the root the edge as it is, and marks name 1 with
+     (Location nil 1, Bot), which has an edge no layout meets.  Both sides
+     have exactly the resolution with (1,10).  The first design found no
+     instance of Placement sound and complete here. *)
+  Definition coreB := mkCore [root0; occ [] 1 10]
+    [(root0, (R.Name.Location [] 1, cvs [R.Version.Occupant 10]))] root0.
+  Definition liftB := S.lift ((0, 0), 1) coreB.
+  Example b_recog : S.recogb ((0, 0), 1) coreB = false.
+  Proof. reflexivity. Qed.
+  Example b_marker :
+    W.PackageSet.mem (S.marker 1) (W.inst_real (fst liftB)) = true.
+  Proof. reflexivity. Qed.
+  Example b_W : wOK liftB (top [occ [] 1 10]) = true.
+  Proof. reflexivity. Qed.
+  Example b_W_empty : wOK liftB [] = false.
+  Proof. reflexivity. Qed.
+  Example b_W_marker :
+    wOK liftB ((@nil R.Name.t, S.marker 1) :: top [occ [] 1 10]) = false.
+  Proof. reflexivity. Qed.
+  Example b_core : coreOK coreB [root0; occ [] 1 10] = true.
+  Proof. reflexivity. Qed.
+  Example b_core_root : coreOK coreB [root0] = false.
+  Proof. reflexivity. Qed.
+  Example b_enc :
+    sameC (encW liftB (top [occ [] 1 10])) [root0; occ [] 1 10] = true.
+  Proof. reflexivity. Qed.
+
+  (* (c) A walk edge the reduction never makes: (a)'s core, with 1's edge
+     to the walk of 2 under it accepting only a 2 at 20 found there.  Not
+     recognised: everything is carried.  The core accepts the encoding of
+     (a)'s excluded layout and not that of (a)'s; so does the lift, with
+     those packages at the top. *)
+  Definition coreC := C.MkInst (C.inst_real coreA)
+    (C.DependencyRel.add
+       (occ [] 1 10, (R.Name.Walk [1] 2, cvs [R.Version.Found [1] 20]))
+       (C.DependencyRel.remove
+          (occ [] 1 10, (R.Name.Walk [1] 2, cvs [R.Version.Found [] 20]))
+          (C.inst_deps coreA)))
+    (C.inst_root coreA).
+  Definition liftC := S.lift ((0, 0), 2) coreC.
+  Example c_recog : S.recogb ((0, 0), 2) coreC = false.
+  Proof. reflexivity. Qed.
+  Example c_core : coreOK coreC (enc iA 2 layA') = true.
+  Proof. reflexivity. Qed.
+  Example c_core_top : coreOK coreC (enc iA 2 layA) = false.
+  Proof. reflexivity. Qed.
+  Example c_W : wOK liftC (top (enc iA 2 layA')) = true.
+  Proof. reflexivity. Qed.
+  Example c_W_top : wOK liftC (top (enc iA 2 layA)) = false.
+  Proof. reflexivity. Qed.
+  Example c_enc :
+    sameC (encW liftC (top (enc iA 2 layA'))) (enc iA 2 layA') = true.
+  Proof. reflexivity. Qed.
+
+  (* (e) The first design's (e): (a)'s core with a package under a name its
+     reduction does not use.  Recognised; the extra package is not in the
+     lift, and decodeW drops it. *)
+  Definition coreE := C.MkInst (C.PackageSet.add (occ [7] 7 7)
+                                  (C.inst_real coreA))
+    (C.DependencyRel.add (occ [7] 7 7, (R.Name.Location [] 1, cvs []))
+       (C.inst_deps coreA))
+    (C.inst_root coreA).
+  Definition liftE := S.lift ((0, 0), 2) coreE.
+  Example e_recog : S.recogb ((0, 0), 2) coreE = true.
+  Proof. reflexivity. Qed.
+  Example e_lift : sameW (fst liftE) (S.embedInstW iA) = true.
+  Proof. reflexivity. Qed.
+  Example e_core : coreOK coreE (enc iA 2 layA) = true.
+  Proof. reflexivity. Qed.
+
+  (* (f) The first design's (f): the root and a top-level occupant with no
+     edges, depth 1.  Carried: both sides have two resolutions, with and
+     without (1,10). *)
+  Definition coreF := mkCore [root0; occ [] 1 10] [] root0.
+  Definition liftF := S.lift ((0, 0), 1) coreF.
+  Example f_recog : S.recogb ((0, 0), 1) coreF = false.
+  Proof. reflexivity. Qed.
+  Example f_W : wOK liftF [] = true.
+  Proof. reflexivity. Qed.
+  Example f_W' : wOK liftF (top [occ [] 1 10]) = true.
+  Proof. reflexivity. Qed.
+  Example f_enc : sameC (encW liftF []) [root0] = true.
+  Proof. reflexivity. Qed.
+  Example f_enc' :
+    sameC (encW liftF (top [occ [] 1 10])) [root0; occ [] 1 10] = true.
+  Proof. reflexivity. Qed.
+  Example f_core : coreOK coreF [root0] = true.
+  Proof. reflexivity. Qed.
+  Example f_core' : coreOK coreF [root0; occ [] 1 10] = true.
+  Proof. reflexivity. Qed.
+
+  (* (g) Outside StructuralHyp: (f) with the root at (1,10) instead.  Not
+     recognised, and the carried lift's root has no edge to (1,10), so its
+     empty layout encodes to {root0}, which the core does not accept. *)
+  Definition coreG := mkCore [root0; occ [] 1 10] [] (occ [] 1 10).
+  Definition liftG := S.lift ((0, 0), 1) coreG.
+  Example g_W : wOK liftG [] = true.
+  Proof. reflexivity. Qed.
+  Example g_enc : coreOK coreG (encW liftG []) = false.
+  Proof. reflexivity. Qed.
+  Example g_core : coreOK coreG [occ [] 1 10] = true.
+  Proof. reflexivity. Qed.
+End Examples.
