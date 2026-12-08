@@ -65,3 +65,91 @@ Module Examples.
       (C.inst_real (NatVF.AsReduction.reduce I0)) = false.
   Proof. vm_compute; reflexivity. Qed.
 End Examples.
+
+Module NoStructuralLift.
+  Import Examples.
+  Module AR := NatVF.AsReduction.
+  Module AL := NatVF.AsLift.
+
+  Lemma I0_soundness_hyp : AR.SoundnessHyp I0.
+  Proof.
+    intro x; exists 1; apply NatVF.YSet.mem_spec; vm_compute; reflexivity.
+  Qed.
+
+  Lemma src_res : AR.IsResolution I0 S0.
+  Proof.
+    unfold AR.IsResolution, I0, S0; cbn [fst snd]; constructor;
+      cbn [NatVF.inst_real NatVF.inst_deps NatVF.inst_dom NatVF.inst_root].
+    - intros q Hq; exact Hq.
+    - apply NatVF.PackageSet.singleton_spec; reflexivity.
+    - intros p _ psi Hd; apply NatVF.DependencyRel.singleton_spec in Hd.
+      injection Hd as -> ->; reflexivity.
+    - intros n v v' Hv Hv'.
+      apply NatVF.PackageSet.singleton_spec in Hv, Hv'; congruence.
+    - intro x; apply NatVF.YSet.mem_spec; vm_compute; reflexivity.
+  Qed.
+
+  Lemma N0_not_sound :
+    ~ C.IsResolution (AR.reduce I0) (AR.encode (AL.normalForm I0) S0).
+  Proof.
+    intros [Hsub _ _ _].
+    apply C.PackageSet.subset_spec in Hsub.
+    change (AL.normalForm I0) with N0 in Hsub.
+    rewrite enc_N0_not_in_reduce in Hsub; discriminate Hsub.
+  Qed.
+
+  Definition Sound (J : AR.Inst) (I' : C.Inst) : Prop :=
+    forall S, AR.IsResolution J S -> C.IsResolution I' (AR.encode J S).
+  Definition Complete (J : AR.Inst) (I' : C.Inst) : Prop :=
+    forall S, C.IsResolution I' S -> AR.IsResolution J (AR.decode J S).
+  Definition Liftable (x : AL.LiftInput) (I' : C.Inst) : Prop :=
+    exists J, AL.liftInput J = x /\ Sound J I' /\ Complete J I'.
+
+  (* The fields of IsStructuralLift as premises, so that Print Assumptions
+     can audit it.  Round-Trip fixes the lift of reduce I0 to the normal
+     form, which encodes S0 outside reduce I0; I0 itself makes the pair
+     liftable. *)
+  Theorem no_lift_fields :
+    forall (lift : AL.LiftInput -> C.Inst -> AR.Inst)
+      (StructuralHyp : AL.LiftInput -> C.Inst -> Prop),
+    (forall I, AL.RoundTripHyp I ->
+       lift (AL.liftInput I) (AR.reduce I) = AL.normalForm I) ->
+    (forall I, AR.SoundnessHyp I -> AR.CompletenessHyp I ->
+       AL.RoundTripHyp I -> StructuralHyp (AL.liftInput I) (AR.reduce I)) ->
+    (forall x I', Liftable x I' -> StructuralHyp x I' ->
+       Sound (lift x I') I' /\ Complete (lift x I') I') ->
+    False.
+  Proof.
+    intros lift StructuralHyp Hrt Hsh Hcor.
+    assert (Hl : Liftable (AL.liftInput I0) (AR.reduce I0)).
+    { exists I0; split; [reflexivity |]; split.
+      - intros S H; exact (AR.completeness I0 S Logic.I H).
+      - intros S H; exact (AR.soundness I0 S I0_soundness_hyp H). }
+    destruct (Hcor _ _ Hl (Hsh I0 I0_soundness_hyp Logic.I Logic.I))
+      as [Hs _].
+    unfold Sound in Hs; rewrite (Hrt I0 Logic.I) in Hs.
+    exact (N0_not_sound
+             (Hs S0 (proj2 (AL.lift_resolutions I0 S0 Logic.I) src_res))).
+  Qed.
+
+  Module NoLift (M : StructuralLift.IsStructuralLift C.AsCalculus
+                       NatVF.AsReduction NatVF.AsLift).
+    Theorem no_lift : False.
+    Proof.
+      exact (no_lift_fields M.lift M.StructuralHyp M.lift_round_trip
+               M.structural_hyp_reduce M.lift_correct).
+    Qed.
+  End NoLift.
+
+  Lemma decode_agrees : forall I S,
+      AR.decode (AL.normalForm I) S = AR.decode I S.
+  Proof. reflexivity. Qed.
+
+  Lemma encode_disagrees :
+      AR.encode (AL.normalForm I0) S0 <> AR.encode I0 S0.
+  Proof.
+    intro E; change (AL.normalForm I0) with N0 in E.
+    assert (H := enc_N0_not_in_reduce); rewrite E, enc_I0_in_reduce in H.
+    discriminate H.
+  Qed.
+End NoStructuralLift.
