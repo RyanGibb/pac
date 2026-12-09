@@ -2336,6 +2336,62 @@ Module CarryVisibility (N V : UsualOrderedType).
       rewrite PackageEqb.eqb_refl in E; discriminate E.
   Qed.
 
+  (* The image test, with carrying as the fallback: lift_0 when its
+     reduction is the core instance, set by set; otherwise only the root
+     is original, and every core package and edge outside the root's
+     origin is carried as itself.  The root's origin cannot be carried:
+     its Occurrence names are original by name, and the reduction's
+     encode shows an original to the root only along edges between
+     originals.  So W meets an edge into such a name only by the root;
+     the edge is dropped when the root meets it, and otherwise its source
+     gets an edge no package meets. *)
+
+  Definition imageb (x : Package.t) (I' : C.Inst) : bool :=
+    C.PackageSet.equal (reduceReal (Lifting.lift x I')) (C.inst_real I') &&
+    C.DependencyRel.equal (reduceDeps (Lifting.lift x I'))
+      (C.inst_deps I') &&
+    ceqb (embedRoot x) (C.inst_root I').
+
+  Definition rootOnly (x : Package.t) : Inst :=
+    MkInst (PackageSet.singleton x) Source.DependencyRel.empty
+      PublicDependencyRel.empty x.
+
+  Definition rootMeets (x : Package.t) (y : Name.t) (ws : C.VSet.t) : bool :=
+    neqb y (Name.Occurrence (fst x) x) && C.VSet.mem (snd x) ws.
+
+  Definition stopName (x : Package.t) : Name.t :=
+    Name.Agreement (fst x) (snd x) (fst x).
+
+  Module SOcc := SetOps C.DependencyElt C.DependencyElt C.DependencyRel
+    C.DependencyRel.
+  Definition stopEdges (x : Package.t) (D : C.DependencyRel.t) :
+      C.DependencyRel.t :=
+    SOcc.filterMap (fun '(p, (y, ws)) =>
+        if isOrig x y && negb (rootMeets x y ws)
+        then Some (p, (stopName x, C.VSet.empty)) else None) D.
+
+  Definition guard (x : Package.t) (I' : C.Inst) : C.Inst :=
+    C.MkInst (C.inst_real I')
+      (C.DependencyRel.union (C.inst_deps I')
+         (stopEdges x (C.inst_deps I')))
+      (C.inst_root I').
+
+  Definition carryAll (x : Package.t) (I' : C.Inst) : W.Inst :=
+    liftW (rootOnly x) (guard x I').
+
+  Definition liftImage (x : Package.t) (I' : C.Inst) : W.Inst :=
+    if imageb x I' then embedW (Lifting.lift x I') else carryAll x I'.
+
+  (* The core instance without the edges the root meets. *)
+  Definition dropRoot (x : Package.t) (I' : C.Inst) : C.Inst :=
+    C.MkInst (C.inst_real I')
+      (C.DependencyRel.filter (fun '(_, (y, ws)) => negb (rootMeets x y ws))
+         (C.inst_deps I'))
+      (C.inst_root I').
+
+  Definition carryHypb (x : Package.t) (I' : C.Inst) : bool :=
+    coherentSb (coreImage (carryAll x I')) (dropRoot x I') &&
+    coherentCb (coreImage (carryAll x I')) (dropRoot x I').
 End CarryVisibility.
 
 Module NatCarryVis := CarryVisibility Nat_as_OT Nat_as_OT.
@@ -2942,3 +2998,142 @@ Module Pair.
   Qed.
 
 End Pair.
+
+(* The image test, and carrying as its fallback, on the examples.  The
+   test holds on a reduction output, and fails on px, py, i12, gCore and
+   kCore: the reduction of "the root needs 1 at 0", plus one unrelated
+   package.  Carrying all is wrong on px, py, gCore and kCore, each of
+   which has a package with an edge into an Occurrence at the root's
+   origin other than the root: W cannot meet that edge.  It is right on
+   i12, and on nCore and oCore, whose carried packages need the root's
+   name. *)
+Module ImageExamples.
+  Import Examples Pair.
+
+  Example a_image : S.imageb r0 aCore = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_lift_image : sameW (S.liftImage r0 aCore) (S.embedW aI) = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  Definition kI : Vis.Inst :=
+    mkVis [(0, 0); (1, 0)] [((0, 0), (1, vsl [0]))] [] r0.
+  Definition kCore : C.Inst :=
+    C.MkInst (C.PackageSet.add (xN, 0) (C.inst_real (R.reduce kI)))
+      (C.inst_deps (R.reduce kI)) (C.inst_root (R.reduce kI)).
+  Definition kL := [occ 0 r0 0; itm 0 0 1 r0 0; occ 1 r0 0; agr 0 0 1 0].
+  Example k_core : coreOK kCore kL = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example k_image : S.imageb r0 kCore = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example k_hypb : S.hypb r0 kCore = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example k_carry : S.carryHypb r0 kCore = false.
+  Proof. vm_compute; reflexivity. Qed.
+
+  Definition hasW (J : W.Inst) (p : W.Package.t) y (l : list nat) : bool :=
+    W.Source.DependencyRel.mem (p, (y, W.VSet.ofList l)) (W.inst_deps J).
+
+  (* The root needs (1,0) only through the Intermediate, which W cannot
+     meet, so the carried lift has no resolution. *)
+  Example k_root : hasW (S.carryAll r0 kCore) (occ 0 r0 0)
+    (R.Name.Intermediate 0 0 1 r0) [0] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example k_stop : hasW (S.carryAll r0 kCore) (itm 0 0 1 r0 0)
+    (S.stopName r0) [] = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  Definition syL :=
+    C.PackageSet.elements
+      (R.coreResolution (pxI (1, 1) [1; 2])
+         (Vis.PackageSet.ofList [(0, 0); (1, 0); (2, 0); (3, 1)])
+         (Vis.ParentRel.ofList [((1, 0), (0, 0)); ((2, 0), (0, 0));
+                                ((2, 0), (1, 0)); ((3, 1), (2, 0))])).
+  Example py_core : coreOK py syL = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example px_image : S.imageb r0 px = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example py_image : S.imageb r0 py = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example px_carry : S.carryHypb r0 px = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example py_carry : S.carryHypb r0 py = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example px_root : hasW (S.carryAll r0 px) (occ 0 r0 0)
+    (R.Name.Intermediate 0 0 1 r0) [0; 1] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example px_stop0 : hasW (S.carryAll r0 px) (itm 0 0 1 r0 0)
+    (S.stopName r0) [] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example px_stop1 : hasW (S.carryAll r0 px) (itm 0 0 1 r0 1)
+    (S.stopName r0) [] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example py_root : hasW (S.carryAll r0 py) (occ 0 r0 0)
+    (R.Name.Intermediate 0 0 1 r0) [0; 1] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example py_stop0 : hasW (S.carryAll r0 py) (itm 0 0 1 r0 0)
+    (S.stopName r0) [] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example py_stop1 : hasW (S.carryAll r0 py) (itm 0 0 1 r0 1)
+    (S.stopName r0) [] = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  Example i12_image : S.imageb r0 i12 = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example i12_carry : S.carryHypb r0 i12 = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example i12_carry_w : wOK (S.carryAll r0 i12)
+    [occ 0 r0 0; (xN, 1); (xN, 2)] [((xN, 1), occ 0 r0 0)] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example i12_carry_enc :
+    C.PackageSet.equal
+      (encL (S.carryAll r0 i12) [occ 0 r0 0; (xN, 1); (xN, 2)]
+         [((xN, 1), occ 0 r0 0)])
+      (C.PackageSet.ofList [occ 0 r0 0; (xN, 1)]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  Example g_core : coreOK gCore s1 = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example g_image : S.imageb r0 gCore = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example g_carry : S.carryHypb r0 gCore = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example g_root : hasW (S.carryAll r0 gCore) (occ 0 r0 0) xN [1] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example g_stop : hasW (S.carryAll r0 gCore) (xN, 1) (S.stopName r0) []
+    = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (n) (X,1) needs the root's name at 5, and (o) at 0, the root's own
+     version.  In (n) W gives (X,1) an edge no package meets; in (o) the
+     root meets it, and the edge is dropped. *)
+  Definition nCore (v : nat) :=
+    mkCore [occ 0 r0 0; (xN, 1)]
+      [(occ 0 r0 0, (xN, cvs [1]));
+       ((xN, 1), (R.Name.Occurrence 0 r0, cvs [v]))] (occ 0 r0 0).
+  Example n_core : coreOK (nCore 5) [occ 0 r0 0; (xN, 1)] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example n_image : S.imageb r0 (nCore 5) = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example n_hypb : S.hypb r0 (nCore 5) = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example n_carry : S.carryHypb r0 (nCore 5) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example n_stop : hasW (S.carryAll r0 (nCore 5)) (xN, 1) (S.stopName r0) []
+    = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example o_core : coreOK (nCore 0) [occ 0 r0 0; (xN, 1)] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example o_hypb : S.hypb r0 (nCore 0) = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example o_carry : S.carryHypb r0 (nCore 0) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example o_w : wOK (S.carryAll r0 (nCore 0)) [occ 0 r0 0; (xN, 1)]
+    [((xN, 1), occ 0 r0 0)] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example o_enc :
+    C.PackageSet.equal
+      (encL (S.carryAll r0 (nCore 0)) [occ 0 r0 0; (xN, 1)]
+         [((xN, 1), occ 0 r0 0)])
+      (C.PackageSet.ofList [occ 0 r0 0; (xN, 1)]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+End ImageExamples.
