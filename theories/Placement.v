@@ -827,33 +827,39 @@ Module Placement (N V : UsualOrderedType).
     Module LocationNameFacts := UOTCompareFacts LocationName.
     Module FoundVersionFacts := UOTCompareFacts FoundVersion.
     Module VFacts := UOTCompareFacts V.
+    Module NFacts := UOTCompareFacts N.
     #[local] Hint Rewrite LocationNameFacts.compare_eq_iff
       FoundVersionFacts.compare_eq_iff
-      VFacts.compare_eq_iff : cmp_plc.
+      VFacts.compare_eq_iff NFacts.compare_eq_iff : cmp_plc.
     #[local] Hint Extern 1 =>
       cmp_by LocationNameFacts.compare_antisym : cmp_plc.
     #[local] Hint Extern 1 =>
       cmp_by FoundVersionFacts.compare_antisym : cmp_plc.
     #[local] Hint Extern 1 => cmp_by VFacts.compare_antisym : cmp_plc.
+    #[local] Hint Extern 1 => cmp_by NFacts.compare_antisym : cmp_plc.
     #[local] Hint Extern 1 =>
       cmp_by LocationNameFacts.compare_lt_trans : cmp_plc.
     #[local] Hint Extern 1 =>
       cmp_by FoundVersionFacts.compare_lt_trans : cmp_plc.
     #[local] Hint Extern 1 => cmp_by VFacts.compare_lt_trans : cmp_plc.
+    #[local] Hint Extern 1 => cmp_by NFacts.compare_lt_trans : cmp_plc.
 
     Module Name.
+      (* Root keeps the root's name, so that the core determines the
+         source's root. *)
       Inductive name : Type :=
-      | Root
+      | Root (a : N.t)
       | Location (l : Location.t) (a : N.t)
       | Walk (l : Location.t) (a : N.t).
       Definition t := name.
 
       Definition rank (x : t) : nat :=
-        match x with Root => 0 | Location _ _ => 1 | Walk _ _ => 2 end.
+        match x with Root _ => 0 | Location _ _ => 1 | Walk _ _ => 2 end.
 
       Definition compare (x y : t) : comparison :=
         match Nat.compare (rank x) (rank y) with
         | Eq => match x, y with
+                | Root a1, Root a2 => N.compare a1 a2
                 | Location l1 a1, Location l2 a2 =>
                     LocationName.compare (l1, a1) (l2, a2)
                 | Walk l1 a1, Walk l2 a2 =>
@@ -948,7 +954,7 @@ Module Placement (N V : UsualOrderedType).
 
     Definition InRange (I : Inst) (depth : nat) (n : Name.t) : Prop :=
       match n with
-      | Name.Root => True
+      | Name.Root a => a = fst (inst_root I)
       | Name.Location l a | Name.Walk l a =>
           length l <= depth /\ LocationPath I (a :: l)
       end.
@@ -985,7 +991,7 @@ Module Placement (N V : UsualOrderedType).
 
     Definition rangeNames (I : Inst) (depth : nat) : list Name.t :=
       let ns := NSet.elements (locationNames I) in
-      Name.Root :: List.flat_map (fun l =>
+      Name.Root (fst (inst_root I)) :: List.flat_map (fun l =>
           List.flat_map (fun a => Name.Location l a :: Name.Walk l a :: nil) ns)
         (within ns depth).
 
@@ -1000,9 +1006,11 @@ Module Placement (N V : UsualOrderedType).
       { intro l; rewrite !List.Forall_forall.
         setoid_rewrite SOnn.elements_in; reflexivity. }
       rewrite List.in_flat_map.
-      destruct n as [| l a | l a]; cbn beta iota; split.
-      1: intros _; exact Logic.I.
-      1: intros _; left; reflexivity.
+      destruct n as [r | l a | l a]; cbn beta iota; split.
+      1: intros [H | [l' [_ H]]]; [injection H as ->; reflexivity |];
+        apply List.in_flat_map in H; destruct H as [a' [_ H]];
+        destruct H as [H | [H | []]]; discriminate H.
+      1: intros ->; left; reflexivity.
       1, 3: intros [H | [l' [Hl' H]]]; [discriminate H |];
         apply List.in_flat_map in H; destruct H as [a' [Ha' H]];
         destruct H as [H | [H | []]]; try discriminate H;
@@ -1051,7 +1059,7 @@ Module Placement (N V : UsualOrderedType).
     Definition versions (I : Inst) (depth : nat) (n : Name.t) :
         Reduced.VSet.t :=
       match n with
-      | Name.Root =>
+      | Name.Root _ =>
           Reduced.VSet.singleton (Version.Occupant (snd (inst_root I)))
       | Name.Location l a =>
           Reduced.VSet.add Version.Bot
@@ -1212,7 +1220,7 @@ Module Placement (N V : UsualOrderedType).
     Definition dependees (I : Inst) (q : Reduced.Package.t) :
         Reduced.DependeeSet.t :=
       match q with
-      | (Name.Root, Version.Occupant _) => edgeAtoms I (inst_root I) nil
+      | (Name.Root _, Version.Occupant _) => edgeAtoms I (inst_root I) nil
       | (Name.Location l a, Version.Occupant v) => edgeAtoms I (a, v) (a :: l)
       | (Name.Walk l a, v) => walkDeps l a v
       | _ => Reduced.DependeeSet.empty
@@ -1248,7 +1256,7 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Definition rootPkg (I : Inst) : Reduced.Package.t :=
-      (Name.Root, Version.Occupant (snd (inst_root I))).
+      (Name.Root (fst (inst_root I)), Version.Occupant (snd (inst_root I))).
 
     Definition reduce (I : Inst) (depth : nat) : Reduced.Inst :=
       Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I).
@@ -1427,7 +1435,7 @@ Module Placement (N V : UsualOrderedType).
 
     Definition value (I : Inst) (L : LayoutRel.t) (n : Name.t) : Version.t :=
       match n with
-      | Name.Root => Version.Occupant (snd (inst_root I))
+      | Name.Root _ => Version.Occupant (snd (inst_root I))
       | Name.Location l a =>
           match VSet.choose (occupants L l a) with
           | Some v => Version.Occupant v
@@ -1543,7 +1551,7 @@ Module Placement (N V : UsualOrderedType).
           exists l', u; split; [exact Hs |].
           split; [exact (Hdepth _ _ Hin) |].
           split; [exact (Hsub _ _ Hin) | reflexivity].
-      - apply mem_coreResolution; split; [exact Logic.I | reflexivity].
+      - apply mem_coreResolution; split; [reflexivity | reflexivity].
       - intros [n w] Hq n' vs Hh; apply mem_coreResolution in Hq.
         destruct Hq as [Hn ->]; apply mem_reduceDeps in Hh.
         destruct Hh as [_ Hh].
@@ -1688,7 +1696,7 @@ Module Placement (N V : UsualOrderedType).
     Proof.
       intros I depth q H; induction H as [| q n vs v _ IH Hh Hv];
         apply mem_reduceReal.
-      - split; [exact Logic.I | apply Reduced.VSet.singleton_spec; reflexivity].
+      - split; [reflexivity | apply Reduced.VSet.singleton_spec; reflexivity].
       - split; [exact (dependees_inRange I depth q n vs IH Hh) | exact Hv].
     Qed.
 
@@ -1778,7 +1786,8 @@ Module Placement (N V : UsualOrderedType).
       Qed.
 
       Theorem versions_lookupRoot : forall I depth,
-          Reduced.versions (reduceReal I depth) Name.Root =
+          Reduced.versions (reduceReal I depth)
+            (Name.Root (fst (inst_root I))) =
           Reduced.versions
             (reduceReal
                {| inst_real := PackageSet.empty
@@ -1787,9 +1796,9 @@ Module Placement (N V : UsualOrderedType).
                 ; inst_optDeps := Source.DependencyRel.empty
                 ; inst_optPeers := Source.DependencyRel.empty
                 ; inst_root := inst_root I |} depth)
-            Name.Root.
+            (Name.Root (fst (inst_root I))).
       Proof.
-        intros I depth; rewrite !versions_reduceReal by exact Logic.I.
+        intros I depth; rewrite !versions_reduceReal by reflexivity.
         reflexivity.
       Qed.
 
@@ -1821,7 +1830,7 @@ Module Placement (N V : UsualOrderedType).
       Proof.
         intros I depth; rewrite dependees_reduceDeps.
         - exact (eq_sym (edgeAtoms_sub I nil (inst_root I))).
-        - apply mem_reduceReal; split; [exact Logic.I |].
+        - apply mem_reduceReal; split; [reflexivity |].
           apply Reduced.VSet.singleton_spec; reflexivity.
       Qed.
 
@@ -2066,7 +2075,7 @@ Module Placement (N V : UsualOrderedType).
         match e with
         | ((Name.Location nil a, Version.Occupant v), (Name.Walk l n, ws)) =>
             decodeAtom peer optional (a, v) l n ws
-        | ((Name.Root, Version.Occupant v), (Name.Walk l n, ws)) =>
+        | ((Name.Root _, Version.Occupant v), (Name.Walk l n, ws)) =>
             if PackageSet.mem (x, v) Rl then None
             else decodeAtom peer optional (x, v) l n ws
         | _ => None
@@ -2318,11 +2327,11 @@ Module Placement (N V : UsualOrderedType).
           + unfold dependerb in Hd; rewrite Hm in Hd; cbn [orb] in Hd.
             apply PackageEqb.eqb_true_iff in Hd.
             change (inst_root I') with (x, vr) in Hd; subst p.
-            exists ((Name.Root, Version.Occupant vr),
+            exists ((Name.Root x, Version.Occupant vr),
                     (Name.Walk nil n, optAccept optional (land peer0 nil) vs)).
             split.
             * apply mem_reduceDeps; split.
-              -- apply mem_reduceReal; split; [exact Logic.I |].
+              -- apply mem_reduceReal; split; [reflexivity |].
                  apply Reduced.VSet.singleton_spec; reflexivity.
               -- cbn [dependees inst_root]; apply mem_edgeAtoms.
                  exists peer0, optional, n, vs; auto.

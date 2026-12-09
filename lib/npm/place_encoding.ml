@@ -136,12 +136,13 @@ module Make () = struct
     type t = Reduction.Name.t
 
     let rank = function
-      | Reduction.Name.Root -> 0
+      | Reduction.Name.Root _ -> 0
       | Reduction.Name.Location _ -> 1
       | Reduction.Name.Walk _ -> 2
 
     let fast (a : t) (b : t) =
       match (a, b) with
+      | Reduction.Name.Root a1, Reduction.Name.Root a2 -> String.compare a1 a2
       | Reduction.Name.Location (l1, a1), Reduction.Name.Location (l2, a2)
       | Reduction.Name.Walk (l1, a1), Reduction.Name.Walk (l2, a2) -> (
           match path_compare l1 l2 with 0 -> String.compare a1 a2 | c -> c)
@@ -152,7 +153,7 @@ module Make () = struct
     let pp fmt (n : t) =
       let p l = match l with [] -> "ε" | _ -> path_string l in
       match n with
-      | Reduction.Name.Root -> Format.fprintf fmt "<ε>"
+      | Reduction.Name.Root _ -> Format.fprintf fmt "<ε>"
       | Reduction.Name.Location (l, a) -> Format.fprintf fmt "<%s,%s>" (p l) a
       | Reduction.Name.Walk (l, a) -> Format.fprintf fmt "<%s⇑%s>" (p l) a
   end

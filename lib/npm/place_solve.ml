@@ -152,14 +152,14 @@ module Make () = struct
       lookups;
     }
 
-  let check_answer st sol =
+  let check_answer st root sol =
     let versions m = Reduced.VSet.ofList (Place_lookup.versions st m) in
     let dependees p =
       Reduced.DependeeSet.ofList (Place_lookup.dependees st p)
     in
     let q =
       Reduced.rootQuery
-        ( Reduction.Name.Root,
+        ( Reduction.Name.Root root,
           Reduction.Version.Occupant NpmPlacement.Occupant.Proj )
     in
     match
@@ -185,7 +185,7 @@ module Make () = struct
         ~dense:(fun _ -> same_stretch)
         ~vers:(Place_lookup.versions st) ~deps:(dependencies st asked)
         [
-          ( Reduction.Name.Root,
+          ( Reduction.Name.Root (fst root),
             Resolver.Ranges.of_list
               [ Reduction.Version.Occupant NpmPlacement.Occupant.Proj ] );
         ]
@@ -199,7 +199,7 @@ module Make () = struct
               Format.fprintf ppf "(within depth %d)@." depth;
               Resolver.explain_incompatibility ppf inc)
       | Ok sol ->
-          if check then check_answer st sol;
+          if check then check_answer st (fst root) sol;
           Ok
             (decode ~dev:omit_dev ~optional:omit_optional
                ~lookups:(Hashtbl.length asked) st (fst root) sol)
@@ -212,7 +212,7 @@ module Make () = struct
               (fun ((m, vs) : Reduced.Dependee.t) ->
                 (m, Reduced.VSet.elements vs))
               (Place_lookup.dependees st p))
-          [ Reduction.Name.Root ]
+          [ Reduction.Name.Root (fst root) ]
       with
       | c -> Pac_common.Core.print ~pp_name:PName.pp ~pp_version:PVersion.pp c
       | exception Archive.Fetch_failed e ->
