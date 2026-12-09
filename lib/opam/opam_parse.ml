@@ -7,6 +7,7 @@ type filt =
   | FF
   | FCmp of op * string * string
   | FDef of string
+  | FVar of string
   | FAnd of filt * filt
   | FOr of filt * filt
   | FNot of filt
@@ -205,7 +206,7 @@ let rec brace_of ?(locals = local_vars) ~reject ~owner ~selfv (v : value) :
       brace_of { v with pelem = Relop (r, digits a, digits b) }
   | Bool true -> BF FT
   | Bool false -> BF FF
-  | Ident x -> BF (FCmp (Eq, qualify ~owner x, "true"))
+  | Ident x -> BF (FVar (qualify ~owner x))
   | Prefix_relop (r, { pelem = String s; _ }) -> BC (rel_of r.pelem, s)
   | Prefix_relop (r, { pelem = Ident x; _ }) when selfv_var x ->
       (* {= version}: the owner's own version, known while parsing, so a

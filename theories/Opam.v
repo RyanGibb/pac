@@ -6,7 +6,13 @@ From PackageCalculus Require Signatures.
 Create HintDb cmp_opam.
 Create Rewrite HintDb cmp_opam.
 
-Module Opam (N V X Y E : UsualOrderedType).
+(* opam reads a bare variable in a filter as its value's Boolean
+   (opamFilter.ml, value_bool), which the order on values does not give. *)
+Module Type ValueBool (Y : UsualOrderedType).
+  Parameter valueBool : Y.t -> option bool.
+End ValueBool.
+
+Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
   (* Its core shared, so that a class relation here is the conflict-class
      calculus' own and its class lookups apply as they stand. *)
   Module ConflictClass := ConflictClass N V.
@@ -23,6 +29,7 @@ Module Opam (N V X Y E : UsualOrderedType).
   | FlFalse
   | FlCmp (omega : CmpOp) (x : X.t) (y : Y.t)
   | FlDef (x : X.t)
+  | FlVar (x : X.t)
   | FlAnd (xi1 xi2 : Filter)
   | FlOr (xi1 xi2 : Filter)
   | FlNot (xi' : Filter).
@@ -60,6 +67,11 @@ Module Opam (N V X Y E : UsualOrderedType).
         end
     | FlDef x =>
         Some (match sigma x with Some _ => true | None => false end)
+    | FlVar x =>
+        match sigma x with
+        | Some y => ValueBool.valueBool y
+        | None => None
+        end
     | FlAnd xi1 xi2 => andK (evalF sigma xi1) (evalF sigma xi2)
     | FlOr xi1 xi2 => orK (evalF sigma xi1) (evalF sigma xi2)
     | FlNot xi' => notK (evalF sigma xi')

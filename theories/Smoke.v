@@ -356,7 +356,12 @@ Example visibility_sub_computes :
          (1, 1)) = 2.
 Proof. reflexivity. Qed.
 
-Module Opam := Opam Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT Nat_as_OT.
+Module NatValueBool <: ValueBool Nat_as_OT.
+  Definition valueBool (y : nat) : option bool :=
+    match y with 0 => Some false | 1 => Some true | _ => None end.
+End NatValueBool.
+Module Opam :=
+  Opam Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT Nat_as_OT NatValueBool.
 
 Definition opRho : Opam.Valuation := fun _ => Some 1.
 Definition opRepo : Opam.PackageSet.t :=
@@ -397,6 +402,10 @@ Example opam_depexts_unselected :
   Opam.depexts opRho opInst
     (Opam.PackageSet.add (1, 10) Opam.PackageSet.empty)
   = Opam.ESet.empty.
+Proof. reflexivity. Qed.
+
+Example opam_flVar_undefined :
+  Opam.evalF (fun _ => Some 2) (Opam.FlNot (Opam.FlVar false)) = None.
 Proof. reflexivity. Qed.
 
 Module CargoSemverMatch <: SemverMatch Nat_as_OT.
