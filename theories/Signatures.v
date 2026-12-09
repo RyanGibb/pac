@@ -58,14 +58,11 @@ Module Carrying (Target : Calculus) (Source : Reduction Target)
     forall S', Target.IsResolution I' S' ->
       K.W.IsResolution J (K.decodeW J S').
 
-  Definition Liftable (I' : Target.Inst) : Prop :=
-    exists J, Sound J I' /\ Complete J I'.
-
   Module Type IsCarryingLift.
     Parameter lift : K.CarryInput -> Target.Inst -> K.W.Inst.
     Parameter lift_round_trip : forall I, L.RoundTripHyp I ->
         lift (K.carryInput I) (Source.reduce I) = K.embedW (L.normalForm I).
-    Parameter lift_correct : forall c I', Liftable I' ->
+    Parameter lift_correct : forall c I',
         Sound (lift c I') I' /\ Complete (lift c I') I'.
   End IsCarryingLift.
 End Carrying.

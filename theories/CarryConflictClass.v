@@ -639,12 +639,10 @@ Module CarryConflictClass (N V : UsualOrderedType).
         injection E as <-; reflexivity.
     Qed.
 
-    (* Liftable is not used: the lift is sound and complete on every core
-       instance. *)
-    Theorem lift_correct : forall c I', K.Liftable I' ->
+    Theorem lift_correct : forall c I',
         K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
     Proof.
-      intros c I' _; split; [apply lift_sound | apply lift_complete].
+      intros c I'; split; [apply lift_sound | apply lift_complete].
     Qed.
 
     Lemma recog_reduce : forall I n v k,
@@ -746,13 +744,6 @@ Module CarryConflictClass (N V : UsualOrderedType).
     Proof.
       intro I; pose proof (lift_round_trip I Logic.I) as E.
       change (lift tt (reduce I) = embedW I) in E; rewrite <- E.
-      split; [apply lift_sound | apply lift_complete].
-    Qed.
-
-    (* Every core instance is liftable: the lift itself is the witness. *)
-    Theorem liftable : forall I', K.Liftable I'.
-    Proof.
-      intro I'; exists (lift tt I').
       split; [apply lift_sound | apply lift_complete].
     Qed.
   End Lift.
