@@ -313,25 +313,27 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     forall S', C.IsResolution I' S' ->
       W.AsReduction.IsResolution J (decodeW J S').
 
-  Definition Liftable (x : CF.AsLift.LiftInput) (I' : C.Inst) : Prop :=
-    exists J, W.AsLift.liftInput J = (granW, embedPkgW (fst x) (snd x)) /\
-      Sound J I' /\ Complete J I'.
+  Definition CarryInput := (V.t -> G.t)%type.
+  Definition carryInput (I : CF.Inst) : CarryInput := CF.inst_gran I.
+
+  Definition Liftable (I' : C.Inst) : Prop :=
+    exists J, Sound J I' /\ Complete J I'.
 
   Module Type IsCarryingLift.
-    Parameter lift : CF.AsLift.LiftInput -> C.Inst -> W.Inst.
+    Parameter lift : CarryInput -> C.Inst -> W.Inst.
     Parameter lift_round_trip : forall I, CF.AsLift.RoundTripHyp I ->
-        lift (CF.AsLift.liftInput I) (CF.AsReduction.reduce I) =
+        lift (carryInput I) (CF.AsReduction.reduce I) =
         embedW (CF.AsLift.normalForm I).
 
-    Parameter StructuralHyp : CF.AsLift.LiftInput -> C.Inst -> Prop.
+    Parameter StructuralHyp : CarryInput -> C.Inst -> Prop.
     Parameter structural_hyp_reduce : forall I,
         CF.AsReduction.SoundnessHyp I -> CF.AsReduction.CompletenessHyp I ->
         CF.AsLift.RoundTripHyp I ->
-        StructuralHyp (CF.AsLift.liftInput I) (CF.AsReduction.reduce I).
+        StructuralHyp (carryInput I) (CF.AsReduction.reduce I).
 
-    Parameter lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Parameter lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
   End IsCarryingLift.
 
   (* fromCore J is a bijection from core packages onto the W packages
