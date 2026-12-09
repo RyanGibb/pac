@@ -1,0 +1,184 @@
+From Stdlib Require Import List Bool PeanoNat.
+From PackageCalculus Require Import CarryPackageFormula.
+Import ListNotations.
+
+(* The lift on the reduction's output, the resolutions of each example on
+   both sides, and the codec between them, by membership alone, as in
+   CarryConflictClassExamples.v. *)
+Module PFExamples.
+  Import NatCarry PF.Reduction Codec Examples.
+
+  Definition nameEq (n m : Name.t) : bool :=
+    match Name.compare n m with Eq => true | _ => false end.
+  Definition verEq (v w : Version.t) : bool :=
+    match Version.compare v w with Eq => true | _ => false end.
+
+  Definition coreOK (I' : C.Inst) (Sl : list C.Package.t) : bool :=
+    let SS := C.PackageSet.ofList Sl in
+    forallb (fun p => C.PackageSet.mem p (C.inst_real I')) Sl &&
+    C.PackageSet.mem (C.inst_root I') SS &&
+    forallb (fun '((p, (n, vs))) =>
+        negb (C.PackageSet.mem p SS) ||
+        existsb (fun q => nameEq n (fst q) && C.VSet.mem (snd q) vs) Sl)
+      (C.DependencyRel.elements (C.inst_deps I')) &&
+    forallb (fun p => forallb (fun q =>
+        negb (nameEq (fst p) (fst q)) || verEq (snd p) (snd q)) Sl) Sl.
+
+  Definition wOK (J : Wide.Inst) (Sl : list Wide.Package.t) : bool :=
+    let SS := Wide.PackageSet.ofList Sl in
+    forallb (fun p => Wide.PackageSet.mem p (Wide.inst_real J)) Sl &&
+    Wide.PackageSet.mem (Wide.inst_root J) SS &&
+    forallb (fun '((p, psi)) =>
+        negb (Wide.PackageSet.mem p SS) || Wide.satisfiesb SS psi)
+      (Wide.DependencyRel.elements (Wide.inst_deps J)) &&
+    forallb (fun p => forallb (fun q =>
+        negb (nameEq (fst p) (fst q)) || verEq (snd p) (snd q)) Sl) Sl.
+
+  Definition sameC (A B : C.PackageSet.t) : bool := C.PackageSet.equal A B.
+  Definition sameWS (A B : Wide.PackageSet.t) : bool :=
+    Wide.PackageSet.equal A B.
+
+  Definition cS (l : list C.Package.t) := C.PackageSet.ofList l.
+  Definition wS (l : list Wide.Package.t) := Wide.PackageSet.ofList l.
+
+  (* (a) A reduction: (1,1) needs 2 or 3, and not both, each at 1.  The
+     lift is the embedded normal form: the negated conjunction becomes a
+     disjunction of negations.  W's resolution {(1,1), (2,1)} encodes to
+     the core's, which holds both witnesses and the absent 3, and that
+     decodes back. *)
+  Definition pfI : PF.Inst :=
+    mkPF [(1, 1); (2, 1); (3, 1)]
+      [((1, 1), PF.FDisj (at1 2) (at1 3));
+       ((1, 1), PF.FNeg (PF.FConj (at1 2) (at1 3)))] (1, 1).
+  Definition pfA := reduce pfI.
+  Definition nA := [PF.FNeg (at1 2); PF.FNeg (at1 3)].
+  Definition liftA := Lift.lift tt pfA.
+  Example pfA_lift :
+    sameW liftA (embedW (Lifting.normalForm pfI)) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfA_w : wOK liftA [o 1 1; o 2 1] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfA_w_both : wOK liftA [o 1 1; o 2 1; o 3 1] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfA_w_none : wOK liftA [o 1 1] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfA_core :
+    coreOK pfA [o 1 1; o 2 1; dj dA 0; dj nA 1; bot 3] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfA_encode : sameC (encodeW liftA (wS [o 1 1; o 2 1]))
+    (cS [o 1 1; o 2 1; dj dA 0; dj nA 1; bot 3]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfA_decode : sameWS
+    (decodeW liftA (cS [o 1 1; o 2 1; dj dA 0; dj nA 1; bot 3]))
+    (wS [o 1 1; o 2 1]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfA_core_both :
+    coreOK pfA [o 1 1; o 2 1; o 3 1; dj dA 0; dj nA 0] = false.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (b) Both sides have {(1,10), (2,20)}, and the encoding pads
+     nothing. *)
+  Example pfB_core : coreOK pfB [o 1 10; o 2 20] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfB_core_no2 : coreOK pfB [o 1 10] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfB_w : wOK liftB [o 1 10; o 2 20] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfB_w_no2 : wOK liftB [o 1 10] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfB_w_ph : wOK liftB [o 1 10; o 2 20; bot 1] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfB_encode :
+    sameC (encodeW liftB (wS [o 1 10; o 2 20])) (cS [o 1 10; o 2 20])
+    = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (c) Neither side has a resolution. *)
+  Example pfC_core : coreOK pfC [o 1 1; dj dA 0; o 2 1; bot 3] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfC_w : wOK liftC [o 1 1; dj dA 0; o 2 1] = false.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (d) Both sides choose alternative 0 with (5,1), and the encoding pads
+     the absent 2 and 3. *)
+  Example pfD_core :
+    coreOK pfD [o 1 1; dj dA 0; o 5 1; bot 2; bot 3] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfD_w : wOK liftD [o 1 1; dj dA 0; o 5 1] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfD_w_2 : wOK liftD [o 1 1; dj dA 0; o 2 1] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfD_encode : sameC (encodeW liftD (wS [o 1 1; dj dA 0; o 5 1]))
+    (cS [o 1 1; dj dA 0; o 5 1; bot 2; bot 3]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfD_decode : sameWS
+    (decodeW liftD (cS [o 1 1; dj dA 0; o 5 1; bot 2; bot 3]))
+    (wS [o 1 1; dj dA 0; o 5 1]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (pA), (pB) The root (1,1) needs 5 at 1 or 2; (5,1) needs (2,1) and
+     (5,2) needs (3,1); in pA it is (3,1) that needs (4,1), which is not
+     real, and in pB (2,1).  Only 4 has an absent package.  The lift
+     recognises it, and holds a placeholder for each of 1, 2, 3 and 5, so
+     the encoding pads 4 alone.  It never decides which branch is dead:
+     W's own semantics do. *)
+  Definition pEdges (dead : nat) :=
+    [(o 1 1, (Name.Orig 5, cvs [Version.Orig 1; Version.Orig 2]));
+     (o 5 1, (Name.Orig 2, cvs [Version.Orig 1]));
+     (o 5 2, (Name.Orig 3, cvs [Version.Orig 1]));
+     (o dead 1, (Name.Orig 4, cvs [Version.Orig 1]))].
+  Definition pA := mkCore [o 1 1; o 5 1; o 5 2; o 2 1; o 3 1; bot 4]
+    (pEdges 3) (o 1 1).
+  Definition pB := mkCore [o 1 1; o 5 1; o 5 2; o 2 1; o 3 1; bot 4]
+    (pEdges 2) (o 1 1).
+  Definition wEdges (dead : nat) :=
+    [(o 1 1, wat (Name.Orig 5) [Version.Orig 1; Version.Orig 2]);
+     (o 5 1, wat (Name.Orig 2) [Version.Orig 1]);
+     (o 5 2, wat (Name.Orig 3) [Version.Orig 1]);
+     (o dead 1, wat (Name.Orig 4) [Version.Orig 1]);
+     ph 1; ph 2; ph 3; ph 5].
+  Definition liftPA := Lift.lift tt pA.
+  Definition liftPB := Lift.lift tt pB.
+  Example pA_lift : sameW liftPA
+    (mkW [o 1 1; o 5 1; o 5 2; o 2 1; o 3 1; bot 1; bot 2; bot 3; bot 5]
+       (wEdges 3) (o 1 1)) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pB_lift : sameW liftPB
+    (mkW [o 1 1; o 5 1; o 5 2; o 2 1; o 3 1; bot 1; bot 2; bot 3; bot 5]
+       (wEdges 2) (o 1 1)) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pA_core : coreOK pA [o 1 1; o 5 1; o 2 1] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pA_core_3 : coreOK pA [o 1 1; o 5 2; o 3 1] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pB_core : coreOK pB [o 1 1; o 5 2; o 3 1] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pB_core_2 : coreOK pB [o 1 1; o 5 1; o 2 1] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pA_w : wOK liftPA [o 1 1; o 5 1; o 2 1] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pA_w_3 : wOK liftPA [o 1 1; o 5 2; o 3 1] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pB_w : wOK liftPB [o 1 1; o 5 2; o 3 1] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pB_w_2 : wOK liftPB [o 1 1; o 5 1; o 2 1] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pA_encode :
+    sameC (encodeW liftPA (wS [o 1 1; o 5 1; o 2 1]))
+      (cS [o 1 1; o 5 1; o 2 1; bot 4]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pA_encode_core :
+    coreOK pA [o 1 1; o 5 1; o 2 1; bot 4] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pB_encode :
+    sameC (encodeW liftPB (wS [o 1 1; o 5 2; o 3 1]))
+      (cS [o 1 1; o 5 2; o 3 1; bot 4]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pB_encode_core :
+    coreOK pB [o 1 1; o 5 2; o 3 1; bot 4] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pA_decode :
+    sameWS (decodeW liftPA (cS [o 1 1; o 5 1; o 2 1; bot 4]))
+      (wS [o 1 1; o 5 1; o 2 1]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+End PFExamples.
