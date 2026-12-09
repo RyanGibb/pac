@@ -1512,7 +1512,8 @@ Module VariableFormula (N V : UsualOrderedType)
     Definition LiftInput := ((X.t -> YSet.t) * Y.t * Package.t)%type.
     Definition liftInput (I : AsReduction.Inst) : LiftInput :=
       (inst_dom (fst I), snd I, inst_root (fst I)).
-    Definition RoundTripHyp (_ : AsReduction.Inst) := True.
+    Definition RoundTripHyp (I : AsReduction.Inst) :=
+      forall x, exists y, YSet.In y (inst_dom (fst I) x).
     Definition ResolutionsHyp (_ : AsReduction.Inst)
         (_ : AsReduction.Resolution) := True.
     Definition lift (J : LiftInput) (I' : Reduction.Reduced.Inst) :

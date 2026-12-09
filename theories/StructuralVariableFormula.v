@@ -125,9 +125,10 @@ Module NoStructuralLift.
     { exists I0; split; [reflexivity |]; split.
       - intros S H; exact (AR.completeness I0 S Logic.I H).
       - intros S H; exact (AR.soundness I0 S I0_soundness_hyp H). }
-    destruct (Hcor _ _ Hl (Hsh I0 I0_soundness_hyp Logic.I Logic.I))
+    destruct (Hcor _ _ Hl
+                (Hsh I0 I0_soundness_hyp Logic.I I0_soundness_hyp))
       as [Hs _].
-    unfold Sound in Hs; rewrite (Hrt I0 Logic.I) in Hs.
+    unfold Sound in Hs; rewrite (Hrt I0 I0_soundness_hyp) in Hs.
     exact (N0_not_sound
              (Hs S0 (proj2 (AL.lift_resolutions I0 S0 Logic.I) src_res))).
   Qed.

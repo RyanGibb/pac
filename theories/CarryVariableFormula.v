@@ -958,19 +958,26 @@ Module Variant (N V : UsualOrderedType) (X : FiniteUsualOrderedType)
       AsReduction.Inst :=
     let '(Y_x, y0, r) := x in (liftC Y_x y0 r I', y0).
 
+  Lemma liftR_round_trip : forall I,
+      liftR (AsLift.liftInput I) (AsReduction.reduce I) = normalFormR I.
+  Proof.
+    intro I; exact (f_equal (fun J => (J, snd I))
+                      (liftC_round_trip (fst I) (snd I))).
+  Qed.
+
   (* The variant is a lift in the sense of Signatures.IsLift. *)
   Module AsLiftC
       <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Definition LiftInput := AsLift.LiftInput.
     Definition liftInput := AsLift.liftInput.
-    Definition RoundTripHyp (_ : AsReduction.Inst) := True.
+    Definition RoundTripHyp := AsLift.RoundTripHyp.
     Definition ResolutionsHyp (_ : AsReduction.Inst)
         (_ : AsReduction.Resolution) := True.
     Definition lift := liftR.
     Definition normalForm := normalFormR.
     Definition lift_round_trip I (_ : RoundTripHyp I) :
         lift (liftInput I) (AsReduction.reduce I) = normalForm I :=
-      f_equal (fun J => (J, snd I)) (liftC_round_trip (fst I) (snd I)).
+      liftR_round_trip I.
     Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
       normalFormC_resolutions (fst I) (snd I) (fst S) (snd S).
     Definition lift_idempotent I :
@@ -1558,14 +1565,26 @@ Module Variant (N V : UsualOrderedType) (X : FiniteUsualOrderedType)
              (markerNames I')))
        (fun z => toWY (Y_x z)) (fromCore (Reduced.inst_root I')), y0).
 
+  (* Every domain has a value: Round-Trip asks for it, as the thesis
+     does. *)
+  Definition hasValues (Y_x : X.t -> YSet.t) : bool :=
+    List.forallb (fun z => negb (YSet.is_empty (Y_x z))) X.enum.
+
+  (* A carried instance never reads a variable, so an empty domain may be
+     given a value. *)
+  Definition fillDom (Y_x : X.t -> YSet.t) (y0 : Y.t) (z : X.t) : YSet.t :=
+    if YSet.is_empty (Y_x z) then YSet.singleton y0 else Y_x z.
+
   Definition liftW (c : CarryInput) (I' : Reduced.Inst) :
       W.AsReduction.Inst :=
     let '(Y_x, y0) := c in
+    let carried := carryAll (fillDom Y_x y0, y0) I' in
     match tryInvPkg (Reduced.inst_root I') with
     | Some r =>
-        if instEqb (AsReduction.reduce (liftR (Y_x, y0, r) I')) I'
-        then embedW (liftR (Y_x, y0, r) I') else carryAll c I'
-    | None => carryAll c I'
+        if hasValues Y_x &&
+           instEqb (AsReduction.reduce (liftR (Y_x, y0, r) I')) I'
+        then embedW (liftR (Y_x, y0, r) I') else carried
+    | None => carried
     end.
   Module PkgF := UOTCompareFacts Reduced.Package.
 
@@ -1881,127 +1900,89 @@ Module Variant (N V : UsualOrderedType) (X : FiniteUsualOrderedType)
       normalFormR (liftR x I') = liftR x I'.
   Proof.
     intros x I' E.
-    assert (H := AsLiftC.lift_round_trip (liftR x I') Logic.I).
-    unfold AsLiftC.lift, AsLiftC.liftInput, AsLiftC.normalForm in H.
+    assert (H := liftR_round_trip (liftR x I')).
     rewrite liftInput_liftR, E in H; symmetry; exact H.
+  Qed.
+
+  Lemma hasValues_spec : forall Y_x, hasValues Y_x = true <->
+      forall z, exists y, YSet.In y (Y_x z).
+  Proof.
+    intro Y_x; unfold hasValues; rewrite List.forallb_forall; split.
+    - intros H z; specialize (H z (X.enum_complete z)).
+      apply Bool.negb_true_iff in H.
+      destruct (YSet.choose (Y_x z)) as [y |] eqn:E;
+        [exists y; exact (YSet.choose_spec1 E) |].
+      apply YSet.choose_spec2, YSet.is_empty_spec in E; congruence.
+    - intros H z _; apply Bool.negb_true_iff.
+      destruct (YSet.is_empty (Y_x z)) eqn:E; [| reflexivity].
+      apply YSet.is_empty_spec in E; destruct (H z) as [y Hy].
+      destruct (E y Hy).
+  Qed.
+
+  Lemma fillDom_values : forall Y_x y0 z,
+      exists y, YSet.In y (fillDom Y_x y0 z).
+  Proof.
+    intros Y_x y0 z; unfold fillDom.
+    destruct (YSet.is_empty (Y_x z)) eqn:E.
+    - exists y0; apply YSet.singleton_spec; reflexivity.
+    - destruct (YSet.choose (Y_x z)) as [y |] eqn:Ec;
+        [exists y; exact (YSet.choose_spec1 Ec) |].
+      apply YSet.choose_spec2, YSet.is_empty_spec in Ec; congruence.
   Qed.
 
   (* The root is read off the core's root through tryInvPkg, which undoes
      the reduction's root embedding (tryInvPkg_embed). *)
-  Theorem liftW_round_trip : forall I,
+  Theorem liftW_round_trip : forall I, AsLift.RoundTripHyp I ->
       liftW (carryInput I) (AsReduction.reduce I) = embedW (normalFormR I).
   Proof.
-    intros [I y0]; unfold liftW, carryInput; cbn [fst snd].
+    intros [I y0] Hne; unfold liftW, carryInput; cbn [fst snd].
     change (Reduced.inst_root (AsReduction.reduce (I, y0)))
       with (embedPkg (inst_root I)).
     rewrite tryInvPkg_embed.
     assert (E : liftR (inst_dom I, y0, inst_root I)
                   (AsReduction.reduce (I, y0)) = normalFormR (I, y0))
-      by exact (AsLiftC.lift_round_trip (I, y0) Logic.I).
-    rewrite E, reduce_normalFormR, instEqb_refl; reflexivity.
+      by exact (liftR_round_trip (I, y0)).
+    assert (Hv : hasValues (inst_dom I) = true)
+      by exact (proj2 (hasValues_spec _) Hne).
+    rewrite Hv, E, reduce_normalFormR, instEqb_refl; reflexivity.
   Qed.
 
-  (* Liftable is not needed.  Every domain having a value is: the
-     reduction's soundness needs it, and without it no lift is correct
-     (no_free_lift). *)
+  (* Correct on every core instance, with no hypothesis. *)
   Theorem liftW_correct : forall c I',
-      (forall z, exists y, YSet.In y (fst c z)) ->
       Sound (liftW c I') I' /\ Complete (liftW c I') I'.
   Proof.
-    intros [Y_x y0] I' Hne; unfold liftW; cbn [fst] in Hne.
-    destruct (tryInvPkg (Reduced.inst_root I')) as [r |];
-      [| split; [apply carry_sound | apply carry_complete; exact Hne]].
+    intros [Y_x y0] I'; unfold liftW.
+    assert (Hc : Sound (carryAll (fillDom Y_x y0, y0) I') I' /\
+                 Complete (carryAll (fillDom Y_x y0, y0) I') I')
+      by (split; [apply carry_sound |
+                  apply carry_complete; apply fillDom_values]).
+    destruct (tryInvPkg (Reduced.inst_root I')) as [r |]; [| exact Hc].
+    destruct (hasValues Y_x) eqn:Eh; [| exact Hc]; cbn [andb].
     destruct (instEqb (AsReduction.reduce (liftR (Y_x, y0, r) I')) I')
-      eqn:Eq;
-      [| split; [apply carry_sound | apply carry_complete; exact Hne]].
+      eqn:Eq; [| exact Hc].
     apply instEqb_true in Eq.
     rewrite <- (liftR_fixed _ _ Eq).
     remember (liftR (Y_x, y0, r) I') as J0 eqn:EJ.
-    assert (Hne' : AsReduction.SoundnessHyp J0) by (subst J0; exact Hne).
-    rewrite <- Eq; exact (embedW_normalForm_correct J0 Hne').
-  Qed.
-
-  (* A variable with no value.  The reduction has a resolution, but the
-     normal form, which Round-Trip forces, has none. *)
-  Definition noValueInst (r : Package.t) (y0 : Y.t) : AsReduction.Inst :=
-    (MkInst (PackageSet.singleton r) DependencyRel.empty
-       (fun _ => YSet.empty) r, y0).
-
-  Lemma noValue_core_res : forall r y0, exists S',
-      Reduced.IsResolution (AsReduction.reduce (noValueInst r y0)) S'.
-  Proof.
-    intros r y0.
-    pose (J := FC.MkInst
-                 (liftReal (fun _ => YSet.empty) (PackageSet.singleton r))
-                 (liftDeps (fun _ => YSet.empty) DependencyRel.empty)
-                 (liftPkg r)).
-    pose (M := FC.PackageSet.singleton (liftPkg r)).
-    assert (HJ : FC.IsResolution J M).
-    { constructor; cbn [J FC.inst_real FC.inst_deps FC.inst_root].
-      - intros q Hq; apply FC.PackageSet.singleton_spec in Hq; subst q.
-        apply mem_liftReal; left; exists (fst r), (snd r); split;
-          [apply PackageSet.singleton_spec | unfold liftPkg];
-          destruct r; reflexivity.
-      - apply FC.PackageSet.singleton_spec; reflexivity.
-      - intros p _ psi Hd; apply mem_liftDeps in Hd.
-        destruct Hd as [p' [psi' [Hd _]]].
-        destruct (DependencyRel.empty_spec Hd).
-      - intros n v v' Hv Hv'; apply FC.PackageSet.singleton_spec in Hv, Hv'.
-        congruence. }
-    assert (Ht : forall m, FC.Reduction.NSet.In m
-                   (FC.Reduction.depNames (FC.inst_deps J)) ->
-                 Absent.hasAbsent m = false ->
-                 exists u, FC.PackageSet.In (m, u) M).
-    { intros m Hm _; apply FC.Reduction.mem_depNames in Hm.
-      destruct Hm as [p [psi [Hd _]]]; apply mem_liftDeps in Hd.
-      destruct Hd as [p' [psi' [Hd _]]].
-      destruct (DependencyRel.empty_spec Hd). }
-    exists (FC.Reduction.coreResolution J M).
-    exact (FC.Reduction.formula_calculus_completeness J M HJ Ht).
-  Qed.
-
-  (* So with True for StructuralHyp, no lift meets Round-Trip and is
-     correct wherever liftable: the carried instance with nonempty domains
-     shows the reduction of noValueInst is liftable. *)
-  Theorem no_free_lift : forall (x : X.t) (r : Package.t) (y0 : Y.t)
-      (lift : CarryInput -> Reduced.Inst -> W.AsReduction.Inst),
-      (forall I, lift (carryInput I) (AsReduction.reduce I) =
-                 embedW (normalFormR I)) ->
-      ~ (forall c I', Liftable I' ->
-           Sound (lift c I') I' /\ Complete (lift c I') I').
-  Proof.
-    intros x r y0 lift Hrt Hc.
-    destruct (noValue_core_res r y0) as [S' HS'].
-    assert (HL : Liftable (AsReduction.reduce (noValueInst r y0))).
-    { exists (carryAll (fun _ => YSet.singleton y0, y0)
-                (AsReduction.reduce (noValueInst r y0))).
-      split; [apply carry_sound |].
-      apply carry_complete; intro z; exists y0.
-      apply YSet.singleton_spec; reflexivity. }
-    destruct (Hc (carryInput (noValueInst r y0)) _ HL) as [_ Hcomp].
-    specialize (Hcomp S' HS'); rewrite Hrt in Hcomp.
-    unfold W.AsReduction.IsResolution in Hcomp.
-    destruct Hcomp as [_ _ _ _ Hs]; specialize (Hs x).
-    change (W.YSet.In (snd (decodeW (embedW (normalFormR (noValueInst r y0)))
-                              S') x) (toWY YSet.empty)) in Hs.
-    apply mem_toWY in Hs; exact (YSet.empty_spec Hs).
+    assert (Hne : AsReduction.SoundnessHyp J0)
+      by (subst J0; exact (proj1 (hasValues_spec _) Eh)).
+    rewrite <- Eq; exact (embedW_normalForm_correct J0 Hne).
   Qed.
 
   Module AsCarryingLift <: IsCarryingLift.
     Definition lift := liftW.
-    Definition lift_round_trip I (_ : AsLiftC.RoundTripHyp I) :
+    Definition lift_round_trip I (H : AsLiftC.RoundTripHyp I) :
         lift (carryInput I) (AsReduction.reduce I) =
-        embedW (normalFormR I) := liftW_round_trip I.
-    Definition StructuralHyp (c : CarryInput) (_ : Reduced.Inst) : Prop :=
-      forall z, exists y, YSet.In y (fst c z).
+        embedW (normalFormR I) := liftW_round_trip I H.
+    Definition StructuralHyp (_ : CarryInput) (_ : Reduced.Inst) : Prop :=
+      True.
     Definition structural_hyp_reduce (I : AsReduction.Inst)
-        (H : AsReduction.SoundnessHyp I) (_ : AsReduction.CompletenessHyp I)
+        (_ : AsReduction.SoundnessHyp I) (_ : AsReduction.CompletenessHyp I)
         (_ : AsLiftC.RoundTripHyp I) :
-        StructuralHyp (carryInput I) (AsReduction.reduce I) := H.
+        StructuralHyp (carryInput I) (AsReduction.reduce I) := Logic.I.
     Definition lift_correct c I' (_ : Liftable I')
-        (H : StructuralHyp c I') :
+        (_ : StructuralHyp c I') :
         Sound (lift c I') I' /\ Complete (lift c I') I' :=
-      liftW_correct c I' H.
+      liftW_correct c I'.
   End AsCarryingLift.
 End Variant.
 
@@ -2180,5 +2161,28 @@ Module Examples.
     coreOK C2 (encodeW (liftW c0 C2) (embedRes Sa)) = true.
   Proof. vm_compute; reflexivity. Qed.
   Example d_w : wOK (liftW c0 C2) (embedRes Sa) = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (e) A variable with no value: (0,0) alone, every domain empty.  It
+     has no resolution, but its reduction has {(0,0)}.  Round-Trip no
+     longer covers it, so the lift carries it with a value filled in. *)
+  Definition Ie : AsReduction.Inst :=
+    (MkInst (PackageSet.singleton (0, 0)) DependencyRel.empty
+       (fun _ => YSet.empty) (0, 0), 0).
+  Definition Ce := AsReduction.reduce Ie.
+  Definition Se := C.PackageSet.ofList [o 0 0].
+  Example e_core : coreOK Ce Se = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example e_carried :
+    WW.DependencyRel.equal (WW.inst_deps (fst (liftW (carryInput Ie) Ce)))
+      (WW.inst_deps (fst (embedW (normalFormR Ie)))) = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example e_w :
+    wOK (liftW (carryInput Ie) Ce) (decodeW (liftW (carryInput Ie) Ce) Se)
+    = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example e_normalForm :
+    wOK (embedW (normalFormR Ie)) (decodeW (embedW (normalFormR Ie)) Se)
+    = false.
   Proof. vm_compute; reflexivity. Qed.
 End Examples.
