@@ -2884,16 +2884,169 @@ Module CarryVirtual (N V : UsualOrderedType).
     apply (H p n ws ws'); [| exact Hp | exact He | exact He'].
     apply (recN_recognised I' p n HR); exists ws; exact He.
   Qed.
+
+  (* The merged lift: the per-name lift on the core instance with each
+     package's edges at one name intersected.  Merging keeps the core
+     resolutions, so correctness transfers, and own selector edges then
+     agree.  A reduction of a source functional in name is already
+     merged.  Core's merge, by comparison rather than eq_dec, so that it
+     reduces on examples. *)
+  Module SOcdd := SetOps C.DependencyElt C.DependencyElt C.DependencyRel
+    C.DependencyRel.
+  Module SOcdv := SetOps C.DependencyElt VersionOT C.DependencyRel C.VSet.
+  Module HEqb := UOTEqb NameOT.
+
+  Definition atb (p : C.Package.t) (n : Name.t) (e : C.DependencyElt.t) :
+      bool :=
+    cpeqb (fst e) p && HEqb.eqb (fst (snd e)) n.
+
+  Definition mergedVSc (D : C.DependencyRel.t) (p : C.Package.t)
+      (n : Name.t) : C.VSet.t :=
+    C.VSet.filter (fun v => C.DependencyRel.for_all
+        (fun e => negb (atb p n e) || C.VSet.mem v (snd (snd e))) D)
+      (SOcdv.unionMap (fun e => if atb p n e then snd (snd e)
+                                else C.VSet.empty) D).
+
+  Definition mergeC (D : C.DependencyRel.t) : C.DependencyRel.t :=
+    SOcdd.map (fun e =>
+        (fst e, (fst (snd e), mergedVSc D (fst e) (fst (snd e))))) D.
+
+  Definition mergeCore (I' : C.Inst) : C.Inst :=
+    C.MkInst (C.inst_real I') (mergeC (C.inst_deps I')) (C.inst_root I').
+
+  Definition liftM (x : Vt.Package.t) (I' : C.Inst) : W.Inst :=
+    liftPN x (mergeCore I').
+
+  Lemma atb_iff : forall p n e,
+      atb p n e = true <-> fst e = p /\ fst (snd e) = n.
+  Proof.
+    intros p n e; unfold atb.
+    rewrite andb_true_iff, cpeqb_iff, HEqb.eqb_true_iff; reflexivity.
+  Qed.
+
+  Lemma mergedVSc_eq : forall D p n,
+      mergedVSc D p n = C.Merge.mergedVS D p n.
+  Proof.
+    intros D p n; apply C.VSet.ext; intro v.
+    rewrite C.Merge.mem_mergedVS; unfold mergedVSc.
+    rewrite C.VSet.filter_spec',
+      (SOcdv.mem_unionMap_if (atb p n) (fun e => snd (snd e))).
+    cbn beta; rewrite C.DependencyRel.for_all_spec'.
+    split.
+    - intros [([q [m vs]] & He & Ha & Hv) Hall].
+      apply atb_iff in Ha; cbn [fst snd] in Ha, Hv; destruct Ha as [-> ->].
+      split; [exists vs; exact He |].
+      intros vs' H'; specialize (Hall _ H'); cbn beta in Hall.
+      assert (Ea : atb p n (p, (n, vs')) = true) by (apply atb_iff; auto).
+      rewrite Ea in Hall; cbn [negb orb fst snd] in Hall.
+      apply C.VSet.mem_spec; exact Hall.
+    - intros [[vs0 H0] Hall]; split.
+      + exists (p, (n, vs0)); split; [exact H0 |].
+        split; [apply atb_iff; auto | exact (Hall _ H0)].
+      + intros [q [m vs]] He; cbn beta.
+        destruct (atb p n (q, (m, vs))) eqn:Ea; [| reflexivity].
+        apply atb_iff in Ea; cbn [fst snd] in Ea; destruct Ea as [-> ->].
+        cbn [negb orb fst snd]; apply C.VSet.mem_spec; exact (Hall _ He).
+  Qed.
+
+  Lemma mergeC_eq : forall D, mergeC D = C.Merge.merge D.
+  Proof.
+    intro D; apply C.DependencyRel.ext; intros [p [n vs]].
+    rewrite C.Merge.mem_merge; unfold mergeC; rewrite SOcdd.mem_map; split.
+    - intros [[q [m vs0]] [He E]]; cbn [fst snd] in E.
+      injection E as -> -> ->.
+      split; [exists vs0; exact He | apply mergedVSc_eq].
+    - intros [[vs0 H0] ->]; exists (p, (n, vs0)); split; [exact H0 |].
+      cbn [fst snd]; rewrite mergedVSc_eq; reflexivity.
+  Qed.
+
+  Lemma merge_fin : forall D, C.FunctionalInName D -> C.Merge.merge D = D.
+  Proof.
+    intros D Hfn; apply C.DependencyRel.ext; intros [p [n vs]].
+    rewrite C.Merge.mem_merge; split.
+    - intros [[vs0 H0] ->].
+      replace (C.Merge.mergedVS D p n) with vs0; [exact H0 |].
+      apply C.VSet.ext; intro v; rewrite C.Merge.mem_mergedVS; split.
+      + intro Hv; split; [exists vs0; exact H0 |].
+        intros vs' H'; rewrite <- (Hfn _ _ _ _ H0 H'); exact Hv.
+      + intros [_ Hall]; exact (Hall _ H0).
+    - intro H; split; [exists vs; exact H |].
+      apply C.VSet.ext; intro v; rewrite C.Merge.mem_mergedVS; split.
+      + intro Hv; split; [exists vs; exact H |].
+        intros vs' H'; rewrite <- (Hfn _ _ _ _ H H'); exact Hv.
+      + intros [_ Hall]; exact (Hall _ H).
+  Qed.
+
+  Lemma reduceDeps_fin : forall I,
+      Vt.Source.FunctionalInName (Vt.inst_deps I) ->
+      C.FunctionalInName (reduceDeps I).
+  Proof.
+    intros I Hfn q h ws ws' H1 H2.
+    apply mem_reduceDeps in H1, H2.
+    inversion H1; subst; inversion H2; subst; try reflexivity;
+      match goal with
+      | A : Vt.Source.DependencyRel.In (?p, (?n, ?a)) _,
+        B : Vt.Source.DependencyRel.In (?p, (?n, ?b)) _ |- _ =>
+          rewrite (Hfn _ _ _ _ A B); reflexivity
+      end.
+  Qed.
+
+  Theorem liftM_round_trip : forall I,
+      Vt.Source.FunctionalInName (Vt.inst_deps I) ->
+      liftM (Vt.inst_root I) (reduce I) = embedW (Lifting.normalForm I).
+  Proof.
+    intros I Hfn; unfold liftM, mergeCore.
+    change (C.inst_deps (reduce I)) with (reduceDeps I).
+    rewrite mergeC_eq, (merge_fin _ (reduceDeps_fin I Hfn)).
+    exact (liftPN_round_trip I).
+  Qed.
+
+  Lemma mergeCore_resolution : forall I' S,
+      C.IsResolution (mergeCore I') S <-> C.IsResolution I' S.
+  Proof.
+    intros I' S; unfold mergeCore; rewrite mergeC_eq.
+    exact (C.Merge.merge_resolution_iff I' S).
+  Qed.
+
+  Theorem liftM_correct : forall x I',
+      Sound (liftM x I') I' /\ Complete (liftM x I') I'.
+  Proof.
+    intros x I'; unfold liftM.
+    assert (H : StructuralHypPN x (mergeCore I')).
+    { intros p n ws ws' _ _ He He'.
+      unfold mergeCore in He, He'; cbn [C.inst_deps] in He, He'.
+      rewrite mergeC_eq in He, He'.
+      exact (C.Merge.merge_functionalInName _ _ _ _ _ He He'). }
+    destruct (liftPN_correct x _ H) as [Hs Hc]; split.
+    - intros S rho Hr; apply mergeCore_resolution; exact (Hs S rho Hr).
+    - intros S' HS'; apply Hc, mergeCore_resolution; exact HS'.
+  Qed.
+
+  Module AsCarryingLiftMerged <: IsCarryingLift.
+    Definition lift := liftM.
+    Definition lift_round_trip I (H : Vt.AsLift.RoundTripHyp I) :
+        lift (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I) =
+        embedW (Vt.AsLift.normalForm I) := liftM_round_trip I H.
+    Definition StructuralHyp (_ : Vt.AsLift.LiftInput) (_ : C.Inst) : Prop :=
+      True.
+    Definition structural_hyp_reduce I (_ : Vt.AsReduction.SoundnessHyp I)
+        (_ : Vt.AsReduction.CompletenessHyp I)
+        (_ : Vt.AsLift.RoundTripHyp I) :
+        StructuralHyp (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I) :=
+      Logic.I.
+    Theorem lift_correct : forall x I', Liftable x I' ->
+        StructuralHyp x I' ->
+        Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Proof. intros x I' _ _; exact (liftM_correct x I'). Qed.
+  End AsCarryingLiftMerged.
 End CarryVirtual.
 
 Module NatCarry := CarryVirtual Nat_as_OT Nat_as_OT.
 
-(* Attack 3's H1, in the carrying form.  The source instance below has a
-   resolution and its reduction has none, since the root's selector would
-   need two versions.  Round-Trip makes the lift on that reduction the
-   embedded normal form, which keeps the resolution, so no carrying lift
-   for Virtual can have StructuralHyp True. *)
-Module VirtualNoTrue.
+(* Attack 3's H1.  The source instance below is not functional in name:
+   it has a resolution and its reduction has none, since the root's
+   selector would need two versions.  Round-Trip no longer covers it. *)
+Module BadSource.
   Module Vt := NatCarry.Vt.
   Module R := NatCarry.Vt.Reduction.
   Module C := R.Reduced.
@@ -2988,33 +3141,17 @@ Module VirtualNoTrue.
     subst u1 u2; pose proof (Huniq _ _ _ HS1 HS2) as E; discriminate E.
   Qed.
 
-  Module NoTrue (M : NatCarry.IsCarryingLift).
-    Lemma liftable : NatCarry.Liftable p0 (R.reduce Ibad).
-    Proof.
-      exists (Wt.MkInst Wt.PackageSet.empty Wt.Source.DependencyRel.empty
-                Wt.ProvidesRel.empty (NatCarry.embedPkgW p0)).
-      split; [reflexivity |]; split.
-      - intros S rho H; exfalso; destruct H as [Hsub Hroot].
-        cbn [Wt.inst_real Wt.inst_root] in Hsub, Hroot.
-        exact (Wt.PackageSet.empty_spec (Hsub _ Hroot)).
-      - intros S' HS'; exfalso; exact (core_unsat S' HS').
-    Qed.
-
-    Theorem excluded : ~ M.StructuralHyp p0 (R.reduce Ibad).
-    Proof.
-      intro H; destruct (M.lift_correct _ _ liftable H) as [Hs _].
-      pose proof (M.lift_round_trip Ibad Logic.I) as Hrt.
-      change (M.lift p0 (R.reduce Ibad) =
-              NatCarry.embedW (R.Lifting.normalForm Ibad)) in Hrt.
-      rewrite Hrt in Hs.
-      apply (core_unsat _ (Hs _ _ (NatCarry.embedW_resolution _ _ _
-        (proj2 (R.Lifting.virtual_lift_resolutions Ibad S0 rho0) src_res)))).
-    Qed.
-
-    Theorem not_true : ~ (forall x I', M.StructuralHyp x I').
-    Proof. intro H; exact (excluded (H _ _)). Qed.
-  End NoTrue.
-End VirtualNoTrue.
+  Lemma liftable : NatCarry.Liftable p0 (R.reduce Ibad).
+  Proof.
+    exists (Wt.MkInst Wt.PackageSet.empty Wt.Source.DependencyRel.empty
+              Wt.ProvidesRel.empty (NatCarry.embedPkgW p0)).
+    split; [reflexivity |]; split.
+    - intros S rho H; exfalso; destruct H as [Hsub Hroot].
+      cbn [Wt.inst_real Wt.inst_root] in Hsub, Hroot.
+      exact (Wt.PackageSet.empty_spec (Hsub _ Hroot)).
+    - intros S' HS'; exfalso; exact (core_unsat S' HS').
+  Qed.
+End BadSource.
 
 (* encodeW_embedW needs the chosen packages to be real in I: with (5,1)
    chosen but not real, the normal form's choice for (1,10)'s selector at
@@ -3227,18 +3364,18 @@ Module Examples.
   Example d_dec : decOK dJ dRes = true.
   Proof. reflexivity. Qed.
 
-  (* (e) Attack 3's H1: the reduction of VirtualNoTrue.Ibad, where (0,0)
-     needs 1 at 1 and 1 at 2, both provided by (2,0).  Recognised, as
-     Round-Trip demands, and the lift is the embedded normal form, which
-     has a resolution; the core has none.  StructuralHyp excludes it, as
-     VirtualNoTrue shows every carrying lift must. *)
-  Definition eCore := R.reduce VirtualNoTrue.Ibad.
+  (* (e) Attack 3's H1: the reduction of BadSource.Ibad, where (0,0)
+     needs 1 at 1 and 1 at 2, both provided by (2,0).  The
+     all-or-nothing lift recognises it and is the embedded normal form,
+     which has a resolution; the core has none.  Its StructuralHyp
+     excludes it. *)
+  Definition eCore := R.reduce BadSource.Ibad.
   Definition eJ := S.lift (0, 0) eCore.
 
   Example e_recognised : S.recognisesb eCore = true.
   Proof. reflexivity. Qed.
   Example e_lift :
-    sameW eJ (S.embedW (R.Lifting.normalForm VirtualNoTrue.Ibad)) = true.
+    sameW eJ (S.embedW (R.Lifting.normalForm BadSource.Ibad)) = true.
   Proof. reflexivity. Qed.
   Example e_w : wOK eJ [o 0 0; o 2 0] [(o 2 0, (R.Name.Orig 1, o 0 0))] =
     true.
@@ -3273,16 +3410,25 @@ End Examples.
 Module Liftability.
   Import Examples.
   Module L := NatCarry.AsCarryingLift.
-  Module NT := VirtualNoTrue.NoTrue L.
 
-  (* (e), outside: liftable and recognised, and StructuralHyp fails, as
-     VirtualNoTrue shows it must for every carrying lift; what fails is
-     agreement of the root's own selector edges. *)
-  Definition e_liftable : NatCarry.Liftable (0, 0) eCore := NT.liftable.
-  Definition e_not_hyp : ~ L.StructuralHyp (0, 0) eCore := NT.excluded.
+  (* (e), outside: liftable and recognised, and the root's own selector
+     edges disagree. *)
+  Definition e_liftable : NatCarry.Liftable (0, 0) eCore :=
+    BadSource.liftable.
 
   Theorem e_not_fin : ~ NatCarry.OwnFIN eCore.
-  Proof. intro H; apply NT.excluded; intros _; exact H. Qed.
+  Proof.
+    intro H.
+    assert (Hreal : C.PackageSet.In (R.embedPkg (0, 0)) (C.inst_real eCore))
+      by (apply C.PackageSet.mem_spec; reflexivity).
+    pose proof (H _ _ _ _ Hreal (BadSource.edge 1 (or_introl eq_refl))
+                  (BadSource.edge 2 (or_intror eq_refl))) as E.
+    assert (X := f_equal (C.VSet.mem (pv 2 0 1)) E).
+    vm_compute in X; discriminate X.
+  Qed.
+
+  Theorem e_not_hyp : ~ L.StructuralHyp (0, 0) eCore.
+  Proof. intro H; exact (e_not_fin (H e_recognised)). Qed.
 
   (* (c), (d), (f), inside: not recognised, so carried as they are. *)
   Theorem c_hyp : L.StructuralHyp (1, 10) cCore.
@@ -3327,7 +3473,6 @@ End Liftability.
 Module LiftabilityPN.
   Import Examples.
   Module L := NatCarry.AsCarryingLiftPN.
-  Module NT := VirtualNoTrue.NoTrue L.
 
   (* (h) The root needs 5 at 1, provided by (2,20), through its own
      selector, as the reduction makes it; and it needs another package's
@@ -3387,9 +3532,12 @@ Module LiftabilityPN.
       destruct He' as [E2 | [E2 | [E2 | [E2 | []]]]]; congruence.
   Qed.
 
-  (* (e) is outside, as NoTrue requires of every carrying lift. *)
-  Definition e_liftable : NatCarry.Liftable (0, 0) eCore := NT.liftable.
-  Definition e_not_hyp : ~ L.StructuralHyp (0, 0) eCore := NT.excluded.
+  (* (e) is outside. *)
+  Definition e_liftable : NatCarry.Liftable (0, 0) eCore :=
+    BadSource.liftable.
+  Theorem e_not_hyp : ~ L.StructuralHyp (0, 0) eCore.
+  Proof. intro H; exact (Liftability.e_not_hyp (NatCarry.hypPN_hyp _ _ H)).
+  Qed.
 
   (* (f) is outside too, where the all-or-nothing lift had it inside
      (Liftability.f_hyp): name 1 is still recognised, and the root's two
@@ -3407,14 +3555,34 @@ Module LiftabilityPN.
       C.DependencyRel.In
         (R.embedPkg (0, 0),
          (R.Name.Selector (0, 0) 1,
-          R.selectorVersions (Vt.inst_real VirtualNoTrue.Ibad)
-            (Vt.inst_prov VirtualNoTrue.Ibad) 1 (Vt.VSet.singleton a)))
+          R.selectorVersions (Vt.inst_real BadSource.Ibad)
+            (Vt.inst_prov BadSource.Ibad) 1 (Vt.VSet.singleton a)))
         (C.inst_deps fCore)).
     { intros a Ha; apply C.DependencyRel.add_spec; right.
-      exact (VirtualNoTrue.edge a Ha). }
+      exact (BadSource.edge a Ha). }
     pose proof (H _ _ _ _ f_rec_1 Hreal (He 1 (or_introl eq_refl))
                   (He 2 (or_intror eq_refl))) as E.
     assert (X := f_equal (C.VSet.mem (pv 2 0 1)) E).
     vm_compute in X; discriminate X.
   Qed.
 End LiftabilityPN.
+
+(* The merged lift on (e): merging intersects the root's two edges into
+   its selector at 1 to an empty set, so name 1 is not recognised and the
+   instance is carried.  The root's edge then admits nothing and nothing
+   is provided, so W has no resolution, as the core has none. *)
+Module LiftabilityMerged.
+  Import Examples.
+  Module L := NatCarry.AsCarryingLiftMerged.
+
+  Definition eMJ := L.lift (0, 0) eCore.
+
+  Example e_merged :
+    negb (S.recN (S.mergeCore eCore) 1) &&
+    sameW eMJ (S.carryAll (S.mergeCore eCore)) &&
+    Wt.Source.DependencyRel.mem
+      (o 0 0, (R.Name.Selector (0, 0) 1, Wt.VSet.empty)) (Wt.inst_deps eMJ) &&
+    Wt.ProvidesRel.is_empty (Wt.inst_prov eMJ) &&
+    negb (wOK eMJ [o 0 0; o 2 0] [(o 2 0, (R.Name.Orig 1, o 0 0))]) = true.
+  Proof. reflexivity. Qed.
+End LiftabilityMerged.

@@ -14,24 +14,36 @@ Module StructuralCarryFeature (N V F : UsualOrderedType).
     | Name.Orig _ => false
     end.
 
+  (* Whether the root is (Orig m, b) with (FeaturePackage m g, b) real. *)
+  Definition rootFP (I' : C.Inst) (m : N.t) (g : F.t) : bool :=
+    match C.inst_root I' with
+    | (Name.Orig a, b) =>
+        NEqb.eqb a m &&
+        C.PackageSet.mem (Name.FeaturePackage m g, b) (C.inst_real I')
+    | _ => false
+    end.
+
   (* Feature name (m, g) has the reduction's shape: every real package of
-     it has the edge to its own package at exactly its version, and the
-     root is not of it.  Then a chosen feature package brings its own
-     package, so it can be read as a feature. *)
+     it has the edge to its own package at exactly its version, the root is
+     not of it, and it is no feature of the root, which has none.  Then a
+     chosen feature package brings its own package, so it can be read as a
+     feature. *)
   Definition recB (I' : C.Inst) (m : N.t) (g : F.t) : bool :=
     C.PackageSet.for_all (fun q =>
         negb (sameFP m g (fst q)) ||
         C.DependencyRel.mem (q, (Name.Orig m, C.VSet.singleton (snd q)))
           (C.inst_deps I'))
       (C.inst_real I') &&
-    negb (sameFP m g (fst (C.inst_root I'))).
+    negb (sameFP m g (fst (C.inst_root I'))) && negb (rootFP I' m g).
 
   Definition RecogP (I' : C.Inst) (m : N.t) (g : F.t) : Prop :=
     (forall w,
        C.PackageSet.In (Name.FeaturePackage m g, w) (C.inst_real I') ->
        C.DependencyRel.In ((Name.FeaturePackage m g, w),
          (Name.Orig m, C.VSet.singleton w)) (C.inst_deps I')) /\
-    fst (C.inst_root I') <> Name.FeaturePackage m g.
+    fst (C.inst_root I') <> Name.FeaturePackage m g /\
+    (forall b, C.inst_root I' = (Name.Orig m, b) ->
+       ~ C.PackageSet.In (Name.FeaturePackage m g, b) (C.inst_real I')).
 
   (* The lift, for any choice of recognised feature names.  Main's lift
      reads the original packages, the recognised feature packages and the
@@ -120,11 +132,8 @@ Module StructuralCarryFeature (N V F : UsualOrderedType).
   Definition lift (_ : Fe.AsLift.LiftInput) (I' : C.Inst) : W.Inst :=
     liftR (recB I') I'.
 
-  (* The reduction's soundness hypothesis, read on the core: no feature of
-     the root's own package is both real and recognised. *)
-  Definition StructuralHyp (_ : Fe.AsLift.LiftInput) (I' : C.Inst) : Prop :=
-    forall a b g, C.inst_root I' = (Name.Orig a, b) -> RecogP I' a g ->
-      ~ C.PackageSet.In (Name.FeaturePackage a g, b) (C.inst_real I').
+  Definition StructuralHyp (_ : Fe.AsLift.LiftInput) (_ : C.Inst) : Prop :=
+    True.
 
   (* What the proofs read off a name: whether it names a package of W, and
      what an edge into it becomes. *)
@@ -156,18 +165,37 @@ Module StructuralCarryFeature (N V F : UsualOrderedType).
       rewrite NEqb.eqb_refl, FEqb.eqb_refl; reflexivity.
   Qed.
 
+  Lemma rootFP_spec : forall I' m g, rootFP I' m g = false <->
+      (forall b, C.inst_root I' = (Name.Orig m, b) ->
+         ~ C.PackageSet.In (Name.FeaturePackage m g, b) (C.inst_real I')).
+  Proof.
+    intros I' m g; unfold rootFP.
+    destruct (C.inst_root I') as [[a | a f] b]; split.
+    - intros H b' E Hin; injection E as -> <-.
+      rewrite NEqb.eqb_refl, (proj2 (C.PackageSet.mem_spec _ _) Hin) in H.
+      discriminate H.
+    - intro H; destruct (NEqb.eqb a m) eqn:E; [| reflexivity].
+      apply NEqb.eqb_true_iff in E; subst a; cbn [andb].
+      destruct (C.PackageSet.mem (Name.FeaturePackage m g, b)
+                  (C.inst_real I')) eqn:Hm; [| reflexivity].
+      apply C.PackageSet.mem_spec in Hm; destruct (H b eq_refl Hm).
+    - intros _ b' E; discriminate E.
+    - intros _; reflexivity.
+  Qed.
+
   Lemma recB_spec : forall I' m g, recB I' m g = true <-> RecogP I' m g.
   Proof.
     intros I' m g; unfold recB, RecogP.
-    rewrite andb_true_iff, C.PackageSet.for_all_spec', negb_true_iff; split.
-    - intros [Hall Hroot]; split.
+    rewrite !andb_true_iff, C.PackageSet.for_all_spec', !negb_true_iff,
+      rootFP_spec, and_assoc; split.
+    - intros [Hall [Hroot H3]]; split; [| split; [| exact H3]].
       + intros w Hw; specialize (Hall _ Hw); cbv beta in Hall.
         cbn [fst snd] in Hall.
         rewrite (proj2 (sameFP_iff m g _) eq_refl) in Hall.
         apply C.DependencyRel.mem_spec; exact Hall.
       + intro E; rewrite E, (proj2 (sameFP_iff m g _) eq_refl) in Hroot.
         discriminate Hroot.
-    - intros [Hall Hroot]; split.
+    - intros [Hall [Hroot H3]]; split; [| split; [| exact H3]].
       + intros [h w] Hq; cbv beta; cbn [fst snd].
         destruct (sameFP m g h) eqn:E; [| reflexivity].
         apply sameFP_iff in E; subst h; cbn [negb orb].
@@ -829,15 +857,22 @@ Module StructuralCarryFeature (N V F : UsualOrderedType).
 
   (* Round-Trip: on a reduction's output every feature name is recognised,
      nothing is carried, and the lift is lift_0, embedded. *)
-  Lemma recB_reduce : forall I m g, recB (reduce I) m g = true.
+  Lemma recB_reduce : forall I,
+      (forall f, ~ Fe.SupportRel.In (Fe.inst_root I, f) (Fe.inst_support I)) ->
+      forall m g, recB (reduce I) m g = true.
   Proof.
-    intros I m g; apply recB_spec; split.
+    intros I Hr m g; apply recB_spec; split; [| split].
     - intros w H; unfold reduce in H |- *.
       cbn [C.inst_real C.inst_deps] in H |- *.
       apply mem_reduceReal_featurePackage in H; destruct H as [Hs HR].
       apply mem_reduceDeps, EdgeSupport; assumption.
     - unfold reduce; cbn [C.inst_root].
       destruct (Fe.inst_root I) as [n v]; cbn; discriminate.
+    - intros b Er H; unfold reduce in Er, H.
+      cbn [C.inst_root C.inst_real] in Er, H.
+      apply mem_reduceReal_featurePackage in H; destruct H as [Hs _].
+      revert Er Hr; destruct (Fe.inst_root I) as [a b']; intros Er Hr.
+      cbn in Er; injection Er as -> ->; exact (Hr g Hs).
   Qed.
 
   Lemma mainReal_all : forall rec I', (forall m g, rec m g = true) ->
@@ -895,39 +930,26 @@ Module StructuralCarryFeature (N V F : UsualOrderedType).
   Theorem lift_round_trip : forall I, Fe.AsLift.RoundTripHyp I ->
       lift (Fe.inst_root I) (reduce I) = embedW (Lifting.normalForm I).
   Proof.
-    intros I [Hf Ha].
+    intros I [Hr [Hf Ha]]; pose proof (recB_reduce I Hr) as Hall.
     rewrite <- (Lifting.feature_lift_round_trip I Hf Ha).
     unfold lift, liftR, embedW, Lifting.lift.
-    rewrite (mainReal_all _ _ (recB_reduce I)),
-      (mainDeps_all _ _ (recB_reduce I)),
-      (carriedReal_all _ _ _ (recB_reduce I)),
-      (carriedF_all _ _ _ (recB_reduce I)),
-      (carriedA_all _ _ _ (recB_reduce I)).
+    rewrite (mainReal_all _ _ Hall), (mainDeps_all _ _ Hall),
+      (carriedReal_all _ _ _ Hall), (carriedF_all _ _ _ Hall),
+      (carriedA_all _ _ _ Hall).
     cbn [Fe.inst_real Fe.inst_support Fe.inst_depsF Fe.inst_depsA
          Fe.inst_root].
     f_equal.
   Qed.
 
-  Theorem structural_hyp_reduce : forall I, Fe.AsReduction.SoundnessHyp I ->
-      StructuralHyp (Fe.inst_root I) (reduce I).
-  Proof.
-    intros I Hs a b g Er _ H.
-    unfold reduce in Er, H; cbn [C.inst_root C.inst_real] in Er, H.
-    apply mem_reduceReal_featurePackage in H; destruct H as [Hsup _].
-    assert (E : Fe.inst_root I = (a, b)).
-    { revert Er; destruct (Fe.inst_root I) as [a' b']; intro Er.
-      cbn in Er; injection Er as -> ->; reflexivity. }
-    apply (Hs g); rewrite E; exact Hsup.
-  Qed.
-
-  Theorem lift_correct_hyp : forall x I', StructuralHyp x I' ->
+  Theorem lift_correct_all : forall x I',
       Sound (lift x I') I' /\ Complete (lift x I') I'.
   Proof.
-    intros x I' Hh; split.
+    intros x I'; split.
     - intros T HT; exact (liftR_sound _ _ _ HT).
     - intros S' HS'; apply liftR_complete; [| | exact HS'].
       + intros m g Hr; apply recB_spec; exact Hr.
-      + intros a b g Er Hr; apply (Hh a b g Er); apply recB_spec; exact Hr.
+      + intros a b g Er Hr; apply recB_spec in Hr.
+        exact (proj2 (proj2 Hr) b Er).
   Qed.
 
   (* Carrying everything is correct on every core instance; only
@@ -951,27 +973,26 @@ Module StructuralCarryFeature (N V F : UsualOrderedType).
     unfold liftR; cbn [W.inst_root]; rewrite E; destruct x; reflexivity.
   Qed.
 
-  Theorem embedW_correct : forall I, Fe.AsReduction.SoundnessHyp I ->
-      Fe.AsLift.RoundTripHyp I ->
+  Theorem embedW_correct : forall I, Fe.AsLift.RoundTripHyp I ->
       Sound (embedW (Lifting.normalForm I)) (reduce I) /\
       Complete (embedW (Lifting.normalForm I)) (reduce I).
   Proof.
-    intros I Hs Hrt; rewrite <- (lift_round_trip I Hrt).
-    exact (lift_correct_hyp _ _ (structural_hyp_reduce I Hs)).
+    intros I Hrt; rewrite <- (lift_round_trip I Hrt).
+    exact (lift_correct_all _ _).
   Qed.
 
   Module AsCarryingLift <: S.IsCarryingLift.
     Definition lift := lift.
     Definition lift_round_trip := lift_round_trip.
     Definition StructuralHyp := StructuralHyp.
-    Definition structural_hyp_reduce I (H : Fe.AsReduction.SoundnessHyp I)
-        (_ : Fe.AsReduction.CompletenessHyp I)
-        (_ : Fe.AsLift.RoundTripHyp I) :
-        StructuralHyp (Fe.AsLift.liftInput I) (Fe.AsReduction.reduce I) :=
-      structural_hyp_reduce I H.
+    Definition structural_hyp_reduce J (_ : Fe.AsReduction.SoundnessHyp J)
+        (_ : Fe.AsReduction.CompletenessHyp J)
+        (_ : Fe.AsLift.RoundTripHyp J) :
+        StructuralHyp (Fe.AsLift.liftInput J) (Fe.AsReduction.reduce J) :=
+      Logic.I.
     Theorem lift_correct : forall x I', Liftable x I' -> StructuralHyp x I' ->
         Sound (lift x I') I' /\ Complete (lift x I') I'.
-    Proof. intros x I' _ H; exact (lift_correct_hyp x I' H). Qed.
+    Proof. intros x I' _ _; exact (lift_correct_all x I'). Qed.
   End AsCarryingLift.
 End StructuralCarryFeature.
 
@@ -1173,32 +1194,29 @@ Module Examples.
     [(o 1 1, []); (fp 2 0 1, [])] = true.
   Proof. reflexivity. Qed.
 
-  (* (e) A reduction whose input's root has a supported feature, against
-     the reduction's soundness hypothesis.  Round-Trip makes the lift
-     recognise (1, 0), so the core resolution with the feature package
-     decodes to the root with feature 0: not a resolution of the lift.
-     Carrying everything gives an instance that is correct here. *)
+  (* (e) The reduction of an input whose root supports a feature, which is
+     no instance: the root has no features.  Feature package (1,0,1) is of
+     the root's own package, so (1, 0) is not recognised and the package is
+     carried, with its edge.  Both sides have {(1,1), (1,0,1)}. *)
   Definition featRootI := mkFe [(1, 1)] [((1, 1), 0)] [] [] (1, 1).
   Definition featE := R.reduce featRootI.
-  Example featE_lift : sameW (SC.lift (1, 1) featE)
-    (CF.embedW (R.Lifting.normalForm featRootI)) = true.
+  Example featE_carried :
+    sameW (SC.lift (1, 1) featE)
+      (mkW [o 1 1; fp 1 0 1] []
+         [(fp 1 0 1, (R.Name.Orig 1, (wvs [1], wfs [])))] [] (o 1 1)) &&
+    coreOK featE [o 1 1; fp 1 0 1] &&
+    decEq (SC.lift (1, 1) featE) [o 1 1; fp 1 0 1]
+      [(o 1 1, []); (fp 1 0 1, [])] &&
+    wOK (SC.lift (1, 1) featE) [(o 1 1, []); (fp 1 0 1, [])] &&
+    encEq (SC.lift (1, 1) featE) [(o 1 1, []); (fp 1 0 1, [])]
+      [o 1 1; fp 1 0 1] = true.
   Proof. reflexivity. Qed.
-  Example featE_core : coreOK featE [o 1 1; fp 1 0 1] = true.
-  Proof. reflexivity. Qed.
-  Example featE_dec : decEq (SC.lift (1, 1) featE) [o 1 1; fp 1 0 1]
-    [(o 1 1, [0])] = true.
-  Proof. reflexivity. Qed.
-  Example featE_w : wOK (SC.lift (1, 1) featE) [(o 1 1, [0])] = false.
-  Proof. reflexivity. Qed.
-  Example featE_carry : sameW (SC.liftR (fun _ _ => false) featE)
-    (mkW [o 1 1; fp 1 0 1] []
-       [(fp 1 0 1, (R.Name.Orig 1, (wvs [1], wfs [])))] [] (o 1 1)) = true.
-  Proof. reflexivity. Qed.
-  Example featE_carry_dec : decEq (SC.liftR (fun _ _ => false) featE)
-    [o 1 1; fp 1 0 1] [(o 1 1, []); (fp 1 0 1, [])] = true.
-  Proof. reflexivity. Qed.
-  Example featE_carry_w : wOK (SC.liftR (fun _ _ => false) featE)
-    [(o 1 1, []); (fp 1 0 1, [])] = true.
+
+  (* (v) Another version of the root's name with a feature, in a
+     reduction: (1, 0) stays recognised, as Round-Trip needs. *)
+  Definition featVI := mkFe [(1, 1); (1, 2)] [((1, 2), 0)] [] [] (1, 1).
+  Example featV_lift : sameW (SC.lift (1, 1) (R.reduce featVI))
+    (CF.embedW (R.Lifting.normalForm featVI)) = true.
   Proof. reflexivity. Qed.
 
   (* (m) One feature name recognised, another carried, from one root:
@@ -1229,135 +1247,3 @@ Module Examples.
     = true.
   Proof. reflexivity. Qed.
 End Examples.
-
-(* Why StructuralHyp cannot be True, and an instance on each side of it. *)
-Module Liftability.
-  Import Examples.
-  Module AsL := NatCarry.AsCarryingLift.
-
-  Lemma nameEq_iff : forall n m, nameEq n m = true <-> n = m.
-  Proof.
-    intros n m; unfold nameEq; rewrite <- R.Name.compare_eq_iff.
-    destruct (R.Name.compare n m); split; congruence.
-  Qed.
-
-  Lemma coreOK_spec : forall I' l,
-      coreOK I' l = true <-> C.IsResolution I' (C.PackageSet.ofList l).
-  Proof.
-    intros [R' D' r] l; unfold coreOK; cbv zeta.
-    cbn [C.inst_real C.inst_deps C.inst_root].
-    rewrite !andb_true_iff, !forallb_forall; split.
-    - intros [[[Hs Hr] Hd] Hu]; constructor;
-        cbn [C.inst_real C.inst_deps C.inst_root].
-      + intros p Hp; apply C.PackageSet.mem_ofList in Hp.
-        apply C.PackageSet.mem_spec; exact (Hs p Hp).
-      + apply C.PackageSet.mem_spec; exact Hr.
-      + intros p Hp n ws He; apply R.Lifting.SOdf.elements_in in He.
-        specialize (Hd _ He); cbv beta iota in Hd.
-        apply orb_true_iff in Hd; destruct Hd as [Hd | Hd].
-        * apply C.PackageSet.mem_spec in Hp; rewrite Hp in Hd.
-          discriminate Hd.
-        * apply existsb_exists in Hd; destruct Hd as [[m w] [Hq Hm]].
-          apply andb_true_iff in Hm; destruct Hm as [Hn Hw];
-            cbn [fst snd] in Hn, Hw.
-          apply nameEq_iff in Hn; subst m; exists w; split;
-            [apply C.VSet.mem_spec; exact Hw
-            | apply C.PackageSet.mem_ofList; exact Hq].
-      + intros n v v' Hv Hv'; apply C.PackageSet.mem_ofList in Hv, Hv'.
-        specialize (Hu _ Hv); cbv beta in Hu; rewrite forallb_forall in Hu.
-        specialize (Hu _ Hv'); cbn [fst snd] in Hu.
-        apply orb_true_iff in Hu; destruct Hu as [Hu | Hu].
-        * rewrite (proj2 (nameEq_iff n n) eq_refl) in Hu; discriminate Hu.
-        * apply Nat.eqb_eq in Hu; exact Hu.
-    - intros [Hs Hr Hd Hu]; cbn [C.inst_real C.inst_deps C.inst_root] in *.
-      split; [split; [split |] |].
-      + intros p Hp; apply C.PackageSet.mem_spec, Hs.
-        apply C.PackageSet.mem_ofList; exact Hp.
-      + apply C.PackageSet.mem_spec; exact Hr.
-      + intros [p [n ws]] He; apply R.Lifting.SOdf.elements_in in He.
-        cbv beta iota; apply orb_true_iff.
-        destruct (C.PackageSet.mem p (C.PackageSet.ofList l)) eqn:Hp;
-          [right | left; reflexivity].
-        apply C.PackageSet.mem_spec in Hp.
-        destruct (Hd p Hp n ws He) as [w [Hw HwS]].
-        apply existsb_exists; exists (n, w); split;
-          [apply C.PackageSet.mem_ofList; exact HwS |].
-        cbn [fst snd]; apply andb_true_iff; split;
-          [apply nameEq_iff; reflexivity | apply C.VSet.mem_spec; exact Hw].
-      + intros [n v] Hv; cbv beta; apply forallb_forall.
-        intros [n' v'] Hv'; cbn [fst snd]; apply orb_true_iff.
-        destruct (nameEq n n') eqn:E; [right | left; reflexivity].
-        apply nameEq_iff in E; subst n'.
-        apply Nat.eqb_eq; apply (Hu n v v');
-          apply C.PackageSet.mem_ofList; assumption.
-  Qed.
-
-  (* (e): featRootI meets Round-Trip's hypothesis, so every lift with
-     Round-Trip is the embedded normal form on featE, which is not complete
-     there; yet featE is liftable, by carrying everything. *)
-  Lemma featRootI_rt : Fe.AsLift.RoundTripHyp featRootI.
-  Proof.
-    split; intros p n vs0 fs0 vs1 fs1 H _; unfold featRootI, mkFe in H;
-      cbn [Fe.inst_depsF Fe.inst_depsA] in H;
-      [apply Fe.ParameterisedDependencyRel.mem_ofList in H
-      | apply Fe.AdditionalDependencyRel.mem_ofList in H]; destruct H.
-  Qed.
-
-  Theorem featE_liftable : CF.Liftable (1, 1) featE.
-  Proof. apply SC.liftable_root; reflexivity. Qed.
-
-  Theorem featE_incomplete : forall J,
-      J = CF.embedW (R.Lifting.normalForm featRootI) ->
-      ~ CF.Complete J featE.
-  Proof.
-    intros J -> HC.
-    assert (HS : C.IsResolution featE (C.PackageSet.ofList [o 1 1; fp 1 0 1]))
-      by (apply coreOK_spec; vm_compute; reflexivity).
-    pose proof (W.res_root_mem _ _ (HC _ HS)) as Hr.
-    apply W.FeaturedSet.mem_spec in Hr; vm_compute in Hr; discriminate Hr.
-  Qed.
-
-  Theorem true_unreachable :
-      forall lift' : Fe.AsLift.LiftInput -> C.Inst -> W.Inst,
-      (forall I, Fe.AsLift.RoundTripHyp I ->
-         lift' (Fe.AsLift.liftInput I) (Fe.AsReduction.reduce I) =
-         CF.embedW (Fe.AsLift.normalForm I)) ->
-      CF.Liftable (1, 1) featE /\ ~ CF.Complete (lift' (1, 1) featE) featE.
-  Proof.
-    intros lift' Hrt; split; [exact featE_liftable |].
-    apply featE_incomplete; exact (Hrt featRootI featRootI_rt).
-  Qed.
-
-  (* Outside StructuralHyp: featE.  Inside: featD and featM, which the
-     reduction never makes. *)
-  Theorem featE_not_hyp : ~ SC.StructuralHyp (1, 1) featE.
-  Proof.
-    intro H; apply (H 1 1 0 eq_refl).
-    - apply SC.recB_spec; vm_compute; reflexivity.
-    - apply C.PackageSet.mem_spec; vm_compute; reflexivity.
-  Qed.
-
-  Theorem featD_hyp : SC.StructuralHyp (1, 1) featD.
-  Proof.
-    intros a b g Er _ Hin; unfold featD, mkCore, o, fp in Er, Hin.
-    cbn [C.inst_root C.inst_real] in Er, Hin; injection Er as <- <-.
-    apply C.PackageSet.mem_ofList in Hin.
-    destruct Hin as [E | [E | [E | []]]]; congruence.
-  Qed.
-
-  Theorem featM_hyp : SC.StructuralHyp (1, 1) featM.
-  Proof.
-    intros a b g Er _ Hin; unfold featM, mkCore, o, fp in Er, Hin.
-    cbn [C.inst_root C.inst_real] in Er, Hin; injection Er as <- <-.
-    apply C.PackageSet.mem_ofList in Hin.
-    destruct Hin as [E | [E | [E | [E | [E | []]]]]]; congruence.
-  Qed.
-
-  Theorem featD_lift_correct :
-      CF.Sound (SC.lift (1, 1) featD) featD /\
-      CF.Complete (SC.lift (1, 1) featD) featD.
-  Proof.
-    exact (AsL.lift_correct _ _ (SC.liftable_root (1, 1) featD eq_refl)
-      featD_hyp).
-  Qed.
-End Liftability.

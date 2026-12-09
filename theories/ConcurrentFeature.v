@@ -2506,7 +2506,8 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Module L := Reduction.Lifting.
     Definition LiftInput := ((V.t -> G.t) * Package.t)%type.
     Definition liftInput (I : Inst) : LiftInput := (inst_gran I, inst_root I).
-    Definition RoundTripHyp (_ : Inst) := True.
+    Definition RoundTripHyp (I : Inst) :=
+      forall f, ~ Feature.SupportRel.In (inst_root I, f) (inst_support I).
     Definition ResolutionsHyp (_ : Inst) (_ : AsReduction.Resolution) :=
       True.
     Definition lift (J : LiftInput) := L.lift (fst J) (snd J).

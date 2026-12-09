@@ -1762,7 +1762,8 @@ Module Virtual (N V : UsualOrderedType).
     Module L := Reduction.Lifting.
     Definition LiftInput := Package.t.
     Definition liftInput := inst_root.
-    Definition RoundTripHyp (_ : Inst) := True.
+    Definition RoundTripHyp (I : Inst) :=
+      Source.FunctionalInName (inst_deps I).
     Definition ResolutionsHyp (_ : Inst) (_ : AsReduction.Resolution) :=
       True.
     Definition lift := L.lift.
