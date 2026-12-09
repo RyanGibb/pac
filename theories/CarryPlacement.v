@@ -7,7 +7,7 @@ Import ListNotations.
    the reduction's own names and versions, so every core package is a
    package of the lift as it stands.  An original package (a, v) is read
    as the top-level occupant (Location nil a, Occupant v), a location as
-   the list of those names, and the root as (Root, Occupant v).  Decode
+   the list of those names, and the root as (Root a, Occupant v).  Decode
    and encode are the reduction's own on the names the lift recognises,
    and the identity on everything it carries, which sits at the top. *)
 Module CarryPlacement (N V : UsualOrderedType).
@@ -33,7 +33,7 @@ Module CarryPlacement (N V : UsualOrderedType).
   Definition embedPkgW (p : P.Package.t) : W.Package.t :=
     (embedName (fst p), Version.Occupant (snd p)).
   Definition rootW (p : P.Package.t) : W.Package.t :=
-    (Name.Root, Version.Occupant (snd p)).
+    (Name.Root (fst p), Version.Occupant (snd p)).
 
   Module SOv := SetOps V VersionOT P.VSet W.VSet.
   Definition embedVS (vs : P.VSet.t) : W.VSet.t :=
@@ -64,9 +64,6 @@ Module CarryPlacement (N V : UsualOrderedType).
   Definition embedW (I : P.AsReduction.Inst) : W.AsReduction.Inst :=
     (embedInstW (fst I), snd I).
 
-  Definition embedInput (x : P.AsLift.LiftInput) : W.AsLift.LiftInput :=
-    (rootW (fst x), snd x).
-
   Module SOl := SetOps P.LayoutElt W.LayoutElt P.LayoutRel W.LayoutRel.
   Definition embedLayout (L : P.LayoutRel.t) : W.LayoutRel.t :=
     SOl.map (fun '(l, p) => (embedLoc l, embedPkgW p)) L.
@@ -78,7 +75,10 @@ Module CarryPlacement (N V : UsualOrderedType).
     match n with Name.Location [] a => Some a | _ => None end.
 
   Definition isRoot (n : Name.t) : bool :=
-    match n with Name.Root => true | _ => false end.
+    match n with Name.Root _ => true | _ => false end.
+
+  Definition nameOf (n : Name.t) : N.t :=
+    match n with Name.Root a | Name.Location _ a | Name.Walk _ a => a end.
 
   Definition markb (a : N.t) (q : W.Package.t) : bool :=
     match q with
@@ -98,11 +98,16 @@ Module CarryPlacement (N V : UsualOrderedType).
          (SOwd.filterMap (fun e => locName (fst (snd e))) (W.allRel J))).
 
   (* The reduction's names over the recognised ones, as rangeNames and
-     InRange give them.  Root is among them when J's root is named Root;
-     otherwise J's root is carried, and Root is a name like any other. *)
+     InRange give them.  A Root name is among them when it is J's root's
+     name; otherwise J's root is carried, and Root is a name like any
+     other. *)
   Definition gridb (J : W.Inst) (d : nat) (n : Name.t) : bool :=
     match n with
-    | Name.Root => isRoot (fst (W.inst_root J))
+    | Name.Root a =>
+        match fst (W.inst_root J) with
+        | Name.Root b => NEqb.eqb a b
+        | _ => false
+        end
     | Name.Location l a | Name.Walk l a =>
         Nat.leb (length l) d &&
         forallb (fun b => NSet.mem b (namesW J)) (a :: l)
@@ -110,7 +115,7 @@ Module CarryPlacement (N V : UsualOrderedType).
 
   Definition gridNames (J : W.Inst) (d : nat) : list Name.t :=
     let ns := NSet.elements (namesW J) in
-    Name.Root :: List.flat_map (fun l =>
+    List.flat_map (fun l =>
         List.flat_map (fun a => Name.Location l a :: Name.Walk l a :: nil) ns)
       (within ns d).
 
@@ -132,40 +137,40 @@ Module CarryPlacement (N V : UsualOrderedType).
         | _, _, _ => None
         end) L.
 
-  (* The reduction's value at a name, as a package; at Root it is J's
-     root, which a carried root keeps as it stands. *)
-  Definition gridPkg (J : W.Inst) (L0 : P.LayoutRel.t) (n : Name.t) :
-      C.Package.t :=
+  (* The reduction's value on the grid's location names. *)
+  Definition valueW (J : W.Inst) (L0 : P.LayoutRel.t) (n : Name.t) :
+      Version.t :=
     match n with
-    | Name.Root => toCore (W.inst_root J)
+    | Name.Root _ => snd (W.inst_root J)
     | Name.Location l a =>
-        (n, match P.VSet.choose (P.occupants L0 l a) with
-            | Some v => Version.Occupant v
-            | None => Version.Bot
-            end)
+        match P.VSet.choose (P.occupants L0 l a) with
+        | Some v => Version.Occupant v
+        | None => Version.Bot
+        end
     | Name.Walk l a =>
-        (n, match P.walk L0 l a with
-            | Some (l', u) => Version.Found l' u
-            | None => Version.Bot
-            end)
+        match P.walk L0 l a with
+        | Some (l', u) => Version.Found l' u
+        | None => Version.Bot
+        end
     end.
 
   Module SOc := SetOps W.LayoutElt C.Package W.LayoutRel C.PackageSet.
 
-  (* The reduction's encode on the recognised names; a carried package
-     chosen at the top is itself. *)
+  (* The reduction's encode on the recognised names, with J's root as it
+     stands; a carried package chosen at the top is itself. *)
   Definition encodeW (J : W.AsReduction.Inst) (L : W.LayoutRel.t) :
       C.PackageSet.t :=
-    C.PackageSet.union
-      (C.PackageSet.ofList
-         (List.map (gridPkg (fst J) (unembedLayout L))
-            (gridNames (fst J) (snd J))))
-      (SOc.filterMap (fun '(wl, q) =>
-          match wl with
-          | [] => if gridb (fst J) (snd J) (fst q) then None
-                  else Some (toCore q)
-          | _ => None
-          end) L).
+    C.PackageSet.add (toCore (W.inst_root (fst J)))
+      (C.PackageSet.union
+         (C.PackageSet.ofList
+            (List.map (fun n => (n, valueW (fst J) (unembedLayout L) n))
+               (gridNames (fst J) (snd J))))
+         (SOc.filterMap (fun '(wl, q) =>
+             match wl with
+             | [] => if gridb (fst J) (snd J) (fst q) then None
+                     else Some (toCore q)
+             | _ => None
+             end) L)).
 
   Module SOg := SetOps C.Package P.LayoutElt C.PackageSet P.LayoutRel.
   Definition gridOccupants (J : W.Inst) (d : nat) (S' : C.PackageSet.t) :
@@ -199,25 +204,29 @@ Module CarryPlacement (N V : UsualOrderedType).
     forall S', C.IsResolution I' S' ->
       W.AsReduction.IsResolution J (decodeW J S').
 
-  Definition Liftable (x : P.AsLift.LiftInput) (I' : C.Inst) : Prop :=
-    exists J, W.AsLift.liftInput J = embedInput x /\
-      Sound J I' /\ Complete J I'.
+  Definition Liftable (I' : C.Inst) : Prop :=
+    exists J, Sound J I' /\ Complete J I'.
+
+  (* What the reduction erases: the depth.  The root, name and version,
+     is the core's root. *)
+  Definition CarryInput : Type := nat.
+  Definition carryInput (I : P.AsReduction.Inst) : CarryInput := snd I.
 
   Module Type IsCarryingLift.
-    Parameter lift : P.AsLift.LiftInput -> C.Inst -> W.AsReduction.Inst.
+    Parameter lift : CarryInput -> C.Inst -> W.AsReduction.Inst.
     Parameter lift_round_trip : forall I, P.AsLift.RoundTripHyp I ->
-        lift (P.AsLift.liftInput I) (P.AsReduction.reduce I) =
+        lift (carryInput I) (P.AsReduction.reduce I) =
         embedW (P.AsLift.normalForm I).
 
-    Parameter StructuralHyp : P.AsLift.LiftInput -> C.Inst -> Prop.
+    Parameter StructuralHyp : CarryInput -> C.Inst -> Prop.
     Parameter structural_hyp_reduce : forall I,
         P.AsReduction.SoundnessHyp I -> P.AsReduction.CompletenessHyp I ->
         P.AsLift.RoundTripHyp I ->
-        StructuralHyp (P.AsLift.liftInput I) (P.AsReduction.reduce I).
+        StructuralHyp (carryInput I) (P.AsReduction.reduce I).
 
-    Parameter lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Parameter lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
   End IsCarryingLift.
   (* The reduction's own: a walk reads only its suffixes, and the normal
      form keeps what the reduction encodes. *)
@@ -291,7 +300,7 @@ Module CarryPlacement (N V : UsualOrderedType).
   Lemma root_reduceReal : forall I d,
       C.PackageSet.In (rootPkg I) (reduceReal I d).
   Proof.
-    intros I d; apply mem_reduceReal; split; [exact Logic.I |].
+    intros I d; apply mem_reduceReal; split; [reflexivity |].
     apply C.VSet.singleton_spec; reflexivity.
   Qed.
 
@@ -338,7 +347,7 @@ Module CarryPlacement (N V : UsualOrderedType).
   Lemma inRange_normalForm : forall I d n,
       InRange (Lifting.normalForm I) d n -> InRange I d n.
   Proof.
-    intros I d [| l a | l a] H; cbn [InRange] in H |- *; [exact Logic.I | |];
+    intros I d [a | l a | l a] H; cbn [InRange] in H |- *; [exact H | |];
       destruct H as [Hl Hk]; split; try exact Hl;
       exact (List.Forall_impl _ (locationNames_normalForm I) Hk).
   Qed.
@@ -856,8 +865,9 @@ Module CarryPlacement (N V : UsualOrderedType).
   Lemma gridb_embed : forall I d n,
       gridb (embedInstW I) d n = true <-> InRange I d n.
   Proof.
-    intros I d [| l a | l a]; cbn [gridb InRange];
-      [split; intros _; [exact Logic.I | reflexivity] | |];
+    intros I d [a | l a | l a]; cbn [gridb InRange];
+      [change (NEqb.eqb a (fst (P.inst_root I)) = true <->
+               a = fst (P.inst_root I)); apply NEqb.eqb_true_iff | |];
       rewrite namesW_embed, andb_true_iff, Nat.leb_le, forallb_forall;
       unfold LocationPath; rewrite List.Forall_forall;
       setoid_rewrite NSet.mem_spec; reflexivity.
@@ -873,7 +883,8 @@ Module CarryPlacement (N V : UsualOrderedType).
   Qed.
 
   Lemma gridNames_embed : forall I d,
-      gridNames (embedInstW I) d = rangeNames I d.
+      rangeNames I d =
+      Name.Root (fst (P.inst_root I)) :: gridNames (embedInstW I) d.
   Proof.
     intros I d; unfold gridNames, rangeNames; rewrite namesW_embed.
     reflexivity.
@@ -896,33 +907,43 @@ Module CarryPlacement (N V : UsualOrderedType).
       reflexivity.
   Qed.
 
-  (* The codec: encodeW at the embedded normal form is the reduction's
-     encode there; decodeW is the embedding of the reduction's decode at
-     I, on every core resolution of reduce I. *)
+  (* The codec: encodeW at an embedded instance is the reduction's
+     encode there; decodeW at the embedded normal form is the embedding
+     of the reduction's decode at I, on every core resolution of
+     reduce I. *)
+  Lemma encodeW_embedInst : forall I0 d L,
+      (forall l p, P.LayoutRel.In (l, p) L ->
+         P.PackageSet.In p (P.inst_real I0)) ->
+      encodeW (embedInstW I0, d) (embedLayout L) = coreResolution I0 d L.
+  Proof.
+    intros I0 d L HL; apply C.PackageSet.ext; intro q.
+    unfold encodeW, coreResolution; cbn [fst snd].
+    rewrite unembedLayout_embed, gridNames_embed.
+    replace (List.map (fun n => (n, valueW (embedInstW I0) L n))
+               (gridNames (embedInstW I0) d))
+      with (List.map (fun n => (n, value I0 L n))
+              (gridNames (embedInstW I0) d))
+      by (apply List.map_ext; intros [a | l a | l a]; reflexivity).
+    rewrite C.PackageSet.add_spec, C.PackageSet.union_spec,
+      !C.PackageSet.mem_ofList, SOc.mem_filterMap.
+    cbn [List.map List.In]; split.
+    - intros [-> | [H | [[wl q'] [Hin E]]]];
+        [left; reflexivity | right; exact H | exfalso].
+      apply mem_embedLayout in Hin; destruct Hin as [l [[a v] [E' Hin]]].
+      injection E' as -> ->; destruct l as [| b l];
+        [| cbn beta iota in E; discriminate E].
+      cbn beta iota in E; unfold embedPkgW, embedName in E; cbn [fst] in E.
+      rewrite (gridb_top I0 d a v (HL _ _ Hin)) in E; discriminate E.
+    - intros [<- | H]; [left; reflexivity | right; left; exact H].
+  Qed.
+
   Theorem encodeW_embedW : forall I L,
       (forall l p, P.LayoutRel.In (l, p) L ->
          P.PackageSet.In p (P.inst_real (fst I))) ->
       encodeW (embedW (P.AsLift.normalForm I)) (embedLayout L) =
       P.AsReduction.encode (P.AsLift.normalForm I) L.
   Proof.
-    intros [I d] L HL; cbn [fst] in HL.
-    set (I0 := Lifting.normalForm I).
-    change (encodeW (embedInstW I0, d) (embedLayout L) =
-            coreResolution I0 d L).
-    unfold encodeW, coreResolution; cbn [fst snd].
-    rewrite unembedLayout_embed, gridNames_embed.
-    replace (List.map (gridPkg (embedInstW I0) L) (rangeNames I0 d))
-      with (List.map (fun n => (n, value I0 L n)) (rangeNames I0 d))
-      by (apply List.map_ext; intros [| l a | l a]; reflexivity).
-    apply C.PackageSet.ext; intro q.
-    rewrite C.PackageSet.union_spec, SOc.mem_filterMap; split;
-      [| intro H; left; exact H].
-    intros [H | [[wl q'] [Hin E]]]; [exact H | exfalso].
-    apply mem_embedLayout in Hin; destruct Hin as [l [[a v] [E' Hin]]].
-    injection E' as -> ->; destruct l as [| b l];
-      [| cbn beta iota in E; discriminate E].
-    cbn beta iota in E; unfold embedPkgW, embedName in E; cbn [fst] in E.
-    rewrite (gridb_top I0 d a v (HL _ _ Hin)) in E; discriminate E.
+    intros [I d] L HL; exact (encodeW_embedInst (Lifting.normalForm I) d L HL).
   Qed.
 
   Lemma mem_gridOccupants : forall J d S' l a v,
@@ -1116,7 +1137,7 @@ Module CarryPlacement (N V : UsualOrderedType).
       C.VSet.In w ws <-> C.VSet.In w ws'.
 
   Definition rho (x : P.AsLift.LiftInput) : C.Package.t :=
-    (Name.Root, Version.Occupant (snd (fst x))).
+    (Name.Root (fst (fst x)), Version.Occupant (snd (fst x))).
 
   Definition Recog (x : P.AsLift.LiftInput) (I' : C.Inst) : Prop :=
     let K := Lifting.lift (fst x) I' in
@@ -1177,12 +1198,12 @@ Module CarryPlacement (N V : UsualOrderedType).
      top, where encodeW reads.  A core resolution holds r, so no other
      package under r's name: an edge into that name is met by r alone, so
      it is dropped when it accepts r's version and is otherwise one no
-     layout meets, an edge to Root with no version. *)
+     layout meets, an edge to a Root name with no version. *)
   Module SOvw := SetOps VersionOT VersionOT C.VSet W.VSet.
   Definition vsW (ws : C.VSet.t) : W.VSet.t := SOvw.map (fun w => w) ws.
 
   Definition unsatW (q : W.Package.t) : W.Source.DependencyElt.t :=
-    (q, (Name.Root, W.VSet.empty)).
+    (q, (Name.Root (nameOf (fst q)), W.VSet.empty)).
 
   Definition atRoot (r : C.Package.t) (n : Name.t) : bool :=
     nameEqb n (fst r).
@@ -1231,7 +1252,7 @@ Module CarryPlacement (N V : UsualOrderedType).
         if C.PackageSet.mem (marker a) (C.inst_real I') then None
         else Some (unsatW (marker a))) (markNames I').
 
-  Definition carryAll (x : P.AsLift.LiftInput) (I' : C.Inst) :
+  Definition carryAll (d : nat) (I' : C.Inst) :
       W.AsReduction.Inst :=
     let r := C.inst_root I' in
     let R' := C.inst_real I' in
@@ -1247,15 +1268,25 @@ Module CarryPlacement (N V : UsualOrderedType).
        (W.Source.DependencyRel.union (carryPeers r D') (markerDeps I'))
        W.Source.DependencyRel.empty W.Source.DependencyRel.empty
        (fromCore r),
-     Nat.max 1 (snd x)).
+     Nat.max 1 d).
 
-  Definition lift (x : P.AsLift.LiftInput) (I' : C.Inst) :
-      W.AsReduction.Inst :=
-    if recogb x I' then (embedInstW (Lifting.lift (fst x) I'), snd x)
-    else carryAll x I'.
+  (* The root, name and version, is read off the core root by inverting
+     rho. *)
+  Definition unrho (q : C.Package.t) : option P.Package.t :=
+    match q with
+    | (Name.Root a, Version.Occupant v) => Some (a, v)
+    | _ => None
+    end.
 
-  Definition StructuralHyp (_ : P.AsLift.LiftInput) (_ : C.Inst) : Prop :=
-    True.
+  Definition lift (d : CarryInput) (I' : C.Inst) : W.AsReduction.Inst :=
+    match unrho (C.inst_root I') with
+    | Some r =>
+        if recogb (r, d) I' then (embedInstW (Lifting.lift r I'), d)
+        else carryAll d I'
+    | None => carryAll d I'
+    end.
+
+  Definition StructuralHyp (_ : CarryInput) (_ : C.Inst) : Prop := True.
   (* Proofs.  The recogniser decides Recog. *)
   Lemma nameEqb_iff : forall n m, nameEqb n m = true <-> n = m.
   Proof.
@@ -1386,40 +1417,37 @@ Module CarryPlacement (N V : UsualOrderedType).
       rewrite <- (dependees_normalForm I d q HqI); exact (proj2 He).
   Qed.
 
+  Lemma unrho_rho : forall x, unrho (rho x) = Some (fst x).
+  Proof. intros [[a v] d]; reflexivity. Qed.
+
+  Lemma unrho_some : forall q r, unrho q = Some r -> q = rho (r, 0).
+  Proof.
+    intros [n w] r E; destruct n, w; cbn [unrho] in E;
+      try discriminate E.
+    injection E as <-; reflexivity.
+  Qed.
+
   Theorem lift_round_trip : forall I, P.AsLift.RoundTripHyp I ->
-      lift (P.AsLift.liftInput I) (P.AsReduction.reduce I) =
+      lift (carryInput I) (P.AsReduction.reduce I) =
       embedW (P.AsLift.normalForm I).
   Proof.
-    intros [I d] Hd; unfold lift.
-    rewrite (proj2 (recogb_spec _ _) (recog_reduce (I, d) Hd)).
+    intros [I d] Hd.
+    assert (Hu : unrho (C.inst_root (reduce I d)) = Some (P.inst_root I))
+      by exact (unrho_rho (P.inst_root I, d)).
+    assert (Hr : recogb (P.inst_root I, d) (reduce I d) = true)
+      by exact (proj2 (recogb_spec _ _) (recog_reduce (I, d) Hd)).
+    change (lift d (reduce I d) = (embedInstW (Lifting.normalForm I), d)).
+    unfold lift; rewrite Hu; cbv beta iota.
+    match goal with
+    | |- context [recogb ?x ?y] =>
+        replace (recogb x y) with true by (symmetry; exact Hr)
+    end.
     change ((embedInstW (Lifting.lift (P.inst_root I) (reduce I d)), d) =
             (embedInstW (Lifting.normalForm I), d)).
     rewrite (Lifting.placement_lift_round_trip I d Hd); reflexivity.
   Qed.
   (* The recognised lift: the first design's proof, through the
      embedding. *)
-  Lemma encodeW_embedInst : forall I0 d L,
-      (forall l p, P.LayoutRel.In (l, p) L ->
-         P.PackageSet.In p (P.inst_real I0)) ->
-      encodeW (embedInstW I0, d) (embedLayout L) = coreResolution I0 d L.
-  Proof.
-    intros I0 d L HL.
-    unfold encodeW, coreResolution; cbn [fst snd].
-    rewrite unembedLayout_embed, gridNames_embed.
-    replace (List.map (gridPkg (embedInstW I0) L) (rangeNames I0 d))
-      with (List.map (fun n => (n, value I0 L n)) (rangeNames I0 d))
-      by (apply List.map_ext; intros [| l a | l a]; reflexivity).
-    apply C.PackageSet.ext; intro q.
-    rewrite C.PackageSet.union_spec, SOc.mem_filterMap; split;
-      [| intro H; left; exact H].
-    intros [H | [[wl q'] [Hin E]]]; [exact H | exfalso].
-    apply mem_embedLayout in Hin; destruct Hin as [l [[a v] [E' Hin]]].
-    injection E' as -> ->; destruct l as [| b l];
-      [| cbn beta iota in E; discriminate E].
-    cbn beta iota in E; unfold embedPkgW, embedName in E; cbn [fst] in E.
-    rewrite (gridb_top I0 d a v (HL _ _ Hin)) in E; discriminate E.
-  Qed.
-
   Lemma decodeW_embedInst : forall I0 d S',
       C.VersionUnique S' ->
       decodeW (embedInstW I0, d) S' =
@@ -1519,11 +1547,8 @@ Module CarryPlacement (N V : UsualOrderedType).
     destruct (placement_soundness K d S' Hres) as [Hr Hdp].
     split; [apply res_embed; exact Hr | apply depth_embed; exact Hdp].
   Qed.
-  (* The carried lift.  Nothing is recognised, so the grid is Root alone,
+  (* The carried lift.  Nothing is recognised, so the grid is empty,
      and a layout's top level is a set of core packages. *)
-  Lemma isRoot_true : forall n, isRoot n = true <-> n = Name.Root.
-  Proof. intros [| l a | l a]; cbn [isRoot]; split; congruence. Qed.
-
   Lemma atRoot_true : forall r n, atRoot r n = true <-> n = fst r.
   Proof. intros r n; apply nameEqb_iff. Qed.
 
@@ -1533,7 +1558,7 @@ Module CarryPlacement (N V : UsualOrderedType).
   Lemma locName_some : forall n a,
       locName n = Some a -> n = Name.Location [] a.
   Proof.
-    intros [| [| b l] a' | l a'] a E; cbn [locName] in E;
+    intros [r | [| b l] a' | l a'] a E; cbn [locName] in E;
       try discriminate E.
     injection E as ->; reflexivity.
   Qed.
@@ -1549,7 +1574,7 @@ Module CarryPlacement (N V : UsualOrderedType).
       exists n ws, C.DependencyRel.In (q, (n, ws)) D' /\
         atRoot r (fst q) = false /\
         ((atRoot r n = true /\ C.VSet.mem (snd r) ws = false /\
-          h = (Name.Root, W.VSet.empty)) \/
+          h = (Name.Root (nameOf (fst q)), W.VSet.empty)) \/
          (atRoot r n = false /\ h = (n, vsW ws))).
   Proof.
     intros r D' q h; unfold carryPeers; rewrite SOdw.mem_filterMap; split.
@@ -1574,9 +1599,10 @@ Module CarryPlacement (N V : UsualOrderedType).
       q = r /\
       ((exists n ws, C.DependencyRel.In (r, (n, ws)) D' /\
           ((atRoot r n = true /\ C.VSet.mem (snd r) ws = false /\
-            h = (Name.Root, W.VSet.empty)) \/
+            h = (Name.Root (nameOf (fst r)), W.VSet.empty)) \/
            (atRoot r n = false /\ h = (n, vsW ws)))) \/
-       (C.PackageSet.mem r R' = false /\ h = (Name.Root, W.VSet.empty))).
+       (C.PackageSet.mem r R' = false /\
+        h = (Name.Root (nameOf (fst r)), W.VSet.empty))).
   Proof.
     intros r R' D' q h H; unfold carryRoot in H.
     apply W.Source.DependencyRel.union_spec in H; destruct H as [H | H].
@@ -1740,15 +1766,14 @@ Module CarryPlacement (N V : UsualOrderedType).
         exact (markNames_dep I' _ n0 ws0 a He E).
   Qed.
 
-  Lemma gridb_carry : forall x I' d n,
-      gridb (fst (carryAll x I')) d n =
-      isRoot n && isRoot (fst (C.inst_root I')).
+  Lemma gridb_carry_named : forall x I' d n, isRoot n = false ->
+      gridb (fst (carryAll x I')) d n = false.
   Proof.
-    intros x I' d [| l a | l a]; cbn [gridb isRoot forallb];
-      [reflexivity | |];
+    intros x I' d [b | l a | l a] Hn; [discriminate Hn | |];
+      cbn [gridb forallb];
       destruct (NSet.mem a (namesW (fst (carryAll x I')))) eqn:Hm;
-      try (rewrite !andb_false_r; reflexivity);
-      apply NSet.mem_spec, namesW_carry in Hm; destruct Hm.
+      first [apply andb_false_iff; right; reflexivity
+            | apply NSet.mem_spec, namesW_carry in Hm; destruct Hm].
   Qed.
 
   (* No carried package is under the root's name, so none is in the
@@ -1757,24 +1782,32 @@ Module CarryPlacement (N V : UsualOrderedType).
       W.PackageSet.In q (W.inst_real (fst (carryAll x I'))) ->
       gridb (fst (carryAll x I')) d (fst q) = false.
   Proof.
-    intros x I' d q Hq; rewrite gridb_carry.
-    apply mem_carryReal, proj2 in Hq.
-    destruct (isRoot (fst q)) eqn:Hn; [| reflexivity].
-    apply isRoot_true in Hn; rewrite Hn in Hq.
-    destruct (isRoot (fst (C.inst_root I'))) eqn:Hr; [| reflexivity].
-    apply isRoot_true in Hr; rewrite <- Hr, atRoot_self in Hq.
+    intros x I' d q Hq; apply mem_carryReal, proj2 in Hq.
+    destruct (isRoot (fst q)) eqn:Hn; [| exact (gridb_carry_named _ _ _ _ Hn)].
+    destruct q as [[b | l a | l a] w]; try discriminate Hn.
+    cbn [fst] in Hq |- *.
+    destruct (gridb (fst (carryAll x I')) d (Name.Root b)) eqn:Hg;
+      [exfalso | reflexivity].
+    assert (Hr : fst (C.inst_root I') = Name.Root b).
+    { revert Hg; cbn [gridb].
+      change (fst (W.inst_root (fst (carryAll x I'))))
+        with (fst (C.inst_root I')).
+      destruct (fst (C.inst_root I')) as [c | l a | l a]; intro Hg;
+        try discriminate Hg.
+      apply NEqb.eqb_true_iff in Hg; subst; reflexivity. }
+    unfold atRoot in Hq; rewrite Hr, (proj2 (nameEqb_iff _ _) eq_refl) in Hq.
     discriminate Hq.
   Qed.
 
   Lemma gridNames_carry : forall x I' d,
-      gridNames (fst (carryAll x I')) d = [Name.Root].
+      gridNames (fst (carryAll x I')) d = [].
   Proof.
     intros x I' d.
     assert (E : namesW (fst (carryAll x I')) = NSet.empty).
     { apply NSet.ext; intro a; split; intro H;
         [destruct (namesW_carry x I' a H) | destruct (NSet.empty_spec H)]. }
     unfold gridNames; rewrite E.
-    change (NSet.elements NSet.empty) with (@nil N.t); f_equal.
+    change (NSet.elements NSet.empty) with (@nil N.t).
     induction (within [] d) as [| l ls IH]; [reflexivity |].
     cbn [List.flat_map List.app]; exact IH.
   Qed.
@@ -1788,16 +1821,16 @@ Module CarryPlacement (N V : UsualOrderedType).
       q = C.inst_root I' \/ W.LayoutRel.In ([], q) L.
   Proof.
     intros x I' L q HL; unfold encodeW.
-    rewrite C.PackageSet.union_spec, C.PackageSet.mem_ofList,
-      gridNames_carry, SOc.mem_filterMap.
+    rewrite C.PackageSet.add_spec, C.PackageSet.union_spec,
+      C.PackageSet.mem_ofList, gridNames_carry, SOc.mem_filterMap.
     cbn [List.map List.In]; split.
-    - intros [[<- | []] | [[wl q'] [Hin E]]]; [left; reflexivity |].
+    - intros [-> | [[] | [[wl q'] [Hin E]]]]; [left; reflexivity |].
       right; destruct wl as [| b wl]; [| discriminate E].
       cbn beta iota in E.
       rewrite (gridb_carry_real x I' _ q' (HL _ _ Hin)) in E.
       injection E as <-; exact Hin.
-    - intros [-> | Hin]; [left; left; reflexivity |].
-      right; exists ([], q); split; [exact Hin |].
+    - intros [-> | Hin]; [left; reflexivity |].
+      right; right; exists ([], q); split; [exact Hin |].
       cbn beta iota; rewrite (gridb_carry_real x I' _ q (HL _ _ Hin)).
       reflexivity.
   Qed.
@@ -1813,10 +1846,10 @@ Module CarryPlacement (N V : UsualOrderedType).
     - intros [[H _] | [q [Hq E]]].
       + apply mem_embedLayout in H; destruct H as [l [[a v] [_ H]]].
         apply mem_gridOccupants in H; destruct H as [_ H].
-        rewrite gridb_carry in H; discriminate H.
-      + rewrite gridb_carry in E.
-        destruct (isRoot (fst q) && isRoot (fst (C.inst_root I')));
-          [discriminate E |].
+        rewrite gridb_carry_named in H by reflexivity; discriminate H.
+      + cbv beta in E.
+        destruct (gridb (fst (carryAll x I')) (snd (carryAll x I'))
+                    (fst q)); [discriminate E |].
         destruct (W.PackageSet.mem (fromCore q) _) eqn:Hm;
           [| discriminate E].
         injection E as <-; exists q; split; [reflexivity |].
@@ -2034,35 +2067,30 @@ Module CarryPlacement (N V : UsualOrderedType).
       + apply mem_carryRoot in He; destruct He as [E _].
         rewrite E, atRoot_self in Hn; discriminate Hn.
     - intros l p H; apply HD in H; destruct H as [q [E _]].
-      injection E as -> _; change (0 < Nat.max 1 (snd x)); lia.
+      injection E as -> _; change (0 < Nat.max 1 x); lia.
   Qed.
 
-  Theorem lift_sound : forall x I', Sound (lift x I') I'.
+  Theorem lift_sound : forall d I', Sound (lift d I') I'.
   Proof.
-    intros [r d] I'; unfold lift.
-    destruct (recogb (r, d) I') eqn:Hr.
-    - apply recogb_spec in Hr; exact (recog_sound r d I' Hr).
-    - exact (carry_sound (r, d) I').
+    intros d I'; unfold lift.
+    destruct (unrho (C.inst_root I')) as [r |]; [| apply carry_sound].
+    destruct (recogb (r, d) I') eqn:Hr; [| apply carry_sound].
+    apply recogb_spec in Hr; exact (recog_sound r d I' Hr).
   Qed.
 
-  Theorem lift_complete : forall x I', Complete (lift x I') I'.
+  Theorem lift_complete : forall d I', Complete (lift d I') I'.
   Proof.
-    intros [r d] I'; unfold lift.
-    destruct (recogb (r, d) I') eqn:Hr.
-    - apply recogb_spec in Hr; exact (recog_complete r d I' Hr).
-    - exact (carry_complete (r, d) I').
+    intros d I'; unfold lift.
+    destruct (unrho (C.inst_root I')) as [r |]; [| apply carry_complete].
+    destruct (recogb (r, d) I') eqn:Hr; [| apply carry_complete].
+    apply recogb_spec in Hr; exact (recog_complete r d I' Hr).
   Qed.
 
-  (* With the core root at the input's root and depth > 0, the lift is
-     its own witness, so every such core instance is liftable. *)
-  Theorem liftable_root : forall x I', C.inst_root I' = rho x ->
-      0 < snd x -> Liftable x I'.
+  (* Every core instance is liftable, by its own carried lift. *)
+  Theorem liftable : forall I', Liftable I'.
   Proof.
-    intros [r d] I' Hh Hd; exists (lift (r, d) I').
-    split; [| split; [apply lift_sound | apply lift_complete]].
-    unfold lift; destruct (recogb (r, d) I'); [reflexivity |].
-    cbn [snd] in Hd; change ((C.inst_root I', Nat.max 1 d) = (rootW r, d)).
-    rewrite Hh; unfold rho, rootW; cbn [fst snd]; f_equal; lia.
+    intro I'; exists (carryAll 1 I').
+    split; [apply carry_sound | apply carry_complete].
   Qed.
 
   Module AsCarryingLift <: IsCarryingLift.
@@ -2072,16 +2100,16 @@ Module CarryPlacement (N V : UsualOrderedType).
     Definition structural_hyp_reduce I (_ : P.AsReduction.SoundnessHyp I)
         (_ : P.AsReduction.CompletenessHyp I)
         (_ : P.AsLift.RoundTripHyp I) :
-        StructuralHyp (P.AsLift.liftInput I) (P.AsReduction.reduce I) :=
+        StructuralHyp (carryInput I) (P.AsReduction.reduce I) :=
       Logic.I.
 
     (* Neither Liftable nor StructuralHyp is needed. *)
-    Theorem lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Theorem lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
     Proof.
-      intros x I' _ _; split; [exact (lift_sound x I') |].
-      exact (lift_complete x I').
+      intros c I' _ _; split; [exact (lift_sound c I') |].
+      exact (lift_complete c I').
     Qed.
   End AsCarryingLift.
 End CarryPlacement.
@@ -2099,7 +2127,7 @@ Module Examples.
   Module C := R.Reduced.
   Module W := S.W.
 
-  Definition root0 : C.Package.t := (R.Name.Root, R.Version.Occupant 0).
+  Definition root0 : C.Package.t := (R.Name.Root 0, R.Version.Occupant 0).
   Definition occ (l : list nat) (a v : nat) : C.Package.t :=
     (R.Name.Location l a, R.Version.Occupant v).
 
@@ -2210,7 +2238,7 @@ Module Examples.
     [([], (1, 10)); ([], (2, 20))].
   Definition layA' : list (list nat * (nat * nat)) :=
     [([], (1, 10)); ([], (2, 20)); ([1], (2, 20))].
-  Definition liftA := S.lift ((0, 0), 2) coreA.
+  Definition liftA := S.lift (2) coreA.
   Example a_recog : S.recogb ((0, 0), 2) coreA = true.
   Proof. reflexivity. Qed.
   Example a_lift : sameW (fst liftA) (S.embedInstW iA) = true.
@@ -2234,7 +2262,7 @@ Module Examples.
      instance of Placement sound and complete here. *)
   Definition coreB := mkCore [root0; occ [] 1 10]
     [(root0, (R.Name.Location [] 1, cvs [R.Version.Occupant 10]))] root0.
-  Definition liftB := S.lift ((0, 0), 1) coreB.
+  Definition liftB := S.lift (1) coreB.
   Example b_recog : S.recogb ((0, 0), 1) coreB = false.
   Proof. reflexivity. Qed.
   Example b_marker :
@@ -2267,7 +2295,7 @@ Module Examples.
           (occ [] 1 10, (R.Name.Walk [1] 2, cvs [R.Version.Found [] 20]))
           (C.inst_deps coreA)))
     (C.inst_root coreA).
-  Definition liftC := S.lift ((0, 0), 2) coreC.
+  Definition liftC := S.lift (2) coreC.
   Example c_recog : S.recogb ((0, 0), 2) coreC = false.
   Proof. reflexivity. Qed.
   Example c_core : coreOK coreC (enc iA 2 layA') = true.
@@ -2290,7 +2318,7 @@ Module Examples.
     (C.DependencyRel.add (occ [7] 7 7, (R.Name.Location [] 1, cvs []))
        (C.inst_deps coreA))
     (C.inst_root coreA).
-  Definition liftE := S.lift ((0, 0), 2) coreE.
+  Definition liftE := S.lift (2) coreE.
   Example e_recog : S.recogb ((0, 0), 2) coreE = true.
   Proof. reflexivity. Qed.
   Example e_lift : sameW (fst liftE) (S.embedInstW iA) = true.
@@ -2302,7 +2330,7 @@ Module Examples.
      edges, depth 1.  Carried: both sides have two resolutions, with and
      without (1,10). *)
   Definition coreF := mkCore [root0; occ [] 1 10] [] root0.
-  Definition liftF := S.lift ((0, 0), 1) coreF.
+  Definition liftF := S.lift (1) coreF.
   Example f_recog : S.recogb ((0, 0), 1) coreF = false.
   Proof. reflexivity. Qed.
   Example f_W : wOK liftF [] = true.
@@ -2325,7 +2353,7 @@ Module Examples.
      marker for 1, the root's name.  Both sides have two resolutions, with
      and without root0. *)
   Definition coreG := mkCore [root0; occ [] 1 10] [] (occ [] 1 10).
-  Definition liftG := S.lift ((0, 0), 1) coreG.
+  Definition liftG := S.lift (1) coreG.
   Example g_recog : S.recogb ((0, 0), 1) coreG = false.
   Proof. reflexivity. Qed.
   Example g_root : pkgEq (W.inst_root (fst liftG)) (occ [] 1 10) = true.
@@ -2349,14 +2377,14 @@ Module Examples.
   Proof. reflexivity. Qed.
 
   (* (h) Root at (1,10), which needs a Root package at 0; that package
-     needs 2 at 20.  Root is not the root's name here, so root0 is
+     needs 2 at 20.  Root 0 is not the root's name here, so root0 is
      carried like any package, and its edge is a peer edge.  The only
      resolution on either side has all three. *)
   Definition coreH := mkCore [root0; occ [] 1 10; occ [] 2 20]
-    [(occ [] 1 10, (R.Name.Root, cvs [R.Version.Occupant 0]));
+    [(occ [] 1 10, (R.Name.Root 0, cvs [R.Version.Occupant 0]));
      (root0, (R.Name.Location [] 2, cvs [R.Version.Occupant 20]))]
     (occ [] 1 10).
-  Definition liftH := S.lift ((0, 0), 1) coreH.
+  Definition liftH := S.lift (1) coreH.
   Definition rH := occ [] 1 10.
   Example h_recog : S.recogb ((0, 0), 1) coreH = false.
   Proof. reflexivity. Qed.
@@ -2377,13 +2405,13 @@ Module Examples.
   Example h_core_empty : coreOK coreH [rH] = false.
   Proof. reflexivity. Qed.
 
-  (* (i) Root named Root at a version other than the input root's: (b)
-     with the root at (Root, 5).  The lift's root is (Root, 5); the grid
-     is Root, so encodeW reads that root as the reduction does. *)
-  Definition r5 : C.Package.t := (R.Name.Root, R.Version.Occupant 5).
+  (* (i) (b) with the root at (Root 0, 5) and nothing of the reduction's
+     shape: carried, rooted at (Root 0, 5), which encodeW reads as
+     itself. *)
+  Definition r5 : C.Package.t := (R.Name.Root 0, R.Version.Occupant 5).
   Definition coreI := mkCore [r5; occ [] 1 10]
     [(r5, (R.Name.Location [] 1, cvs [R.Version.Occupant 10]))] r5.
-  Definition liftI := S.lift ((0, 0), 1) coreI.
+  Definition liftI := S.lift (1) coreI.
   Example i_recog : S.recogb ((0, 0), 1) coreI = false.
   Proof. reflexivity. Qed.
   Example i_W : wOK liftI (topAt r5 [occ [] 1 10]) = true.
@@ -2406,7 +2434,7 @@ Module Examples.
   Definition coreJ := mkCore [rJ; occ [] 1 10; occ [] 2 20]
     [(rJ, (R.Name.Location [] 1, cvs [R.Version.Occupant 10]));
      (occ [] 2 20, (R.Name.Walk [] 3, cvs [R.Version.Bot]))] rJ.
-  Definition liftJ := S.lift ((0, 0), 1) coreJ.
+  Definition liftJ := S.lift (1) coreJ.
   Example j_W : wOK liftJ (topAt rJ [occ [] 1 10]) = true.
   Proof. reflexivity. Qed.
   Example j_W_2 : wOK liftJ (topAt rJ [occ [] 1 10; occ [] 2 20]) = false.
@@ -2420,71 +2448,16 @@ Module Examples.
   Proof. reflexivity. Qed.
 End Examples.
 
-(* (g) is liftable, with the carried lift of (b) as the witness: an edge
-   from the root to (1,10) puts the core root in every encoding.  The
-   first carried design excluded it by the root tie; this lift is
-   correct on it, as on every core instance. *)
+(* (g): the first carried design excluded it by the root tie; this lift
+   is correct on it, as on every core instance. *)
 Module Liftability.
   Import Examples.
 
   Theorem g_correct :
-      S.Sound (S.lift ((0, 0), 1) coreG) coreG /\
-      S.Complete (S.lift ((0, 0), 1) coreG) coreG.
+      S.Sound (S.lift (1) coreG) coreG /\
+      S.Complete (S.lift (1) coreG) coreG.
   Proof. split; [apply S.lift_sound | apply S.lift_complete]. Qed.
 
-  Theorem g_liftable : S.Liftable ((0, 0), 1) coreG.
-  Proof.
-    exists (S.carryAll ((0, 0), 1) coreB); split; [reflexivity | split].
-    - intros L HL.
-      destruct (S.carry_sound ((0, 0), 1) coreB L HL)
-        as [Hs Hr Hd Hu].
-      destruct (Hd _ Hr (R.Name.Location [] 1) (cvs [R.Version.Occupant 10]))
-        as [w [Hw Hw']];
-        [apply C.DependencyRel.mem_spec; vm_compute; reflexivity |].
-      apply C.VSet.mem_ofList in Hw; destruct Hw as [<- | []].
-      constructor; [exact Hs | exact Hw' | | exact Hu].
-      intros p _ n ws He; apply C.DependencyRel.mem_spec in He.
-      vm_compute in He; discriminate He.
-    - intros S0 HS.
-      set (S1 := C.PackageSet.add root0 S0).
-      assert (HS1 : C.IsResolution coreB S1).
-      { destruct HS as [Hs Hr Hd Hu].
-        assert (Hreal : forall q, C.PackageSet.In q S0 ->
-                   q = root0 \/ q = occ [] 1 10).
-        { intros q Hq; apply Hs, C.PackageSet.mem_ofList in Hq.
-          destruct Hq as [<- | [<- | []]]; auto. }
-        constructor.
-        - intros q Hq; apply C.PackageSet.add_spec in Hq.
-          destruct Hq as [-> | Hq];
-            [apply C.PackageSet.mem_ofList; left; reflexivity |].
-          exact (Hs _ Hq).
-        - apply C.PackageSet.add_spec; left; reflexivity.
-        - intros p _ n ws He; apply C.DependencyRel.mem_ofList in He.
-          destruct He as [E | []]; injection E as <- <- <-.
-          exists (R.Version.Occupant 10); split;
-            [apply C.VSet.mem_ofList; left; reflexivity |].
-          apply C.PackageSet.add_spec; right; exact Hr.
-        - intros n v v' Hv Hv'; apply C.PackageSet.add_spec in Hv, Hv'.
-          destruct Hv as [Ev | Hv], Hv' as [Ev' | Hv'].
-          + unfold root0 in Ev, Ev'; injection Ev as _ E1.
-            injection Ev' as _ E2; congruence.
-          + unfold root0 in Ev; injection Ev as -> ->.
-            destruct (Hreal _ Hv') as [E | E]; injection E;
-              [auto | discriminate].
-          + unfold root0 in Ev'; injection Ev' as -> ->.
-            destruct (Hreal _ Hv) as [E | E]; injection E;
-              [auto | discriminate].
-          + exact (Hu _ _ _ Hv Hv'). }
-      assert (E : S.decodeW (S.carryAll ((0, 0), 1) coreB) S0 =
-                  S.decodeW (S.carryAll ((0, 0), 1) coreB) S1).
-      { apply W.LayoutRel.ext; intro o; rewrite !S.mem_decode_carry.
-        split; intros [q [-> [Hq Hr]]]; exists q;
-          (split; [reflexivity | split; [| exact Hr]]).
-        - apply C.PackageSet.add_spec; right; exact Hq.
-        - apply C.PackageSet.add_spec in Hq.
-          destruct Hq as [Eq | Hq]; [| exact Hq].
-          exfalso; apply S.mem_carryReal, proj2 in Hr.
-          rewrite Eq in Hr; vm_compute in Hr; discriminate Hr. }
-      rewrite E; exact (S.carry_complete ((0, 0), 1) coreB S1 HS1).
-  Qed.
+  Theorem g_liftable : S.Liftable coreG.
+  Proof. exact (S.liftable coreG). Qed.
 End Liftability.
