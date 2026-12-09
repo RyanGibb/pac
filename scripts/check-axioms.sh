@@ -622,19 +622,19 @@ StructuralCarryConcurrent.NatCarry.recName_spec
 StructuralCarryConcurrent.NatCarry.recInt_spec
 StructuralCarryConcurrent.NatCarry.S.encodeW_embedW
 StructuralCarryConcurrent.NatCarry.S.decodeW_embedW
-StructuralCarryConcurrentFeature.NatCarryLift.AsCarryingLift.lift
-StructuralCarryConcurrentFeature.NatCarryLift.AsCarryingLift.lift_round_trip
-StructuralCarryConcurrentFeature.NatCarryLift.AsCarryingLift.structural_hyp_reduce
-StructuralCarryConcurrentFeature.NatCarryLift.AsCarryingLift.lift_correct
-StructuralCarryConcurrentFeature.NatCarryLift.lift_sound
-StructuralCarryConcurrentFeature.NatCarryLift.lift_complete_at
-StructuralCarryConcurrentFeature.NatCarryLift.lift_correct_all
-StructuralCarryConcurrentFeature.NatCarryLift.lift_round_trip
-StructuralCarryConcurrentFeature.NatCarryLift.root_carried
-StructuralCarryConcurrentFeature.NatCarryLift.fromL_go
-CarryConcurrentFeature.NatCarry.codec_decode
-CarryConcurrentFeature.NatCarry.codec_encode
-CarryConcurrentFeature.NatCarry.embedW_correct
+CarryConcurrentFeature.NatCarry.Lift.lift
+CarryConcurrentFeature.NatCarry.Lift.lift_round_trip
+CarryConcurrentFeature.NatCarry.Lift.lift_correct
+CarryConcurrentFeature.NatCarry.Lift.lift_sound
+CarryConcurrentFeature.NatCarry.Lift.lift_complete
+CarryConcurrentFeature.NatCarry.Lift.decode_complete
+CarryConcurrentFeature.NatCarry.Lift.root_carried
+CarryConcurrentFeature.NatCarry.Lift.fromL_go
+CarryConcurrentFeature.NatCarry.Lift.embedW_correct
+CarryConcurrentFeature.NatCarry.Codec.encodeW_embedW
+CarryConcurrentFeature.NatCarry.Codec.decodeW_embedW
+CarryConcurrentFeature.NatCarry.Codec.codec_decode
+CarryConcurrentFeature.NatCarry.Codec.codec_encode
 CarryConcurrentFeature.EncodeAtI.encode_at_I_differs
 StructuralCarryConflict.NatCarry.AsCarryingLift.lift
 StructuralCarryConflict.NatCarry.AsCarryingLift.lift_round_trip
@@ -865,7 +865,7 @@ expected=$(printf '%s\n' "$names" | grep -c .)
 out=$({ printf 'From PackageCalculus Require Import Smoke.\n'
         printf 'From PackageCalculus Require'
         printf ' %s' CarryConflictClass StructuralCarryConcurrent \
-          StructuralCarryConcurrentFeature CarryConcurrentFeature \
+          CarryConcurrentFeature \
           StructuralCarryConflict CarryConflict StructuralCarryFeature \
           StructuralCarryPackageFormula CarryPackageFormula \
           StructuralCarryPeerDependency CarryPeerDependency CarryPlacement \
