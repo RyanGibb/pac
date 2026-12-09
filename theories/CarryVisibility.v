@@ -1110,6 +1110,111 @@ Module CarryVisibility (N V : UsualOrderedType).
     exact (res_embW _ _ _ (visibility_soundness X S' Hres)).
   Qed.
 
+  (* Version sets between W and the core, and package equality. *)
+
+  Module SOwcd := SetOps W.Source.DependencyElt C.DependencyElt
+    W.Source.DependencyRel C.DependencyRel.
+  Module SOwcv := SetOps V V W.VSet C.VSet.
+  Module SOcwv := SetOps V V C.VSet W.VSet.
+  Definition toCVS (ws : W.VSet.t) : C.VSet.t := SOwcv.map (fun v => v) ws.
+  Definition toWVS (ws : C.VSet.t) : W.VSet.t := SOcwv.map (fun v => v) ws.
+
+  Lemma mem_toCVS : forall ws v, C.VSet.In v (toCVS ws) <-> W.VSet.In v ws.
+  Proof.
+    intros ws v; unfold toCVS; rewrite SOwcv.mem_map.
+    split; [intros [u [Hu ->]]; exact Hu | intro H; exists v; auto].
+  Qed.
+
+  Lemma mem_toWVS : forall ws v, W.VSet.In v (toWVS ws) <-> C.VSet.In v ws.
+  Proof.
+    intros ws v; unfold toWVS; rewrite SOcwv.mem_map.
+    split; [intros [u [Hu ->]]; exact Hu | intro H; exists v; auto].
+  Qed.
+
+  Lemma toCVS_toWVS : forall ws, toCVS (toWVS ws) = ws.
+  Proof.
+    intro ws; apply C.VSet.ext; intro v.
+    rewrite mem_toCVS, mem_toWVS; reflexivity.
+  Qed.
+
+  Definition ceqb (a b : C.Package.t) : bool :=
+    match C.Package.compare a b with Eq => true | _ => false end.
+  Definition neqb (a b : Name.t) : bool :=
+    match Name.compare a b with Eq => true | _ => false end.
+  Module CPF := UOTCompareFacts C.Package.
+
+  Lemma ceqb_iff : forall a b, ceqb a b = true <-> a = b.
+  Proof.
+    intros a b; unfold ceqb.
+    destruct (C.Package.compare a b) eqn:E.
+    - split; [intros _ | reflexivity]; apply CPF.compare_eq_iff; exact E.
+    - split; [discriminate | intros <-].
+      discriminate (eq_trans (eq_sym E) (proj2 (CPF.compare_eq_iff a a)
+                                           eq_refl)).
+    - split; [discriminate | intros <-].
+      discriminate (eq_trans (eq_sym E) (proj2 (CPF.compare_eq_iff a a)
+                                           eq_refl)).
+  Qed.
+
+  Lemma neqb_iff : forall a b, neqb a b = true <-> a = b.
+  Proof.
+    intros a b; unfold neqb; rewrite <- Name.compare_eq_iff.
+    destruct (Name.compare a b); split; intro H;
+      solve [reflexivity | discriminate H].
+  Qed.
+
+  (* The lift.  When the reduction of lift_0 is the core instance,
+     set by set, it is lift_0.  Otherwise the root is the only inl
+     package, and every other core package and edge is carried as itself,
+     with every edge public.  Only the root has the root's name in W, so
+     an edge into that name is dropped when it accepts the root's
+     version, and otherwise its source gets an edge no package meets. *)
+
+  Definition imageb (x : Package.t) (I' : C.Inst) : bool :=
+    C.PackageSet.equal (reduceReal (Lifting.lift x I')) (C.inst_real I') &&
+    C.DependencyRel.equal (reduceDeps (Lifting.lift x I'))
+      (C.inst_deps I') &&
+    ceqb (embedRoot x) (C.inst_root I').
+
+  Definition rootName (x : Package.t) : Name.t := Name.Occurrence (fst x) x.
+  Definition stopName (x : Package.t) : Name.t :=
+    Name.Agreement (fst x) (snd x) (fst x).
+
+  Definition wPkg (x : Package.t) (q : C.Package.t) : W.Package.t :=
+    if ceqb q (embedRoot x) then embedPkg x else fromCore q.
+
+  Module SOcwd := SetOps C.DependencyElt W.Source.DependencyElt
+    C.DependencyRel W.Source.DependencyRel.
+  Module SOwdu := SetOps W.Source.DependencyElt W.PublicDependencyElt
+    W.Source.DependencyRel W.PublicDependencyRel.
+
+  Definition carryDeps (x : Package.t) (I' : C.Inst) :
+      W.Source.DependencyRel.t :=
+    W.Source.DependencyRel.union
+      (SOcwd.filterMap (fun '(p, (y, ws)) =>
+          if neqb y (rootName x)
+          then if C.VSet.mem (snd x) ws then None
+               else Some (wPkg x p, (inr (stopName x), W.VSet.empty))
+          else Some (wPkg x p, (inr y, toWVS ws)))
+        (C.inst_deps I'))
+      (if C.PackageSet.mem (embedRoot x) (C.inst_real I')
+       then W.Source.DependencyRel.empty
+       else W.Source.DependencyRel.singleton
+              (embedPkg x, (inr (stopName x), W.VSet.empty))).
+
+  Definition carryAll (x : Package.t) (I' : C.Inst) : W.Inst :=
+    W.MkInst
+      (W.PackageSet.add (embedPkg x)
+         (SOcw.filterMap (fun q =>
+             if neqb (fst q) (rootName x) then None else Some (fromCore q))
+            (C.inst_real I')))
+      (carryDeps x I')
+      (SOwdu.map (fun '(p, (y, _)) => (p, y)) (carryDeps x I'))
+      (embedPkg x).
+
+  Definition liftImage (x : Package.t) (I' : C.Inst) : W.Inst :=
+    if imageb x I' then embedW (Lifting.lift x I') else carryAll x I'.
+
 End CarryVisibility.
 
 Module NatCarryVis := CarryVisibility Nat_as_OT Nat_as_OT.
@@ -1139,3 +1244,223 @@ Module CodecExamples.
   Proof. vm_compute; reflexivity. Qed.
 End CodecExamples.
 
+
+(* Examples, decided by membership booleans.  For each core instance and
+   one of its resolutions S', decOK checks that the lift's decode of S' is
+   a resolution of W and encodes back to S'. *)
+Module Examples.
+  Module S := NatCarryVis.
+  Module Vis := S.Vis.
+  Module R := Vis.Reduction.
+  Module C := R.Reduced.
+  Module W := S.W.
+
+  Definition occ (n : nat) (q : nat * nat) (v : nat) : C.Package.t :=
+    (R.Name.Occurrence n q, v).
+  Definition itm (n v m : nat) (q : nat * nat) (u : nat) : C.Package.t :=
+    (R.Name.Intermediate n v m q, u).
+  Definition agr (n v m u : nat) : C.Package.t :=
+    (R.Name.Agreement n v m, u).
+
+  Definition nameEq (n m : R.Name.t) : bool :=
+    match R.Name.compare n m with Eq => true | _ => false end.
+  Definition tagEq (n m : S.TagOT.t) : bool :=
+    match S.TagOT.compare n m with Eq => true | _ => false end.
+
+  Definition coreOK (I' : C.Inst) (Sl : list C.Package.t) : bool :=
+    let SS := C.PackageSet.ofList Sl in
+    forallb (fun p => C.PackageSet.mem p (C.inst_real I')) Sl &&
+    C.PackageSet.mem (C.inst_root I') SS &&
+    forallb (fun '((p, (n, vs))) =>
+        negb (C.PackageSet.mem p SS) ||
+        existsb (fun q => nameEq n (fst q) && C.VSet.mem (snd q) vs) Sl)
+      (C.DependencyRel.elements (C.inst_deps I')) &&
+    forallb (fun p => forallb (fun q =>
+        negb (nameEq (fst p) (fst q)) || Nat.eqb (snd p) (snd q)) Sl) Sl.
+
+  (* W's resolution conditions; granularity is the identity. *)
+  Definition wOK (J : W.Inst) (Sl : list W.Package.t)
+      (Pl : list (W.Package.t * W.Package.t)) : bool :=
+    let SS := W.PackageSet.ofList Sl in
+    let P := W.ParentRel.ofList Pl in
+    forallb (fun p => W.PackageSet.mem p (W.inst_real J)) Sl &&
+    W.PackageSet.mem (W.inst_root J) SS &&
+    forallb (fun '((p, (n, vs))) =>
+        negb (W.PackageSet.mem p SS) ||
+        existsb (fun q => tagEq n (fst q) && W.VSet.mem (snd q) vs &&
+                          W.ParentRel.mem (q, p) P) Sl)
+      (W.Source.DependencyRel.elements (W.inst_deps J)) &&
+    forallb (fun '((c, p)) => forallb (fun '((c', p')) =>
+        negb (S.wpeqb p p' && tagEq (fst c) (fst c')) || S.wpeqb c c') Pl)
+      Pl &&
+    forallb (fun '((c, p)) =>
+        W.PackageSet.mem c SS && W.PackageSet.mem p SS) Pl &&
+    forallb (fun p =>
+        let X := W.PackageSet.elements (S.subW (W.inst_pub J) P p) in
+        forallb (fun a => forallb (fun b =>
+            negb (tagEq (fst a) (fst b)) || Nat.eqb (snd a) (snd b)) X) X)
+      Sl.
+
+  Definition decOK (J : W.Inst) (I' : C.Inst) (Sl : list C.Package.t) :
+      bool :=
+    let d := S.decodeW J (C.PackageSet.ofList Sl) in
+    coreOK I' Sl &&
+    wOK J (W.PackageSet.elements (fst d)) (W.ParentRel.elements (snd d)) &&
+    C.PackageSet.equal (S.encodeW J (fst d) (snd d)) (C.PackageSet.ofList Sl).
+
+  Definition sameW (J K : W.Inst) : bool :=
+    W.PackageSet.equal (W.inst_real J) (W.inst_real K) &&
+    W.Source.DependencyRel.equal (W.inst_deps J) (W.inst_deps K) &&
+    W.PublicDependencyRel.equal (W.inst_pub J) (W.inst_pub K) &&
+    S.wpeqb (W.inst_root J) (W.inst_root K).
+
+  Definition vsl (l : list nat) : Vis.VSet.t := Vis.VSet.ofList l.
+  Definition cvs (l : list nat) : C.VSet.t := C.VSet.ofList l.
+  Definition mkVis Rl Dl Pl r : Vis.Inst :=
+    Vis.MkInst (Vis.PackageSet.ofList Rl) (Vis.Source.DependencyRel.ofList Dl)
+      (Vis.PublicDependencyRel.ofList Pl) r.
+  Definition mkCore Rl Dl r : C.Inst :=
+    C.MkInst (C.PackageSet.ofList Rl) (C.DependencyRel.ofList Dl) r.
+
+  Definition r0 : nat * nat := (0, 0).
+  Definition p0 : nat * nat := (1, 0).
+  Definition lift := S.liftImage r0.
+
+  (* (a) The reduction of a small instance with a private dependency: the
+     root (0,0) needs 1 at 0 and 2 at 1; (1,0) needs 2 at 0, privately.
+     It passes the image test, and the lift is the instance. *)
+  Definition aI : Vis.Inst :=
+    mkVis [(0, 0); (1, 0); (2, 0); (2, 1)]
+      [((0, 0), (1, vsl [0])); ((0, 0), (2, vsl [1]));
+       ((1, 0), (2, vsl [0]))] [] r0.
+  Definition aCore := R.reduce aI.
+  Definition aEnc :=
+    [occ 0 r0 0; occ 1 r0 0; occ 2 r0 1; occ 1 p0 0; occ 2 p0 0;
+     itm 0 0 1 r0 0; itm 0 0 2 r0 1; itm 1 0 2 p0 0;
+     agr 0 0 1 0; agr 0 0 2 1; agr 1 0 2 0].
+  Example a_image : S.imageb r0 aCore = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_lift : sameW (lift aCore) (S.embedW aI) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_dec : decOK (lift aCore) aCore aEnc = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (k) aCore's smaller sibling, plus one unrelated package: the
+     reduction of "the root needs 1 at 0", and (X,0) with no edges.  It
+     fails the image test and is carried. *)
+  Definition xN := R.Name.Intermediate 5 5 5 (5, 5).
+  Definition kI : Vis.Inst :=
+    mkVis [(0, 0); (1, 0)] [((0, 0), (1, vsl [0]))] [] r0.
+  Definition kCore : C.Inst :=
+    C.MkInst (C.PackageSet.add (xN, 0) (C.inst_real (R.reduce kI)))
+      (C.inst_deps (R.reduce kI)) (C.inst_root (R.reduce kI)).
+  Definition kL := [occ 0 r0 0; itm 0 0 1 r0 0; occ 1 r0 0; agr 0 0 1 0].
+  Example k_image : S.imageb r0 kCore = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example k_dec : decOK (lift kCore) kCore kL = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (i) The root needs a carried name X at 1 or 2.  W accepts both
+     versions with only one a child of the root, and encodes the visible
+     one. *)
+  Definition i12 :=
+    mkCore [occ 0 r0 0; (xN, 1); (xN, 2)]
+      [(occ 0 r0 0, (xN, cvs [1; 2]))] (occ 0 r0 0).
+  Definition rootW := S.embedPkg r0.
+  Example i12_image : S.imageb r0 i12 = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example i12_dec : decOK (lift i12) i12 [occ 0 r0 0; (xN, 2)] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example i12_w : wOK (lift i12) [rootW; S.fromCore (xN, 1);
+                                  S.fromCore (xN, 2)]
+    [(S.fromCore (xN, 1), rootW)] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example i12_enc :
+    C.PackageSet.equal
+      (S.encodeW (lift i12)
+         (W.PackageSet.ofList [rootW; S.fromCore (xN, 1);
+                               S.fromCore (xN, 2)])
+         (W.ParentRel.ofList [(S.fromCore (xN, 1), rootW)]))
+      (C.PackageSet.ofList [occ 0 r0 0; (xN, 1)]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (g) The root needs X at 1, and (X,1) needs the Occurrence of 7 at the
+     root's origin.  The lift mentions no 7, so that Occurrence is
+     carried. *)
+  Definition gCore :=
+    mkCore [occ 0 r0 0; (xN, 1); occ 7 r0 0]
+      [(occ 0 r0 0, (xN, cvs [1]));
+       ((xN, 1), (R.Name.Occurrence 7 r0, cvs [0]))]
+      (occ 0 r0 0).
+  Example g_image : S.imageb r0 gCore = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example g_dec : decOK (lift gCore) gCore
+    [occ 0 r0 0; (xN, 1); occ 7 r0 0] = true.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (* (n) (X,1) needs the root's name at 5, and (o) at 0, the root's own
+     version.  In (n) (X,1) gets an edge no package meets, and the core
+     has no resolution; in (o) the root meets the edge, and it is
+     dropped. *)
+  Definition nCore (v : nat) :=
+    mkCore [occ 0 r0 0; (xN, 1)]
+      [(occ 0 r0 0, (xN, cvs [1]));
+       ((xN, 1), (R.Name.Occurrence 0 r0, cvs [v]))] (occ 0 r0 0).
+  Example n_core : coreOK (nCore 5) [occ 0 r0 0; (xN, 1)] = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example n_stop :
+    W.Source.DependencyRel.mem
+      (S.fromCore (xN, 1), (inr (S.stopName r0), W.VSet.empty))
+      (W.inst_deps (lift (nCore 5))) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example o_dec : decOK (lift (nCore 0)) (nCore 0) [occ 0 r0 0; (xN, 1)]
+    = true.
+  Proof. vm_compute; reflexivity. Qed.
+End Examples.
+
+(* The pair px and py from the first design: the root (0,0) needs 1 at 0
+   or 1 and 2 at 0; (1,0) needs 2 at 0, privately; (2,0) needs 3 at 1 or
+   2, publicly.  One branch of the root's choice of 1 is dead: (1,0) in
+   px, (1,1) in py.  Both lack the package for (2,0) choosing (3,2) seen
+   from (1,0).  Both fail the image test and are carried. *)
+Module Pair.
+  Import Examples.
+
+  Definition pxI (dead : nat * nat) (vs3 : list nat) : Vis.Inst :=
+    mkVis [(0, 0); (1, 0); (1, 1); (2, 0); (3, 1); (3, 2)]
+      [((0, 0), (1, vsl [0; 1])); ((0, 0), (2, vsl [0]));
+       ((1, 0), (2, vsl [0])); (dead, (9, vsl [0]));
+       ((2, 0), (3, vsl vs3))]
+      [(dead, 9); ((2, 0), 3)] r0.
+  Definition removePkg (z : C.Package.t) (K : C.Inst) : C.Inst :=
+    C.MkInst (C.PackageSet.remove z (C.inst_real K))
+      (C.DependencyRel.filter (fun e => negb (S.ceqb (fst e) z))
+         (C.inst_deps K))
+      (C.inst_root K).
+  Definition z := itm 2 0 3 p0 2.
+  Definition jx := pxI (1, 0) [1; 2].
+  Definition px := removePkg z (R.reduce jx).
+  Definition py := removePkg z (R.reduce (pxI (1, 1) [1; 2])).
+
+  Definition sxL :=
+    C.PackageSet.elements
+      (R.coreResolution jx (Vis.PackageSet.ofList [(0, 0); (1, 1); (2, 0);
+                                                  (3, 2)])
+         (Vis.ParentRel.ofList [((1, 1), (0, 0)); ((2, 0), (0, 0));
+                                ((3, 2), (2, 0))])).
+  Definition syL :=
+    C.PackageSet.elements
+      (R.coreResolution (pxI (1, 1) [1; 2])
+         (Vis.PackageSet.ofList [(0, 0); (1, 0); (2, 0); (3, 1)])
+         (Vis.ParentRel.ofList [((1, 0), (0, 0)); ((2, 0), (0, 0));
+                                ((2, 0), (1, 0)); ((3, 1), (2, 0))])).
+
+  Example px_image : S.imageb r0 px = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example py_image : S.imageb r0 py = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example px_dec : decOK (lift px) px sxL = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example py_dec : decOK (lift py) py syL = true.
+  Proof. vm_compute; reflexivity. Qed.
+End Pair.
