@@ -314,11 +314,13 @@ Module PairUOT (A B : UsualOrderedType) <: UsualOrderedType.
   Definition eq_dec : forall x y : t, {x = y} + {x <> y}.
   Proof.
     intros [a1 b1] [a2 b2].
-    destruct (A.eq_dec a1 a2) as [-> | Hn].
-    - destruct (B.eq_dec b1 b2) as [-> | Hn].
-      + left; reflexivity.
+    destruct (A.eq_dec a1 a2) as [Ha | Hn].
+    - destruct (B.eq_dec b1 b2) as [Hb | Hn].
+      + left; congruence.
       + right; intro H; apply Hn; congruence.
     - right; intro H; apply Hn; congruence.
+  (* No rewriting by Ha or Hb: their proofs may be opaque, and the
+     decision must still reduce. *)
   Defined.
 End PairUOT.
 
