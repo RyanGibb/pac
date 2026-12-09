@@ -599,22 +599,17 @@ PlacementCarries.decode_carries
 PlacementCarries.encode_carries
 
 # structural lifts
-StructuralCarryConflictClass.NatCarry.AsCarryingLift.lift
-StructuralCarryConflictClass.NatCarry.AsCarryingLift.lift_round_trip
-StructuralCarryConflictClass.NatCarry.AsCarryingLift.structural_hyp_reduce
-StructuralCarryConflictClass.NatCarry.AsCarryingLift.lift_correct
-StructuralCarryConflictClass.NatCarry.encodeW_embedW
-StructuralCarryConflictClass.NatCarry.decodeW_embedW
-StructuralCarryConflictClass.NatCarry.lift_sound
-StructuralCarryConflictClass.NatCarry.lift_complete
-StructuralCarryConflictClass.NatCarry.lift_correct_all
-StructuralCarryConflictClass.NatCarry.embedW_correct
-StructuralCarryConflictClass.NatCarry.liftable_all
-StructuralCarryConflictClass.NatCarry.recog_spec
-StructuralCarryConflictClass.Examples.ccD_liftable
-StructuralCarryConflictClass.Examples.ccH_liftable
-StructuralCarryConflictClass.Examples.p2_liftable
-StructuralCarryConflictClass.Examples.p3_liftable
+CarryConflictClass.NatCarry.Lift.lift
+CarryConflictClass.NatCarry.Lift.lift_round_trip
+CarryConflictClass.NatCarry.Lift.lift_correct
+CarryConflictClass.NatCarry.Lift.lift_sound
+CarryConflictClass.NatCarry.Lift.lift_complete
+CarryConflictClass.NatCarry.Lift.recog_spec
+CarryConflictClass.NatCarry.Lift.recog_reduce
+CarryConflictClass.NatCarry.Lift.embedW_correct
+CarryConflictClass.NatCarry.Lift.liftable
+CarryConflictClass.NatCarry.Codec.encodeW_embedW
+CarryConflictClass.NatCarry.Codec.decodeW_embedW
 StructuralCarryConcurrent.NatCarry.AsCarryingLift.lift
 StructuralCarryConcurrent.NatCarry.AsCarryingLift.lift_round_trip
 StructuralCarryConcurrent.NatCarry.AsCarryingLift.structural_hyp_reduce
@@ -861,21 +856,6 @@ StructuralVariableFormula.Examples.enc_N0_w
 StructuralVariableFormula.Examples.reduce_I0_no_w
 StructuralVariableFormula.Examples.enc_I0_in_reduce
 StructuralVariableFormula.Examples.enc_N0_not_in_reduce
-StructuralConflictClass.NatCC.AsStructuralLift.lift
-StructuralConflictClass.NatCC.AsStructuralLift.lift_round_trip
-StructuralConflictClass.NatCC.AsStructuralLift.structural_hyp_reduce
-StructuralConflictClass.NatCC.AsStructuralLift.lift_correct
-StructuralConflictClass.NatCC.lift_decode_agrees
-StructuralConflictClass.NatCC.lift_encode_agrees
-StructuralConflictClass.Liftability.ccC_hyp
-StructuralConflictClass.Liftability.ccE_hyp
-StructuralConflictClass.Liftability.ccH_liftable
-StructuralConflictClass.Liftability.ccH_not_hyp
-StructuralConflictClass.Liftability.ccH_lift_incomplete
-StructuralConflictClass.Liftability.p2_liftable
-StructuralConflictClass.Liftability.p3_liftable
-StructuralConflictClass.Liftability.p2_forces
-StructuralConflictClass.Liftability.p3_forbids
 LIST
 )
 
@@ -885,14 +865,13 @@ expected=$(printf '%s\n' "$names" | grep -c .)
 # stale; an absolute -R is what keeps this reading the build tree.
 out=$({ printf 'From PackageCalculus Require Import Smoke.\n'
         printf 'From PackageCalculus Require'
-        printf ' %s' StructuralCarryConflictClass StructuralCarryConcurrent \
+        printf ' %s' CarryConflictClass StructuralCarryConcurrent \
           StructuralCarryConcurrentFeature CarryConcurrentFeature \
           StructuralCarryConflict CarryConflict StructuralCarryFeature \
           StructuralCarryPackageFormula CarryPackageFormula \
           StructuralCarryPeerDependency CarryPeerDependency CarryPlacement \
           CarryVariableFormula CarryVirtual CarryVisibility \
-          StructuralVersionFormula StructuralVariableFormula \
-          StructuralConflictClass
+          StructuralVersionFormula StructuralVariableFormula
         printf '.\n'
         printf '%s\n' "$names" | sed -e 's/^/Print Assumptions /' \
                                       -e 's/$/./'; } \

@@ -168,7 +168,7 @@ Module Examples.
   Module L := VF.Reduction.Lifting.
 
   (* Resolution conditions as booleans, by membership alone, as in
-     StructuralExamples.v. *)
+     CarryConflictClassExamples.v. *)
   Definition coreOK (I' : C.Inst) (Sl : list (nat * nat)) : bool :=
     let SS := C.PackageSet.ofList Sl in
     forallb (fun p => C.PackageSet.mem p (C.inst_real I')) Sl &&

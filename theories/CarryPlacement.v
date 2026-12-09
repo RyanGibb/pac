@@ -2131,7 +2131,7 @@ Module Examples.
   Definition occ (l : list nat) (a v : nat) : C.Package.t :=
     (R.Name.Location l a, R.Version.Occupant v).
 
-  (* Membership booleans, as in StructuralExamples.v. *)
+  (* Membership booleans, as in CarryConflictClassExamples.v. *)
   Definition nameEq (n m : R.Name.t) : bool :=
     match R.Name.compare n m with Eq => true | _ => false end.
   Definition verEq (v w : R.Version.t) : bool :=

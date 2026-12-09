@@ -1,0 +1,11 @@
+; Examples that only check computations: run by @runtest, never built by
+; @default.  Sandboxed, so that coqc's outputs are dropped.
+
+(rule
+ (alias runtest)
+ (deps
+  (glob_files %{workspace_root}/theories/*.vo)
+  (sandbox always))
+ (action
+  (run coqc -q -R %{workspace_root}/theories PackageCalculus
+   %{dep:CarryConflictClassExamples.v})))

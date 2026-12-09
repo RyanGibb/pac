@@ -1020,7 +1020,7 @@ Module Examples.
     nameEq (fst p) (fst q) && Nat.eqb (snd p) (snd q).
 
   (* Core's resolution conditions as a boolean, by membership alone, as in
-     StructuralExamples.v. *)
+     CarryConflictClassExamples.v. *)
   Definition coreOK (I' : C.Inst) (Sl : list C.Package.t) : bool :=
     let SS := C.PackageSet.ofList Sl in
     forallb (fun p => C.PackageSet.mem p (C.inst_real I')) Sl &&

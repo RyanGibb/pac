@@ -677,7 +677,7 @@ Module Examples.
     match R.Version.compare v w with Eq => true | _ => false end.
 
   (* Core's, Conflict's and W's resolution conditions as booleans, by
-     membership alone, as in StructuralExamples.v. *)
+     membership alone, as in CarryConflictClassExamples.v. *)
   Definition coreOK (I' : C.Inst) (Sl : list C.Package.t) : bool :=
     let SS := C.PackageSet.ofList Sl in
     forallb (fun p => C.PackageSet.mem p (C.inst_real I')) Sl &&
