@@ -609,7 +609,7 @@ StructuralCarryConflictClass.NatCarry.lift_sound
 StructuralCarryConflictClass.NatCarry.lift_complete
 StructuralCarryConflictClass.NatCarry.lift_correct_all
 StructuralCarryConflictClass.NatCarry.embedW_correct
-StructuralCarryConflictClass.NatCarry.liftable_root
+StructuralCarryConflictClass.NatCarry.liftable_all
 StructuralCarryConflictClass.NatCarry.recog_spec
 StructuralCarryConflictClass.Examples.ccD_liftable
 StructuralCarryConflictClass.Examples.ccH_liftable
@@ -636,9 +636,8 @@ StructuralCarryConcurrentFeature.NatCarryLift.lift_sound
 StructuralCarryConcurrentFeature.NatCarryLift.lift_complete_at
 StructuralCarryConcurrentFeature.NatCarryLift.lift_correct_all
 StructuralCarryConcurrentFeature.NatCarryLift.lift_round_trip
-StructuralCarryConcurrentFeature.Liftability.cd_liftable
-StructuralCarryConcurrentFeature.Liftability.cd_not_hyp
-StructuralCarryConcurrentFeature.Liftability.cd'_hyp
+StructuralCarryConcurrentFeature.NatCarryLift.root_carried
+StructuralCarryConcurrentFeature.NatCarryLift.fromL_go
 CarryConcurrentFeature.NatCarry.codec_decode
 CarryConcurrentFeature.NatCarry.codec_encode
 CarryConcurrentFeature.NatCarry.embedW_correct
@@ -649,7 +648,7 @@ StructuralCarryConflict.NatCarry.AsCarryingLift.structural_hyp_reduce
 StructuralCarryConflict.NatCarry.AsCarryingLift.lift_correct
 StructuralCarryConflict.NatCarry.lift_sound
 StructuralCarryConflict.NatCarry.lift_complete
-StructuralCarryConflict.NatCarry.liftable_root
+StructuralCarryConflict.NatCarry.liftable_all
 StructuralCarryConflict.NatCarry.recog_spec
 StructuralCarryConflict.NatCarry.S.encodeW_embedW
 StructuralCarryConflict.NatCarry.S.decodeW_embedW
@@ -663,20 +662,17 @@ StructuralCarryFeature.NatCarry.AsCarryingLift.structural_hyp_reduce
 StructuralCarryFeature.NatCarry.AsCarryingLift.lift_correct
 StructuralCarryFeature.NatCarry.liftR_sound
 StructuralCarryFeature.NatCarry.liftR_complete
-StructuralCarryFeature.NatCarry.lift_correct_hyp
 StructuralCarryFeature.NatCarry.carry_all_correct
-StructuralCarryFeature.NatCarry.liftable_root
+StructuralCarryFeature.NatCarry.liftable_all
 StructuralCarryFeature.NatCarry.embedW_correct
 StructuralCarryFeature.NatCarry.recB_spec
 StructuralCarryFeature.NatCarry.S.encodeW_embedW
 StructuralCarryFeature.NatCarry.S.decodeW_embedW
-StructuralCarryFeature.Liftability.true_unreachable
-StructuralCarryFeature.Liftability.featE_liftable
-StructuralCarryFeature.Liftability.featE_incomplete
-StructuralCarryFeature.Liftability.featE_not_hyp
-StructuralCarryFeature.Liftability.featD_hyp
-StructuralCarryFeature.Liftability.featM_hyp
-StructuralCarryFeature.Liftability.featD_lift_correct
+StructuralCarryFeature.NatCarry.lift_correct_all
+StructuralCarryFeature.NatCarry.rootFP_spec
+StructuralCarryFeature.NatCarry.recB_reduce
+StructuralCarryFeature.Examples.featE_carried
+StructuralCarryFeature.Examples.featV_lift
 StructuralCarryPackageFormula.NatCarry.AsCarryingLift.lift
 StructuralCarryPackageFormula.NatCarry.AsCarryingLift.lift_round_trip
 StructuralCarryPackageFormula.NatCarry.AsCarryingLift.structural_hyp_reduce
@@ -687,7 +683,7 @@ StructuralCarryPackageFormula.NatCarry.lift_correct_all
 StructuralCarryPackageFormula.NatCarry.lift_round_trip
 StructuralCarryPackageFormula.NatCarry.lift_encode_agrees
 StructuralCarryPackageFormula.NatCarry.lift_decode_agrees
-StructuralCarryPackageFormula.NatCarry.liftable_root
+StructuralCarryPackageFormula.NatCarry.liftable_all
 StructuralCarryPackageFormula.Examples.pfD_liftable
 StructuralCarryPackageFormula.Examples.pA_liftable
 StructuralCarryPackageFormula.Examples.pB_liftable
@@ -706,13 +702,12 @@ StructuralCarryPeerDependency.NatSC.mixed_reduce
 StructuralCarryPeerDependency.NatSC.embedW_correct
 StructuralCarryPeerDependency.NatSC.carryWith_sound
 StructuralCarryPeerDependency.NatSC.carryWith_complete
-StructuralCarryPeerDependency.NatSC.liftable_root
+StructuralCarryPeerDependency.NatSC.liftable
 StructuralCarryPeerDependency.NatSC.AsCarryingLift.lift_round_trip
 StructuralCarryPeerDependency.NatSC.AsCarryingLift.lift_correct
-StructuralCarryPeerDependency.Examples.K_liftable
-StructuralCarryPeerDependency.Examples.K2_liftable
-StructuralCarryPeerDependency.Examples.pA_liftable
-StructuralCarryPeerDependency.Examples.pB_liftable
+StructuralCarryPeerDependency.NatSC.lift_correct_all
+StructuralCarryPeerDependency.NatSC.lift_round_trip
+StructuralCarryPeerDependency.NatSC.rootOf_embedPkg
 StructuralCarryPeerDependency.Examples.F_liftP
 CarryPeerDependency.NatCarryPD.encodeW_embedW
 CarryPeerDependency.NatCarryPD.decodeW_embedW
@@ -724,7 +719,7 @@ CarryPlacement.NatCarry.AsCarryingLift.structural_hyp_reduce
 CarryPlacement.NatCarry.AsCarryingLift.lift_correct
 CarryPlacement.NatCarry.lift_sound
 CarryPlacement.NatCarry.lift_complete
-CarryPlacement.NatCarry.liftable_root
+CarryPlacement.NatCarry.liftable
 CarryPlacement.NatCarry.recogb_spec
 CarryPlacement.NatCarry.recog_reduce
 CarryPlacement.NatCarry.recog_sound
@@ -734,9 +729,13 @@ CarryPlacement.NatCarry.carry_complete
 CarryPlacement.NatCarry.encodeW_embedW
 CarryPlacement.NatCarry.decodeW_embedW
 CarryPlacement.NatCarry.embedW_correct
-CarryPlacement.Liftability.b_hyp
-CarryPlacement.Liftability.g_not_hyp
 CarryPlacement.Liftability.g_liftable
+CarryPlacement.Liftability.g_correct
+CarryPlacement.NatCarry.unrho_rho
+CarryPlacement.NatCarry.unrho_some
+CarryPlacement.NatCarry.encodeW_embedInst
+CarryPlacement.NatCarry.mem_encode_carry
+CarryPlacement.NatCarry.mem_decode_carry
 CarryVariableFormula.NatVariant.AsCarryingLift.lift
 CarryVariableFormula.NatVariant.AsCarryingLift.lift_round_trip
 CarryVariableFormula.NatVariant.AsCarryingLift.lift_correct
@@ -753,6 +752,14 @@ CarryVariableFormula.NatVariant.AsLiftC.lift_resolutions
 CarryVariableFormula.NatVariant.AsLiftC.lift_idempotent
 CarryVariableFormula.NoCodec.no_codec
 CarryVariableFormula.Examples.d_lifts_differ
+CarryVariableFormula.NatVariant.liftW_round_trip
+CarryVariableFormula.NatVariant.hasValues_spec
+CarryVariableFormula.NatVariant.fillDom_values
+CarryVariableFormula.NatVariant.liftR_round_trip
+CarryVariableFormula.Examples.e_core
+CarryVariableFormula.Examples.e_carried
+CarryVariableFormula.Examples.e_w
+CarryVariableFormula.Examples.e_normalForm
 CarryVirtual.NatCarry.AsCarryingLift.lift
 CarryVirtual.NatCarry.AsCarryingLift.lift_round_trip
 CarryVirtual.NatCarry.AsCarryingLift.structural_hyp_reduce
@@ -777,8 +784,9 @@ CarryVirtual.NatCarry.recN_reduce
 CarryVirtual.NatCarry.recN_recognised
 CarryVirtual.NatCarry.hypPN_hyp
 CarryVirtual.NatCarry.iter_fix
-CarryVirtual.VirtualNoTrue.core_unsat
-CarryVirtual.VirtualNoTrue.src_res
+CarryVirtual.BadSource.core_unsat
+CarryVirtual.BadSource.src_res
+CarryVirtual.BadSource.liftable
 CarryVirtual.Liftability.e_liftable
 CarryVirtual.Liftability.e_not_hyp
 CarryVirtual.Liftability.e_not_fin
@@ -796,6 +804,16 @@ CarryVirtual.LiftabilityPN.h_hyp
 CarryVirtual.LiftabilityPN.e_liftable
 CarryVirtual.LiftabilityPN.e_not_hyp
 CarryVirtual.LiftabilityPN.f_not_hyp
+CarryVirtual.NatCarry.AsCarryingLiftMerged.lift
+CarryVirtual.NatCarry.AsCarryingLiftMerged.lift_round_trip
+CarryVirtual.NatCarry.AsCarryingLiftMerged.structural_hyp_reduce
+CarryVirtual.NatCarry.AsCarryingLiftMerged.lift_correct
+CarryVirtual.NatCarry.liftM_correct
+CarryVirtual.NatCarry.liftM_round_trip
+CarryVirtual.NatCarry.mergeC_eq
+CarryVirtual.NatCarry.merge_fin
+CarryVirtual.NatCarry.reduceDeps_fin
+CarryVirtual.LiftabilityMerged.e_merged
 CarryVisibility.NatCarryVis.AsCarryingLift.lift
 CarryVisibility.NatCarryVis.AsCarryingLift.lift_round_trip
 CarryVisibility.NatCarryVis.AsCarryingLift.structural_hyp_reduce
@@ -809,32 +827,29 @@ CarryVisibility.NatCarryVis.carry_sound
 CarryVisibility.NatCarryVis.carry_complete
 CarryVisibility.NatCarryVis.reduceReal_normal
 CarryVisibility.NatCarryVis.reduceDeps_normal
-CarryVisibility.NatCarryVis.filt_reduce
-CarryVisibility.NatCarryVis.hypb_spec
-CarryVisibility.Examples.i12_hyp
-CarryVisibility.Examples.i12_correct
-CarryVisibility.Examples.i12_liftable
-CarryVisibility.Examples.e_hyp
-CarryVisibility.Examples.f_hyp
-CarryVisibility.Pair.px_liftable
-CarryVisibility.Pair.py_liftable
-CarryVisibility.Pair.px_forces
-CarryVisibility.Pair.py_forbids
-CarryVisibility.Pair.no_lift_for_both
-CarryVisibility.Pair.g_not_liftable
+CarryVisibility.NatCarryVis.decodeW_embedW
+CarryVisibility.NatCarryVis.embedW_sound
+CarryVisibility.NatCarryVis.embedW_complete
+CarryVisibility.NatCarryVis.image_correct
+CarryVisibility.NatCarryVis.liftImage_round_trip
+CarryVisibility.NatCarryVis.liftImage_correct
+CarryVisibility.NatCarryVis.liftable
+CarryVisibility.NatCarryVis.rootOfCore_embedRoot
+CarryVisibility.NatCarryVis.liftCore_round_trip
+CarryVisibility.NatCarryVis.liftCore_correct
+CarryVisibility.Untied.tX_correct
+CarryVisibility.Untied.px_correct
 CarryVisibility.CodecExamples.enc_normal
-StructuralVersionFormula.NatVF.AsStructuralLift.lift
-StructuralVersionFormula.NatVF.AsStructuralLift.lift_round_trip
-StructuralVersionFormula.NatVF.AsStructuralLift.structural_hyp_reduce
-StructuralVersionFormula.NatVF.AsStructuralLift.lift_correct
-StructuralVersionFormula.NatVF.liftable_iff
-StructuralVersionFormula.NatVF.lift_at_core_root
+StructuralVersionFormula.NatVF.AsCarryingLift.lift
+StructuralVersionFormula.NatVF.AsCarryingLift.lift_round_trip
+StructuralVersionFormula.NatVF.AsCarryingLift.structural_hyp_reduce
+StructuralVersionFormula.NatVF.AsCarryingLift.lift_correct
 StructuralVersionFormula.NatVF.lift_decode_agrees
 StructuralVersionFormula.NatVF.lift_encode_agrees
-StructuralVersionFormula.Liftability.vfR_liftable
-StructuralVersionFormula.Liftability.vfR_lift_correct
-StructuralVersionFormula.Liftability.vfR_main_unsound
-StructuralVersionFormula.Liftability.vfB_not_liftable
+StructuralVersionFormula.NatVF.lift_sound
+StructuralVersionFormula.NatVF.lift_complete
+StructuralVersionFormula.NatVF.lift_round_trip
+StructuralVersionFormula.Examples.vfR_source
 StructuralVariableFormula.NoStructuralLift.no_lift_fields
 StructuralVariableFormula.NoStructuralLift.encode_disagrees
 StructuralVariableFormula.NoStructuralLift.decode_agrees
@@ -861,7 +876,6 @@ StructuralConflictClass.Liftability.p2_liftable
 StructuralConflictClass.Liftability.p3_liftable
 StructuralConflictClass.Liftability.p2_forces
 StructuralConflictClass.Liftability.p3_forbids
-NoTrueNat.not_hyp
 LIST
 )
 
@@ -879,9 +893,7 @@ out=$({ printf 'From PackageCalculus Require Import Smoke.\n'
           CarryVariableFormula CarryVirtual CarryVisibility \
           StructuralVersionFormula StructuralVariableFormula \
           StructuralConflictClass
-        printf '.\nModule NoTrueNat :=\n  %s\n  %s.\n' \
-          StructuralCarryConcurrentFeature.Liftability.NoTrue \
-          StructuralCarryConcurrentFeature.NatCarryLift.AsCarryingLift
+        printf '.\n'
         printf '%s\n' "$names" | sed -e 's/^/Print Assumptions /' \
                                       -e 's/$/./'; } \
       | coqtop -q -R "$theories" PackageCalculus 2>&1)
