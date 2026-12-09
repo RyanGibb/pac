@@ -937,7 +937,7 @@ module Placement = struct
   let path = function [] -> "ε" | l -> String.concat "/" (List.rev l)
 
   let pp_name f = function
-    | R.Name.Root -> str f "<ε>"
+    | R.Name.Root _ -> str f "<ε>"
     | R.Name.Location (l, a) -> Format.fprintf f "<%s,%s>" (path l) a
     | R.Name.Walk (l, a) -> Format.fprintf f "<%s⇑%s>" (path l) a
 
@@ -974,7 +974,7 @@ module Placement = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Root ->
+      | R.Name.Root _ ->
           R.Reduced.VSet.singleton (R.Version.Occupant (snd i.M.inst_root))
       | R.Name.Location (_, a) | R.Name.Walk (_, a) ->
           R.versions (L.nameSubInst i a) d n)
@@ -982,7 +982,7 @@ module Placement = struct
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
-      | R.Name.Root, _ -> R.dependees (L.occupantSubInst i i.M.inst_root) p
+      | R.Name.Root _, _ -> R.dependees (L.occupantSubInst i i.M.inst_root) p
       | R.Name.Location (_, a), R.Version.Occupant v ->
           R.dependees (L.occupantSubInst i (a, v)) p
       | R.Name.Location _, _ -> R.Reduced.DependeeSet.empty
@@ -1022,7 +1022,7 @@ module Npm_placement = struct
   let path = function [] -> "ε" | l -> String.concat "/" (List.rev l)
 
   let pp_name f = function
-    | R.Name.Root -> str f "<ε>"
+    | R.Name.Root _ -> str f "<ε>"
     | R.Name.Location (l, a) -> Format.fprintf f "<%s,%s>" (path l) a
     | R.Name.Walk (l, a) -> Format.fprintf f "<%s⇑%s>" (path l) a
 
@@ -1112,7 +1112,7 @@ module Npm_placement = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Root ->
+      | R.Name.Root _ ->
           R.Reduced.VSet.singleton (R.Version.Occupant M.Occupant.Proj)
       | R.Name.Location (_, a) | R.Name.Walk (_, a) ->
           R.versions (L.nameInst (key_inst a)) d n)
@@ -1120,12 +1120,12 @@ module Npm_placement = struct
   let dependees p =
     edges R.Reduced.VSet.elements Fun.id
       (match p with
-      | R.Name.Root, R.Version.Occupant x -> atoms [] x
+      | R.Name.Root _, R.Version.Occupant x -> atoms [] x
       | R.Name.Location (l, a), R.Version.Occupant x -> atoms (a :: l) x
       | R.Name.Location _, _ -> []
       | R.Name.Walk (l, a), w ->
           R.Reduced.DependeeSet.elements (R.walkDeps l a w)
-      | R.Name.Root, _ -> unasked ())
+      | R.Name.Root _, _ -> unasked ())
 
   let real = R.Reduced.PackageSet.elements (M.Reduction.reduceReal i d)
 

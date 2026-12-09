@@ -234,28 +234,27 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     forall S', C.IsResolution I' S' ->
       W.IsResolution J (decodeSetW J S') (decodeParW J S').
 
-  (* The lift input is a granularity and a root; in the wider names the
-     granularity is in the versions, so only the root's reading uses it. *)
-  Definition Liftable (x : PD.AsLift.LiftInput) (I' : C.Inst) : Prop :=
-    exists J, W.inst_gran J = granW /\
-      W.inst_root J = embedPkgW (fst x) (snd x) /\
-      Sound J I' /\ Complete J I'.
+  Definition CarryInput := (V.t -> G.t)%type.
+  Definition carryInput (I : PD.Inst) : CarryInput := PD.inst_gran I.
+
+  Definition Liftable (I' : C.Inst) : Prop :=
+    exists J, Sound J I' /\ Complete J I'.
 
   Module Type IsCarryingLift.
-    Parameter lift : PD.AsLift.LiftInput -> C.Inst -> W.Inst.
+    Parameter lift : CarryInput -> C.Inst -> W.Inst.
     Parameter lift_round_trip : forall I, PD.AsLift.RoundTripHyp I ->
-        lift (PD.AsLift.liftInput I) (PD.AsReduction.reduce I) =
+        lift (carryInput I) (PD.AsReduction.reduce I) =
         embedW (PD.AsLift.normalForm I).
 
-    Parameter StructuralHyp : PD.AsLift.LiftInput -> C.Inst -> Prop.
+    Parameter StructuralHyp : CarryInput -> C.Inst -> Prop.
     Parameter structural_hyp_reduce : forall I,
         PD.AsReduction.SoundnessHyp I -> PD.AsReduction.CompletenessHyp I ->
         PD.AsLift.RoundTripHyp I ->
-        StructuralHyp (PD.AsLift.liftInput I) (PD.AsReduction.reduce I).
+        StructuralHyp (carryInput I) (PD.AsReduction.reduce I).
 
-    Parameter lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Parameter lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
   End IsCarryingLift.
 
   (* The codec on the reduction's output, at the embedded normal form. *)

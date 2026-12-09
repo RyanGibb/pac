@@ -679,7 +679,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           exact (edgeAtoms_tr I (inst_root I) Occupant.Proj nil
                    (proj2 (Placement.PackageSet.add_spec _ _ _)
                      (or_introl eq_refl))).
-        - apply Placement.Reduction.mem_reduceReal; split; [exact Logic.I |].
+        - apply Placement.Reduction.mem_reduceReal; split; [reflexivity |].
           apply Placement.Reduction.Reduced.VSet.singleton_spec; reflexivity.
       Qed.
 

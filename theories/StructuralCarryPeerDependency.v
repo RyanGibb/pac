@@ -36,14 +36,30 @@ Module StructuralCarryPeerDependency (N V G : UsualOrderedType).
     C.DependencyRel.equal (C.inst_deps A) (C.inst_deps B) &&
     pkgEqb (C.inst_root A) (C.inst_root B).
 
-  (* The lift recognises the core instance when it is the reduction of
-     lift_0 of it, and then is that instance read in the wider names;
-     otherwise it carries every package and edge as itself. *)
-  Definition lift (x : PD.AsLift.LiftInput) (I' : C.Inst) : W.Inst :=
-    let J := Lifting.lift (fst x) (snd x) I' in
-    if instEqb (reduce J) I' then embedW J else carryAll I'.
+  (* The inverse of the reduction's root embedding. *)
+  Definition rootOf (q : C.Package.t) : option PD.Package.t :=
+    match q with
+    | (Name.Granular n _, Version.Orig v) => Some (n, v)
+    | _ => None
+    end.
 
-  Definition StructuralHyp (_ : PD.AsLift.LiftInput) (_ : C.Inst) : Prop :=
+  Lemma rootOf_embedPkg : forall g p,
+      rootOf (PD.Concurrent.Reduction.embedPkg g p) = Some p.
+  Proof. intros g [n v]; reflexivity. Qed.
+
+  (* The lift recognises the core instance when it is the reduction of
+     lift_0 of it, rooted at the core root read back; then it is that
+     instance read in the wider names.  Otherwise it carries every package
+     and edge as itself. *)
+  Definition lift (g : CarryInput) (I' : C.Inst) : W.Inst :=
+    match rootOf (C.inst_root I') with
+    | Some r =>
+        let J := Lifting.lift g r I' in
+        if instEqb (reduce J) I' then embedW J else carryAll I'
+    | None => carryAll I'
+    end.
+
+  Definition StructuralHyp (_ : CarryInput) (_ : C.Inst) : Prop :=
     True.
 
   (* Equality tests. *)
@@ -340,75 +356,11 @@ Module StructuralCarryPeerDependency (N V G : UsualOrderedType).
       + rewrite recognisedInt_carry; reflexivity.
   Qed.
 
-  (* A core instance rooted at an embedded package that nothing else names
-     is liftable: carry it, reading the root as original. *)
-  Definition rdRoot (r0 : C.Package.t) (o : W.Package.t) (q : C.Package.t) :
-      W.Package.t :=
-    if pkgEqb q r0 then o else fromCore q.
-
-  Lemma rdRoot_ok : forall g r I',
-      let r0 := (Name.Granular (fst r) (g (snd r)), Version.Orig (snd r)) in
-      (forall p k ws, C.DependencyRel.In (p, (k, ws)) (C.inst_deps I') ->
-         k <> fst r0) ->
-      (forall q, C.PackageSet.In q (C.inst_real I') -> fst q = fst r0 ->
-         q = r0) ->
-      CarryOK (rdRoot r0 (embedPkgW g r)) I'.
+  (* Every core instance is liftable: carry it. *)
+  Theorem liftable : forall I', Liftable I'.
   Proof.
-    intros g r I' r0 Hk Hq.
-    assert (Hne : forall q, q <> r0 -> rdRoot r0 (embedPkgW g r) q =
-                                      fromCore q).
-    { intros q Ne; unfold rdRoot; destruct (pkgEqb q r0) eqn:E;
-        [apply pkgEqb_true in E; contradiction | reflexivity]. }
-    assert (Hr0 : rdRoot r0 (embedPkgW g r) r0 = embedPkgW g r)
-      by (unfold rdRoot; rewrite pkgEqb_refl; reflexivity).
-    constructor.
-    - intro q; destruct (C.Package.eq_dec q r0) as [-> | Ne];
-        [rewrite Hr0; reflexivity | rewrite (Hne q Ne); apply toCore_fromCore].
-    - intros p k ws y Hd; apply Hne; intro E.
-      apply (Hk p k ws Hd); rewrite <- E; reflexivity.
-    - intros q1 q2 H1 H2 E.
-      destruct (C.Package.eq_dec q1 r0) as [-> | N1].
-      + rewrite (Hq q2 H2 (eq_sym E)); reflexivity.
-      + destruct (C.Package.eq_dec q2 r0) as [-> | N2];
-          [exfalso; exact (N1 (Hq q1 H1 E)) |].
-        rewrite (Hne _ N1), (Hne _ N2); unfold fromCore; cbn [fst].
-        rewrite E; reflexivity.
-    - intros q Hq0.
-      destruct (C.Package.eq_dec q r0) as [-> | Ne].
-      + rewrite Hr0; unfold r0; cbn [decodePkg].
-        replace (W.PackageSet.mem _ _) with true; [reflexivity |].
-        symmetry; apply W.PackageSet.mem_spec, mem_carry_real.
-        exists r0; split; [exact Hq0 | symmetry; exact Hr0].
-      + rewrite (Hne _ Ne).
-        destruct q as [[n w | n v m] [v' | w']]; cbn [decodePkg];
-          try reflexivity; try (rewrite recognisedInt_carry; reflexivity).
-        destruct (W.PackageSet.mem _ _) eqn:E; [exfalso | reflexivity].
-        apply W.PackageSet.mem_spec, mem_carry_real in E.
-        destruct E as [q0 [_ E]].
-        destruct (C.Package.eq_dec q0 r0) as [-> | N0].
-        * rewrite Hr0 in E; unfold embedPkgW, origW in E.
-          injection E as -> -> ->; apply Ne; reflexivity.
-        * rewrite (Hne _ N0) in E; exact (origW_fromCore _ _ _ _ E).
-  Qed.
-
-  Theorem liftable_root : forall g r I',
-      C.inst_root I' =
-        (Name.Granular (fst r) (g (snd r)), Version.Orig (snd r)) ->
-      (forall p k ws, C.DependencyRel.In (p, (k, ws)) (C.inst_deps I') ->
-         k <> Name.Granular (fst r) (g (snd r))) ->
-      (forall q, C.PackageSet.In q (C.inst_real I') ->
-         fst q = Name.Granular (fst r) (g (snd r)) ->
-         q = (Name.Granular (fst r) (g (snd r)), Version.Orig (snd r))) ->
-      Liftable (g, r) I'.
-  Proof.
-    intros g r I' Er Hk Hq.
-    pose proof (rdRoot_ok g r I' Hk Hq) as Hc.
-    exists (carryWith (rdRoot (Name.Granular (fst r) (g (snd r)),
-                               Version.Orig (snd r)) (embedPkgW g r)) I').
-    split; [reflexivity |]; split.
-    - cbn [carryWith W.inst_root]; rewrite Er; unfold rdRoot.
-      rewrite pkgEqb_refl; reflexivity.
-    - split; [apply carryWith_sound | apply carryWith_complete]; exact Hc.
+    intro I'; exists (carryAll I'); split;
+      [apply carryWith_sound | apply carryWith_complete]; apply carryAll_ok.
   Qed.
 
   (* The embedding reads an instance's resolutions exactly. *)
@@ -662,19 +614,24 @@ Module StructuralCarryPeerDependency (N V G : UsualOrderedType).
   Qed.
 
   Theorem lift_round_trip : forall I0,
-      lift (PD.AsLift.liftInput I0) (reduce I0) =
-      embedW (PD.AsLift.normalForm I0).
+      lift (carryInput I0) (reduce I0) = embedW (PD.AsLift.normalForm I0).
   Proof.
-    intro I0; unfold lift, PD.AsLift.liftInput; cbn [fst snd].
+    intro I0; unfold lift, carryInput.
+    assert (E : rootOf (C.inst_root (reduce I0)) = Some (PD.inst_root I0))
+      by (unfold reduce; cbn [C.inst_root]; apply rootOf_embedPkg).
+    rewrite E; cbv beta iota zeta.
     rewrite Lifting.peer_lift_round_trip, reduce_nf, instEqb_refl.
     reflexivity.
   Qed.
 
-  Theorem lift_correct_all : forall x I',
-      Sound (lift x I') I' /\ Complete (lift x I') I'.
+  Theorem lift_correct_all : forall g I',
+      Sound (lift g I') I' /\ Complete (lift g I') I'.
   Proof.
-    intros [g r] I'; unfold lift; cbn [fst snd].
-    remember (Lifting.lift g r I') as J eqn:EJ.
+    intros g I'; unfold lift.
+    destruct (rootOf (C.inst_root I')) as [r |];
+      [| split; [apply carryWith_sound | apply carryWith_complete];
+         apply carryAll_ok].
+    cbv zeta; remember (Lifting.lift g r I') as J eqn:EJ.
     destruct (instEqb (reduce J) I') eqn:E.
     - apply instEqb_true in E.
       assert (HJ : J = Lifting.normalForm J).
@@ -692,18 +649,18 @@ Module StructuralCarryPeerDependency (N V G : UsualOrderedType).
   Module AsCarryingLift <: S.IsCarryingLift.
     Definition lift := lift.
     Definition lift_round_trip I0 (_ : PD.AsLift.RoundTripHyp I0) :
-        lift (PD.AsLift.liftInput I0) (PD.AsReduction.reduce I0) =
+        lift (carryInput I0) (PD.AsReduction.reduce I0) =
         embedW (PD.AsLift.normalForm I0) := lift_round_trip I0.
     Definition StructuralHyp := StructuralHyp.
     Lemma structural_hyp_reduce : forall I0,
         PD.AsReduction.SoundnessHyp I0 -> PD.AsReduction.CompletenessHyp I0 ->
         PD.AsLift.RoundTripHyp I0 ->
-        StructuralHyp (PD.AsLift.liftInput I0) (PD.AsReduction.reduce I0).
+        StructuralHyp (carryInput I0) (PD.AsReduction.reduce I0).
     Proof. intros; exact Logic.I. Qed.
-    Theorem lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
-    Proof. intros x I' _ _; exact (lift_correct_all x I'). Qed.
+    Theorem lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
+    Proof. intros c I' _ _; exact (lift_correct_all c I'). Qed.
   End AsCarryingLift.
 
   (* The piecewise recogniser.  It starts from every name and every
@@ -1765,18 +1722,17 @@ Module StructuralCarryPeerDependency (N V G : UsualOrderedType).
   (* The piecewise lift: drop, round by round, what breaks the shape; at
      most one round per candidate is needed.  If the result is not a fixed
      point, carry everything. *)
-  Definition liftP (x : PD.AsLift.LiftInput) (I' : C.Inst) : W.Inst :=
-    let g := fst x in
+  Definition liftP (g : CarryInput) (I' : C.Inst) : W.Inst :=
     let X := iterP g I'
                (NS.cardinal (candN I') + TS.cardinal (candD g I') + 1)
                NS.empty TS.empty in
     if fixedb g I' (fst X) (snd X) then mixed g I' (fst X) (snd X)
     else carryAll I'.
 
-  Theorem liftP_correct_all : forall x I',
-      Sound (liftP x I') I' /\ Complete (liftP x I') I'.
+  Theorem liftP_correct_all : forall g I',
+      Sound (liftP g I') I' /\ Complete (liftP g I') I'.
   Proof.
-    intros x I'; unfold liftP.
+    intros g I'; unfold liftP.
     destruct (fixedb _ _ _ _) eqn:E.
     - split; [apply mixed_sound | apply mixed_complete]; exact E.
     - split; [apply carryWith_sound | apply carryWith_complete];
@@ -2208,10 +2164,10 @@ Module StructuralCarryPeerDependency (N V G : UsualOrderedType).
   End RoundTrip.
 
   Theorem liftP_round_trip : forall I0,
-      liftP (PD.AsLift.liftInput I0) (reduce I0) =
+      liftP (carryInput I0) (reduce I0) =
       embedW (PD.AsLift.normalForm I0).
   Proof.
-    intro I0; unfold liftP, PD.AsLift.liftInput; cbn [fst snd].
+    intro I0; unfold liftP, carryInput; cbv zeta.
     rewrite iter_reduce; cbn [fst snd]; rewrite fixed_reduce.
     apply mixed_reduce.
   Qed.
@@ -2219,18 +2175,18 @@ Module StructuralCarryPeerDependency (N V G : UsualOrderedType).
   Module AsCarryingLiftP <: S.IsCarryingLift.
     Definition lift := liftP.
     Definition lift_round_trip I0 (_ : PD.AsLift.RoundTripHyp I0) :
-        lift (PD.AsLift.liftInput I0) (PD.AsReduction.reduce I0) =
+        lift (carryInput I0) (PD.AsReduction.reduce I0) =
         embedW (PD.AsLift.normalForm I0) := liftP_round_trip I0.
     Definition StructuralHyp := StructuralHyp.
     Lemma structural_hyp_reduce : forall I0,
         PD.AsReduction.SoundnessHyp I0 -> PD.AsReduction.CompletenessHyp I0 ->
         PD.AsLift.RoundTripHyp I0 ->
-        StructuralHyp (PD.AsLift.liftInput I0) (PD.AsReduction.reduce I0).
+        StructuralHyp (carryInput I0) (PD.AsReduction.reduce I0).
     Proof. intros; exact Logic.I. Qed.
-    Theorem lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
-    Proof. intros x I' _ _; exact (liftP_correct_all x I'). Qed.
+    Theorem lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
+    Proof. intros c I' _ _; exact (liftP_correct_all c I'). Qed.
   End AsCarryingLiftP.
 End StructuralCarryPeerDependency.
 
@@ -2329,7 +2285,7 @@ Module Examples.
   Definition mkCore Rl Dl r : C.Inst :=
     C.MkInst (C.PackageSet.ofList Rl) (C.DependencyRel.ofList Dl) r.
 
-  Definition lift r I' := SC.lift (g, r) I'.
+  Definition lift I' := SC.lift g I'.
 
   (* A core resolution and the lift's, through decode; and back, through
      encode. *)
@@ -2351,35 +2307,35 @@ Module Examples.
     [((2, 1), (3, vs [1]))] (1, 1).
   Definition coreA := R.reduce pdA.
   Definition e := S.embedPkgW g.
-  Example a_lift : sameW (lift (1, 1) coreA) (S.embedW pdA) = true.
+  Example a_lift : sameW (lift coreA) (S.embedW pdA) = true.
   Proof. reflexivity. Qed.
   Example a_core :
     coreOK coreA [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 1; gr 3 1] = true.
   Proof. reflexivity. Qed.
-  Example a_dec : decOK (lift (1, 1) coreA)
+  Example a_dec : decOK (lift coreA)
     [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 1; gr 3 1] = true.
   Proof. reflexivity. Qed.
-  Example a_w : wOK (lift (1, 1) coreA) [e (1, 1); e (2, 1); e (3, 1)]
+  Example a_w : wOK (lift coreA) [e (1, 1); e (2, 1); e (3, 1)]
     [(e (2, 1), e (1, 1)); (e (3, 1), e (1, 1))] = true.
   Proof. reflexivity. Qed.
-  Example a_enc : encOK coreA (lift (1, 1) coreA)
+  Example a_enc : encOK coreA (lift coreA)
     [e (1, 1); e (2, 1); e (3, 1)]
     [(e (2, 1), e (1, 1)); (e (3, 1), e (1, 1))] = true.
   Proof. reflexivity. Qed.
   Example a_core_peer :
     coreOK coreA [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 2; gr 3 2] = false.
   Proof. reflexivity. Qed.
-  Example a_w_peer : wOK (lift (1, 1) coreA) [e (1, 1); e (2, 1); e (3, 2)]
+  Example a_w_peer : wOK (lift coreA) [e (1, 1); e (2, 1); e (3, 2)]
     [(e (2, 1), e (1, 1)); (e (3, 2), e (1, 1))] = false.
   Proof. reflexivity. Qed.
 
   (* (b) No intermediate, no edge: the reduction of the instance with the
      two packages and no dependency, so it is recognised. *)
   Definition coreB := mkCore [gr 1 1; gr 2 1] [] (gr 1 1).
-  Example b_lift : sameW (lift (1, 1) coreB)
+  Example b_lift : sameW (lift coreB)
     (S.embedW (mkPD [(1, 1); (2, 1)] [] [] (1, 1))) = true.
   Proof. reflexivity. Qed.
-  Example b_dec : decOK (lift (1, 1) coreB) [gr 1 1; gr 2 1] = true.
+  Example b_dec : decOK (lift coreB) [gr 1 1; gr 2 1] = true.
   Proof. reflexivity. Qed.
 
   (* (K) No intermediate, and an edge the reduction never makes: (1,1)
@@ -2390,16 +2346,16 @@ Module Examples.
   Definition coreK :=
     mkCore [gr 1 1; gr 2 1] [(gr 1 1, (R.Name.Granular 2 1, cvs [1]))]
       (gr 1 1).
-  Example K_lift : sameW (lift (1, 1) coreK) (SC.carryAll coreK) = true.
+  Example K_lift : sameW (lift coreK) (SC.carryAll coreK) = true.
   Proof. reflexivity. Qed.
   Example K_core : coreOK coreK [gr 1 1; gr 2 1] = true.
   Proof. reflexivity. Qed.
   Example K_core_root : coreOK coreK [gr 1 1] = false.
   Proof. reflexivity. Qed.
-  Example K_dec : decOK (lift (1, 1) coreK) [gr 1 1; gr 2 1] = true.
+  Example K_dec : decOK (lift coreK) [gr 1 1; gr 2 1] = true.
   Proof. reflexivity. Qed.
   Example K_w_root :
-    wOK (lift (1, 1) coreK) [S.fromCore (gr 1 1)] [] = false.
+    wOK (lift coreK) [S.fromCore (gr 1 1)] [] = false.
   Proof. reflexivity. Qed.
 
   (* (K2) One package needs two granularity classes of one name: 2 at 1
@@ -2411,7 +2367,7 @@ Module Examples.
        (gr 1 1, (R.Name.Granular 2 2, cvs [2]))] (gr 1 1).
   Example K2_core : coreOK coreK2 [gr 1 1; gr 2 1; gr 2 2] = true.
   Proof. reflexivity. Qed.
-  Example K2_dec : decOK (lift (1, 1) coreK2) [gr 1 1; gr 2 1; gr 2 2] =
+  Example K2_dec : decOK (lift coreK2) [gr 1 1; gr 2 1; gr 2 2] =
     true.
   Proof. reflexivity. Qed.
   Example K2_core_one : coreOK coreK2 [gr 1 1; gr 2 1] = false.
@@ -2425,14 +2381,14 @@ Module Examples.
       [(gr 1 1, (R.Name.Intermediate 1 1 2, cvs [1; 2]));
        (it 1 1 2 1, (R.Name.Granular 2 1, cvs [1]));
        (it 1 1 2 2, (R.Name.Granular 9 9, cvs [9]))] (gr 1 1).
-  Example c_lift : sameW (lift (1, 1) coreC) (SC.carryAll coreC) = true.
+  Example c_lift : sameW (lift coreC) (SC.carryAll coreC) = true.
   Proof. reflexivity. Qed.
-  Example c_dec : decOK (lift (1, 1) coreC) [gr 1 1; it 1 1 2 1; gr 2 1] =
+  Example c_dec : decOK (lift coreC) [gr 1 1; it 1 1 2 1; gr 2 1] =
     true.
   Proof. reflexivity. Qed.
   Example c_core_2 : coreOK coreC [gr 1 1; it 1 1 2 2; gr 2 2] = false.
   Proof. reflexivity. Qed.
-  Example c_w_2 : wOK (lift (1, 1) coreC)
+  Example c_w_2 : wOK (lift coreC)
     [S.fromCore (gr 1 1); S.fromCore (it 1 1 2 2); S.fromCore (gr 2 2)]
     [(S.fromCore (it 1 1 2 2), S.fromCore (gr 1 1));
      (S.fromCore (gr 2 2), S.fromCore (it 1 1 2 2))] = false.
@@ -2467,32 +2423,32 @@ Module Examples.
     [gr 1 1; it 1 1 2 1; gr 2 1; it 2 1 5 1; gr 5 1; it 2 1 6 1; gr 6 1].
   Definition resB :=
     [gr 1 1; it 1 1 2 2; gr 2 2; it 2 2 5 1; gr 5 1; it 2 2 6 2; gr 6 2].
-  Example pA_lift : sameW (lift (1, 1) pA) (SC.carryAll pA) = true.
+  Example pA_lift : sameW (lift pA) (SC.carryAll pA) = true.
   Proof. reflexivity. Qed.
-  Example pB_lift : sameW (lift (1, 1) pB) (SC.carryAll pB) = true.
+  Example pB_lift : sameW (lift pB) (SC.carryAll pB) = true.
   Proof. reflexivity. Qed.
   Example pA_core : coreOK pA resA = true.
   Proof. reflexivity. Qed.
-  Example pA_dec : decOK (lift (1, 1) pA) resA = true.
+  Example pA_dec : decOK (lift pA) resA = true.
   Proof. reflexivity. Qed.
   Example pB_core : coreOK pB resB = true.
   Proof. reflexivity. Qed.
-  Example pB_dec : decOK (lift (1, 1) pB) resB = true.
+  Example pB_dec : decOK (lift pB) resB = true.
   Proof. reflexivity. Qed.
   Example pA_core_B : coreOK pA resB = false.
   Proof. reflexivity. Qed.
-  Example pA_w_B : wOK (lift (1, 1) pA)
-    (W.PackageSet.elements (S.decodeSetW (lift (1, 1) pA)
+  Example pA_w_B : wOK (lift pA)
+    (W.PackageSet.elements (S.decodeSetW (lift pA)
        (C.PackageSet.ofList resB)))
-    (W.ParentRel.elements (S.decodeParW (lift (1, 1) pA)
+    (W.ParentRel.elements (S.decodeParW (lift pA)
        (C.PackageSet.ofList resB))) = false.
   Proof. reflexivity. Qed.
   (* The piecewise lift.  On the reduction's output it recognises
      everything; on (F), the reduction of (a) with one foreign edge, from
      (1,1) to (9,9), it carries only that edge and (9,9), where the image
      test carries everything. *)
-  Definition liftP r I' := SC.liftP (g, r) I'.
-  Example a_liftP : sameW (liftP (1, 1) coreA) (S.embedW pdA) = true.
+  Definition liftP I' := SC.liftP g I'.
+  Example a_liftP : sameW (liftP coreA) (S.embedW pdA) = true.
   Proof. reflexivity. Qed.
 
   Definition coreF :=
@@ -2506,23 +2462,23 @@ Module Examples.
          (e (1, 1), (inr (R.Name.Granular 9 9), SC.carryVS (cvs [9])))
          (W.inst_deps J))
       (W.inst_peers J) S.granW (W.inst_root J).
-  Example F_liftP : sameW (liftP (1, 1) coreF) liftF = true.
+  Example F_liftP : sameW (liftP coreF) liftF = true.
   Proof. reflexivity. Qed.
-  Example F_lift_image : sameW (lift (1, 1) coreF) (SC.carryAll coreF) =
+  Example F_lift_image : sameW (lift coreF) (SC.carryAll coreF) =
     true.
   Proof. reflexivity. Qed.
   Definition resF :=
     [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 1; gr 3 1; gr 9 9].
   Example F_core : coreOK coreF resF = true.
   Proof. reflexivity. Qed.
-  Example F_dec : decOK (liftP (1, 1) coreF) resF = true.
+  Example F_dec : decOK (liftP coreF) resF = true.
   Proof. reflexivity. Qed.
-  Example F_w : wOK (liftP (1, 1) coreF)
+  Example F_w : wOK (liftP coreF)
     [e (1, 1); e (2, 1); e (3, 1); S.fromCore (gr 9 9)]
     [(e (2, 1), e (1, 1)); (e (3, 1), e (1, 1));
      (S.fromCore (gr 9 9), e (1, 1))] = true.
   Proof. reflexivity. Qed.
-  Example F_enc : encOK coreF (liftP (1, 1) coreF)
+  Example F_enc : encOK coreF (liftP coreF)
     [e (1, 1); e (2, 1); e (3, 1); S.fromCore (gr 9 9)]
     [(e (2, 1), e (1, 1)); (e (3, 1), e (1, 1));
      (S.fromCore (gr 9 9), e (1, 1))] = true.
@@ -2530,36 +2486,15 @@ Module Examples.
   Example F_core_peer : coreOK coreF
     [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 2; gr 3 2; gr 9 9] = false.
   Proof. reflexivity. Qed.
-  Example F_w_peer : wOK (liftP (1, 1) coreF)
+  Example F_w_peer : wOK (liftP coreF)
     [e (1, 1); e (2, 1); e (3, 2); S.fromCore (gr 9 9)]
     [(e (2, 1), e (1, 1)); (e (3, 2), e (1, 1));
      (S.fromCore (gr 9 9), e (1, 1))] = false.
   Proof. reflexivity. Qed.
 
   (* The first design's pair, piecewise: the resolutions still agree. *)
-  Example pA_decP : decOK (liftP (1, 1) pA) resA = true.
+  Example pA_decP : decOK (liftP pA) resA = true.
   Proof. reflexivity. Qed.
-  Example pB_decP : decOK (liftP (1, 1) pB) resB = true.
+  Example pB_decP : decOK (liftP pB) resB = true.
   Proof. reflexivity. Qed.
-
-  (* Liftable: K, K2, pA and pB are rooted at an embedded package nothing
-     else names, so carrying with the root read as original is sound and
-     complete for each. *)
-  Ltac rooted :=
-    apply SC.liftable_root; [reflexivity | |];
-    [ intros p k ws H; apply C.DependencyRel.mem_ofList in H;
-      repeat destruct H as [H | H]; try contradiction;
-      injection H; intros; subst; discriminate
-    | intros q H E; apply C.PackageSet.mem_ofList in H;
-      repeat destruct H as [H | H]; try contradiction; subst;
-      cbn in E; try discriminate E; reflexivity ].
-
-  Theorem K_liftable : S.Liftable (g, (1, 1)) coreK.
-  Proof. rooted. Qed.
-  Theorem K2_liftable : S.Liftable (g, (1, 1)) coreK2.
-  Proof. rooted. Qed.
-  Theorem pA_liftable : S.Liftable (g, (1, 1)) pA.
-  Proof. rooted. Qed.
-  Theorem pB_liftable : S.Liftable (g, (1, 1)) pB.
-  Proof. rooted. Qed.
 End Examples.

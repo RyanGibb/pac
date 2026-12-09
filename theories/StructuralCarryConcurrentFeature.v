@@ -383,20 +383,19 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
         (SOeA.filterMap carA (C.inst_deps I')).
   End Recognise.
 
-  Definition lift (x : CF.AsLift.LiftInput) (I' : C.Inst) : W.Inst :=
-    W.MkInst (liftReal (fst x) I') (liftSupport (fst x) I')
-      (liftDepsF (fst x) I') (liftDepsA (fst x) I') granW
-      (fromL (fst x) I' (C.inst_root I')).
+  Definition lift (g : CarryInput) (I' : C.Inst) : W.Inst :=
+    W.MkInst (liftReal g I') (liftSupport g I')
+      (liftDepsF g I') (liftDepsA g I') granW (fromL g I' (C.inst_root I')).
 
-  Definition StructuralHyp (_ : CF.AsLift.LiftInput) (_ : C.Inst) : Prop :=
+  Definition StructuralHyp (_ : CarryInput) (_ : C.Inst) : Prop :=
     True.
 
   (* No real feature package of the core root is one the lift recognises. *)
-  Definition RootCarried (x : CF.AsLift.LiftInput) (I' : C.Inst) : Prop :=
+  Definition RootCarried (g : CarryInput) (I' : C.Inst) : Prop :=
     forall n w v f, C.inst_root I' = (Name.GranularOrig n w, v) ->
       C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
         (C.inst_real I') ->
-      gfpGood (fst x) I' n f w = false.
+      gfpGood g I' n f w = false.
 
   Lemma famIs_spec : forall h n v m,
       famIs h n v m = true <-> famOf h = Some (n, v, m).
@@ -1002,11 +1001,10 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
 
   Section Main.
     Variable g : V.t -> G.t.
-    Variable r : CF.Package.t.
     Variable I' : C.Inst.
 
     Lemma recName_lift : forall n,
-        recName (lift (g, r) I') n = true <->
+        recName (lift g I') n = true <->
         nameGood g I' n = true /\
         exists w v, C.PackageSet.In (Name.GranularOrig n w, v)
                       (C.inst_real I').
@@ -1029,7 +1027,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Lemma fromCore_lift : forall q, C.PackageSet.In q (C.inst_real I') ->
-        fromCore (lift (g, r) I') q = fromL g I' q.
+        fromCore (lift g I') q = fromL g I' q.
     Proof.
       intros [[n w | a b c | a b c | a b c d | a b c d e] v] Hq;
         try reflexivity.
@@ -1038,13 +1036,13 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
       - rewrite (proj2 (recName_lift n)
                    (conj Eg (ex_intro _ w (ex_intro _ v Hq)))).
         reflexivity.
-      - destruct (recName (lift (g, r) I') n) eqn:Er; [| reflexivity].
+      - destruct (recName (lift g I') n) eqn:Er; [| reflexivity].
         apply recName_lift in Er; rewrite Eg in Er; destruct Er as [Er _].
         discriminate Er.
     Qed.
 
     Lemma recGFP_lift : forall n f w v,
-        recGFP (lift (g, r) I') n f w v = true <->
+        recGFP (lift g I') n f w v = true <->
         C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
           (C.inst_real I') /\ gfpGood g I' n f w = true.
     Proof.
@@ -1056,7 +1054,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
 
     Lemma depF_lift : forall d,
         W.Feature.ParameterisedDependencyRel.In d
-          (W.inst_depsF (lift (g, r) I')) <->
+          (W.inst_depsF (lift g I')) <->
         W.Feature.ParameterisedDependencyRel.In d
           (SOeF.filterMap (recF g I') (C.inst_deps I')) \/
         W.Feature.ParameterisedDependencyRel.In d
@@ -1068,7 +1066,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
 
     Lemma depA_lift : forall d,
         W.Feature.AdditionalDependencyRel.In d
-          (W.inst_depsA (lift (g, r) I')) <->
+          (W.inst_depsA (lift g I')) <->
         W.Feature.AdditionalDependencyRel.In d
           (SOeA.filterMap (recA g I') (C.inst_deps I')) \/
         W.Feature.AdditionalDependencyRel.In d
@@ -1082,7 +1080,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
     Lemma recDepF : forall n v w m vs fs,
         W.Feature.ParameterisedDependencyRel.In
           ((inl n, inl (v, w)), (inl m, (vs, fs)))
-          (W.inst_depsF (lift (g, r) I')) ->
+          (W.inst_depsF (lift g I')) ->
         famGood g I' n v m = true /\ w = g v /\
         exists ws, vs = VSW g ws /\
           fs = embedFS (Lifting.gatherF (C.inst_deps I') (go g n v) n v m ws)
@@ -1107,7 +1105,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
     Lemma recDepA : forall n v w f m vs fs,
         W.Feature.AdditionalDependencyRel.In
           (((inl n, inl (v, w)), f), (inl m, (vs, fs)))
-          (W.inst_depsA (lift (g, r) I')) ->
+          (W.inst_depsA (lift g I')) ->
         famGood g I' n v m = true /\ w = g v /\
         exists ws, vs = VSW g ws /\
           fs = embedFS
@@ -1132,7 +1130,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Lemma recInt_lift : forall n v m,
-        recInt (lift (g, r) I') n v m = famGood g I' n v m.
+        recInt (lift g I') n v m = famGood g I' n v m.
     Proof.
       intros n v m; apply Bool.eq_iff_eq_true; split.
       - unfold recInt; intro H; apply orb_true_iff in H.
@@ -1184,7 +1182,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
 
     Lemma recIntF_lift : forall n v m f u,
         C.PackageSet.In (Name.IntermediateF n v m f, u) (C.inst_real I') ->
-        recIntF (lift (g, r) I') n v m f = famGood g I' n v m.
+        recIntF (lift g I') n v m f = famGood g I' n v m.
     Proof.
       intros n v m f u Hq; apply Bool.eq_iff_eq_true; split.
       - unfold recIntF; intro H.
@@ -1218,7 +1216,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
 
     Lemma recIntA_lift : forall n v f m f' u,
         C.PackageSet.In (Name.IntermediateA n v f m f', u) (C.inst_real I') ->
-        recIntA (lift (g, r) I') n v f m f' = famGood g I' n v m.
+        recIntA (lift g I') n v f m f' = famGood g I' n v m.
     Proof.
       intros n v f m f' u Hq; apply Bool.eq_iff_eq_true; split.
       - unfold recIntA; intro H.
@@ -1253,7 +1251,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Lemma kept_lift : forall q, C.PackageSet.In q (C.inst_real I') ->
-        kept (lift (g, r) I') q = keptL g I' q.
+        kept (lift g I') q = keptL g I' q.
     Proof.
       intros [[n w | n f w | n v m | n v m f | n v f m f'] u] Hq;
         unfold kept, keptL; cbn [isGO fst orb recognised].
@@ -1354,7 +1352,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
         tgt g I' h ws = (a, (vs0, fs0)) -> W.VSet.In x vs0 ->
         W.Feature.FeaturedSet.In ((a, x), fs') Sx ->
         W.Feature.FSet.Subset fs0 fs' ->
-        exists u, C.VSet.In u ws /\ EncW (lift (g, r) I') Sx pi (h, u).
+        exists u, C.VSet.In u ws /\ EncW (lift g I') Sx pi (h, u).
     Proof.
       intros [m w | m f w | a1 b c | a1 b c d | a1 b c d e] ws Sx pi a vs0
         fs0 x fs' Et Hx HS Hs; cbn [tgt] in Et.
@@ -1383,8 +1381,8 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
 
     (* What an encoded package comes from. *)
     Lemma enc_view : forall Sx pi q,
-        W.AsReduction.IsResolution (lift (g, r) I') (Sx, pi) ->
-        EncW (lift (g, r) I') Sx pi q ->
+        W.AsReduction.IsResolution (lift g I') (Sx, pi) ->
+        EncW (lift g I') Sx pi q ->
         (exists fs, W.Feature.FeaturedSet.In (fromL g I' q, fs) Sx /\
            keptL g I' q = true /\ C.PackageSet.In q (C.inst_real I')) \/
         (exists n f w v fs, q = (Name.GranularFeaturePackage n f w, v) /\
@@ -1454,8 +1452,8 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Lemma enc_real : forall Sx pi q,
-        W.AsReduction.IsResolution (lift (g, r) I') (Sx, pi) ->
-        EncW (lift (g, r) I') Sx pi q -> C.PackageSet.In q (C.inst_real I').
+        W.AsReduction.IsResolution (lift g I') (Sx, pi) ->
+        EncW (lift g I') Sx pi q -> C.PackageSet.In q (C.inst_real I').
     Proof.
       intros Sx pi q HW Hq.
       destruct (enc_view _ _ _ HW Hq)
@@ -1484,7 +1482,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
         unfold keptL; cbn [fst famGoodOf famOf]; rewrite Hg; reflexivity.
     Qed.
 
-    Theorem lift_sound : Sound (lift (g, r) I') I'.
+    Theorem lift_sound : Sound (lift g I') I'.
     Proof.
       intros [Sx pi] HW.
       pose proof HW as [Hsub Hroot [Hcf Hca] Hfun Hgran Hunif Hsupp Hps].
@@ -1495,7 +1493,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
         exact (EncPkg _ _ _ _ _ _ Hroot (toCore_fromL g I' _)).
       - intros q Hq h ws Hd; apply mem_encodeW in Hq; cbn [fst snd] in Hq.
         assert (HqR := enc_real _ _ _ HW Hq).
-        cut (exists u, C.VSet.In u ws /\ EncW (lift (g, r) I') Sx pi (h, u)).
+        cut (exists u, C.VSet.In u ws /\ EncW (lift g I') Sx pi (h, u)).
         { intros [u [Hu He]]; exists u; split; [exact Hu |].
           apply mem_encodeW; exact He. }
         destruct Hq as [p fs q0 H E | n v w fs f H Hf
@@ -1526,7 +1524,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
                  (Lifting.gatherF (C.inst_deps I') (go g n v) n v m ws)).
                assert (Hdep : W.Feature.ParameterisedDependencyRel.In
                    ((inl n, inl (v, g v)), (inl m, (VSW g ws, fsd)))
-                   (W.inst_depsF (lift (g, r) I'))).
+                   (W.inst_depsF (lift g I'))).
                { apply depF_lift; left; apply mem_recF; exists n, v, m, ws.
                  split; [destruct Hh as [-> | [f ->]];
                          [left | right; exists f]; exact Hd |].
@@ -1568,7 +1566,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
             destruct (tgt g I' h ws) as [a [vs0 fs0]] eqn:Et.
             assert (Hdep : W.Feature.ParameterisedDependencyRel.In
                 (fromL g I' q1, (a, (vs0, fs0)))
-                (W.inst_depsF (lift (g, r) I'))).
+                (W.inst_depsF (lift g I'))).
             { apply depF_lift; right; apply mem_carF.
               exists q1, h, ws; split; [exact Hd |]; split; [exact Hq1 |].
               split; [exact Ea |]; split; [exact Hng | rewrite Et; reflexivity].
@@ -1601,7 +1599,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
                assert (Hdep : W.Feature.AdditionalDependencyRel.In
                    (((inl n0, inl (v0, g v0)), f),
                     (inl m, (VSW g ws, fsd)))
-                   (W.inst_depsA (lift (g, r) I'))).
+                   (W.inst_depsA (lift g I'))).
                { apply depA_lift; left; apply mem_recA.
                  exists n0, v0, f, m, ws.
                  split; [destruct Hh as [-> | [f' ->]];
@@ -1636,7 +1634,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
           * destruct (tgt g I' h ws) as [a [vs0 fs0]] eqn:Et.
             assert (Hdep : W.Feature.AdditionalDependencyRel.In
                 (((inl n, inl (v, w)), f), (a, (vs0, fs0)))
-                (W.inst_depsA (lift (g, r) I'))).
+                (W.inst_depsA (lift g I'))).
             { apply depA_lift; right; apply mem_carA.
               exists n, f, w, v, h, ws; split; [exact Hd |].
               split; [exact Hq' |]; split; [exact Ea |].
@@ -1815,7 +1813,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
 
       Lemma dec_in : forall q, C.PackageSet.In q S' -> keptL g I' q = true ->
           W.Feature.FeaturedSet.In (fromL g I' q,
-            featsDec (lift (g, r) I') q S') (decSet (lift (g, r) I') S').
+            featsDec (lift g I') q S') (decSet (lift g I') S').
       Proof.
         intros q Hq Hk; apply mem_decSet; exists q; split; [exact Hq |].
         rewrite kept_lift, fromCore_lift by exact (S'_real _ Hq).
@@ -1823,9 +1821,9 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
       Qed.
 
       Lemma dec_inv : forall p fs,
-          W.Feature.FeaturedSet.In (p, fs) (decSet (lift (g, r) I') S') ->
+          W.Feature.FeaturedSet.In (p, fs) (decSet (lift g I') S') ->
           exists q, C.PackageSet.In q S' /\ keptL g I' q = true /\
-            p = fromL g I' q /\ fs = featsDec (lift (g, r) I') q S'.
+            p = fromL g I' q /\ fs = featsDec (lift g I') q S'.
       Proof.
         intros p fs H; apply mem_decSet in H.
         destruct H as (q & Hq & Hk & -> & ->); exists q.
@@ -1835,11 +1833,11 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
 
       Lemma dec_in' : forall q p, C.PackageSet.In q S' ->
           keptL g I' q = true -> fromL g I' q = p ->
-          W.Feature.FeaturedSet.In (p, featsDec (lift (g, r) I') q S')
-            (decSet (lift (g, r) I') S').
+          W.Feature.FeaturedSet.In (p, featsDec (lift g I') q S')
+            (decSet (lift g I') S').
       Proof. intros q p Hq Hk <-; exact (dec_in _ Hq Hk). Qed.
 
-      Lemma inDec_lift : forall p, inDec (lift (g, r) I') S' p = true <->
+      Lemma inDec_lift : forall p, inDec (lift g I') S' p = true <->
           exists q, C.PackageSet.In q S' /\ keptL g I' q = true /\
             p = fromL g I' q.
       Proof.
@@ -1856,9 +1854,9 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
           reflexivity.
       Qed.
 
-      Lemma inDec_dec : forall p, inDec (lift (g, r) I') S' p = true ->
+      Lemma inDec_dec : forall p, inDec (lift g I') S' p = true ->
           exists fs, W.Feature.FeaturedSet.In (p, fs)
-                       (decSet (lift (g, r) I') S').
+                       (decSet (lift g I') S').
       Proof.
         intros p H; apply inDec_lift in H; destruct H as (q & Hq & Hk & ->).
         eexists; exact (dec_in _ Hq Hk).
@@ -1868,7 +1866,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
           C.PackageSet.In (Name.GranularOrig n w, v) S' ->
           nameGood g I' n = true ->
           W.Feature.FSet.In f
-            (featsDec (lift (g, r) I') (Name.GranularOrig n w, v) S') <->
+            (featsDec (lift g I') (Name.GranularOrig n w, v) S') <->
           C.PackageSet.In (Name.GranularFeaturePackage n f w, v) S' /\
           gfpGood g I' n f w = true.
       Proof.
@@ -1982,8 +1980,8 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
           exists x, W.VSet.In x vs0 /\
             (exists fs', W.Feature.FSet.Subset fs0 fs' /\
                W.Feature.FeaturedSet.In ((a, x), fs')
-                 (decSet (lift (g, r) I') S')) /\
-            inDec (lift (g, r) I') S' (a, x) = true.
+                 (decSet (lift g I') S')) /\
+            inDec (lift g I') S' (a, x) = true.
       Proof.
         intros h ws u a vs0 fs0 Hh Hu Hf Et.
         destruct h as [m w | m f w | a1 b c | a1 b c d | a1 b c d e];
@@ -2079,14 +2077,14 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
       (* An entry of the decoded parent relation: the reduction's, through
          an intermediate, or a carried edge's. *)
       Lemma entry_view : forall a x p,
-          W.ParentRel.In ((a, x), p) (decPi (lift (g, r) I') S') ->
+          W.ParentRel.In ((a, x), p) (decPi (lift g I') S') ->
           (exists n v m u, a = inl m /\ p = (inl n, inl (v, g v)) /\
              x = inl (u, g u) /\ famGood g I' n v m = true /\
              C.PackageSet.In (Name.Intermediate n v m, u) S' /\
              C.PackageSet.In (Name.GranularOrig n (g v), v) S') \/
           (OrigDep p a = false /\
-           inDec (lift (g, r) I') S' p = true /\
-           inDec (lift (g, r) I') S' (a, x) = true /\
+           inDec (lift g I') S' p = true /\
+           inDec (lift g I') S' (a, x) = true /\
            forall m, a = inl m -> exists q h ws w u,
              C.PackageSet.In q (C.inst_real I') /\
              C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') /\
@@ -2187,9 +2185,9 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
                end.
       Qed.
 
-      Theorem lift_complete_at : RootCarried (g, r) I' ->
-          W.AsReduction.IsResolution (lift (g, r) I')
-            (decodeW (lift (g, r) I') S').
+      Theorem lift_complete_at : RootCarried g I' ->
+          W.AsReduction.IsResolution (lift g I')
+            (decodeW (lift g I') S').
       Proof.
         intro Hh; unfold decodeW, W.AsReduction.IsResolution; cbn [fst snd].
         constructor.
@@ -2200,12 +2198,12 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
         - cbn [lift W.inst_root fst].
           assert (Hr : C.PackageSet.In (C.inst_root I') S')
             by (destruct HS' as [_ H _ _]; exact H).
-          assert (Hf : featsDec (lift (g, r) I') (C.inst_root I') S' =
+          assert (Hf : featsDec (lift g I') (C.inst_root I') S' =
                        W.Feature.FSet.empty).
           { destruct (C.inst_root I') as [h u] eqn:Er.
             destruct h as [n w | n f w | a b c | a b c d | a b c d e];
               try reflexivity.
-            unfold featsDec; destruct (recName (lift (g, r) I') n);
+            unfold featsDec; destruct (recName (lift g I') n);
               [| reflexivity].
             apply W.Feature.FSet.ext; intro f; split; intro H;
               [| destruct (W.Feature.FSet.empty_spec H)].
@@ -2277,7 +2275,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
             destruct q0 as [[n0 w0 | a1 b c | a1 b c | a1 b c d | a1 b c d e]
                             v0]; cbn [featsDec] in Hf;
               try destruct (W.Feature.FSet.empty_spec Hf).
-            destruct (recName (lift (g, r) I') n0) eqn:Er;
+            destruct (recName (lift g I') n0) eqn:Er;
               [| destruct (W.Feature.FSet.empty_spec Hf)].
             pose proof Er as Er'; apply recName_lift in Er'.
             destruct Er' as [Hn0 _].
@@ -2410,7 +2408,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
           destruct Hp as (q & Hq & _ & -> & ->).
           destruct q as [[n w | a1 b c | a1 b c | a1 b c d | a1 b c d e] v];
             cbn [featsDec] in Hf; try destruct (W.Feature.FSet.empty_spec Hf).
-          destruct (recName (lift (g, r) I') n) eqn:Er;
+          destruct (recName (lift g I') n) eqn:Er;
             [| destruct (W.Feature.FSet.empty_spec Hf)].
           apply recName_lift in Er; destruct Er as [Hn _].
           apply mem_featsW in Hf; destruct Hf as [_ Hrg].
@@ -2742,53 +2740,53 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Theorem lift_round_trip :
-        lift (CF.AsLift.liftInput I) (CF.AsReduction.reduce I) =
+        lift (carryInput I) (CF.AsReduction.reduce I) =
         embedW (CF.AsLift.normalForm I).
     Proof.
-      unfold lift, embedW, CF.AsLift.liftInput, CF.AsLift.normalForm,
+      unfold lift, embedW, carryInput, CF.AsLift.normalForm,
         Lifting.normalForm, CF.AsReduction.reduce; cbv zeta.
-      cbn [fst snd CF.inst_real CF.inst_support CF.inst_depsF CF.inst_depsA
+      cbn [CF.inst_real CF.inst_support CF.inst_depsF CF.inst_depsA
            CF.inst_gran CF.inst_root].
       rewrite rt_real, rt_support, rt_depsF, rt_depsA; f_equal.
       change (C.inst_root (reduce I)) with
         (embedOrigPkg (CF.inst_gran I) (CF.inst_root I)).
-      unfold embedOrigPkg, fromL.
-      destruct (CF.inst_root I) as [n v]; rewrite rt_nameGood; reflexivity.
+      destruct (CF.inst_root I) as [n v].
+      exact (fromL_go _ _ n v (rt_nameGood n)).
     Qed.
 
   End RoundTrip.
 
-  Lemma root_carried : forall x I', RootCarried x I'.
+  Lemma root_carried : forall g I', RootCarried g I'.
   Proof.
-    intros [g r] I' n w v f Er Hq; cbn [fst].
+    intros g I' n w v f Er Hq.
     destruct (gfpGood g I' n f w) eqn:Eg; [| reflexivity].
     apply gfpGood_spec in Eg; destruct Eg as (_ & [_ Ho] & _).
     destruct (Ho v Er Hq).
   Qed.
 
-  Theorem lift_correct_all : forall x I',
-      Sound (lift x I') I' /\ Complete (lift x I') I'.
+  Theorem lift_correct_all : forall g I',
+      Sound (lift g I') I' /\ Complete (lift g I') I'.
   Proof.
-    intros [g r] I'; split; [apply lift_sound |].
-    intros S' HS'; exact (lift_complete_at g r I' S' HS' (root_carried _ _)).
+    intros g I'; split; [apply lift_sound |].
+    intros S' HS'; exact (lift_complete_at g I' S' HS' (root_carried _ _)).
   Qed.
 
   Module AsCarryingLift <: S.IsCarryingLift.
     Definition lift := lift.
     Definition lift_round_trip I (H : CF.AsLift.RoundTripHyp I) :
-        lift (CF.AsLift.liftInput I) (CF.AsReduction.reduce I) =
+        lift (carryInput I) (CF.AsReduction.reduce I) =
         embedW (CF.AsLift.normalForm I) := lift_round_trip I H.
 
     Definition StructuralHyp := StructuralHyp.
     Definition structural_hyp_reduce I (_ : CF.AsReduction.SoundnessHyp I)
         (_ : CF.AsReduction.CompletenessHyp I)
         (_ : CF.AsLift.RoundTripHyp I) :
-        StructuralHyp (CF.AsLift.liftInput I) (CF.AsReduction.reduce I) :=
+        StructuralHyp (carryInput I) (CF.AsReduction.reduce I) :=
       Logic.I.
 
-    Theorem lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' -> Sound (lift x I') I' /\ Complete (lift x I') I'.
-    Proof. intros x I' _ _; exact (lift_correct_all x I'). Qed.
+    Theorem lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' -> Sound (lift c I') I' /\ Complete (lift c I') I'.
+    Proof. intros c I' _ _; exact (lift_correct_all c I'). Qed.
   End AsCarryingLift.
 End StructuralCarryConcurrentFeature.
 
@@ -2903,7 +2901,7 @@ Module Examples.
   Definition mkCore Rl Dl r : C.Inst :=
     C.MkInst (C.PackageSet.ofList Rl) (C.DependencyRel.ofList Dl) r.
 
-  Definition lift0 := L.lift (g0, (1, 1)).
+  Definition lift0 := L.lift g0.
 
   (* (a) A reduction: (1,1) needs 2 at 1 with feature true; (2,1)
      supports true, and with it needs 3 at 1.  Everything is recognised:
@@ -3015,11 +3013,11 @@ Module Examples.
   Definition q21 : C.Package.t := (R.Name.GranularOrig 2 1, 1).
   Definition q22 : C.Package.t := (R.Name.GranularOrig 2 2, 2).
   Example e_lift :
-    W.PackageSet.mem (wc q21) (W.inst_real (L.lift (g1, (5, 1)) ce)) &&
-    W.PackageSet.mem (wc q22) (W.inst_real (L.lift (g1, (5, 1)) ce))
+    W.PackageSet.mem (wc q21) (W.inst_real (L.lift g1 ce)) &&
+    W.PackageSet.mem (wc q22) (W.inst_real (L.lift g1 ce))
     = true.
   Proof. vm_compute; reflexivity. Qed.
-  Example e_agree : agree (L.lift (g1, (5, 1)) ce) ce [q5; q21; q22]
+  Example e_agree : agree (L.lift g1 ce) ce [q5; q21; q22]
     (mkW [(wc q5, []); (wc q21, []); (wc q22, [])]
        [(wc q21, wc q5); (wc q22, wc q5)]) = true.
   Proof. vm_compute; reflexivity. Qed.

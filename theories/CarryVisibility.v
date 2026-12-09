@@ -231,24 +231,29 @@ Module CarryVisibility (N V : UsualOrderedType).
     forall S', C.IsResolution I' S' ->
       W.IsResolution J (fst (decodeW J S')) (snd (decodeW J S')).
 
-  Definition Liftable (x : AsLift.LiftInput) (I' : C.Inst) : Prop :=
-    exists J, W.inst_root J = embedPkg x /\ Sound J I' /\ Complete J I'.
+  (* The carrying lift is given only what the reduction erases: here,
+     nothing.  The root is read off the core. *)
+  Definition CarryInput := unit.
+  Definition carryInput (_ : Inst) : CarryInput := tt.
+
+  Definition Liftable (I' : C.Inst) : Prop :=
+    exists J, Sound J I' /\ Complete J I'.
 
   Module Type IsCarryingLift.
-    Parameter lift : AsLift.LiftInput -> C.Inst -> W.Inst.
+    Parameter lift : CarryInput -> C.Inst -> W.Inst.
     Parameter lift_round_trip : forall I, AsLift.RoundTripHyp I ->
-        lift (AsLift.liftInput I) (AsReduction.reduce I) =
+        lift (carryInput I) (AsReduction.reduce I) =
         embedW (AsLift.normalForm I).
 
-    Parameter StructuralHyp : AsLift.LiftInput -> C.Inst -> Prop.
+    Parameter StructuralHyp : CarryInput -> C.Inst -> Prop.
     Parameter structural_hyp_reduce : forall I,
         AsReduction.SoundnessHyp I -> AsReduction.CompletenessHyp I ->
         AsLift.RoundTripHyp I ->
-        StructuralHyp (AsLift.liftInput I) (AsReduction.reduce I).
+        StructuralHyp (carryInput I) (AsReduction.reduce I).
 
-    Parameter lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Parameter lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
   End IsCarryingLift.
 
   (* The codec on embedded instances. *)
@@ -1512,9 +1517,6 @@ Module CarryVisibility (N V : UsualOrderedType).
   Theorem carry_complete : forall I', Complete (carryCore I') I'.
   Proof. intros I' S' Hres; exact (carry_complete_at I' S' Hres). Qed.
 
-  (* No restriction. *)
-  Definition StructuralHyp (_ : Package.t) (_ : C.Inst) : Prop := True.
-
   Theorem liftImage_correct : forall x I',
       Sound (liftImage x I') I' /\ Complete (liftImage x I') I'.
   Proof.
@@ -1523,19 +1525,65 @@ Module CarryVisibility (N V : UsualOrderedType).
     exact (conj (carry_sound I') (carry_complete I')).
   Qed.
 
+  (* The root, read off the core's root: the inverse of embedRoot. *)
+  Definition rootOfCore (r' : C.Package.t) : option Package.t :=
+    match r' with
+    | (Name.Occurrence n q, v) =>
+        if PackageEqb.eqb q (n, v) then Some q else None
+    | _ => None
+    end.
+
+  Lemma rootOfCore_embedRoot : forall r, rootOfCore (embedRoot r) = Some r.
+  Proof.
+    intros [n v]; unfold rootOfCore, embedRoot; cbn [fst snd].
+    rewrite PackageEqb.eqb_refl; reflexivity.
+  Qed.
+
+  (* The image test at the root the core's root names; a root of another
+     shape is no reduction output, and is carried. *)
+  Definition liftCore (I' : C.Inst) : W.Inst :=
+    match rootOfCore (C.inst_root I') with
+    | Some x => liftImage x I'
+    | None => carryCore I'
+    end.
+
+  Theorem liftCore_round_trip : forall I,
+      liftCore (reduce I) = embedW (Lifting.normalForm I).
+  Proof.
+    intro I; unfold liftCore.
+    change (C.inst_root (reduce I)) with (embedRoot (inst_root I)).
+    rewrite rootOfCore_embedRoot; apply liftImage_round_trip.
+  Qed.
+
+  Theorem liftCore_correct : forall I',
+      Sound (liftCore I') I' /\ Complete (liftCore I') I'.
+  Proof.
+    intro I'; unfold liftCore.
+    destruct (rootOfCore (C.inst_root I')) as [x |];
+      [exact (liftImage_correct x I')
+      | exact (conj (carry_sound I') (carry_complete I'))].
+  Qed.
+
+  (* So every core instance is liftable. *)
+  Theorem liftable : forall I', Liftable I'.
+  Proof. intro I'; exists (liftCore I'); exact (liftCore_correct I'). Qed.
+
+  (* No restriction. *)
+  Definition StructuralHyp (_ : CarryInput) (_ : C.Inst) : Prop := True.
+
   Module AsCarryingLift <: IsCarryingLift.
-    Definition lift := liftImage.
+    Definition lift (_ : CarryInput) (I' : C.Inst) : W.Inst := liftCore I'.
     Definition lift_round_trip I (_ : AsLift.RoundTripHyp I) :
-        lift (AsLift.liftInput I) (AsReduction.reduce I) =
-        embedW (AsLift.normalForm I) := liftImage_round_trip I.
+        lift (carryInput I) (AsReduction.reduce I) =
+        embedW (AsLift.normalForm I) := liftCore_round_trip I.
     Definition StructuralHyp := StructuralHyp.
     Definition structural_hyp_reduce I (_ : AsReduction.SoundnessHyp I)
         (_ : AsReduction.CompletenessHyp I) (_ : AsLift.RoundTripHyp I) :
-        StructuralHyp (AsLift.liftInput I) (AsReduction.reduce I) :=
+        StructuralHyp (carryInput I) (AsReduction.reduce I) :=
       Logic.I.
-    Definition lift_correct x I' (_ : Liftable x I') (_ : StructuralHyp x I')
-        : Sound (lift x I') I' /\ Complete (lift x I') I' :=
-      liftImage_correct x I'.
+    Definition lift_correct c I' (_ : Liftable I') (_ : StructuralHyp c I')
+        : Sound (lift c I') I' /\ Complete (lift c I') I' :=
+      liftCore_correct I'.
   End AsCarryingLift.
 End CarryVisibility.
 
@@ -1646,7 +1694,7 @@ Module Examples.
 
   Definition r0 : nat * nat := (0, 0).
   Definition p0 : nat * nat := (1, 0).
-  Definition lift := S.liftImage r0.
+  Definition lift := S.liftCore.
 
   (* (a) The reduction of a small instance with a private dependency: the
      root (0,0) needs 1 at 0 and 2 at 1; (1,0) needs 2 at 0, privately.
@@ -1660,6 +1708,8 @@ Module Examples.
     [occ 0 r0 0; occ 1 r0 0; occ 2 r0 1; occ 1 p0 0; occ 2 p0 0;
      itm 0 0 1 r0 0; itm 0 0 2 r0 1; itm 1 0 2 p0 0;
      agr 0 0 1 0; agr 0 0 2 1; agr 1 0 2 0].
+  Example a_root : S.rootOfCore (C.inst_root aCore) = Some r0.
+  Proof. vm_compute; reflexivity. Qed.
   Example a_image : S.imageb r0 aCore = true.
   Proof. vm_compute; reflexivity. Qed.
   Example a_lift : sameW (lift aCore) (S.embedW aI) = true.
@@ -1743,11 +1793,15 @@ Module Examples.
   Definition tO :=
     mkCore [occ 1 (3, 3) 2; (xN, 1); (xN, 2)]
       [(occ 1 (3, 3) 2, (xN, cvs [1; 2]))] (occ 1 (3, 3) 2).
+  Example tO_root : S.rootOfCore (C.inst_root tO) = None.
+  Proof. vm_compute; reflexivity. Qed.
   Example tO_dec : decOK (lift tO) tO [occ 1 (3, 3) 2; (xN, 2)] = true.
   Proof. vm_compute; reflexivity. Qed.
   Definition tR :=
     mkCore [occ 0 r0 5; occ 1 r0 0]
       [(occ 0 r0 5, (R.Name.Occurrence 1 r0, cvs [0]))] (occ 0 r0 5).
+  Example tR_root : S.rootOfCore (C.inst_root tR) = None.
+  Proof. vm_compute; reflexivity. Qed.
   Example tR_dec : decOK (lift tR) tR [occ 0 r0 5; occ 1 r0 0] = true.
   Proof. vm_compute; reflexivity. Qed.
 End Examples.
@@ -1804,7 +1858,7 @@ Module Untied.
   Import Examples Pair.
 
   Theorem tX_correct : S.Sound (lift tX) tX /\ S.Complete (lift tX) tX.
-  Proof. exact (S.liftImage_correct r0 tX). Qed.
+  Proof. exact (S.liftCore_correct tX). Qed.
   Theorem px_correct : S.Sound (lift px) px /\ S.Complete (lift px) px.
-  Proof. exact (S.liftImage_correct r0 px). Qed.
+  Proof. exact (S.liftCore_correct px). Qed.
 End Untied.
