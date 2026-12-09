@@ -2885,6 +2885,160 @@ Module CarryVirtual (N V : UsualOrderedType).
     apply (recN_recognised I' p n HR); exists ws; exact He.
   Qed.
 
+  (* The merged lift: the per-name lift on the core instance with each
+     package's edges at one name intersected.  Merging keeps the core
+     resolutions, so correctness transfers, and own selector edges then
+     agree.  A reduction of a source functional in name is already
+     merged.  Core's merge, by comparison rather than eq_dec, so that it
+     reduces on examples. *)
+  Module SOcdd := SetOps C.DependencyElt C.DependencyElt C.DependencyRel
+    C.DependencyRel.
+  Module SOcdv := SetOps C.DependencyElt VersionOT C.DependencyRel C.VSet.
+  Module HEqb := UOTEqb NameOT.
+
+  Definition atb (p : C.Package.t) (n : Name.t) (e : C.DependencyElt.t) :
+      bool :=
+    cpeqb (fst e) p && HEqb.eqb (fst (snd e)) n.
+
+  Definition mergedVSc (D : C.DependencyRel.t) (p : C.Package.t)
+      (n : Name.t) : C.VSet.t :=
+    C.VSet.filter (fun v => C.DependencyRel.for_all
+        (fun e => negb (atb p n e) || C.VSet.mem v (snd (snd e))) D)
+      (SOcdv.unionMap (fun e => if atb p n e then snd (snd e)
+                                else C.VSet.empty) D).
+
+  Definition mergeC (D : C.DependencyRel.t) : C.DependencyRel.t :=
+    SOcdd.map (fun e =>
+        (fst e, (fst (snd e), mergedVSc D (fst e) (fst (snd e))))) D.
+
+  Definition mergeCore (I' : C.Inst) : C.Inst :=
+    C.MkInst (C.inst_real I') (mergeC (C.inst_deps I')) (C.inst_root I').
+
+  Definition liftM (x : Vt.Package.t) (I' : C.Inst) : W.Inst :=
+    liftPN x (mergeCore I').
+
+  Lemma atb_iff : forall p n e,
+      atb p n e = true <-> fst e = p /\ fst (snd e) = n.
+  Proof.
+    intros p n e; unfold atb.
+    rewrite andb_true_iff, cpeqb_iff, HEqb.eqb_true_iff; reflexivity.
+  Qed.
+
+  Lemma mergedVSc_eq : forall D p n,
+      mergedVSc D p n = C.Merge.mergedVS D p n.
+  Proof.
+    intros D p n; apply C.VSet.ext; intro v.
+    rewrite C.Merge.mem_mergedVS; unfold mergedVSc.
+    rewrite C.VSet.filter_spec',
+      (SOcdv.mem_unionMap_if (atb p n) (fun e => snd (snd e))).
+    cbn beta; rewrite C.DependencyRel.for_all_spec'.
+    split.
+    - intros [([q [m vs]] & He & Ha & Hv) Hall].
+      apply atb_iff in Ha; cbn [fst snd] in Ha, Hv; destruct Ha as [-> ->].
+      split; [exists vs; exact He |].
+      intros vs' H'; specialize (Hall _ H'); cbn beta in Hall.
+      assert (Ea : atb p n (p, (n, vs')) = true) by (apply atb_iff; auto).
+      rewrite Ea in Hall; cbn [negb orb fst snd] in Hall.
+      apply C.VSet.mem_spec; exact Hall.
+    - intros [[vs0 H0] Hall]; split.
+      + exists (p, (n, vs0)); split; [exact H0 |].
+        split; [apply atb_iff; auto | exact (Hall _ H0)].
+      + intros [q [m vs]] He; cbn beta.
+        destruct (atb p n (q, (m, vs))) eqn:Ea; [| reflexivity].
+        apply atb_iff in Ea; cbn [fst snd] in Ea; destruct Ea as [-> ->].
+        cbn [negb orb fst snd]; apply C.VSet.mem_spec; exact (Hall _ He).
+  Qed.
+
+  Lemma mergeC_eq : forall D, mergeC D = C.Merge.merge D.
+  Proof.
+    intro D; apply C.DependencyRel.ext; intros [p [n vs]].
+    rewrite C.Merge.mem_merge; unfold mergeC; rewrite SOcdd.mem_map; split.
+    - intros [[q [m vs0]] [He E]]; cbn [fst snd] in E.
+      injection E as -> -> ->.
+      split; [exists vs0; exact He | apply mergedVSc_eq].
+    - intros [[vs0 H0] ->]; exists (p, (n, vs0)); split; [exact H0 |].
+      cbn [fst snd]; rewrite mergedVSc_eq; reflexivity.
+  Qed.
+
+  Lemma merge_fin : forall D, C.FunctionalInName D -> C.Merge.merge D = D.
+  Proof.
+    intros D Hfn; apply C.DependencyRel.ext; intros [p [n vs]].
+    rewrite C.Merge.mem_merge; split.
+    - intros [[vs0 H0] ->].
+      replace (C.Merge.mergedVS D p n) with vs0; [exact H0 |].
+      apply C.VSet.ext; intro v; rewrite C.Merge.mem_mergedVS; split.
+      + intro Hv; split; [exists vs0; exact H0 |].
+        intros vs' H'; rewrite <- (Hfn _ _ _ _ H0 H'); exact Hv.
+      + intros [_ Hall]; exact (Hall _ H0).
+    - intro H; split; [exists vs; exact H |].
+      apply C.VSet.ext; intro v; rewrite C.Merge.mem_mergedVS; split.
+      + intro Hv; split; [exists vs; exact H |].
+        intros vs' H'; rewrite <- (Hfn _ _ _ _ H H'); exact Hv.
+      + intros [_ Hall]; exact (Hall _ H).
+  Qed.
+
+  Lemma reduceDeps_fin : forall I,
+      Vt.Source.FunctionalInName (Vt.inst_deps I) ->
+      C.FunctionalInName (reduceDeps I).
+  Proof.
+    intros I Hfn q h ws ws' H1 H2.
+    apply mem_reduceDeps in H1, H2.
+    inversion H1; subst; inversion H2; subst; try reflexivity;
+      match goal with
+      | A : Vt.Source.DependencyRel.In (?p, (?n, ?a)) _,
+        B : Vt.Source.DependencyRel.In (?p, (?n, ?b)) _ |- _ =>
+          rewrite (Hfn _ _ _ _ A B); reflexivity
+      end.
+  Qed.
+
+  Theorem liftM_round_trip : forall I,
+      Vt.Source.FunctionalInName (Vt.inst_deps I) ->
+      liftM (Vt.inst_root I) (reduce I) = embedW (Lifting.normalForm I).
+  Proof.
+    intros I Hfn; unfold liftM, mergeCore.
+    change (C.inst_deps (reduce I)) with (reduceDeps I).
+    rewrite mergeC_eq, (merge_fin _ (reduceDeps_fin I Hfn)).
+    exact (liftPN_round_trip I).
+  Qed.
+
+  Lemma mergeCore_resolution : forall I' S,
+      C.IsResolution (mergeCore I') S <-> C.IsResolution I' S.
+  Proof.
+    intros I' S; unfold mergeCore; rewrite mergeC_eq.
+    exact (C.Merge.merge_resolution_iff I' S).
+  Qed.
+
+  Theorem liftM_correct : forall x I',
+      Sound (liftM x I') I' /\ Complete (liftM x I') I'.
+  Proof.
+    intros x I'; unfold liftM.
+    assert (H : StructuralHypPN x (mergeCore I')).
+    { intros p n ws ws' _ _ He He'.
+      unfold mergeCore in He, He'; cbn [C.inst_deps] in He, He'.
+      rewrite mergeC_eq in He, He'.
+      exact (C.Merge.merge_functionalInName _ _ _ _ _ He He'). }
+    destruct (liftPN_correct x _ H) as [Hs Hc]; split.
+    - intros S rho Hr; apply mergeCore_resolution; exact (Hs S rho Hr).
+    - intros S' HS'; apply Hc, mergeCore_resolution; exact HS'.
+  Qed.
+
+  Module AsCarryingLiftMerged <: IsCarryingLift.
+    Definition lift := liftM.
+    Definition lift_round_trip I (H : Vt.AsLift.RoundTripHyp I) :
+        lift (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I) =
+        embedW (Vt.AsLift.normalForm I) := liftM_round_trip I H.
+    Definition StructuralHyp (_ : Vt.AsLift.LiftInput) (_ : C.Inst) : Prop :=
+      True.
+    Definition structural_hyp_reduce I (_ : Vt.AsReduction.SoundnessHyp I)
+        (_ : Vt.AsReduction.CompletenessHyp I)
+        (_ : Vt.AsLift.RoundTripHyp I) :
+        StructuralHyp (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I) :=
+      Logic.I.
+    Theorem lift_correct : forall x I', Liftable x I' ->
+        StructuralHyp x I' ->
+        Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Proof. intros x I' _ _; exact (liftM_correct x I'). Qed.
+  End AsCarryingLiftMerged.
 End CarryVirtual.
 
 Module NatCarry := CarryVirtual Nat_as_OT Nat_as_OT.
@@ -3413,3 +3567,22 @@ Module LiftabilityPN.
   Qed.
 End LiftabilityPN.
 
+(* The merged lift on (e): merging intersects the root's two edges into
+   its selector at 1 to an empty set, so name 1 is not recognised and the
+   instance is carried.  The root's edge then admits nothing and nothing
+   is provided, so W has no resolution, as the core has none. *)
+Module LiftabilityMerged.
+  Import Examples.
+  Module L := NatCarry.AsCarryingLiftMerged.
+
+  Definition eMJ := L.lift (0, 0) eCore.
+
+  Example e_merged :
+    negb (S.recN (S.mergeCore eCore) 1) &&
+    sameW eMJ (S.carryAll (S.mergeCore eCore)) &&
+    Wt.Source.DependencyRel.mem
+      (o 0 0, (R.Name.Selector (0, 0) 1, Wt.VSet.empty)) (Wt.inst_deps eMJ) &&
+    Wt.ProvidesRel.is_empty (Wt.inst_prov eMJ) &&
+    negb (wOK eMJ [o 0 0; o 2 0] [(o 2 0, (R.Name.Orig 1, o 0 0))]) = true.
+  Proof. reflexivity. Qed.
+End LiftabilityMerged.
