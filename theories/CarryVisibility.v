@@ -2392,6 +2392,215 @@ Module CarryVisibility (N V : UsualOrderedType).
   Definition carryHypb (x : Package.t) (I' : C.Inst) : bool :=
     coherentSb (coreImage (carryAll x I')) (dropRoot x I') &&
     coherentCb (coreImage (carryAll x I')) (dropRoot x I').
+  (* On the test's branch the core instance is a reduction output, and
+     lift_0 is its normal form. *)
+
+  Lemma image_reduce : forall x I', imageb x I' = true ->
+      reduce (Lifting.lift x I') = I'.
+  Proof.
+    intros x [R' D' r] H; unfold imageb in H.
+    cbn [C.inst_real C.inst_deps C.inst_root] in H.
+    apply andb_true_iff in H; destruct H as [H Ht].
+    apply andb_true_iff in H; destruct H as [Hr Hd].
+    apply C.PackageSet.equal_spec in Hr.
+    apply C.DependencyRel.equal_spec in Hd.
+    apply ceqb_iff in Ht.
+    unfold reduce; f_equal;
+      [apply C.PackageSet.ext; exact Hr | apply C.DependencyRel.ext; exact Hd
+      | exact Ht].
+  Qed.
+
+  Lemma image_normal : forall x I', imageb x I' = true ->
+      Lifting.normalForm (Lifting.lift x I') = Lifting.lift x I'.
+  Proof.
+    intros x I' H.
+    pose proof (Lifting.visibility_lift_round_trip (Lifting.lift x I')) as E.
+    change (inst_root (Lifting.lift x I')) with x in E.
+    rewrite (image_reduce _ _ H) in E; symmetry; exact E.
+  Qed.
+
+  Theorem image_correct : forall x I', imageb x I' = true ->
+      Sound (embedW (Lifting.lift x I')) I' /\
+      Complete (embedW (Lifting.lift x I')) I'.
+  Proof.
+    intros x I' H.
+    assert (HK := lift_correct _ _
+                    (structural_hyp_reduce (Lifting.lift x I'))).
+    rewrite lift_round_trip, (image_normal _ _ H), (image_reduce _ _ H)
+      in HK.
+    exact HK.
+  Qed.
+
+  Lemma imageb_reduce : forall I, imageb (inst_root I) (reduce I) = true.
+  Proof.
+    intro I; unfold imageb.
+    rewrite Lifting.visibility_lift_round_trip, reduceReal_normal,
+      reduceDeps_normal.
+    cbn [reduce C.inst_real C.inst_deps C.inst_root].
+    rewrite (proj2 (C.PackageSet.equal_spec _ _) (fun _ => iff_refl _)),
+      (proj2 (C.DependencyRel.equal_spec _ _) (fun _ => iff_refl _)),
+      (proj2 (ceqb_iff _ _) eq_refl).
+    reflexivity.
+  Qed.
+
+  Theorem liftImage_round_trip : forall I,
+      liftImage (inst_root I) (reduce I) = embedW (Lifting.normalForm I).
+  Proof.
+    intro I; unfold liftImage.
+    rewrite imageb_reduce, Lifting.visibility_lift_round_trip; reflexivity.
+  Qed.
+
+  (* The carrying branch. *)
+
+  Lemma res_dropRoot : forall x I' S,
+      C.inst_root I' = embedPkg x x ->
+      C.IsResolution (dropRoot x I') S -> C.IsResolution I' S.
+  Proof.
+    intros x I' S Hr [Hsub HrS Hdc Hvu]; constructor;
+      cbn [dropRoot C.inst_real C.inst_root C.inst_deps] in *;
+      [exact Hsub | exact HrS | | exact Hvu].
+    intros p Hp o ws Hd.
+    destruct (rootMeets x o ws) eqn:E.
+    - unfold rootMeets in E; apply andb_true_iff in E.
+      destruct E as [Eo Ew]; apply neqb_iff in Eo; subst o.
+      exists (snd x); split; [apply C.VSet.mem_spec; exact Ew |].
+      rewrite Hr in HrS; exact HrS.
+    - apply (Hdc p Hp o ws); apply C.DependencyRel.filter_spec'.
+      split; [exact Hd | cbn beta iota; rewrite E; reflexivity].
+  Qed.
+
+  Lemma res_to_dropRoot : forall x I' S,
+      C.IsResolution I' S -> C.IsResolution (dropRoot x I') S.
+  Proof.
+    intros x I' S [Hsub HrS Hdc Hvu]; constructor;
+      cbn [dropRoot C.inst_real C.inst_root C.inst_deps];
+      [exact Hsub | exact HrS | | exact Hvu].
+    intros p Hp o ws Hd; apply C.DependencyRel.filter_spec' in Hd.
+    exact (Hdc p Hp o ws (proj1 Hd)).
+  Qed.
+
+  (* lift_correct's proof, for any original part. *)
+  Theorem liftW_correct : forall I0 I'' I',
+      C.inst_real I'' = C.inst_real I' ->
+      Coherent (coreImage (liftW I0 I'')) I' ->
+      Sound (liftW I0 I'') I' /\ Complete (liftW I0 I'') I'.
+  Proof.
+    intros I0 I'' I' Er [HS HC]; pose proof (shape_liftW I0 I'') as Sh.
+    split.
+    - intros S pi Hres.
+      exact (transfer_sound _ _ _ HS (carry_sound _ Sh _ _ Hres)).
+    - intros S' Hres.
+      assert (H0 := transfer_complete _ _ _ HC Hres).
+      assert (Hw := carry_complete _ Sh _ H0).
+      rewrite (decodeW_cut _ _ (C.inst_real (coreImage (liftW I0 I''))))
+        in Hw; [exact Hw | |].
+      + intros y Hy; cbn [coreImage C.inst_real].
+        apply C.PackageSet.union_spec; left; exact Hy.
+      + intros y Hy E; cbn [coreImage C.inst_real].
+        apply C.PackageSet.union_spec; right.
+        unfold recogName in E; rewrite unembed_liftW in E.
+        apply mem_carriedRealC; split.
+        * apply mem_liftW_real; right; split; [| exact E].
+          rewrite Er; destruct Hres as [Hsub _ _ _]; exact (Hsub _ Hy).
+        * rewrite rootOf_liftW.
+          destruct (isOrig (inst_root I0) (fst y)) eqn:Eo; [| reflexivity].
+          rewrite (recogI_orig _ _ Eo) in E; discriminate E.
+  Qed.
+
+  Theorem carry_correct : forall x I',
+      Coherent (coreImage (carryAll x I')) (dropRoot x I') ->
+      Sound (carryAll x I') I' /\ Complete (carryAll x I') I'.
+  Proof.
+    intros x I' H.
+    assert (Hr : C.inst_root I' = embedPkg x x)
+      by (destruct H as [[E _] _]; exact E).
+    destruct (liftW_correct (rootOnly x) (guard x I') (dropRoot x I')
+                eq_refl H) as [Hs Hc].
+    split.
+    - intros S pi Hres; exact (res_dropRoot _ _ _ Hr (Hs _ _ Hres)).
+    - intros S' Hres; exact (Hc _ (res_to_dropRoot x _ _ Hres)).
+  Qed.
+
+  (* The restriction: the core instance passes the image test, or agrees
+     with the carried lift's core image, up to the edges the root
+     meets. *)
+  Definition StructuralHypImage (x : Package.t) (I' : C.Inst) : Prop :=
+    imageb x I' = true \/
+    Coherent (coreImage (carryAll x I')) (dropRoot x I').
+
+  Theorem liftImage_correct : forall x I', StructuralHypImage x I' ->
+      Sound (liftImage x I') I' /\ Complete (liftImage x I') I'.
+  Proof.
+    intros x I' H; unfold liftImage.
+    destruct (imageb x I') eqn:E; [exact (image_correct _ _ E) |].
+    destruct H as [H | H]; [congruence | exact (carry_correct _ _ H)].
+  Qed.
+
+  Theorem structural_hyp_image_reduce : forall I,
+      StructuralHypImage (inst_root I) (reduce I).
+  Proof. intro I; left; apply imageb_reduce. Qed.
+
+  Lemma carryHypb_spec : forall x I', carryHypb x I' = true ->
+      Coherent (coreImage (carryAll x I')) (dropRoot x I').
+  Proof.
+    intros x I' H; unfold carryHypb in H; apply andb_true_iff in H.
+    split; [apply coherentSb_spec | apply coherentCb_spec]; apply H.
+  Qed.
+
+  Module AsCarryingLiftImage <: IsCarryingLift.
+    Definition lift := liftImage.
+    Definition lift_round_trip I (_ : AsLift.RoundTripHyp I) :
+        lift (AsLift.liftInput I) (AsReduction.reduce I) =
+        embedW (AsLift.normalForm I) := liftImage_round_trip I.
+    Definition StructuralHyp := StructuralHypImage.
+    Definition structural_hyp_reduce I (_ : AsReduction.SoundnessHyp I)
+        (_ : AsReduction.CompletenessHyp I) (_ : AsLift.RoundTripHyp I) :
+        StructuralHyp (AsLift.liftInput I) (AsReduction.reduce I) :=
+      structural_hyp_image_reduce I.
+    Definition lift_correct x I' (_ : Liftable x I') (H : StructuralHyp x I')
+        : Sound (lift x I') I' /\ Complete (lift x I') I' :=
+      liftImage_correct x I' H.
+  End AsCarryingLiftImage.
+
+  (* Why carrying cannot stand in for recognition: when the root is the
+     only original package, no encoding has an Occurrence at the root's
+     origin but the root. *)
+  Lemma rootOnly_occurrence : forall J x S pi n v, rootOf J = x ->
+      (forall c0, W.PackageSet.In (embedPkg x c0) (W.inst_real J) ->
+         c0 = x) ->
+      W.IsResolution J S pi ->
+      C.PackageSet.In (Name.Occurrence n x, v) (encodeW J S pi) ->
+      (n, v) = x.
+  Proof.
+    intros J x S pi n v <- Hx [[Hsub _ _ _ _ Hps] _] H.
+    unfold encodeW in H; apply C.PackageSet.union_spec in H.
+    destruct H as [H | H].
+    - assert (He : forall c0 p0,
+                 ParentRel.In (c0, p0) (origPi (rootOf J) pi) ->
+                 c0 = rootOf J).
+      { intros c0 p0 Hc; apply mem_origPi, Hps in Hc.
+        exact (Hx _ (Hsub _ (proj1 Hc))). }
+      apply mem_coreResolution in H.
+      inversion H as [n' v' q HS Hq Ho Hins | |]; subst.
+      clear - Hins He; revert Hins; generalize (n, v); intros y Hy.
+      induction Hy as [| n' v' Hc | q n' v' _ _ Hc _];
+        [reflexivity | exact (He _ _ Hc) | exact (He _ _ Hc)].
+    - apply mem_carriedEnc in H; destruct H as [_ [E _]].
+      cbn [fst isOrig] in E; rewrite PackageEqb.eqb_refl in E.
+      discriminate E.
+  Qed.
+
+  Lemma carryAll_rootOnly : forall x I' c0,
+      W.PackageSet.In (embedPkg x c0) (W.inst_real (carryAll x I')) ->
+      c0 = x.
+  Proof.
+    intros x I' c0 Hc; apply mem_liftW_real in Hc.
+    destruct Hc as [(p0 & Hp0 & E) | [_ E]].
+    - apply embedPkg_inj in E; subst p0.
+      apply PackageSet.singleton_spec in Hp0; exact Hp0.
+    - rewrite (recogI_orig (rootOnly x) _ (isOrig_embed x c0)) in E.
+      discriminate E.
+  Qed.
 End CarryVisibility.
 
 Module NatCarryVis := CarryVisibility Nat_as_OT Nat_as_OT.
@@ -3137,3 +3346,170 @@ Module ImageExamples.
       (C.PackageSet.ofList [occ 0 r0 0; (xN, 1)]) = true.
   Proof. vm_compute; reflexivity. Qed.
 End ImageExamples.
+
+(* The image test with carrying as its fallback is not correct on every
+   liftable core instance: kCore, px and py are liftable, fail the test,
+   and the carried lift has no resolution on them, though each has a core
+   resolution. *)
+Module ImageRefuted.
+  Import Examples Pair ImageExamples.
+
+  Lemma w_step : forall J Sw pi p y l, W.IsResolution J Sw pi ->
+      W.PackageSet.In p Sw -> hasW J p y l = true ->
+      exists u, List.In u l /\ W.PackageSet.In (y, u) Sw.
+  Proof.
+    intros J Sw pi p y l [[_ _ Hpc _ _ _] _] Hp Hm.
+    apply W.Source.DependencyRel.mem_spec in Hm.
+    destruct (Hpc _ Hp _ _ Hm) as [u [Hu [HuS _]]].
+    exists u; split; [apply W.VSet.mem_ofList; exact Hu | exact HuS].
+  Qed.
+
+  Lemma w_root : forall J Sw pi, W.IsResolution J Sw pi ->
+      W.PackageSet.In (W.inst_root J) Sw.
+  Proof. intros J Sw pi [[_ Hr _ _ _ _] _]; exact Hr. Qed.
+
+  Lemma k_no_w : forall Sw pi, ~ W.IsResolution (S.carryAll r0 kCore) Sw pi.
+  Proof.
+    intros Sw pi H.
+    assert (H0 : W.PackageSet.In (occ 0 r0 0) Sw) by exact (w_root _ _ _ H).
+    destruct (w_step _ _ _ _ _ _ H H0 k_root) as [u [Hu Hx]].
+    destruct Hu as [<- | []].
+    destruct (w_step _ _ _ _ _ _ H Hx k_stop) as [w [[] _]].
+  Qed.
+
+  Lemma p_no_w : forall I', hasW (S.carryAll r0 I') (occ 0 r0 0)
+      (R.Name.Intermediate 0 0 1 r0) [0; 1] = true ->
+      hasW (S.carryAll r0 I') (itm 0 0 1 r0 0) (S.stopName r0) [] = true ->
+      hasW (S.carryAll r0 I') (itm 0 0 1 r0 1) (S.stopName r0) [] = true ->
+      forall Sw pi, ~ W.IsResolution (S.carryAll r0 I') Sw pi.
+  Proof.
+    intros I' Hr H0 H1 Sw pi H.
+    assert (Hs : W.PackageSet.In (occ 0 r0 0) Sw) by exact (w_root _ _ _ H).
+    destruct (w_step _ _ _ _ _ _ H Hs Hr) as [u [Hu Hx]].
+    destruct Hu as [<- | [<- | []]];
+      [destruct (w_step _ _ _ _ _ _ H Hx H0) as [w [[] _]]
+      | destruct (w_step _ _ _ _ _ _ H Hx H1) as [w [[] _]]].
+  Qed.
+
+  Theorem k_liftable : S.Liftable r0 kCore.
+  Proof.
+    exists (S.lift r0 kCore); split; [reflexivity |].
+    exact (S.lift_correct _ _ (S.hypb_spec _ _ k_hypb)).
+  Qed.
+
+  Theorem k_incomplete : ~ S.Complete (S.liftImage r0 kCore) kCore.
+  Proof.
+    unfold S.liftImage; rewrite k_image; intro Hc.
+    exact (k_no_w _ _ (Hc _ (coreOK_spec _ _ k_core))).
+  Qed.
+
+  Theorem px_incomplete : ~ S.Complete (S.liftImage r0 px) px.
+  Proof.
+    unfold S.liftImage; rewrite px_image; intro Hc.
+    exact (p_no_w _ px_root px_stop0 px_stop1 _ _
+             (Hc _ (coreOK_spec _ _ px_core))).
+  Qed.
+
+  Theorem py_incomplete : ~ S.Complete (S.liftImage r0 py) py.
+  Proof.
+    unfold S.liftImage; rewrite py_image; intro Hc.
+    exact (p_no_w _ py_root py_stop0 py_stop1 _ _
+             (Hc _ (coreOK_spec _ _ py_core))).
+  Qed.
+
+  (* So StructuralHyp cannot be True for this lift. *)
+  Theorem image_not_true : ~ (forall x I', S.Liftable x I' ->
+      S.Sound (S.liftImage x I') I' /\ S.Complete (S.liftImage x I') I').
+  Proof. intro H; exact (k_incomplete (proj2 (H _ _ k_liftable))). Qed.
+
+  (* gCore is not liftable, and the carried lift is not complete for it
+     either: the two agree. *)
+  Lemma g_no_w : forall Sw pi, ~ W.IsResolution (S.carryAll r0 gCore) Sw pi.
+  Proof.
+    intros Sw pi H.
+    assert (H0 : W.PackageSet.In (occ 0 r0 0) Sw) by exact (w_root _ _ _ H).
+    destruct (w_step _ _ _ _ _ _ H H0 g_root) as [u [Hu Hx]].
+    destruct Hu as [<- | []].
+    destruct (w_step _ _ _ _ _ _ H Hx g_stop) as [w [[] _]].
+  Qed.
+
+  Theorem g_incomplete : ~ S.Complete (S.liftImage r0 gCore) gCore.
+  Proof.
+    unfold S.liftImage; rewrite g_image; intro Hc.
+    exact (g_no_w _ _ (Hc _ (coreOK_spec _ _ g_core))).
+  Qed.
+
+  Lemma root_only_bad : forall J I' l, S.rootOf J = r0 ->
+      (forall c0, W.PackageSet.In (S.embedPkg r0 c0) (W.inst_real J) ->
+         c0 = r0) ->
+      C.inst_root I' = occ 0 r0 0 ->
+      C.DependencyRel.mem (occ 0 r0 0, (R.Name.Intermediate 0 0 1 r0,
+                                        R.embedVS (vsl l)))
+        (C.inst_deps I') = true ->
+      (forall u, List.In u l ->
+         C.DependencyRel.mem (itm 0 0 1 r0 u, (R.Name.Occurrence 1 r0,
+                                               C.VSet.singleton u))
+           (C.inst_deps I') = true) ->
+      forall Sl, C.IsResolution I' Sl -> ~ (S.Sound J I' /\ S.Complete J I').
+  Proof.
+    intros J I' l Hr Ho Hroot Hd0 Hd1 Sl Hx [Hs Hc].
+    assert (HE := Hs _ _ (Hc _ Hx)).
+    assert (H0 := C.res_root_mem _ _ HE); rewrite Hroot in H0.
+    destruct (step _ _ _ _ _ HE H0 Hd0) as [u [Hu H1]].
+    apply in_emb in Hu.
+    destruct (step _ _ _ _ _ HE H1 (Hd1 u Hu)) as [w [Hw H2]].
+    apply in_single in Hw; subst w.
+    assert (E := S.rootOnly_occurrence _ _ _ _ 1 u Hr Ho (Hc _ Hx) H2).
+    cbv [r0] in E; injection E as E _; discriminate E.
+  Qed.
+
+  (* Whatever it does with edges, an instance of W whose only original
+     package is the root is wrong on kCore, px and py: each has a
+     resolution, and every resolution has an Occurrence of 1 at the
+     root's origin. *)
+  Theorem k_root_only : forall J, S.rootOf J = r0 ->
+      (forall c0, W.PackageSet.In (S.embedPkg r0 c0) (W.inst_real J) ->
+         c0 = r0) ->
+      ~ (S.Sound J kCore /\ S.Complete J kCore).
+  Proof.
+    intros J Hr Ho.
+    refine (root_only_bad J kCore [0] Hr Ho eq_refl
+              ltac:(vm_compute; reflexivity) _ _ (coreOK_spec _ _ k_core)).
+    intros u [<- | []]; vm_compute; reflexivity.
+  Qed.
+
+  Theorem px_root_only : forall J, S.rootOf J = r0 ->
+      (forall c0, W.PackageSet.In (S.embedPkg r0 c0) (W.inst_real J) ->
+         c0 = r0) ->
+      ~ (S.Sound J px /\ S.Complete J px).
+  Proof.
+    intros J Hr Ho.
+    refine (root_only_bad J px [0; 1] Hr Ho eq_refl
+              ltac:(vm_compute; reflexivity) _ _ (coreOK_spec _ _ px_core)).
+    intros u [<- | [<- | []]]; vm_compute; reflexivity.
+  Qed.
+
+  Theorem py_root_only : forall J, S.rootOf J = r0 ->
+      (forall c0, W.PackageSet.In (S.embedPkg r0 c0) (W.inst_real J) ->
+         c0 = r0) ->
+      ~ (S.Sound J py /\ S.Complete J py).
+  Proof.
+    intros J Hr Ho.
+    refine (root_only_bad J py [0; 1] Hr Ho eq_refl
+              ltac:(vm_compute; reflexivity) _ _ (coreOK_spec _ _ py_core)).
+    intros u [<- | [<- | []]]; vm_compute; reflexivity.
+  Qed.
+
+  Theorem i12_image_correct :
+    S.Sound (S.liftImage r0 i12) i12 /\ S.Complete (S.liftImage r0 i12) i12.
+  Proof.
+    apply S.liftImage_correct; right; apply S.carryHypb_spec; exact i12_carry.
+  Qed.
+
+  Theorem o_image_correct :
+    S.Sound (S.liftImage r0 (nCore 0)) (nCore 0) /\
+    S.Complete (S.liftImage r0 (nCore 0)) (nCore 0).
+  Proof.
+    apply S.liftImage_correct; right; apply S.carryHypb_spec; exact o_carry.
+  Qed.
+End ImageRefuted.
