@@ -95,7 +95,7 @@ Module StructuralCarryConflictClass (N V : UsualOrderedType).
     | _ => None
     end.
 
-  Definition lift (_ : CC.Package.t) (I' : C.Inst) : W.Inst :=
+  Definition lift (_ : CarryInput) (I' : C.Inst) : W.Inst :=
     W.MkInst (SOd'.filterMap (keepBy (recog I')) (C.inst_real I'))
       (SOdw.filterMap (carryDep I') (C.inst_deps I'))
       (SOdc.filterMap (member I') (C.inst_deps I'))
@@ -537,8 +537,8 @@ Module StructuralCarryConflictClass (N V : UsualOrderedType).
       injection E as <-; reflexivity.
   Qed.
 
-  (* Neither x nor Liftable is used: the lift is sound and complete on
-     every core instance. *)
+  (* Liftable is not used: the lift is sound and complete on every core
+     instance. *)
   Theorem lift_correct_all : forall x I',
       Sound (lift x I') I' /\ Complete (lift x I') I'.
   Proof. intros; split; [apply lift_sound | apply lift_complete]. Qed.
@@ -581,10 +581,10 @@ Module StructuralCarryConflictClass (N V : UsualOrderedType).
   Qed.
 
   Theorem lift_round_trip : forall I,
-      lift (CC.inst_root I) (reduce I) = embedW I.
+      lift tt (reduce I) = embedW I.
   Proof.
     intro I; unfold embedW.
-    assert (Hr : W.inst_real (lift (CC.inst_root I) (reduce I)) =
+    assert (Hr : W.inst_real (lift tt (reduce I)) =
                  SOp.map embedPkgW (CC.inst_real I)).
     { apply W.PackageSet.ext; intro p; rewrite mem_liftReal, SOp.mem_map.
       change (C.inst_real (reduce I)) with (reduceReal I); split.
@@ -599,7 +599,7 @@ Module StructuralCarryConflictClass (N V : UsualOrderedType).
         + rewrite toCore_embedPkgW; apply mem_reduceReal; left.
           exists q; auto.
         + intros k n E; destruct q; discriminate E. }
-    assert (Hd : W.inst_deps (lift (CC.inst_root I) (reduce I)) =
+    assert (Hd : W.inst_deps (lift tt (reduce I)) =
                  SOd.map (fun '(p, (n, vs)) =>
                             (embedPkgW p, (inl n, SOv.map inl vs)))
                    (CC.inst_deps I)).
@@ -620,7 +620,7 @@ Module StructuralCarryConflictClass (N V : UsualOrderedType).
           [| symmetry; apply fromVS_embedVS].
         rewrite toCore_embedPkgW; apply mem_reduceDeps; left.
         exists q, n, vs; auto. }
-    assert (Hc : W.inst_cls (lift (CC.inst_root I) (reduce I)) =
+    assert (Hc : W.inst_cls (lift tt (reduce I)) =
                  SOc.map (fun '(p, k) => (embedPkgW p, inl k))
                    (CC.inst_cls I)).
     { apply W.ConflictClassRel.ext; intros [p c].
@@ -636,10 +636,10 @@ Module StructuralCarryConflictClass (N V : UsualOrderedType).
         split; [reflexivity | split; [reflexivity |]].
         split; [apply mem_reduceDeps; right; exists n, v, k; auto |].
         exact (recog_reduce I n v k Hc). }
-    destruct (lift (CC.inst_root I) (reduce I)) as [R0 D0 O0 r0] eqn:EL.
+    destruct (lift tt (reduce I)) as [R0 D0 O0 r0] eqn:EL.
     cbn [W.inst_real W.inst_deps W.inst_cls] in Hr, Hd, Hc.
     subst R0 D0 O0; f_equal.
-    assert (Er : W.inst_root (lift (CC.inst_root I) (reduce I)) = r0)
+    assert (Er : W.inst_root (lift tt (reduce I)) = r0)
       by (rewrite EL; reflexivity).
     rewrite <- Er; cbn [lift W.inst_root reduce C.inst_root].
     apply fromCore_embedPkg.
@@ -651,25 +651,24 @@ Module StructuralCarryConflictClass (N V : UsualOrderedType).
     intro I; rewrite <- lift_round_trip; apply lift_correct_all.
   Qed.
 
-  (* Liftable holds whenever the core root is the input's root, embedded:
-     the lift itself is the witness. *)
-  Theorem liftable_root : forall x I',
-      C.inst_root I' = embedPkg x -> Liftable x I'.
-  Proof.
-    intros x I' Er; exists (lift x I'); split; [| apply lift_correct_all].
-    cbn [lift W.inst_root]; rewrite Er; apply fromCore_embedPkg.
-  Qed.
+  (* Every core instance is liftable: the lift itself is the witness. *)
+  Theorem liftable_all : forall I', Liftable I'.
+  Proof. intro I'; exists (lift tt I'); apply lift_correct_all. Qed.
 
   Module AsCarryingLift <: S.IsCarryingLift.
     Definition lift := lift.
-    Definition lift_round_trip := lift_round_trip.
-    Definition StructuralHyp (_ : CC.Package.t) (_ : C.Inst) : Prop := True.
-    Definition structural_hyp_reduce (I0 : CC.Inst) :
-        StructuralHyp (CC.inst_root I0) (reduce I0) := Logic.I.
-    Theorem lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
-    Proof. intros x I' _ _; apply lift_correct_all. Qed.
+    Definition lift_round_trip I (_ : CC.AsLift.RoundTripHyp I) :
+        lift (carryInput I) (CC.AsReduction.reduce I) =
+        embedW (CC.AsLift.normalForm I) := lift_round_trip I.
+    Definition StructuralHyp (_ : CarryInput) (_ : C.Inst) : Prop := True.
+    Definition structural_hyp_reduce I (_ : CC.AsReduction.SoundnessHyp I)
+        (_ : CC.AsReduction.CompletenessHyp I)
+        (_ : CC.AsLift.RoundTripHyp I) :
+        StructuralHyp (carryInput I) (CC.AsReduction.reduce I) := Logic.I.
+    Theorem lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
+    Proof. intros c I' _ _; apply lift_correct_all. Qed.
   End AsCarryingLift.
 End StructuralCarryConflictClass.
 
@@ -770,7 +769,7 @@ Module Examples.
     mkCC [(1, 10); (1, 11); (2, 20)] [] [((1, 10), 0); ((1, 11), 0);
                                         ((2, 20), 0)] (1, 10).
   Definition ccA := R.reduce clsI.
-  Definition liftA := L.lift (1, 10) ccA.
+  Definition liftA := L.lift tt ccA.
   Example ccA_lift : sameW liftA (S.embedW clsI) = true.
   Proof. reflexivity. Qed.
   Example ccA_lift_explicit : sameW liftA
@@ -797,7 +796,7 @@ Module Examples.
      {(1,10), (2,20)}. *)
   Definition ccB := mkCore [o 1 10; o 2 20]
     [(o 1 10, (R.Name.Orig 2, cvs [R.Version.Orig 20]))] (o 1 10).
-  Definition liftB := L.lift (1, 10) ccB.
+  Definition liftB := L.lift tt ccB.
   Example ccB_lift : sameW liftB
     (mkW [wo 1 10; wo 2 20] [(wo 1 10, (inl 2, wvs [inl 20]))] []
        (wo 1 10)) = true.
@@ -816,7 +815,7 @@ Module Examples.
      version.  Neither side has a resolution. *)
   Definition ccC := mkCore [o 1 10; kp 0 1]
     [(o 1 10, (R.Name.Class 0, C.VSet.empty))] (o 1 10).
-  Definition liftC := L.lift (1, 10) ccC.
+  Definition liftC := L.lift tt ccC.
   Example ccC_lift : sameW liftC
     (mkW [wo 1 10; wk 0 1] [(wo 1 10, (inr 0, W.VSet.empty))] []
        (wo 1 10)) = true.
@@ -838,7 +837,7 @@ Module Examples.
     [(o 1 1, (R.Name.Class 0, cvs [R.Version.Name 2; R.Version.Name 3]));
      (o 2 1, (R.Name.Class 0, cvs [R.Version.Name 2]));
      (o 3 1, (R.Name.Class 0, cvs [R.Version.Name 3]))] (o 1 1).
-  Definition liftD := L.lift (1, 1) ccD.
+  Definition liftD := L.lift tt ccD.
   Example ccD_lift : sameW liftD
     (mkW [wo 1 1; wo 2 1; wo 3 1; wk 0 2; wk 0 3]
        [(wo 1 1, (inr 0, wvs [inr 2; inr 3]));
@@ -868,7 +867,7 @@ Module Examples.
   Definition ccH := mkCore [o 1 1; kp 0 2; o 2 1]
     [(o 1 1, (R.Name.Class 0, cvs [R.Version.Name 2]));
      (kp 0 2, (R.Name.Orig 2, cvs [R.Version.Orig 1]))] (o 1 1).
-  Definition liftH := L.lift (1, 1) ccH.
+  Definition liftH := L.lift tt ccH.
   Example ccH_lift : sameW liftH
     (mkW [wo 1 1; wk 0 2; wo 2 1]
        [(wo 1 1, (inr 0, wvs [inr 2])); (wk 0 2, (inl 2, wvs [inl 1]))]
@@ -911,8 +910,8 @@ Module Examples.
      (wo 2 1, (inr 0, wvs [inr 2])); (wo 3 1, (inr 0, wvs [inr 3]));
      (wk 0 2, (inl 2, wvs [inl 1])); (wk 0 3, (inl 3, wvs [inl 1]));
      (wo dead 1, (inl 4, wvs [inl 1]))].
-  Definition liftP2 := L.lift (1, 1) p2.
-  Definition liftP3 := L.lift (1, 1) p3.
+  Definition liftP2 := L.lift tt p2.
+  Definition liftP3 := L.lift tt p3.
   Example p2_lift : sameW liftP2
     (mkW [wo 1 1; wo 2 1; wo 3 1; wk 0 2; wk 0 3] (wpEdges 3) [] (wo 1 1))
     = true.
@@ -955,7 +954,7 @@ Module Examples.
      (o 2 20, (R.Name.Class 0, cvs [R.Version.Name 2]));
      (o 1 10, (R.Name.Class 1, cvs [R.Version.Name 2]));
      (kp 1 2, (R.Name.Orig 3, cvs [R.Version.Orig 30]))] (o 1 10).
-  Definition liftM := L.lift (1, 10) ccM.
+  Definition liftM := L.lift tt ccM.
   Example ccM_lift : sameW liftM
     (mkW [wo 1 10; wo 2 20; wk 1 2; wo 3 30]
        [(wo 1 10, (inr 1, wvs [inr 2])); (wk 1 2, (inl 3, wvs [inl 30]))]
@@ -978,12 +977,12 @@ Module Examples.
   Proof. reflexivity. Qed.
 
   (* (d), (h), p2 and p3 are liftable here, with the lift as witness. *)
-  Theorem ccD_liftable : S.Liftable (1, 1) ccD.
-  Proof. apply L.liftable_root; reflexivity. Qed.
-  Theorem ccH_liftable : S.Liftable (1, 1) ccH.
-  Proof. apply L.liftable_root; reflexivity. Qed.
-  Theorem p2_liftable : S.Liftable (1, 1) p2.
-  Proof. apply L.liftable_root; reflexivity. Qed.
-  Theorem p3_liftable : S.Liftable (1, 1) p3.
-  Proof. apply L.liftable_root; reflexivity. Qed.
+  Theorem ccD_liftable : S.Liftable ccD.
+  Proof. exact (L.liftable_all ccD). Qed.
+  Theorem ccH_liftable : S.Liftable ccH.
+  Proof. exact (L.liftable_all ccH). Qed.
+  Theorem p2_liftable : S.Liftable p2.
+  Proof. exact (L.liftable_all p2). Qed.
+  Theorem p3_liftable : S.Liftable p3.
+  Proof. exact (L.liftable_all p3). Qed.
 End Examples.

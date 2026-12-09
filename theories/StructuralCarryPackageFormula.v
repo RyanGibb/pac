@@ -178,7 +178,7 @@ Module StructuralCarryPackageFormula (N V : UsualOrderedType).
   Definition placeholderDeps (I' : C.Inst) : W.DependencyRel.t :=
     SOpw.map (fun y => (y, W.FAtom (fst y) W.VSet.empty)) (placeholders I').
 
-  Definition lift (_ : PF.Package.t) (I' : C.Inst) : W.Inst :=
+  Definition lift (_ : CarryInput) (I' : C.Inst) : W.Inst :=
     W.MkInst
       (W.PackageSet.union (realBase I')
          (W.PackageSet.union (keptBots I') (placeholders I')))
@@ -703,7 +703,7 @@ Module StructuralCarryPackageFormula (N V : UsualOrderedType).
 
   (* A package an encoding gives rise to has, in that encoding, the edges
      the reduction gives its alternative. *)
-  Lemma own_encode : forall Vq (x : PF.Package.t) q psi chis i chi h,
+  Lemma own_encode : forall Vq q psi chis i chi h,
       C.PackageSet.In (Name.Disjunct chis, Version.Idx i) (arisingPkgs q psi) ->
       nth_error chis i = Some chi ->
       (Name.Disjunct chis, Version.Idx i) <> q ->
@@ -712,38 +712,11 @@ Module StructuralCarryPackageFormula (N V : UsualOrderedType).
        C.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), h)
          (encode Vq (Name.Disjunct chis, Version.Idx i) chi)).
   Proof.
-    intros Vq x q psi chis i chi h Ha Hc Hq.
-    set (y := (Name.Disjunct chis, Version.Idx i)).
-    assert (Hx : y <> embedPkg x) by (destruct x; discriminate).
-    assert (E := Locality.dependees_disjunctBy Vq
-                   (PF.DependencyRel.singleton (x, psi)) chis (Version.Idx i)).
-    cbn [Locality.disjAlt] in E; rewrite Hc in E.
-    assert (Hr : forall d, C.DependencyRel.In d
-                   (reduceDepsBy Vq (PF.DependencyRel.singleton (x, psi))) <->
-                 C.DependencyRel.In d (encode Vq (embedPkg x) psi)).
-    { intro d; rewrite mem_reduceDepsBy; split.
-      - intros [p [psi' [Hd Hd']]]; apply PF.DependencyRel.singleton_spec in Hd.
-        injection Hd as -> ->; exact Hd'.
-      - intro Hd; exists x, psi; split; [| exact Hd].
-        apply PF.DependencyRel.singleton_spec; reflexivity. }
-    assert (Hpre : exists p psi',
-        PF.DependencyRel.In (p, psi') (PF.DependencyRel.singleton (x, psi)) /\
-        C.PackageSet.In (Name.Disjunct chis, Version.Idx i)
-          (arisingPkgs (embedPkg p) psi')).
-    { exists x, psi; split; [apply PF.DependencyRel.singleton_spec;
-          reflexivity |].
-      rewrite <- (proj1 (arising_indep psi q (embedPkg x))); exact Ha. }
-    specialize (E Hpre); fold y in E.
-    split; intro H.
-    - assert (H1 : C.DependencyRel.In (y, h) (encode Vq (embedPkg x) psi))
-        by exact (proj1 (encode_top_indep Vq psi) q _ y h Hq Hx H).
-      apply Hr, C.mem_dependees in H1.
-      apply C.mem_dependees.
-      exact (eq_ind _ (fun t => C.DependeeSet.In h t) H1 _ E).
-    - apply C.mem_dependees in H.
-      assert (H1 := eq_ind _ (fun t => C.DependeeSet.In h t) H _ (eq_sym E)).
-      cbv beta in H1; apply C.mem_dependees, Hr in H1.
-      exact (proj1 (encode_top_indep Vq psi) _ q y h Hx Hq H1).
+    intros Vq q psi chis i chi h Ha Hc Hq; split; intro H.
+    - destruct (proj1 (Locality.encode_alt_aux Vq psi) _ _ _ _ H)
+        as [E | [chi' [Hc' Hin]]]; [congruence |].
+      rewrite Hc in Hc'; injection Hc' as <-; exact Hin.
+    - exact (proj1 (Locality.arisingPkgs_alt_aux Vq psi) _ _ _ _ _ Ha Hc H).
   Qed.
 
   Lemma sat_read : forall S u,
@@ -1281,14 +1254,14 @@ Module StructuralCarryPackageFormula (N V : UsualOrderedType).
   Qed.
 
   (* A recognised label's encoding, from an edge into it, is in I'. *)
-  Lemma label_edges : forall (x : PF.Package.t) I' p chis u ws,
+  Lemma label_edges : forall I' p chis u ws,
       GoodP I' chis u -> dropped I' p = false ->
       C.DependencyRel.In (p, (Name.Disjunct chis, ws)) (C.inst_deps I') ->
       forall d, C.DependencyRel.In d
                   (encode (liftVq (C.inst_real I')) p u) ->
         C.DependencyRel.In d (C.inst_deps I').
   Proof.
-    intros x I' p chis u ws Hg Hp Hd [s h] He.
+    intros I' p chis u ws Hg Hp Hd [s h] He.
     pose proof Hg as (Hu & [a [b Eu]] & Hs & Hall & Hed & _ & _).
     set (Vq := liftVq (C.inst_real I')) in *.
     assert (Htop : C.PackageSet.In (Name.Disjunct chis, Version.Idx 0)
@@ -1318,7 +1291,7 @@ Module StructuralCarryPackageFormula (N V : UsualOrderedType).
     - assert (Ha' := Ha); rewrite <- arisingOf_eq in Ha'.
       destruct (Hall s Ha') as (_ & (chis' & i & chi & Es & Hc & Hown) & _).
       subst s; apply Hown.
-      apply (own_encode Vq x p u chis' i chi h Ha Hc).
+      apply (own_encode Vq p u chis' i chi h Ha Hc).
       + intro E; rewrite <- E in Hp.
         destruct (Hall _ Ha') as (_ & _ & E'); congruence.
       + exact He.
@@ -1414,7 +1387,7 @@ Module StructuralCarryPackageFormula (N V : UsualOrderedType).
              refine (encode_satisfies _ _ _ S' _ HS''
                        (agreesOn_resolution S') (liftVq (C.inst_real I'))
                        p u _ HpS).
-             intros d Hd'; exact (label_edges x I' p chis u ws Hg Hnd Hd d Hd').
+             intros d Hd'; exact (label_edges I' p chis u ws Hg Hnd Hd d Hd').
           -- destruct (dn_good _ _ Edn) as [u' Hg].
              assert (Hu' := proj1 Hg); rewrite Hu in Hu'; discriminate Hu'.
           -- cbn [W.Satisfies]; exists w; split; [apply mem_toWVS; exact Hw |].
@@ -2121,34 +2094,27 @@ Module StructuralCarryPackageFormula (N V : UsualOrderedType).
       Sound (lift x I') I' /\ Complete (lift x I') I'.
   Proof. intros x I'; split; [apply lift_sound | apply lift_complete]. Qed.
 
-  (* With the root taken from the core instance, every core instance whose
-     root is an original package is liftable, by the lift itself. *)
-  Theorem liftable_root : forall x I',
-      C.inst_root I' = embedPkgW x -> Liftable x I'.
-  Proof.
-    intros x I' E; exists (lift x I'); split; [exact E |].
-    exact (lift_correct_all x I').
-  Qed.
+  (* Every core instance is liftable: the lift itself is the witness. *)
+  Theorem liftable_all : forall I', Liftable I'.
+  Proof. intro I'; exists (lift tt I'); exact (lift_correct_all tt I'). Qed.
 
   Module AsCarryingLift <: S.IsCarryingLift.
     Definition lift := lift.
     Definition lift_round_trip I (_ : PF.AsLift.RoundTripHyp I) :
-        lift (PF.AsLift.liftInput I) (PF.AsReduction.reduce I) =
-        embedW (PF.AsLift.normalForm I) :=
-      lift_round_trip (PF.AsLift.liftInput I) I.
+        lift (carryInput I) (PF.AsReduction.reduce I) =
+        embedW (PF.AsLift.normalForm I) := lift_round_trip (carryInput I) I.
 
-    Definition StructuralHyp (_ : PF.AsLift.LiftInput) (_ : C.Inst) : Prop :=
-      True.
+    Definition StructuralHyp (_ : CarryInput) (_ : C.Inst) : Prop := True.
     Definition structural_hyp_reduce I (_ : PF.AsReduction.SoundnessHyp I)
         (_ : PF.AsReduction.CompletenessHyp I)
         (_ : PF.AsLift.RoundTripHyp I) :
-        StructuralHyp (PF.AsLift.liftInput I) (PF.AsReduction.reduce I) :=
+        StructuralHyp (carryInput I) (PF.AsReduction.reduce I) :=
       Logic.I.
 
-    Theorem lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
-    Proof. intros x I' _ _; exact (lift_correct_all x I'). Qed.
+    Theorem lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
+    Proof. intros c I' _ _; exact (lift_correct_all c I'). Qed.
   End AsCarryingLift.
 End StructuralCarryPackageFormula.
 
@@ -2237,7 +2203,7 @@ Module Examples.
   Definition pfA := R.reduce pfI.
   Definition dA := [at1 2; at1 3].
   Definition nA := [PF.FNeg (at1 2); PF.FNeg (at1 3)].
-  Definition liftA := L.lift (1, 1) pfA.
+  Definition liftA := L.lift tt pfA.
   Example pfA_lift :
     sameW liftA (S.embedW (R.Lifting.normalForm pfI)) = true.
   Proof. vm_compute; reflexivity. Qed.
@@ -2267,7 +2233,7 @@ Module Examples.
      encoding pads nothing. *)
   Definition pfB := mkCore [o 1 10; o 2 20]
     [(o 1 10, (R.Name.Orig 2, cvs [R.Version.Orig 20]))] (o 1 10).
-  Definition liftB := L.lift (1, 10) pfB.
+  Definition liftB := L.lift tt pfB.
   Example pfB_lift : sameW liftB
     (mkW [o 1 10; o 2 20; bot 1; bot 2]
        [(o 1 10, wat (R.Name.Orig 2) [R.Version.Orig 20]); ph 1; ph 2]
@@ -2298,7 +2264,7 @@ Module Examples.
     [(o 1 1, (R.Name.Disjunct dA, C.VSet.empty));
      (dj dA 0, (R.Name.Orig 2, cvs [R.Version.Orig 1]));
      (dj dA 1, (R.Name.Orig 3, cvs [R.Version.Orig 1]))] (o 1 1).
-  Definition liftC := L.lift (1, 1) pfC.
+  Definition liftC := L.lift tt pfC.
   Example pfC_lift : sameW liftC
     (mkW [o 1 1; o 2 1; o 3 1; dj dA 0; dj dA 1; bot 1]
        [(o 1 1, wat (R.Name.Disjunct dA) []);
@@ -2320,7 +2286,7 @@ Module Examples.
     [(o 1 1, (R.Name.Disjunct dA, cvs [R.Version.Idx 0; R.Version.Idx 1]));
      (dj dA 0, (R.Name.Orig 5, cvs [R.Version.Orig 1]));
      (dj dA 1, (R.Name.Orig 3, cvs [R.Version.Orig 1]))] (o 1 1).
-  Definition liftD := L.lift (1, 1) pfD.
+  Definition liftD := L.lift tt pfD.
   Example pfD_lift : sameW liftD
     (mkW [o 1 1; o 2 1; o 3 1; o 5 1; dj dA 0; dj dA 1; bot 1]
        [(o 1 1, wat (R.Name.Disjunct dA) [R.Version.Idx 0; R.Version.Idx 1]);
@@ -2364,8 +2330,8 @@ Module Examples.
      (o 5 2, wat (R.Name.Orig 3) [R.Version.Orig 1]);
      (o dead 1, wat (R.Name.Orig 4) [R.Version.Orig 1]);
      ph 1; ph 2; ph 3; ph 5].
-  Definition liftPA := L.lift (1, 1) pA.
-  Definition liftPB := L.lift (1, 1) pB.
+  Definition liftPA := L.lift tt pA.
+  Definition liftPB := L.lift tt pB.
   Example pA_lift : sameW liftPA
     (mkW [o 1 1; o 5 1; o 5 2; o 2 1; o 3 1; bot 1; bot 2; bot 3; bot 5]
        (wEdges 3) (o 1 1)) = true.
@@ -2405,12 +2371,12 @@ Module Examples.
     coreOK pB [o 1 1; o 5 2; o 3 1; bot 4] = true.
   Proof. vm_compute; reflexivity. Qed.
   (* The first design found (d) not liftable, and excluded pA and pB. *)
-  Theorem pfD_liftable : S.Liftable (1, 1) pfD.
-  Proof. apply L.liftable_root; reflexivity. Qed.
-  Theorem pA_liftable : S.Liftable (1, 1) pA.
-  Proof. apply L.liftable_root; reflexivity. Qed.
-  Theorem pB_liftable : S.Liftable (1, 1) pB.
-  Proof. apply L.liftable_root; reflexivity. Qed.
+  Theorem pfD_liftable : S.Liftable pfD.
+  Proof. exact (L.liftable_all pfD). Qed.
+  Theorem pA_liftable : S.Liftable pA.
+  Proof. exact (L.liftable_all pA). Qed.
+  Theorem pB_liftable : S.Liftable pB.
+  Proof. exact (L.liftable_all pB). Qed.
   Example pA_decode :
     sameWS (S.decodeW liftPA (cS [o 1 1; o 5 1; o 2 1; bot 4]))
       (wS [o 1 1; o 5 1; o 2 1]) = true.

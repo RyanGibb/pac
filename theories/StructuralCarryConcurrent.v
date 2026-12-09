@@ -185,8 +185,7 @@ Module StructuralCarryConcurrent (N V G : UsualOrderedType).
     W.MkInst (SOcw.filterMap (readOpt R' D' r') R')
       (SOdw.filterMap (liftDep R' D' r') D') granW (readPkg R' D' r').
 
-  (* The input is not needed: the root is the core root, read. *)
-  Definition lift (_ : CN.AsLift.LiftInput) (I' : C.Inst) : W.Inst :=
+  Definition lift (_ : CarryInput) (I' : C.Inst) : W.Inst :=
     liftAt (C.inst_real I') (C.inst_deps I') (C.inst_root I').
   Lemma qeqb_iff : forall p q, qeqb p q = true <-> p = q.
   Proof.
@@ -1519,8 +1518,7 @@ Module StructuralCarryConcurrent (N V G : UsualOrderedType).
       rewrite readPkg_origW by apply recName_reduce; reflexivity.
   Qed.
   End RoundTrip.
-  (* Correct on every core instance: neither Liftable nor the input is
-     needed. *)
+  (* Correct on every core instance: Liftable is not needed. *)
   Theorem lift_correct_all : forall x I',
       Sound (lift x I') I' /\ Complete (lift x I') I'.
   Proof.
@@ -1530,8 +1528,7 @@ Module StructuralCarryConcurrent (N V G : UsualOrderedType).
   Qed.
 
   Theorem lift_round_trip : forall I, CN.AsLift.RoundTripHyp I ->
-      lift (CN.AsLift.liftInput I) (CN.AsReduction.reduce I) =
-      embedW (CN.AsLift.normalForm I).
+      lift tt (CN.AsReduction.reduce I) = embedW (CN.AsLift.normalForm I).
   Proof. intros I H; exact (lift_round_trip_at I H). Qed.
 
   Theorem embedW_correct : forall I, CN.AsLift.RoundTripHyp I ->
@@ -1577,22 +1574,21 @@ Module StructuralCarryConcurrent (N V G : UsualOrderedType).
   Module AsCarryingLift <: S.IsCarryingLift.
     Definition lift := lift.
     Definition lift_round_trip : forall I, CN.AsLift.RoundTripHyp I ->
-        lift (CN.AsLift.liftInput I) (CN.AsReduction.reduce I) =
+        lift (carryInput I) (CN.AsReduction.reduce I) =
         embedW (CN.AsLift.normalForm I) := lift_round_trip.
 
-    Definition StructuralHyp (_ : CN.AsLift.LiftInput) (_ : C.Inst) : Prop :=
-      True.
+    Definition StructuralHyp (_ : CarryInput) (_ : C.Inst) : Prop := True.
     Definition structural_hyp_reduce (I : CN.Inst)
         (_ : CN.AsReduction.SoundnessHyp I)
         (_ : CN.AsReduction.CompletenessHyp I)
         (_ : CN.AsLift.RoundTripHyp I) :
-        StructuralHyp (CN.AsLift.liftInput I) (CN.AsReduction.reduce I) :=
+        StructuralHyp (carryInput I) (CN.AsReduction.reduce I) :=
       Logic.I.
 
-    Theorem lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
-    Proof. intros x I' _ _; apply lift_correct_all. Qed.
+    Theorem lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
+    Proof. intros c I' _ _; apply lift_correct_all. Qed.
   End AsCarryingLift.
 End StructuralCarryConcurrent.
 
@@ -1698,7 +1694,7 @@ Module Examples.
     W.ParentRel.equal (S.decodeParW J (C.PackageSet.ofList Sl'))
       (W.ParentRel.ofList Pl).
 
-  Definition L (I' : C.Inst) : W.Inst := T.lift (g, (0, 0)) I'.
+  Definition L (I' : C.Inst) : W.Inst := T.lift tt I'.
 
   (* (a) A reduction: (1,10) needs 2 at 10 or 20, of two granularities,
      so through intermediates.  The lift is the embedding.  Each side has

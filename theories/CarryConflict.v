@@ -95,24 +95,29 @@ Module CarryConflict (N V : UsualOrderedType).
   Definition Complete (J : W.Inst) (I' : C.Inst) : Prop :=
     forall S', C.IsResolution I' S' -> W.IsResolution J (decodeW J S').
 
-  Definition Liftable (x : Cf.AsLift.LiftInput) (I' : C.Inst) : Prop :=
-    exists J, W.inst_root J = embedPkgW x /\ Sound J I' /\ Complete J I'.
+  (* The lift takes only what the reduction erases, here nothing: the
+     root it reads off the core. *)
+  Definition CarryInput := unit.
+  Definition carryInput (_ : Cf.Inst) : CarryInput := tt.
+
+  Definition Liftable (I' : C.Inst) : Prop :=
+    exists J, Sound J I' /\ Complete J I'.
 
   Module Type IsCarryingLift.
-    Parameter lift : Cf.AsLift.LiftInput -> C.Inst -> W.Inst.
+    Parameter lift : CarryInput -> C.Inst -> W.Inst.
     Parameter lift_round_trip : forall I, Cf.AsLift.RoundTripHyp I ->
-        lift (Cf.AsLift.liftInput I) (Cf.AsReduction.reduce I) =
+        lift (carryInput I) (Cf.AsReduction.reduce I) =
         embedW (Cf.AsLift.normalForm I).
 
-    Parameter StructuralHyp : Cf.AsLift.LiftInput -> C.Inst -> Prop.
+    Parameter StructuralHyp : CarryInput -> C.Inst -> Prop.
     Parameter structural_hyp_reduce : forall I,
         Cf.AsReduction.SoundnessHyp I -> Cf.AsReduction.CompletenessHyp I ->
         Cf.AsLift.RoundTripHyp I ->
-        StructuralHyp (Cf.AsLift.liftInput I) (Cf.AsReduction.reduce I).
+        StructuralHyp (carryInput I) (Cf.AsReduction.reduce I).
 
-    Parameter lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Parameter lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
   End IsCarryingLift.
 
   (* The codec on the reduction's output. *)

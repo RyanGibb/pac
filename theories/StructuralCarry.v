@@ -95,20 +95,28 @@ Module StructuralCarry (N V : UsualOrderedType).
   Definition Complete (J : W.Inst) (I' : C.Inst) : Prop :=
     forall S', C.IsResolution I' S' -> W.IsResolution J (decodeW J S').
 
-  Definition Liftable (x : CC.Package.t) (I' : C.Inst) : Prop :=
-    exists J, W.inst_root J = embedPkgW x /\ Sound J I' /\ Complete J I'.
+  (* The lift takes only what the reduction erases, here nothing: the
+     root it reads off the core. *)
+  Definition CarryInput := unit.
+  Definition carryInput (_ : CC.Inst) : CarryInput := tt.
+
+  Definition Liftable (I' : C.Inst) : Prop :=
+    exists J, Sound J I' /\ Complete J I'.
 
   Module Type IsCarryingLift.
-    Parameter lift : CC.Package.t -> C.Inst -> W.Inst.
-    Parameter lift_round_trip : forall I,
-        lift (CC.inst_root I) (CC.Reduction.reduce I) = embedW I.
+    Parameter lift : CarryInput -> C.Inst -> W.Inst.
+    Parameter lift_round_trip : forall I, CC.AsLift.RoundTripHyp I ->
+        lift (carryInput I) (CC.AsReduction.reduce I) =
+        embedW (CC.AsLift.normalForm I).
 
-    Parameter StructuralHyp : CC.Package.t -> C.Inst -> Prop.
+    Parameter StructuralHyp : CarryInput -> C.Inst -> Prop.
     Parameter structural_hyp_reduce : forall I,
-        StructuralHyp (CC.inst_root I) (CC.Reduction.reduce I).
+        CC.AsReduction.SoundnessHyp I -> CC.AsReduction.CompletenessHyp I ->
+        CC.AsLift.RoundTripHyp I ->
+        StructuralHyp (carryInput I) (CC.AsReduction.reduce I).
 
-    Parameter lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Parameter lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
   End IsCarryingLift.
 End StructuralCarry.

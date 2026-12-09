@@ -216,12 +216,14 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     forall S', C.IsResolution I' S' ->
       W.IsResolution J (decodeSetW J S') (decodeParW J S').
 
-  (* The lift input is a granularity and a root; in the wider names the
-     granularity is in the versions, so only the root's reading uses it. *)
-  Definition Liftable (x : CN.AsLift.LiftInput) (I' : C.Inst) : Prop :=
-    exists J, W.inst_gran J = granW /\
-      W.inst_root J = embedPkgW (fst x) (snd x) /\
-      Sound J I' /\ Complete J I'.
+  (* The lift takes only what the reduction erases, here nothing: in the
+     wider names the granularity is in the versions, and the root it reads
+     off the core. *)
+  Definition CarryInput := unit.
+  Definition carryInput (_ : CN.Inst) : CarryInput := tt.
+
+  Definition Liftable (I' : C.Inst) : Prop :=
+    exists J, Sound J I' /\ Complete J I'.
 
   (* The codec on the reduction's output. *)
   Lemma embedPkgW_injective : forall g p q,
@@ -479,19 +481,19 @@ Module CarryConcurrent (N V G : UsualOrderedType).
   Qed.
 
   Module Type IsCarryingLift.
-    Parameter lift : CN.AsLift.LiftInput -> C.Inst -> W.Inst.
+    Parameter lift : CarryInput -> C.Inst -> W.Inst.
     Parameter lift_round_trip : forall I, CN.AsLift.RoundTripHyp I ->
-        lift (CN.AsLift.liftInput I) (CN.AsReduction.reduce I) =
+        lift (carryInput I) (CN.AsReduction.reduce I) =
         embedW (CN.AsLift.normalForm I).
 
-    Parameter StructuralHyp : CN.AsLift.LiftInput -> C.Inst -> Prop.
+    Parameter StructuralHyp : CarryInput -> C.Inst -> Prop.
     Parameter structural_hyp_reduce : forall I,
         CN.AsReduction.SoundnessHyp I -> CN.AsReduction.CompletenessHyp I ->
         CN.AsLift.RoundTripHyp I ->
-        StructuralHyp (CN.AsLift.liftInput I) (CN.AsReduction.reduce I).
+        StructuralHyp (carryInput I) (CN.AsReduction.reduce I).
 
-    Parameter lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Parameter lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
   End IsCarryingLift.
 End CarryConcurrent.

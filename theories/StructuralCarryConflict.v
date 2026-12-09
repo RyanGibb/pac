@@ -74,7 +74,7 @@ Module StructuralCarryConflict (N V : UsualOrderedType).
   Definition liftConf (I' : C.Inst) : W.ConflictRel.t :=
     SOcg.filterMap (tryConfW I') (C.inst_deps I').
 
-  Definition lift (_ : Cf.Package.t) (I' : C.Inst) : W.Inst :=
+  Definition lift (_ : CarryInput) (I' : C.Inst) : W.Inst :=
     W.MkInst (liftReal I') (liftDeps I') (liftConf I')
       (fromCore (C.inst_root I')).
 
@@ -451,14 +451,11 @@ Module StructuralCarryConflict (N V : UsualOrderedType).
       apply Hw, mem_toWVS; exact Hw'.
   Qed.
 
-  (* Liftable whenever the core root is the input's: the lift itself is
-     the witness. *)
-  Lemma liftable_root : forall x I', C.inst_root I' = embedPkg x ->
-      Liftable x I'.
+  (* Every core instance is liftable: the lift itself is the witness. *)
+  Lemma liftable_all : forall I', Liftable I'.
   Proof.
-    intros x I' Hr; exists (lift x I'); split;
-      [| split; [apply lift_sound | apply lift_complete]].
-    cbn [lift W.inst_root]; rewrite Hr; destruct x; reflexivity.
+    intro I'; exists (lift tt I');
+      split; [apply lift_sound | apply lift_complete].
   Qed.
 
   (* Round-Trip.  On a reduction output every name it pads is
@@ -576,7 +573,7 @@ Module StructuralCarryConflict (N V : UsualOrderedType).
   Qed.
 
   Theorem lift_round_trip : forall I,
-      lift (Cf.inst_root I) (reduce I) = embedW (Lifting.normalForm I).
+      lift tt (reduce I) = embedW (Lifting.normalForm I).
   Proof.
     intro I; unfold lift, embedW.
     cbn [Lifting.normalForm Cf.inst_real Cf.inst_deps Cf.inst_conf
@@ -642,19 +639,18 @@ Module StructuralCarryConflict (N V : UsualOrderedType).
   Module AsCarryingLift <: S.IsCarryingLift.
     Definition lift := lift.
     Definition lift_round_trip I (_ : Cf.AsLift.RoundTripHyp I) :
-        lift (Cf.AsLift.liftInput I) (Cf.AsReduction.reduce I) =
+        lift (carryInput I) (Cf.AsReduction.reduce I) =
         embedW (Cf.AsLift.normalForm I) := lift_round_trip I.
-    Definition StructuralHyp (_ : Cf.AsLift.LiftInput) (_ : C.Inst) : Prop :=
-      True.
+    Definition StructuralHyp (_ : CarryInput) (_ : C.Inst) : Prop := True.
     Definition structural_hyp_reduce I (_ : Cf.AsReduction.SoundnessHyp I)
         (_ : Cf.AsReduction.CompletenessHyp I)
         (_ : Cf.AsLift.RoundTripHyp I) :
-        StructuralHyp (Cf.AsLift.liftInput I) (Cf.AsReduction.reduce I) :=
+        StructuralHyp (carryInput I) (Cf.AsReduction.reduce I) :=
       Logic.I.
-    Theorem lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
-    Proof. intros x I' _ _; split; [apply lift_sound | apply lift_complete].
+    Theorem lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
+    Proof. intros c I' _ _; split; [apply lift_sound | apply lift_complete].
     Qed.
   End AsCarryingLift.
 End StructuralCarryConflict.
@@ -745,7 +741,7 @@ Module Examples.
     [((2, 20), (1, vs [10; 11]))]
     [((2, 20), (1, vs [11])); ((1, 10), (3, vs [30]))] (2, 20).
   Definition cfA := R.reduce cfI.
-  Definition cfA_lift := L.lift (2, 20) cfA.
+  Definition cfA_lift := L.lift tt cfA.
   Example cfA_round :
     sameW cfA_lift (S.embedW (R.Lifting.normalForm cfI)) = true.
   Proof. reflexivity. Qed.
@@ -768,15 +764,15 @@ Module Examples.
      {(1,10), (2,20)}, and encode adds nothing. *)
   Definition cfB := mkCore [o 1 10; o 2 20]
     [(o 1 10, (2, cvs [O 20]))] (o 1 10).
-  Example cfB_lift : sameW (L.lift (1, 10) cfB)
+  Example cfB_lift : sameW (L.lift tt cfB)
     (mkW [o 1 10; o 2 20] [(o 1 10, (2, wvs [O 20])); mk 1; mk 2] []
        (o 1 10)) = true.
   Proof. reflexivity. Qed.
   Example cfB_core : coreOK cfB [o 1 10; o 2 20] = true.
   Proof. reflexivity. Qed.
-  Example cfB_w : wOK (L.lift (1, 10) cfB) [o 1 10; o 2 20] = true.
+  Example cfB_w : wOK (L.lift tt cfB) [o 1 10; o 2 20] = true.
   Proof. reflexivity. Qed.
-  Example cfB_enc : enc (L.lift (1, 10) cfB) [o 1 10; o 2 20] =
+  Example cfB_enc : enc (L.lift tt cfB) [o 1 10; o 2 20] =
     [o 1 10; o 2 20].
   Proof. reflexivity. Qed.
 
@@ -788,12 +784,12 @@ Module Examples.
   Proof. reflexivity. Qed.
   Example cfG_core_3 : coreOK cfG [o 1 10; o 2 20; o 3 30] = true.
   Proof. reflexivity. Qed.
-  Example cfG_w : wOK (L.lift (1, 10) cfG) [o 1 10; o 2 20] = true.
+  Example cfG_w : wOK (L.lift tt cfG) [o 1 10; o 2 20] = true.
   Proof. reflexivity. Qed.
   Example cfG_w_3 :
-    wOK (L.lift (1, 10) cfG) [o 1 10; o 2 20; o 3 30] = true.
+    wOK (L.lift tt cfG) [o 1 10; o 2 20; o 3 30] = true.
   Proof. reflexivity. Qed.
-  Example cfG_enc : enc (L.lift (1, 10) cfG) [o 1 10; o 2 20] =
+  Example cfG_enc : enc (L.lift tt cfG) [o 1 10; o 2 20] =
     [o 1 10; o 2 20].
   Proof. reflexivity. Qed.
 
@@ -802,7 +798,7 @@ Module Examples.
      resolution. *)
   Definition cfC := mkCore [o 1 10; o 2 20]
     [(o 1 10, (2, cvs [B]))] (o 1 10).
-  Example cfC_lift : sameW (L.lift (1, 10) cfC)
+  Example cfC_lift : sameW (L.lift tt cfC)
     (mkW [o 1 10; o 2 20] [(o 1 10, (2, wvs [B])); mk 1; mk 2] []
        (o 1 10)) = true.
   Proof. reflexivity. Qed.
@@ -810,9 +806,9 @@ Module Examples.
   Proof. reflexivity. Qed.
   Example cfC_core_2 : coreOK cfC [o 1 10; o 2 20] = false.
   Proof. reflexivity. Qed.
-  Example cfC_w : wOK (L.lift (1, 10) cfC) [o 1 10] = false.
+  Example cfC_w : wOK (L.lift tt cfC) [o 1 10] = false.
   Proof. reflexivity. Qed.
-  Example cfC_w_2 : wOK (L.lift (1, 10) cfC) [o 1 10; o 2 20] = false.
+  Example cfC_w_2 : wOK (L.lift tt cfC) [o 1 10; o 2 20] = false.
   Proof. reflexivity. Qed.
 
   (* (d) An absent package with an edge: (1,1) needs 2 at ⊥, and ⊥2 needs
@@ -820,18 +816,18 @@ Module Examples.
      is carried.  Both sides have {(1,1), ⊥2, (3,1)}. *)
   Definition cfD := mkCore [o 1 1; b 2; o 3 1; b 3]
     [(o 1 1, (2, cvs [B])); (b 2, (3, cvs [O 1]))] (o 1 1).
-  Example cfD_lift : sameW (L.lift (1, 1) cfD)
+  Example cfD_lift : sameW (L.lift tt cfD)
     (mkW [o 1 1; b 2; o 3 1]
        [(o 1 1, (2, wvs [B])); (b 2, (3, wvs [O 1])); mk 1] []
        (o 1 1)) = true.
   Proof. reflexivity. Qed.
   Example cfD_core : coreOK cfD [o 1 1; b 2; o 3 1] = true.
   Proof. reflexivity. Qed.
-  Example cfD_w : wOK (L.lift (1, 1) cfD) [o 1 1; b 2; o 3 1] = true.
+  Example cfD_w : wOK (L.lift tt cfD) [o 1 1; b 2; o 3 1] = true.
   Proof. reflexivity. Qed.
-  Example cfD_w_no3 : wOK (L.lift (1, 1) cfD) [o 1 1; b 2] = false.
+  Example cfD_w_no3 : wOK (L.lift tt cfD) [o 1 1; b 2] = false.
   Proof. reflexivity. Qed.
-  Example cfD_enc : enc (L.lift (1, 1) cfD) [o 1 1; b 2; o 3 1] =
+  Example cfD_enc : enc (L.lift tt cfD) [o 1 1; b 2; o 3 1] =
     [o 1 1; b 2; o 3 1].
   Proof. reflexivity. Qed.
 
@@ -841,11 +837,11 @@ Module Examples.
   Definition cfU := mkCore [o 1 1; o 2 1] [(o 2 1, (2, cvs [O 2]))] (o 1 1).
   Example cfU_core : coreOK cfU [o 1 1] = true.
   Proof. reflexivity. Qed.
-  Example cfU_w : wOK (L.lift (1, 1) cfU) [o 1 1] = true.
+  Example cfU_w : wOK (L.lift tt cfU) [o 1 1] = true.
   Proof. reflexivity. Qed.
-  Example cfU_w_2 : wOK (L.lift (1, 1) cfU) [o 1 1; o 2 1] = false.
+  Example cfU_w_2 : wOK (L.lift tt cfU) [o 1 1; o 2 1] = false.
   Proof. reflexivity. Qed.
-  Example cfU_enc : enc (L.lift (1, 1) cfU) [o 1 1] = [o 1 1].
+  Example cfU_enc : enc (L.lift tt cfU) [o 1 1] = [o 1 1].
   Proof. reflexivity. Qed.
 
   (* (r) The core root is an absent package.  Its name is carried; both
@@ -853,9 +849,9 @@ Module Examples.
   Definition cfR := mkCore [b 2; o 1 1] [(b 2, (1, cvs [O 1]))] (b 2).
   Example cfR_core : coreOK cfR [b 2; o 1 1] = true.
   Proof. reflexivity. Qed.
-  Example cfR_w : wOK (L.lift (1, 1) cfR) [b 2; o 1 1] = true.
+  Example cfR_w : wOK (L.lift tt cfR) [b 2; o 1 1] = true.
   Proof. reflexivity. Qed.
-  Example cfR_enc : enc (L.lift (1, 1) cfR) [b 2; o 1 1] = [o 1 1; b 2].
+  Example cfR_enc : enc (L.lift tt cfR) [b 2; o 1 1] = [o 1 1; b 2].
   Proof. reflexivity. Qed.
 
   (* (qa), (qb) The first design's impossibility pair: ⊥2 is not real; in
@@ -871,23 +867,23 @@ Module Examples.
     (qEdges 1) (o 1 1).
   Example qa_core : coreOK qa [o 1 1; o 3 1; o 2 1; b 4] = true.
   Proof. reflexivity. Qed.
-  Example qa_w : wOK (L.lift (1, 1) qa) [o 1 1; o 3 1; o 2 1] = true.
+  Example qa_w : wOK (L.lift tt qa) [o 1 1; o 3 1; o 2 1] = true.
   Proof. reflexivity. Qed.
-  Example qa_w_32 : wOK (L.lift (1, 1) qa) [o 1 1; o 3 2] = false.
+  Example qa_w_32 : wOK (L.lift tt qa) [o 1 1; o 3 2] = false.
   Proof. reflexivity. Qed.
-  Example qa_enc : enc (L.lift (1, 1) qa) [o 1 1; o 3 1; o 2 1] =
+  Example qa_enc : enc (L.lift tt qa) [o 1 1; o 3 1; o 2 1] =
     [o 1 1; o 2 1; o 3 1; b 4].
   Proof. reflexivity. Qed.
   Example qb_core : coreOK qb [o 1 1; o 3 2; b 4] = true.
   Proof. reflexivity. Qed.
-  Example qb_w : wOK (L.lift (1, 1) qb) [o 1 1; o 3 2] = true.
+  Example qb_w : wOK (L.lift tt qb) [o 1 1; o 3 2] = true.
   Proof. reflexivity. Qed.
-  Example qb_w_31 : wOK (L.lift (1, 1) qb) [o 1 1; o 3 1; o 2 1] = false.
+  Example qb_w_31 : wOK (L.lift tt qb) [o 1 1; o 3 1; o 2 1] = false.
   Proof. reflexivity. Qed.
-  Example qb_enc : enc (L.lift (1, 1) qb) [o 1 1; o 3 2] =
+  Example qb_enc : enc (L.lift tt qb) [o 1 1; o 3 2] =
     [o 1 1; o 3 2; b 4].
   Proof. reflexivity. Qed.
-  Example qb_dec : dec (L.lift (1, 1) qb) [o 1 1; o 3 2; b 4] =
+  Example qb_dec : dec (L.lift tt qb) [o 1 1; o 3 2; b 4] =
     [o 1 1; o 3 2].
   Proof. reflexivity. Qed.
 End Examples.

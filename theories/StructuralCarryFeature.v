@@ -129,11 +129,10 @@ Module StructuralCarryFeature (N V F : UsualOrderedType).
          (carriedA rec (C.inst_deps I')))
       (fromCore (C.inst_root I')).
 
-  Definition lift (_ : Fe.AsLift.LiftInput) (I' : C.Inst) : W.Inst :=
+  Definition lift (_ : CarryInput) (I' : C.Inst) : W.Inst :=
     liftR (recB I') I'.
 
-  Definition StructuralHyp (_ : Fe.AsLift.LiftInput) (_ : C.Inst) : Prop :=
-    True.
+  Definition StructuralHyp (_ : CarryInput) (_ : C.Inst) : Prop := True.
 
   (* What the proofs read off a name: whether it names a package of W, and
      what an edge into it becomes. *)
@@ -928,7 +927,7 @@ Module StructuralCarryFeature (N V F : UsualOrderedType).
   Qed.
 
   Theorem lift_round_trip : forall I, Fe.AsLift.RoundTripHyp I ->
-      lift (Fe.inst_root I) (reduce I) = embedW (Lifting.normalForm I).
+      lift tt (reduce I) = embedW (Lifting.normalForm I).
   Proof.
     intros I [Hr [Hf Ha]]; pose proof (recB_reduce I Hr) as Hall.
     rewrite <- (Lifting.feature_lift_round_trip I Hf Ha).
@@ -965,12 +964,10 @@ Module StructuralCarryFeature (N V F : UsualOrderedType).
       + intros a b g _ E; discriminate E.
   Qed.
 
-  Theorem liftable_root : forall x I', C.inst_root I' = embedPkg x ->
-      Liftable x I'.
+  Theorem liftable_all : forall I', Liftable I'.
   Proof.
-    intros x I' E; exists (liftR (fun _ _ => false) I').
-    split; [| exact (carry_all_correct I')].
-    unfold liftR; cbn [W.inst_root]; rewrite E; destruct x; reflexivity.
+    intro I'; exists (liftR (fun _ _ => false) I').
+    exact (carry_all_correct I').
   Qed.
 
   Theorem embedW_correct : forall I, Fe.AsLift.RoundTripHyp I ->
@@ -988,11 +985,11 @@ Module StructuralCarryFeature (N V F : UsualOrderedType).
     Definition structural_hyp_reduce J (_ : Fe.AsReduction.SoundnessHyp J)
         (_ : Fe.AsReduction.CompletenessHyp J)
         (_ : Fe.AsLift.RoundTripHyp J) :
-        StructuralHyp (Fe.AsLift.liftInput J) (Fe.AsReduction.reduce J) :=
+        StructuralHyp (carryInput J) (Fe.AsReduction.reduce J) :=
       Logic.I.
-    Theorem lift_correct : forall x I', Liftable x I' -> StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
-    Proof. intros x I' _ _; exact (lift_correct_all x I'). Qed.
+    Theorem lift_correct : forall c I', Liftable I' -> StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
+    Proof. intros c I' _ _; exact (lift_correct_all c I'). Qed.
   End AsCarryingLift.
 End StructuralCarryFeature.
 
@@ -1096,21 +1093,21 @@ Module Examples.
     [(o 1 1, []); (o 2 1, [0]); (o 3 1, [])].
   Definition featAcore := [o 1 1; o 2 1; fp 2 0 1; o 3 1].
   Example featA_lift :
-    sameW (SC.lift (1, 1) featA) (CF.embedW (R.Lifting.normalForm featI))
+    sameW (SC.lift tt featA) (CF.embedW (R.Lifting.normalForm featI))
     = true.
   Proof. reflexivity. Qed.
-  Example featA_w : wOK (SC.lift (1, 1) featA) featAres = true.
+  Example featA_w : wOK (SC.lift tt featA) featAres = true.
   Proof. reflexivity. Qed.
-  Example featA_w_nofeat : wOK (SC.lift (1, 1) featA)
+  Example featA_w_nofeat : wOK (SC.lift tt featA)
     [(o 1 1, []); (o 2 1, []); (o 3 1, [])] = false.
   Proof. reflexivity. Qed.
   Example featA_core : coreOK featA featAcore = true.
   Proof. reflexivity. Qed.
   Example featA_core_nofeat : coreOK featA [o 1 1; o 2 1; o 3 1] = false.
   Proof. reflexivity. Qed.
-  Example featA_dec : decEq (SC.lift (1, 1) featA) featAcore featAres = true.
+  Example featA_dec : decEq (SC.lift tt featA) featAcore featAres = true.
   Proof. reflexivity. Qed.
-  Example featA_enc : encEq (SC.lift (1, 1) featA) featAres featAcore = true.
+  Example featA_enc : encEq (SC.lift tt featA) featAres featAcore = true.
   Proof. reflexivity. Qed.
 
   (* (a') The normal form is not the identity: support over a package that
@@ -1120,7 +1117,7 @@ Module Examples.
     [((2, 1), 0); ((4, 1), 0)] [((1, 1), (2, (vs [1], fs [0])))]
     [(((2, 1), 0), (3, (vs [1], fs []))); (((2, 1), 0), (2, (vs [1], fs [])))]
     (1, 1).
-  Example featA'_lift : sameW (SC.lift (1, 1) (R.reduce featI'))
+  Example featA'_lift : sameW (SC.lift tt (R.reduce featI'))
     (CF.embedW featI) = true.
   Proof. reflexivity. Qed.
   Example featA'_nf : sameW (CF.embedW (R.Lifting.normalForm featI'))
@@ -1131,16 +1128,16 @@ Module Examples.
      {(1,1), (2,1)}, with no features. *)
   Definition featB := mkCore [o 1 1; o 2 1]
     [(o 1 1, (R.Name.Orig 2, cvs [1]))] (o 1 1).
-  Example featB_lift : sameW (SC.lift (1, 1) featB)
+  Example featB_lift : sameW (SC.lift tt featB)
     (mkW [o 1 1; o 2 1] [] [(o 1 1, (R.Name.Orig 2, (wvs [1], wfs [])))] []
        (o 1 1)) = true.
   Proof. reflexivity. Qed.
   Example featB_core : coreOK featB [o 1 1; o 2 1] = true.
   Proof. reflexivity. Qed.
   Example featB_w :
-    wOK (SC.lift (1, 1) featB) [(o 1 1, []); (o 2 1, [])] = true.
+    wOK (SC.lift tt featB) [(o 1 1, []); (o 2 1, [])] = true.
   Proof. reflexivity. Qed.
-  Example featB_dec : decEq (SC.lift (1, 1) featB) [o 1 1; o 2 1]
+  Example featB_dec : decEq (SC.lift tt featB) [o 1 1; o 2 1]
     [(o 1 1, []); (o 2 1, [])] = true.
   Proof. reflexivity. Qed.
 
@@ -1153,7 +1150,7 @@ Module Examples.
     (fp 2 0 1).
   Definition featCres : list (C.Package.t * list nat) :=
     [(fp 2 0 1, []); (o 1 1, []); (o 2 1, [])].
-  Example featC_lift : sameW (SC.lift (1, 1) featC)
+  Example featC_lift : sameW (SC.lift tt featC)
     (mkW [o 1 1; o 2 1; fp 2 0 1] []
        [(fp 2 0 1, (R.Name.Orig 2, (wvs [1], wfs [])));
         (fp 2 0 1, (R.Name.Orig 1, (wvs [1], wfs [])))] [] (fp 2 0 1))
@@ -1163,9 +1160,9 @@ Module Examples.
   Proof. reflexivity. Qed.
   Example featC_core_root : coreOK featC [o 1 1] = false.
   Proof. reflexivity. Qed.
-  Example featC_w : wOK (SC.lift (1, 1) featC) featCres = true.
+  Example featC_w : wOK (SC.lift tt featC) featCres = true.
   Proof. reflexivity. Qed.
-  Example featC_dec : decEq (SC.lift (1, 1) featC)
+  Example featC_dec : decEq (SC.lift tt featC)
     [o 1 1; o 2 1; fp 2 0 1] featCres = true.
   Proof. reflexivity. Qed.
 
@@ -1175,7 +1172,7 @@ Module Examples.
      first design could not lift this.) *)
   Definition featD := mkCore [o 1 1; o 2 1; fp 2 0 1]
     [(o 1 1, (R.Name.FeaturePackage 2 0, cvs [1]))] (o 1 1).
-  Example featD_lift : sameW (SC.lift (1, 1) featD)
+  Example featD_lift : sameW (SC.lift tt featD)
     (mkW [o 1 1; o 2 1; fp 2 0 1] []
        [(o 1 1, (R.Name.FeaturePackage 2 0, (wvs [1], wfs [])))] []
        (o 1 1)) = true.
@@ -1185,12 +1182,12 @@ Module Examples.
   Example featD_core_root : coreOK featD [o 1 1] = false.
   Proof. reflexivity. Qed.
   Example featD_w :
-    wOK (SC.lift (1, 1) featD) [(o 1 1, []); (fp 2 0 1, [])] = true.
+    wOK (SC.lift tt featD) [(o 1 1, []); (fp 2 0 1, [])] = true.
   Proof. reflexivity. Qed.
-  Example featD_w_full : wOK (SC.lift (1, 1) featD)
+  Example featD_w_full : wOK (SC.lift tt featD)
     [(o 1 1, []); (o 2 1, []); (fp 2 0 1, [])] = true.
   Proof. reflexivity. Qed.
-  Example featD_dec : decEq (SC.lift (1, 1) featD) [o 1 1; fp 2 0 1]
+  Example featD_dec : decEq (SC.lift tt featD) [o 1 1; fp 2 0 1]
     [(o 1 1, []); (fp 2 0 1, [])] = true.
   Proof. reflexivity. Qed.
 
@@ -1201,21 +1198,21 @@ Module Examples.
   Definition featRootI := mkFe [(1, 1)] [((1, 1), 0)] [] [] (1, 1).
   Definition featE := R.reduce featRootI.
   Example featE_carried :
-    sameW (SC.lift (1, 1) featE)
+    sameW (SC.lift tt featE)
       (mkW [o 1 1; fp 1 0 1] []
          [(fp 1 0 1, (R.Name.Orig 1, (wvs [1], wfs [])))] [] (o 1 1)) &&
     coreOK featE [o 1 1; fp 1 0 1] &&
-    decEq (SC.lift (1, 1) featE) [o 1 1; fp 1 0 1]
+    decEq (SC.lift tt featE) [o 1 1; fp 1 0 1]
       [(o 1 1, []); (fp 1 0 1, [])] &&
-    wOK (SC.lift (1, 1) featE) [(o 1 1, []); (fp 1 0 1, [])] &&
-    encEq (SC.lift (1, 1) featE) [(o 1 1, []); (fp 1 0 1, [])]
+    wOK (SC.lift tt featE) [(o 1 1, []); (fp 1 0 1, [])] &&
+    encEq (SC.lift tt featE) [(o 1 1, []); (fp 1 0 1, [])]
       [o 1 1; fp 1 0 1] = true.
   Proof. reflexivity. Qed.
 
   (* (v) Another version of the root's name with a feature, in a
      reduction: (1, 0) stays recognised, as Round-Trip needs. *)
   Definition featVI := mkFe [(1, 1); (1, 2)] [((1, 2), 0)] [] [] (1, 1).
-  Example featV_lift : sameW (SC.lift (1, 1) (R.reduce featVI))
+  Example featV_lift : sameW (SC.lift tt (R.reduce featVI))
     (CF.embedW (R.Lifting.normalForm featVI)) = true.
   Proof. reflexivity. Qed.
 
@@ -1228,7 +1225,7 @@ Module Examples.
   Definition featMres : list (C.Package.t * list nat) :=
     [(o 1 1, []); (o 2 1, [0]); (fp 3 0 1, [])].
   Definition featMcore := [o 1 1; o 2 1; fp 2 0 1; fp 3 0 1].
-  Example featM_lift : sameW (SC.lift (1, 1) featM)
+  Example featM_lift : sameW (SC.lift tt featM)
     (mkW [o 1 1; o 2 1; o 3 1; fp 3 0 1] [(o 2 1, 0)]
        [(o 1 1, (R.Name.Orig 2, (wvs [1], wfs [0])));
         (o 1 1, (R.Name.FeaturePackage 3 0, (wvs [1], wfs [])))] []
@@ -1238,12 +1235,12 @@ Module Examples.
   Proof. reflexivity. Qed.
   Example featM_core_no2 : coreOK featM [o 1 1; fp 2 0 1; fp 3 0 1] = false.
   Proof. reflexivity. Qed.
-  Example featM_w : wOK (SC.lift (1, 1) featM) featMres = true.
+  Example featM_w : wOK (SC.lift tt featM) featMres = true.
   Proof. reflexivity. Qed.
-  Example featM_dec : decEq (SC.lift (1, 1) featM) featMcore featMres
+  Example featM_dec : decEq (SC.lift tt featM) featMcore featMres
     = true.
   Proof. reflexivity. Qed.
-  Example featM_enc : encEq (SC.lift (1, 1) featM) featMres featMcore
+  Example featM_enc : encEq (SC.lift tt featM) featMres featMcore
     = true.
   Proof. reflexivity. Qed.
 End Examples.

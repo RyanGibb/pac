@@ -165,24 +165,29 @@ Module CarryVirtual (N V : UsualOrderedType).
     forall S', C.IsResolution I' S' ->
       W.IsResolution J (fst (decodeW J S')) (snd (decodeW J S')).
 
-  Definition Liftable (x : Vt.AsLift.LiftInput) (I' : C.Inst) : Prop :=
-    exists J, W.inst_root J = embedPkgW x /\ Sound J I' /\ Complete J I'.
+  (* The lift takes only what the reduction erases, here nothing: the
+     root it reads off the core. *)
+  Definition CarryInput := unit.
+  Definition carryInput (_ : Vt.Inst) : CarryInput := tt.
+
+  Definition Liftable (I' : C.Inst) : Prop :=
+    exists J, Sound J I' /\ Complete J I'.
 
   Module Type IsCarryingLift.
-    Parameter lift : Vt.AsLift.LiftInput -> C.Inst -> W.Inst.
+    Parameter lift : CarryInput -> C.Inst -> W.Inst.
     Parameter lift_round_trip : forall I, Vt.AsLift.RoundTripHyp I ->
-        lift (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I) =
+        lift (carryInput I) (Vt.AsReduction.reduce I) =
         embedW (Vt.AsLift.normalForm I).
 
-    Parameter StructuralHyp : Vt.AsLift.LiftInput -> C.Inst -> Prop.
+    Parameter StructuralHyp : CarryInput -> C.Inst -> Prop.
     Parameter structural_hyp_reduce : forall I,
         Vt.AsReduction.SoundnessHyp I -> Vt.AsReduction.CompletenessHyp I ->
         Vt.AsLift.RoundTripHyp I ->
-        StructuralHyp (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I).
+        StructuralHyp (carryInput I) (Vt.AsReduction.reduce I).
 
-    Parameter lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
+    Parameter lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
   End IsCarryingLift.
 
   (* The codec on the reduction's output. *)
@@ -685,7 +690,7 @@ Module CarryVirtual (N V : UsualOrderedType).
       (SOcd.map carryEdge (C.inst_deps I')) W.ProvidesRel.empty
       (fromCore (C.inst_root I')).
 
-  Definition lift (_ : Vt.Package.t) (I' : C.Inst) : W.Inst :=
+  Definition lift (_ : CarryInput) (I' : C.Inst) : W.Inst :=
     if recognisesb I' then liftRec I' else carryAll I'.
 
   (* The reduction's completeness hypothesis, read on the core: a real
@@ -698,7 +703,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         (C.inst_deps I') ->
       ws = ws'.
 
-  Definition StructuralHyp (_ : Vt.Package.t) (I' : C.Inst) : Prop :=
+  Definition StructuralHyp (_ : CarryInput) (I' : C.Inst) : Prop :=
     recognisesb I' = true -> OwnFIN I'.
 
   (* Membership, and the recogniser's booleans read as Props. *)
@@ -1875,14 +1880,14 @@ Module CarryVirtual (N V : UsualOrderedType).
   Qed.
 
   Theorem lift_round_trip : forall I,
-      lift (Vt.inst_root I) (reduce I) = embedW (Lifting.normalForm I).
+      lift tt (reduce I) = embedW (Lifting.normalForm I).
   Proof.
     intro I; unfold lift; rewrite recognises_reduce; apply liftRec_reduce.
   Qed.
 
   Theorem structural_hyp_reduce : forall I,
       Vt.Source.FunctionalInName (Vt.inst_deps I) ->
-      StructuralHyp (Vt.inst_root I) (reduce I).
+      StructuralHyp tt (reduce I).
   Proof.
     intros I Hfn _ p n ws ws' _ He He'.
     unfold reduce in He, He'; cbn [C.inst_deps] in He, He'.
@@ -1894,18 +1899,18 @@ Module CarryVirtual (N V : UsualOrderedType).
   Module AsCarryingLift <: IsCarryingLift.
     Definition lift := lift.
     Definition lift_round_trip I (_ : Vt.AsLift.RoundTripHyp I) :
-        lift (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I) =
+        lift (carryInput I) (Vt.AsReduction.reduce I) =
         embedW (Vt.AsLift.normalForm I) := lift_round_trip I.
     Definition StructuralHyp := StructuralHyp.
     Definition structural_hyp_reduce I (_ : Vt.AsReduction.SoundnessHyp I)
         (H : Vt.AsReduction.CompletenessHyp I)
         (_ : Vt.AsLift.RoundTripHyp I) :
-        StructuralHyp (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I) :=
+        StructuralHyp (carryInput I) (Vt.AsReduction.reduce I) :=
       structural_hyp_reduce I H.
-    Theorem lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
-    Proof. intros x I' _ H; exact (lift_correct_hyp x I' H). Qed.
+    Theorem lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
+    Proof. intros c I' _ H; exact (lift_correct_hyp c I' H). Qed.
   End AsCarryingLift.
 
   (* Per-name recognition.  A name n is recognised when the edges into
@@ -2001,7 +2006,7 @@ Module CarryVirtual (N V : UsualOrderedType).
 
   Definition recN (I' : C.Inst) (n : N.t) : bool := NS.mem n (recSet I').
 
-  Definition liftPN (_ : Vt.Package.t) (I' : C.Inst) : W.Inst :=
+  Definition liftPN (_ : CarryInput) (I' : C.Inst) : W.Inst :=
     liftX (recN I') I'.
 
   Definition OwnFINX (rec : N.t -> bool) (I' : C.Inst) : Prop :=
@@ -2013,7 +2018,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         (C.inst_deps I') ->
       ws = ws'.
 
-  Definition StructuralHypPN (_ : Vt.Package.t) (I' : C.Inst) : Prop :=
+  Definition StructuralHypPN (_ : CarryInput) (I' : C.Inst) : Prop :=
     OwnFINX (recN I') I'.
 
   (* What a set of recognised names must satisfy. *)
@@ -2811,7 +2816,7 @@ Module CarryVirtual (N V : UsualOrderedType).
   Qed.
 
   Theorem liftPN_round_trip : forall I,
-      liftPN (Vt.inst_root I) (reduce I) = embedW (Lifting.normalForm I).
+      liftPN tt (reduce I) = embedW (Lifting.normalForm I).
   Proof.
     intro I; unfold liftPN; apply liftX_reduce.
     intros p n H; exact (recN_reduce I p n H).
@@ -2819,7 +2824,7 @@ Module CarryVirtual (N V : UsualOrderedType).
 
   Theorem structural_hyp_reduce_PN : forall I,
       Vt.Source.FunctionalInName (Vt.inst_deps I) ->
-      StructuralHypPN (Vt.inst_root I) (reduce I).
+      StructuralHypPN tt (reduce I).
   Proof.
     intros I Hfn p n ws ws' _ _ He He'.
     unfold reduce in He, He'; cbn [C.inst_deps] in He, He'.
@@ -2831,18 +2836,18 @@ Module CarryVirtual (N V : UsualOrderedType).
   Module AsCarryingLiftPN <: IsCarryingLift.
     Definition lift := liftPN.
     Definition lift_round_trip I (_ : Vt.AsLift.RoundTripHyp I) :
-        lift (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I) =
+        lift (carryInput I) (Vt.AsReduction.reduce I) =
         embedW (Vt.AsLift.normalForm I) := liftPN_round_trip I.
     Definition StructuralHyp := StructuralHypPN.
     Definition structural_hyp_reduce I (_ : Vt.AsReduction.SoundnessHyp I)
         (H : Vt.AsReduction.CompletenessHyp I)
         (_ : Vt.AsLift.RoundTripHyp I) :
-        StructuralHyp (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I) :=
+        StructuralHyp (carryInput I) (Vt.AsReduction.reduce I) :=
       structural_hyp_reduce_PN I H.
-    Theorem lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
-    Proof. intros x I' _ H; exact (liftPN_correct x I' H). Qed.
+    Theorem lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
+    Proof. intros c I' _ H; exact (liftPN_correct c I' H). Qed.
   End AsCarryingLiftPN.
 
   (* Where the all-or-nothing lift recognises the instance, the per-name
@@ -2914,7 +2919,7 @@ Module CarryVirtual (N V : UsualOrderedType).
   Definition mergeCore (I' : C.Inst) : C.Inst :=
     C.MkInst (C.inst_real I') (mergeC (C.inst_deps I')) (C.inst_root I').
 
-  Definition liftM (x : Vt.Package.t) (I' : C.Inst) : W.Inst :=
+  Definition liftM (x : CarryInput) (I' : C.Inst) : W.Inst :=
     liftPN x (mergeCore I').
 
   Lemma atb_iff : forall p n e,
@@ -2993,7 +2998,7 @@ Module CarryVirtual (N V : UsualOrderedType).
 
   Theorem liftM_round_trip : forall I,
       Vt.Source.FunctionalInName (Vt.inst_deps I) ->
-      liftM (Vt.inst_root I) (reduce I) = embedW (Lifting.normalForm I).
+      liftM tt (reduce I) = embedW (Lifting.normalForm I).
   Proof.
     intros I Hfn; unfold liftM, mergeCore.
     change (C.inst_deps (reduce I)) with (reduceDeps I).
@@ -3025,19 +3030,18 @@ Module CarryVirtual (N V : UsualOrderedType).
   Module AsCarryingLiftMerged <: IsCarryingLift.
     Definition lift := liftM.
     Definition lift_round_trip I (H : Vt.AsLift.RoundTripHyp I) :
-        lift (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I) =
+        lift (carryInput I) (Vt.AsReduction.reduce I) =
         embedW (Vt.AsLift.normalForm I) := liftM_round_trip I H.
-    Definition StructuralHyp (_ : Vt.AsLift.LiftInput) (_ : C.Inst) : Prop :=
-      True.
+    Definition StructuralHyp (_ : CarryInput) (_ : C.Inst) : Prop := True.
     Definition structural_hyp_reduce I (_ : Vt.AsReduction.SoundnessHyp I)
         (_ : Vt.AsReduction.CompletenessHyp I)
         (_ : Vt.AsLift.RoundTripHyp I) :
-        StructuralHyp (Vt.AsLift.liftInput I) (Vt.AsReduction.reduce I) :=
+        StructuralHyp (carryInput I) (Vt.AsReduction.reduce I) :=
       Logic.I.
-    Theorem lift_correct : forall x I', Liftable x I' ->
-        StructuralHyp x I' ->
-        Sound (lift x I') I' /\ Complete (lift x I') I'.
-    Proof. intros x I' _ _; exact (liftM_correct x I'). Qed.
+    Theorem lift_correct : forall c I', Liftable I' ->
+        StructuralHyp c I' ->
+        Sound (lift c I') I' /\ Complete (lift c I') I'.
+    Proof. intros c I' _ _; exact (liftM_correct c I'). Qed.
   End AsCarryingLiftMerged.
 End CarryVirtual.
 
@@ -3141,11 +3145,11 @@ Module BadSource.
     subst u1 u2; pose proof (Huniq _ _ _ HS1 HS2) as E; discriminate E.
   Qed.
 
-  Lemma liftable : NatCarry.Liftable p0 (R.reduce Ibad).
+  Lemma liftable : NatCarry.Liftable (R.reduce Ibad).
   Proof.
     exists (Wt.MkInst Wt.PackageSet.empty Wt.Source.DependencyRel.empty
               Wt.ProvidesRel.empty (NatCarry.embedPkgW p0)).
-    split; [reflexivity |]; split.
+    split.
     - intros S rho H; exfalso; destruct H as [Hsub Hroot].
       cbn [Wt.inst_real Wt.inst_root] in Hsub, Hroot.
       exact (Wt.PackageSet.empty_spec (Hsub _ Hroot)).
@@ -3271,7 +3275,7 @@ Module Examples.
     [((1, 10), (5, vs [1])); ((1, 10), (3, vs [30]))]
     [((2, 20), (5, Vt.VTVal 1))] (1, 10).
   Definition aCore := R.reduce Ia.
-  Definition aJ := S.lift (1, 10) aCore.
+  Definition aJ := S.lift tt aCore.
   Definition aProv := [o 1 10; o 2 20; o 3 30; sel (1, 10) 5 (pv 2 20 1)].
   Definition aDir := [o 1 10; o 5 1; o 3 30; sel (1, 10) 5 (ov 1)].
   Definition aProvW := [o 1 10; o 2 20; o 3 30].
@@ -3309,7 +3313,7 @@ Module Examples.
      {(1,10), (2,20)}. *)
   Definition bCore := mkCore [o 1 10; o 2 20]
     [(o 1 10, (R.Name.Orig 2, cvs [ov 20]))] (o 1 10).
-  Definition bJ := S.lift (1, 10) bCore.
+  Definition bJ := S.lift tt bCore.
 
   Example b_recognised : S.recognisesb bCore = true.
   Proof. reflexivity. Qed.
@@ -3330,7 +3334,7 @@ Module Examples.
      left the root out to the same effect. *)
   Definition cCore := mkCore [o 1 10; o 5 1]
     [(o 1 10, (R.Name.Selector (2, 20) 5, cvs [ov 1]))] (o 1 10).
-  Definition cJ := S.lift (1, 10) cCore.
+  Definition cJ := S.lift tt cCore.
 
   Example c_recognised : S.recognisesb cCore = false.
   Proof. reflexivity. Qed.
@@ -3348,7 +3352,7 @@ Module Examples.
   Definition dCore := mkCore [o 1 10; o 5 1; sel (1, 10) 5 (ov 1)]
     [(o 1 10, (R.Name.Selector (1, 10) 5, cvs [ov 1]));
      (sel (1, 10) 5 (ov 1), (R.Name.Orig 5, cvs [ov 1]))] (o 1 10).
-  Definition dJ := S.lift (1, 10) dCore.
+  Definition dJ := S.lift tt dCore.
   Definition dRes := [o 1 10; o 5 1; sel (1, 10) 5 (ov 1)].
 
   Example d_recognised : S.recognisesb dCore = false.
@@ -3370,7 +3374,7 @@ Module Examples.
      which has a resolution; the core has none.  Its StructuralHyp
      excludes it. *)
   Definition eCore := R.reduce BadSource.Ibad.
-  Definition eJ := S.lift (0, 0) eCore.
+  Definition eJ := S.lift tt eCore.
 
   Example e_recognised : S.recognisesb eCore = true.
   Proof. reflexivity. Qed.
@@ -3394,7 +3398,7 @@ Module Examples.
     (C.DependencyRel.add
        (o 2 0, (R.Name.Selector (7, 7) 3, cvs []))
        (C.inst_deps eCore)) (C.inst_root eCore).
-  Definition fJ := S.lift (0, 0) fCore.
+  Definition fJ := S.lift tt fCore.
 
   Example f_recognised : S.recognisesb fCore = false.
   Proof. reflexivity. Qed.
@@ -3413,7 +3417,7 @@ Module Liftability.
 
   (* (e), outside: liftable and recognised, and the root's own selector
      edges disagree. *)
-  Definition e_liftable : NatCarry.Liftable (0, 0) eCore :=
+  Definition e_liftable : NatCarry.Liftable eCore :=
     BadSource.liftable.
 
   Theorem e_not_fin : ~ NatCarry.OwnFIN eCore.
@@ -3427,15 +3431,15 @@ Module Liftability.
     vm_compute in X; discriminate X.
   Qed.
 
-  Theorem e_not_hyp : ~ L.StructuralHyp (0, 0) eCore.
+  Theorem e_not_hyp : ~ L.StructuralHyp tt eCore.
   Proof. intro H; exact (e_not_fin (H e_recognised)). Qed.
 
   (* (c), (d), (f), inside: not recognised, so carried as they are. *)
-  Theorem c_hyp : L.StructuralHyp (1, 10) cCore.
+  Theorem c_hyp : L.StructuralHyp tt cCore.
   Proof. intro H; rewrite c_recognised in H; discriminate H. Qed.
-  Theorem d_hyp : L.StructuralHyp (1, 10) dCore.
+  Theorem d_hyp : L.StructuralHyp tt dCore.
   Proof. intro H; rewrite d_recognised in H; discriminate H. Qed.
-  Theorem f_hyp : L.StructuralHyp (0, 0) fCore.
+  Theorem f_hyp : L.StructuralHyp tt fCore.
   Proof. intro H; rewrite f_recognised in H; discriminate H. Qed.
 
   (* (g), inside and recognised, and not a reduction output: (a) with a
@@ -3448,7 +3452,7 @@ Module Liftability.
   Example g_recognised : S.recognisesb gCore = true.
   Proof. reflexivity. Qed.
 
-  Theorem g_hyp : L.StructuralHyp (1, 10) gCore.
+  Theorem g_hyp : L.StructuralHyp tt gCore.
   Proof.
     intros _ p n ws ws' _ He He'.
     change (C.DependencyRel.In (R.embedPkg p, (R.Name.Selector p n, ws))
@@ -3462,7 +3466,7 @@ Module Liftability.
       congruence.
   Qed.
 
-  Example g_w : wOK (S.lift (1, 10) gCore) aProvW aRho = true.
+  Example g_w : wOK (S.lift tt gCore) aProvW aRho = true.
   Proof. reflexivity. Qed.
   Example g_core : coreOK gCore aProv = true.
   Proof. reflexivity. Qed.
@@ -3485,7 +3489,7 @@ Module LiftabilityPN.
      (sel (1, 10) 5 (pv 2 20 1), (R.Name.Orig 2, cvs [ov 20]));
      (o 1 10, (R.Name.Selector (7, 7) 3, cvs [ov 4]));
      (sel (7, 7) 3 (ov 4), (R.Name.Orig 3, cvs [ov 4]))] (o 1 10).
-  Definition hJ := S.liftPN (1, 10) hCore.
+  Definition hJ := S.liftPN tt hCore.
   Definition hExpected : Wt.Inst :=
     Wt.MkInst
       (Wt.PackageSet.ofList [o 1 10; o 2 20; o 3 4; sel (7, 7) 3 (ov 4)])
@@ -3524,7 +3528,7 @@ Module LiftabilityPN.
 
   (* (h) is inside StructuralHypPN: name 5's one own edge agrees with
      itself. *)
-  Theorem h_hyp : L.StructuralHyp (1, 10) hCore.
+  Theorem h_hyp : L.StructuralHyp tt hCore.
   Proof.
     intros p n ws ws' _ _ He He'.
     apply C.DependencyRel.mem_ofList in He, He'.
@@ -3533,9 +3537,9 @@ Module LiftabilityPN.
   Qed.
 
   (* (e) is outside. *)
-  Definition e_liftable : NatCarry.Liftable (0, 0) eCore :=
+  Definition e_liftable : NatCarry.Liftable eCore :=
     BadSource.liftable.
-  Theorem e_not_hyp : ~ L.StructuralHyp (0, 0) eCore.
+  Theorem e_not_hyp : ~ L.StructuralHyp tt eCore.
   Proof. intro H; exact (Liftability.e_not_hyp (NatCarry.hypPN_hyp _ _ H)).
   Qed.
 
@@ -3546,7 +3550,7 @@ Module LiftabilityPN.
   Example f_rec_1 : S.recN fCore 1 = true.
   Proof. reflexivity. Qed.
 
-  Theorem f_not_hyp : ~ L.StructuralHyp (0, 0) fCore.
+  Theorem f_not_hyp : ~ L.StructuralHyp tt fCore.
   Proof.
     intro H.
     assert (Hreal : C.PackageSet.In (R.embedPkg (0, 0)) (C.inst_real fCore))
@@ -3575,7 +3579,7 @@ Module LiftabilityMerged.
   Import Examples.
   Module L := NatCarry.AsCarryingLiftMerged.
 
-  Definition eMJ := L.lift (0, 0) eCore.
+  Definition eMJ := L.lift tt eCore.
 
   Example e_merged :
     negb (S.recN (S.mergeCore eCore) 1) &&
