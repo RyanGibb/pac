@@ -9,3 +9,12 @@
  (action
   (run coqc -q -R %{workspace_root}/theories PackageCalculus
    %{dep:CarryConflictClassExamples.v})))
+
+(rule
+ (alias runtest)
+ (deps
+  (glob_files %{workspace_root}/theories/*.vo)
+  (sandbox always))
+ (action
+  (run coqc -q -R %{workspace_root}/theories PackageCalculus
+   %{dep:CarryVirtualExamples.v})))
