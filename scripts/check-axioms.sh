@@ -609,19 +609,17 @@ CarryConflictClass.NatCarry.Lift.recog_reduce
 CarryConflictClass.NatCarry.Lift.embedW_correct
 CarryConflictClass.NatCarry.Codec.encodeW_embedW
 CarryConflictClass.NatCarry.Codec.decodeW_embedW
-StructuralCarryConcurrent.NatCarry.AsCarryingLift.lift
-StructuralCarryConcurrent.NatCarry.AsCarryingLift.lift_round_trip
-StructuralCarryConcurrent.NatCarry.AsCarryingLift.structural_hyp_reduce
-StructuralCarryConcurrent.NatCarry.AsCarryingLift.lift_correct
-StructuralCarryConcurrent.NatCarry.lift_sound
-StructuralCarryConcurrent.NatCarry.lift_complete
-StructuralCarryConcurrent.NatCarry.lift_correct_all
-StructuralCarryConcurrent.NatCarry.embedW_correct
-StructuralCarryConcurrent.NatCarry.lift_canonical
-StructuralCarryConcurrent.NatCarry.recName_spec
-StructuralCarryConcurrent.NatCarry.recInt_spec
-StructuralCarryConcurrent.NatCarry.S.encodeW_embedW
-StructuralCarryConcurrent.NatCarry.S.decodeW_embedW
+CarryConcurrent.NatCarry.Lift.lift
+CarryConcurrent.NatCarry.Lift.lift_round_trip
+CarryConcurrent.NatCarry.Lift.lift_correct
+CarryConcurrent.NatCarry.Lift.lift_sound
+CarryConcurrent.NatCarry.Lift.lift_complete
+CarryConcurrent.NatCarry.Lift.lift_canonical
+CarryConcurrent.NatCarry.Lift.recName_spec
+CarryConcurrent.NatCarry.Lift.recInt_spec
+CarryConcurrent.NatCarry.Lift.embedW_correct
+CarryConcurrent.NatCarry.Codec.encodeW_embedW
+CarryConcurrent.NatCarry.Codec.decodeW_embedW
 StructuralCarryConcurrentFeature.NatCarryLift.AsCarryingLift.lift
 StructuralCarryConcurrentFeature.NatCarryLift.AsCarryingLift.lift_round_trip
 StructuralCarryConcurrentFeature.NatCarryLift.AsCarryingLift.structural_hyp_reduce
@@ -856,7 +854,7 @@ expected=$(printf '%s\n' "$names" | grep -c .)
 # stale; an absolute -R is what keeps this reading the build tree.
 out=$({ printf 'From PackageCalculus Require Import Smoke.\n'
         printf 'From PackageCalculus Require'
-        printf ' %s' CarryConflictClass StructuralCarryConcurrent \
+        printf ' %s' CarryConflictClass CarryConcurrent \
           StructuralCarryConcurrentFeature CarryConcurrentFeature \
           CarryConflict CarryFeature \
           StructuralCarryPackageFormula CarryPackageFormula \
