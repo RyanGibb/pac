@@ -2884,16 +2884,15 @@ Module CarryVirtual (N V : UsualOrderedType).
     apply (H p n ws ws'); [| exact Hp | exact He | exact He'].
     apply (recN_recognised I' p n HR); exists ws; exact He.
   Qed.
+
 End CarryVirtual.
 
 Module NatCarry := CarryVirtual Nat_as_OT Nat_as_OT.
 
-(* Attack 3's H1, in the carrying form.  The source instance below has a
-   resolution and its reduction has none, since the root's selector would
-   need two versions.  Round-Trip makes the lift on that reduction the
-   embedded normal form, which keeps the resolution, so no carrying lift
-   for Virtual can have StructuralHyp True. *)
-Module VirtualNoTrue.
+(* Attack 3's H1.  The source instance below is not functional in name:
+   it has a resolution and its reduction has none, since the root's
+   selector would need two versions.  Round-Trip no longer covers it. *)
+Module BadSource.
   Module Vt := NatCarry.Vt.
   Module R := NatCarry.Vt.Reduction.
   Module C := R.Reduced.
@@ -2988,33 +2987,17 @@ Module VirtualNoTrue.
     subst u1 u2; pose proof (Huniq _ _ _ HS1 HS2) as E; discriminate E.
   Qed.
 
-  Module NoTrue (M : NatCarry.IsCarryingLift).
-    Lemma liftable : NatCarry.Liftable p0 (R.reduce Ibad).
-    Proof.
-      exists (Wt.MkInst Wt.PackageSet.empty Wt.Source.DependencyRel.empty
-                Wt.ProvidesRel.empty (NatCarry.embedPkgW p0)).
-      split; [reflexivity |]; split.
-      - intros S rho H; exfalso; destruct H as [Hsub Hroot].
-        cbn [Wt.inst_real Wt.inst_root] in Hsub, Hroot.
-        exact (Wt.PackageSet.empty_spec (Hsub _ Hroot)).
-      - intros S' HS'; exfalso; exact (core_unsat S' HS').
-    Qed.
-
-    Theorem excluded : ~ M.StructuralHyp p0 (R.reduce Ibad).
-    Proof.
-      intro H; destruct (M.lift_correct _ _ liftable H) as [Hs _].
-      pose proof (M.lift_round_trip Ibad Logic.I) as Hrt.
-      change (M.lift p0 (R.reduce Ibad) =
-              NatCarry.embedW (R.Lifting.normalForm Ibad)) in Hrt.
-      rewrite Hrt in Hs.
-      apply (core_unsat _ (Hs _ _ (NatCarry.embedW_resolution _ _ _
-        (proj2 (R.Lifting.virtual_lift_resolutions Ibad S0 rho0) src_res)))).
-    Qed.
-
-    Theorem not_true : ~ (forall x I', M.StructuralHyp x I').
-    Proof. intro H; exact (excluded (H _ _)). Qed.
-  End NoTrue.
-End VirtualNoTrue.
+  Lemma liftable : NatCarry.Liftable p0 (R.reduce Ibad).
+  Proof.
+    exists (Wt.MkInst Wt.PackageSet.empty Wt.Source.DependencyRel.empty
+              Wt.ProvidesRel.empty (NatCarry.embedPkgW p0)).
+    split; [reflexivity |]; split.
+    - intros S rho H; exfalso; destruct H as [Hsub Hroot].
+      cbn [Wt.inst_real Wt.inst_root] in Hsub, Hroot.
+      exact (Wt.PackageSet.empty_spec (Hsub _ Hroot)).
+    - intros S' HS'; exfalso; exact (core_unsat S' HS').
+  Qed.
+End BadSource.
 
 (* encodeW_embedW needs the chosen packages to be real in I: with (5,1)
    chosen but not real, the normal form's choice for (1,10)'s selector at
@@ -3227,18 +3210,18 @@ Module Examples.
   Example d_dec : decOK dJ dRes = true.
   Proof. reflexivity. Qed.
 
-  (* (e) Attack 3's H1: the reduction of VirtualNoTrue.Ibad, where (0,0)
-     needs 1 at 1 and 1 at 2, both provided by (2,0).  Recognised, as
-     Round-Trip demands, and the lift is the embedded normal form, which
-     has a resolution; the core has none.  StructuralHyp excludes it, as
-     VirtualNoTrue shows every carrying lift must. *)
-  Definition eCore := R.reduce VirtualNoTrue.Ibad.
+  (* (e) Attack 3's H1: the reduction of BadSource.Ibad, where (0,0)
+     needs 1 at 1 and 1 at 2, both provided by (2,0).  The
+     all-or-nothing lift recognises it and is the embedded normal form,
+     which has a resolution; the core has none.  Its StructuralHyp
+     excludes it. *)
+  Definition eCore := R.reduce BadSource.Ibad.
   Definition eJ := S.lift (0, 0) eCore.
 
   Example e_recognised : S.recognisesb eCore = true.
   Proof. reflexivity. Qed.
   Example e_lift :
-    sameW eJ (S.embedW (R.Lifting.normalForm VirtualNoTrue.Ibad)) = true.
+    sameW eJ (S.embedW (R.Lifting.normalForm BadSource.Ibad)) = true.
   Proof. reflexivity. Qed.
   Example e_w : wOK eJ [o 0 0; o 2 0] [(o 2 0, (R.Name.Orig 1, o 0 0))] =
     true.
@@ -3273,16 +3256,25 @@ End Examples.
 Module Liftability.
   Import Examples.
   Module L := NatCarry.AsCarryingLift.
-  Module NT := VirtualNoTrue.NoTrue L.
 
-  (* (e), outside: liftable and recognised, and StructuralHyp fails, as
-     VirtualNoTrue shows it must for every carrying lift; what fails is
-     agreement of the root's own selector edges. *)
-  Definition e_liftable : NatCarry.Liftable (0, 0) eCore := NT.liftable.
-  Definition e_not_hyp : ~ L.StructuralHyp (0, 0) eCore := NT.excluded.
+  (* (e), outside: liftable and recognised, and the root's own selector
+     edges disagree. *)
+  Definition e_liftable : NatCarry.Liftable (0, 0) eCore :=
+    BadSource.liftable.
 
   Theorem e_not_fin : ~ NatCarry.OwnFIN eCore.
-  Proof. intro H; apply NT.excluded; intros _; exact H. Qed.
+  Proof.
+    intro H.
+    assert (Hreal : C.PackageSet.In (R.embedPkg (0, 0)) (C.inst_real eCore))
+      by (apply C.PackageSet.mem_spec; reflexivity).
+    pose proof (H _ _ _ _ Hreal (BadSource.edge 1 (or_introl eq_refl))
+                  (BadSource.edge 2 (or_intror eq_refl))) as E.
+    assert (X := f_equal (C.VSet.mem (pv 2 0 1)) E).
+    vm_compute in X; discriminate X.
+  Qed.
+
+  Theorem e_not_hyp : ~ L.StructuralHyp (0, 0) eCore.
+  Proof. intro H; exact (e_not_fin (H e_recognised)). Qed.
 
   (* (c), (d), (f), inside: not recognised, so carried as they are. *)
   Theorem c_hyp : L.StructuralHyp (1, 10) cCore.
@@ -3327,7 +3319,6 @@ End Liftability.
 Module LiftabilityPN.
   Import Examples.
   Module L := NatCarry.AsCarryingLiftPN.
-  Module NT := VirtualNoTrue.NoTrue L.
 
   (* (h) The root needs 5 at 1, provided by (2,20), through its own
      selector, as the reduction makes it; and it needs another package's
@@ -3387,9 +3378,12 @@ Module LiftabilityPN.
       destruct He' as [E2 | [E2 | [E2 | [E2 | []]]]]; congruence.
   Qed.
 
-  (* (e) is outside, as NoTrue requires of every carrying lift. *)
-  Definition e_liftable : NatCarry.Liftable (0, 0) eCore := NT.liftable.
-  Definition e_not_hyp : ~ L.StructuralHyp (0, 0) eCore := NT.excluded.
+  (* (e) is outside. *)
+  Definition e_liftable : NatCarry.Liftable (0, 0) eCore :=
+    BadSource.liftable.
+  Theorem e_not_hyp : ~ L.StructuralHyp (0, 0) eCore.
+  Proof. intro H; exact (Liftability.e_not_hyp (NatCarry.hypPN_hyp _ _ H)).
+  Qed.
 
   (* (f) is outside too, where the all-or-nothing lift had it inside
      (Liftability.f_hyp): name 1 is still recognised, and the root's two
@@ -3407,14 +3401,15 @@ Module LiftabilityPN.
       C.DependencyRel.In
         (R.embedPkg (0, 0),
          (R.Name.Selector (0, 0) 1,
-          R.selectorVersions (Vt.inst_real VirtualNoTrue.Ibad)
-            (Vt.inst_prov VirtualNoTrue.Ibad) 1 (Vt.VSet.singleton a)))
+          R.selectorVersions (Vt.inst_real BadSource.Ibad)
+            (Vt.inst_prov BadSource.Ibad) 1 (Vt.VSet.singleton a)))
         (C.inst_deps fCore)).
     { intros a Ha; apply C.DependencyRel.add_spec; right.
-      exact (VirtualNoTrue.edge a Ha). }
+      exact (BadSource.edge a Ha). }
     pose proof (H _ _ _ _ f_rec_1 Hreal (He 1 (or_introl eq_refl))
                   (He 2 (or_intror eq_refl))) as E.
     assert (X := f_equal (C.VSet.mem (pv 2 0 1)) E).
     vm_compute in X; discriminate X.
   Qed.
 End LiftabilityPN.
+
