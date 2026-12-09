@@ -17,4 +17,13 @@
   (sandbox always))
  (action
   (run coqc -q -R %{workspace_root}/theories PackageCalculus
+   %{dep:CarryVersionFormulaExamples.v})))
+
+(rule
+ (alias runtest)
+ (deps
+  (glob_files %{workspace_root}/theories/*.vo)
+  (sandbox always))
+ (action
+  (run coqc -q -R %{workspace_root}/theories PackageCalculus
    %{dep:CarryVariableFormulaExamples.v})))

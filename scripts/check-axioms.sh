@@ -822,16 +822,11 @@ CarryVisibility.NatCarryVis.liftCore_correct
 CarryVisibility.Untied.tX_correct
 CarryVisibility.Untied.px_correct
 CarryVisibility.CodecExamples.enc_normal
-StructuralVersionFormula.NatVF.AsCarryingLift.lift
-StructuralVersionFormula.NatVF.AsCarryingLift.lift_round_trip
-StructuralVersionFormula.NatVF.AsCarryingLift.structural_hyp_reduce
-StructuralVersionFormula.NatVF.AsCarryingLift.lift_correct
-StructuralVersionFormula.NatVF.lift_decode_agrees
-StructuralVersionFormula.NatVF.lift_encode_agrees
-StructuralVersionFormula.NatVF.lift_sound
-StructuralVersionFormula.NatVF.lift_complete
-StructuralVersionFormula.NatVF.lift_round_trip
-StructuralVersionFormula.Examples.vfR_source
+CarryVersionFormula.NatCarry.Lift.lift
+CarryVersionFormula.NatCarry.Lift.lift_round_trip
+CarryVersionFormula.NatCarry.Lift.lift_correct
+CarryVersionFormula.NatCarry.Lift.lift_sound
+CarryVersionFormula.NatCarry.Lift.lift_complete
 LIST
 )
 
@@ -847,7 +842,7 @@ out=$({ printf 'From PackageCalculus Require Import Smoke.\n'
           StructuralCarryPackageFormula CarryPackageFormula \
           StructuralCarryPeerDependency CarryPeerDependency CarryPlacement \
           CarryVariableFormula CarryVirtual CarryVisibility \
-          StructuralVersionFormula
+          CarryVersionFormula
         printf '.\n'
         printf '%s\n' "$names" | sed -e 's/^/Print Assumptions /' \
                                       -e 's/$/./'; } \
