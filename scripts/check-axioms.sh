@@ -636,20 +636,16 @@ CarryConcurrentFeature.NatCarry.codec_decode
 CarryConcurrentFeature.NatCarry.codec_encode
 CarryConcurrentFeature.NatCarry.embedW_correct
 CarryConcurrentFeature.EncodeAtI.encode_at_I_differs
-StructuralCarryConflict.NatCarry.AsCarryingLift.lift
-StructuralCarryConflict.NatCarry.AsCarryingLift.lift_round_trip
-StructuralCarryConflict.NatCarry.AsCarryingLift.structural_hyp_reduce
-StructuralCarryConflict.NatCarry.AsCarryingLift.lift_correct
-StructuralCarryConflict.NatCarry.lift_sound
-StructuralCarryConflict.NatCarry.lift_complete
-StructuralCarryConflict.NatCarry.liftable_all
-StructuralCarryConflict.NatCarry.recog_spec
-StructuralCarryConflict.NatCarry.S.encodeW_embedW
-StructuralCarryConflict.NatCarry.S.decodeW_embedW
-StructuralCarryConflict.NatCarry.S.embedW_correct
-CarryConflict.NatCarry.encodeW_embedW
-CarryConflict.NatCarry.decodeW_embedW
-CarryConflict.NatCarry.embedW_correct
+CarryConflict.NatCarry.Lift.lift
+CarryConflict.NatCarry.Lift.lift_round_trip
+CarryConflict.NatCarry.Lift.lift_correct
+CarryConflict.NatCarry.Lift.lift_sound
+CarryConflict.NatCarry.Lift.lift_complete
+CarryConflict.NatCarry.Lift.recog_spec
+CarryConflict.NatCarry.Lift.recog_reduce
+CarryConflict.NatCarry.Lift.embedW_correct
+CarryConflict.NatCarry.Codec.encodeW_embedW
+CarryConflict.NatCarry.Codec.decodeW_embedW
 StructuralCarryFeature.NatCarry.AsCarryingLift.lift
 StructuralCarryFeature.NatCarry.AsCarryingLift.lift_round_trip
 StructuralCarryFeature.NatCarry.AsCarryingLift.structural_hyp_reduce
@@ -866,7 +862,7 @@ out=$({ printf 'From PackageCalculus Require Import Smoke.\n'
         printf 'From PackageCalculus Require'
         printf ' %s' CarryConflictClass StructuralCarryConcurrent \
           StructuralCarryConcurrentFeature CarryConcurrentFeature \
-          StructuralCarryConflict CarryConflict StructuralCarryFeature \
+          CarryConflict StructuralCarryFeature \
           StructuralCarryPackageFormula CarryPackageFormula \
           StructuralCarryPeerDependency CarryPeerDependency CarryPlacement \
           CarryVariableFormula CarryVirtual CarryVisibility \
