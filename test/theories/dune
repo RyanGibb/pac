@@ -17,6 +17,15 @@
   (sandbox always))
  (action
   (run coqc -q -R %{workspace_root}/theories PackageCalculus
+   %{dep:CarryConcurrentFeatureExamples.v})))
+
+(rule
+ (alias runtest)
+ (deps
+  (glob_files %{workspace_root}/theories/*.vo)
+  (sandbox always))
+ (action
+  (run coqc -q -R %{workspace_root}/theories PackageCalculus
    %{dep:CarryConflictClassExamples.v})))
 
 (rule
@@ -45,6 +54,15 @@
  (action
   (run coqc -q -R %{workspace_root}/theories PackageCalculus
    %{dep:CarryPackageFormulaExamples.v})))
+
+(rule
+ (alias runtest)
+ (deps
+  (glob_files %{workspace_root}/theories/*.vo)
+  (sandbox always))
+ (action
+  (run coqc -q -R %{workspace_root}/theories PackageCalculus
+   %{dep:CarryPeerDependencyExamples.v})))
 
 (rule
  (alias runtest)

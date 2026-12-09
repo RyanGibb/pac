@@ -620,19 +620,19 @@ CarryConcurrent.NatCarry.Lift.recInt_spec
 CarryConcurrent.NatCarry.Lift.embedW_correct
 CarryConcurrent.NatCarry.Codec.encodeW_embedW
 CarryConcurrent.NatCarry.Codec.decodeW_embedW
-StructuralCarryConcurrentFeature.NatCarryLift.AsCarryingLift.lift
-StructuralCarryConcurrentFeature.NatCarryLift.AsCarryingLift.lift_round_trip
-StructuralCarryConcurrentFeature.NatCarryLift.AsCarryingLift.structural_hyp_reduce
-StructuralCarryConcurrentFeature.NatCarryLift.AsCarryingLift.lift_correct
-StructuralCarryConcurrentFeature.NatCarryLift.lift_sound
-StructuralCarryConcurrentFeature.NatCarryLift.lift_complete_at
-StructuralCarryConcurrentFeature.NatCarryLift.lift_correct_all
-StructuralCarryConcurrentFeature.NatCarryLift.lift_round_trip
-StructuralCarryConcurrentFeature.NatCarryLift.root_carried
-StructuralCarryConcurrentFeature.NatCarryLift.fromL_go
-CarryConcurrentFeature.NatCarry.codec_decode
-CarryConcurrentFeature.NatCarry.codec_encode
-CarryConcurrentFeature.NatCarry.embedW_correct
+CarryConcurrentFeature.NatCarry.Lift.lift
+CarryConcurrentFeature.NatCarry.Lift.lift_round_trip
+CarryConcurrentFeature.NatCarry.Lift.lift_correct
+CarryConcurrentFeature.NatCarry.Lift.lift_sound
+CarryConcurrentFeature.NatCarry.Lift.lift_complete
+CarryConcurrentFeature.NatCarry.Lift.decode_complete
+CarryConcurrentFeature.NatCarry.Lift.root_carried
+CarryConcurrentFeature.NatCarry.Lift.fromL_go
+CarryConcurrentFeature.NatCarry.Lift.embedW_correct
+CarryConcurrentFeature.NatCarry.Codec.encodeW_embedW
+CarryConcurrentFeature.NatCarry.Codec.decodeW_embedW
+CarryConcurrentFeature.NatCarry.Codec.codec_decode
+CarryConcurrentFeature.NatCarry.Codec.codec_encode
 CarryConcurrentFeature.EncodeAtI.encode_at_I_differs
 CarryConflict.NatCarry.Lift.lift
 CarryConflict.NatCarry.Lift.lift_round_trip
@@ -667,29 +667,19 @@ CarryPackageFormula.NatCarry.Lift.lift_decode_agrees
 CarryPackageFormula.NatCarry.Lift.embedW_correct
 CarryPackageFormula.NatCarry.Codec.encodeW_embedW
 CarryPackageFormula.NatCarry.Codec.decodeW_embedW
-StructuralCarryPeerDependency.NatSC.AsCarryingLiftP.lift
-StructuralCarryPeerDependency.NatSC.AsCarryingLiftP.lift_round_trip
-StructuralCarryPeerDependency.NatSC.AsCarryingLiftP.structural_hyp_reduce
-StructuralCarryPeerDependency.NatSC.AsCarryingLiftP.lift_correct
-StructuralCarryPeerDependency.NatSC.liftP_correct_all
-StructuralCarryPeerDependency.NatSC.liftP_round_trip
-StructuralCarryPeerDependency.NatSC.mixed_sound
-StructuralCarryPeerDependency.NatSC.mixed_complete
-StructuralCarryPeerDependency.NatSC.mixed_reduce
-StructuralCarryPeerDependency.NatSC.embedW_correct
-StructuralCarryPeerDependency.NatSC.carryWith_sound
-StructuralCarryPeerDependency.NatSC.carryWith_complete
-StructuralCarryPeerDependency.NatSC.liftable
-StructuralCarryPeerDependency.NatSC.AsCarryingLift.lift_round_trip
-StructuralCarryPeerDependency.NatSC.AsCarryingLift.lift_correct
-StructuralCarryPeerDependency.NatSC.lift_correct_all
-StructuralCarryPeerDependency.NatSC.lift_round_trip
-StructuralCarryPeerDependency.NatSC.rootOf_embedPkg
-StructuralCarryPeerDependency.Examples.F_liftP
-CarryPeerDependency.NatCarryPD.encodeW_embedW
-CarryPeerDependency.NatCarryPD.decodeW_embedW
-CarryPeerDependency.NatCarryPD.toCore_fromCore
-CarryPeerDependency.NatCarryPD.toCore_some
+CarryPeerDependency.NatCarry.Lift.lift
+CarryPeerDependency.NatCarry.Lift.lift_round_trip
+CarryPeerDependency.NatCarry.Lift.lift_correct
+CarryPeerDependency.NatCarry.Lift.mixed_sound
+CarryPeerDependency.NatCarry.Lift.mixed_complete
+CarryPeerDependency.NatCarry.Lift.mixed_reduce
+CarryPeerDependency.NatCarry.Lift.carryWith_sound
+CarryPeerDependency.NatCarry.Lift.carryWith_complete
+CarryPeerDependency.NatCarry.Lift.embedW_correct
+CarryPeerDependency.NatCarry.Codec.encodeW_embedW
+CarryPeerDependency.NatCarry.Codec.decodeW_embedW
+CarryPeerDependency.NatCarry.Codec.toCore_fromCore
+CarryPeerDependency.NatCarry.Codec.toCore_some
 CarryPlacement.NatCarry.Lift.lift
 CarryPlacement.NatCarry.Lift.lift_round_trip
 CarryPlacement.NatCarry.Lift.lift_correct
@@ -772,10 +762,8 @@ expected=$(printf '%s\n' "$names" | grep -c .)
 out=$({ printf 'From PackageCalculus Require Import Smoke.\n'
         printf 'From PackageCalculus Require'
         printf ' %s' CarryConflictClass CarryConcurrent \
-          StructuralCarryConcurrentFeature CarryConcurrentFeature \
-          CarryConflict CarryFeature \
-          CarryPackageFormula \
-          StructuralCarryPeerDependency CarryPeerDependency CarryPlacement \
+          CarryConcurrentFeature CarryConflict CarryFeature \
+          CarryPackageFormula CarryPeerDependency CarryPlacement \
           CarryVariableFormula CarryVirtual CarryVisibility \
           CarryVersionFormula
         printf '.\n'
