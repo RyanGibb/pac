@@ -19,3 +19,11 @@
   (run coqc -q -R %{workspace_root}/theories PackageCalculus
    %{dep:CarryConcurrentFeatureExamples.v})))
 
+(rule
+ (alias runtest)
+ (deps
+  (glob_files %{workspace_root}/theories/*.vo)
+  (sandbox always))
+ (action
+  (run coqc -q -R %{workspace_root}/theories PackageCalculus
+   %{dep:CarryPeerDependencyExamples.v})))

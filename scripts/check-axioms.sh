@@ -684,29 +684,19 @@ StructuralCarryPackageFormula.Examples.pB_liftable
 CarryPackageFormula.NatCarryPF.encodeW_embedW
 CarryPackageFormula.NatCarryPF.decodeW_embedW
 CarryPackageFormula.NatCarryPF.embedW_correct
-StructuralCarryPeerDependency.NatSC.AsCarryingLiftP.lift
-StructuralCarryPeerDependency.NatSC.AsCarryingLiftP.lift_round_trip
-StructuralCarryPeerDependency.NatSC.AsCarryingLiftP.structural_hyp_reduce
-StructuralCarryPeerDependency.NatSC.AsCarryingLiftP.lift_correct
-StructuralCarryPeerDependency.NatSC.liftP_correct_all
-StructuralCarryPeerDependency.NatSC.liftP_round_trip
-StructuralCarryPeerDependency.NatSC.mixed_sound
-StructuralCarryPeerDependency.NatSC.mixed_complete
-StructuralCarryPeerDependency.NatSC.mixed_reduce
-StructuralCarryPeerDependency.NatSC.embedW_correct
-StructuralCarryPeerDependency.NatSC.carryWith_sound
-StructuralCarryPeerDependency.NatSC.carryWith_complete
-StructuralCarryPeerDependency.NatSC.liftable
-StructuralCarryPeerDependency.NatSC.AsCarryingLift.lift_round_trip
-StructuralCarryPeerDependency.NatSC.AsCarryingLift.lift_correct
-StructuralCarryPeerDependency.NatSC.lift_correct_all
-StructuralCarryPeerDependency.NatSC.lift_round_trip
-StructuralCarryPeerDependency.NatSC.rootOf_embedPkg
-StructuralCarryPeerDependency.Examples.F_liftP
-CarryPeerDependency.NatCarryPD.encodeW_embedW
-CarryPeerDependency.NatCarryPD.decodeW_embedW
-CarryPeerDependency.NatCarryPD.toCore_fromCore
-CarryPeerDependency.NatCarryPD.toCore_some
+CarryPeerDependency.NatCarry.Lift.lift
+CarryPeerDependency.NatCarry.Lift.lift_round_trip
+CarryPeerDependency.NatCarry.Lift.lift_correct
+CarryPeerDependency.NatCarry.Lift.mixed_sound
+CarryPeerDependency.NatCarry.Lift.mixed_complete
+CarryPeerDependency.NatCarry.Lift.mixed_reduce
+CarryPeerDependency.NatCarry.Lift.carryWith_sound
+CarryPeerDependency.NatCarry.Lift.carryWith_complete
+CarryPeerDependency.NatCarry.Lift.embedW_correct
+CarryPeerDependency.NatCarry.Codec.encodeW_embedW
+CarryPeerDependency.NatCarry.Codec.decodeW_embedW
+CarryPeerDependency.NatCarry.Codec.toCore_fromCore
+CarryPeerDependency.NatCarry.Codec.toCore_some
 CarryPlacement.NatCarry.AsCarryingLift.lift
 CarryPlacement.NatCarry.AsCarryingLift.lift_round_trip
 CarryPlacement.NatCarry.AsCarryingLift.structural_hyp_reduce
@@ -868,7 +858,7 @@ out=$({ printf 'From PackageCalculus Require Import Smoke.\n'
           CarryConcurrentFeature \
           StructuralCarryConflict CarryConflict StructuralCarryFeature \
           StructuralCarryPackageFormula CarryPackageFormula \
-          StructuralCarryPeerDependency CarryPeerDependency CarryPlacement \
+          CarryPeerDependency CarryPlacement \
           CarryVariableFormula CarryVirtual CarryVisibility \
           StructuralVersionFormula StructuralVariableFormula
         printf '.\n'
