@@ -709,30 +709,18 @@ CarryPlacement.NatCarry.Lift.mem_decode_carry
 CarryPlacement.NatCarry.Codec.encodeW_embedW
 CarryPlacement.NatCarry.Codec.decodeW_embedW
 CarryPlacement.NatCarry.Codec.encodeW_embedInst
-CarryVariableFormula.NatVariant.AsCarryingLift.lift
-CarryVariableFormula.NatVariant.AsCarryingLift.lift_round_trip
-CarryVariableFormula.NatVariant.AsCarryingLift.lift_correct
-CarryVariableFormula.NatVariant.AsCarryingLift.structural_hyp_reduce
-CarryVariableFormula.NatVariant.liftW_correct
-CarryVariableFormula.NatVariant.carry_sound
-CarryVariableFormula.NatVariant.carry_complete
-CarryVariableFormula.NatVariant.embedW_normalForm_correct
-CarryVariableFormula.NatVariant.encodeW_embedW
-CarryVariableFormula.NatVariant.decodeW_normalForm
-CarryVariableFormula.NatVariant.reduce_normalFormC
-CarryVariableFormula.NatVariant.AsLiftC.lift_round_trip
-CarryVariableFormula.NatVariant.AsLiftC.lift_resolutions
-CarryVariableFormula.NatVariant.AsLiftC.lift_idempotent
-CarryVariableFormula.NoCodec.no_codec
-CarryVariableFormula.Examples.d_lifts_differ
-CarryVariableFormula.NatVariant.liftW_round_trip
-CarryVariableFormula.NatVariant.hasValues_spec
-CarryVariableFormula.NatVariant.fillDom_values
-CarryVariableFormula.NatVariant.liftR_round_trip
-CarryVariableFormula.Examples.e_core
-CarryVariableFormula.Examples.e_carried
-CarryVariableFormula.Examples.e_w
-CarryVariableFormula.Examples.e_normalForm
+CarryVariableFormula.NatCarry.Lift.lift
+CarryVariableFormula.NatCarry.Lift.lift_round_trip
+CarryVariableFormula.NatCarry.Lift.lift_correct
+CarryVariableFormula.NatCarry.Lift.carry_sound
+CarryVariableFormula.NatCarry.Lift.carry_complete
+CarryVariableFormula.NatCarry.Lift.embedW_normalForm_correct
+CarryVariableFormula.NatCarry.Lift.hasValues_spec
+CarryVariableFormula.NatCarry.Lift.fillDom_values
+CarryVariableFormula.NatCarry.Lift.lift_reduce
+CarryVariableFormula.NatCarry.Codec.encodeW_embedW
+CarryVariableFormula.NatCarry.Codec.decodeW_embedW
+CarryVariableFormula.NatCarry.reduce_normalForm
 CarryVirtual.NatCarry.Lift.lift
 CarryVirtual.NatCarry.Lift.lift_round_trip
 CarryVirtual.NatCarry.Lift.lift_correct
@@ -769,27 +757,11 @@ CarryVisibility.NatCarry.Codec.decodeW_normal
 CarryVisibility.NatCarry.Codec.unembed_embedW
 CarryVisibility.NatCarry.Codec.reduceReal_normal
 CarryVisibility.NatCarry.Codec.reduceDeps_normal
-StructuralVersionFormula.NatVF.AsCarryingLift.lift
-StructuralVersionFormula.NatVF.AsCarryingLift.lift_round_trip
-StructuralVersionFormula.NatVF.AsCarryingLift.structural_hyp_reduce
-StructuralVersionFormula.NatVF.AsCarryingLift.lift_correct
-StructuralVersionFormula.NatVF.lift_decode_agrees
-StructuralVersionFormula.NatVF.lift_encode_agrees
-StructuralVersionFormula.NatVF.lift_sound
-StructuralVersionFormula.NatVF.lift_complete
-StructuralVersionFormula.NatVF.lift_round_trip
-StructuralVersionFormula.Examples.vfR_source
-StructuralVariableFormula.NoStructuralLift.no_lift_fields
-StructuralVariableFormula.NoStructuralLift.encode_disagrees
-StructuralVariableFormula.NoStructuralLift.decode_agrees
-StructuralVariableFormula.NoStructuralLift.N0_not_sound
-StructuralVariableFormula.NoStructuralLift.src_res
-StructuralVariableFormula.NoStructuralLift.I0_soundness_hyp
-StructuralVariableFormula.Examples.N0_deps
-StructuralVariableFormula.Examples.enc_N0_w
-StructuralVariableFormula.Examples.reduce_I0_no_w
-StructuralVariableFormula.Examples.enc_I0_in_reduce
-StructuralVariableFormula.Examples.enc_N0_not_in_reduce
+CarryVersionFormula.NatCarry.Lift.lift
+CarryVersionFormula.NatCarry.Lift.lift_round_trip
+CarryVersionFormula.NatCarry.Lift.lift_correct
+CarryVersionFormula.NatCarry.Lift.lift_sound
+CarryVersionFormula.NatCarry.Lift.lift_complete
 LIST
 )
 
@@ -805,7 +777,7 @@ out=$({ printf 'From PackageCalculus Require Import Smoke.\n'
           CarryPackageFormula \
           StructuralCarryPeerDependency CarryPeerDependency CarryPlacement \
           CarryVariableFormula CarryVirtual CarryVisibility \
-          StructuralVersionFormula StructuralVariableFormula
+          CarryVersionFormula
         printf '.\n'
         printf '%s\n' "$names" | sed -e 's/^/Print Assumptions /' \
                                       -e 's/$/./'; } \
