@@ -646,23 +646,19 @@ CarryConflict.NatCarry.Lift.recog_reduce
 CarryConflict.NatCarry.Lift.embedW_correct
 CarryConflict.NatCarry.Codec.encodeW_embedW
 CarryConflict.NatCarry.Codec.decodeW_embedW
-StructuralCarryFeature.NatCarry.AsCarryingLift.lift
-StructuralCarryFeature.NatCarry.AsCarryingLift.lift_round_trip
-StructuralCarryFeature.NatCarry.AsCarryingLift.structural_hyp_reduce
-StructuralCarryFeature.NatCarry.AsCarryingLift.lift_correct
-StructuralCarryFeature.NatCarry.liftR_sound
-StructuralCarryFeature.NatCarry.liftR_complete
-StructuralCarryFeature.NatCarry.carry_all_correct
-StructuralCarryFeature.NatCarry.liftable_all
-StructuralCarryFeature.NatCarry.embedW_correct
-StructuralCarryFeature.NatCarry.recB_spec
-StructuralCarryFeature.NatCarry.S.encodeW_embedW
-StructuralCarryFeature.NatCarry.S.decodeW_embedW
-StructuralCarryFeature.NatCarry.lift_correct_all
-StructuralCarryFeature.NatCarry.rootFP_spec
-StructuralCarryFeature.NatCarry.recB_reduce
-StructuralCarryFeature.Examples.featE_carried
-StructuralCarryFeature.Examples.featV_lift
+CarryFeature.NatCarry.Lift.lift
+CarryFeature.NatCarry.Lift.lift_round_trip
+CarryFeature.NatCarry.Lift.lift_correct
+CarryFeature.NatCarry.Lift.liftR_sound
+CarryFeature.NatCarry.Lift.liftR_complete
+CarryFeature.NatCarry.Lift.recB_spec
+CarryFeature.NatCarry.Lift.recB_reduce
+CarryFeature.NatCarry.Lift.rootFP_spec
+CarryFeature.NatCarry.Lift.embedW_correct
+CarryFeature.NatCarry.Codec.encodeW_embedW
+CarryFeature.NatCarry.Codec.decodeW_embedW
+CarryFeature.Examples.featE_carried
+CarryFeature.Examples.featV_lift
 StructuralCarryPackageFormula.NatCarry.AsCarryingLift.lift
 StructuralCarryPackageFormula.NatCarry.AsCarryingLift.lift_round_trip
 StructuralCarryPackageFormula.NatCarry.AsCarryingLift.structural_hyp_reduce
@@ -862,7 +858,7 @@ out=$({ printf 'From PackageCalculus Require Import Smoke.\n'
         printf 'From PackageCalculus Require'
         printf ' %s' CarryConflictClass StructuralCarryConcurrent \
           StructuralCarryConcurrentFeature CarryConcurrentFeature \
-          CarryConflict StructuralCarryFeature \
+          CarryConflict CarryFeature \
           StructuralCarryPackageFormula CarryPackageFormula \
           StructuralCarryPeerDependency CarryPeerDependency CarryPlacement \
           CarryVariableFormula CarryVirtual CarryVisibility \
