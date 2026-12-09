@@ -8,6 +8,15 @@
   (sandbox always))
  (action
   (run coqc -q -R %{workspace_root}/theories PackageCalculus
+   %{dep:CarryConcurrentExamples.v})))
+
+(rule
+ (alias runtest)
+ (deps
+  (glob_files %{workspace_root}/theories/*.vo)
+  (sandbox always))
+ (action
+  (run coqc -q -R %{workspace_root}/theories PackageCalculus
    %{dep:CarryConflictClassExamples.v})))
 
 (rule
@@ -35,7 +44,7 @@
   (sandbox always))
  (action
   (run coqc -q -R %{workspace_root}/theories PackageCalculus
-   %{dep:CarryConcurrentExamples.v})))
+   %{dep:CarryPackageFormulaExamples.v})))
 
 (rule
  (alias runtest)
@@ -44,4 +53,13 @@
   (sandbox always))
  (action
   (run coqc -q -R %{workspace_root}/theories PackageCalculus
-   %{dep:CarryPackageFormulaExamples.v})))
+   %{dep:CarryPlacementExamples.v})))
+
+(rule
+ (alias runtest)
+ (deps
+  (glob_files %{workspace_root}/theories/*.vo)
+  (sandbox always))
+ (action
+  (run coqc -q -R %{workspace_root}/theories PackageCalculus
+   %{dep:CarryVisibilityExamples.v})))
