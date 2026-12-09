@@ -381,6 +381,25 @@ for libbar-dev rather than libfoo-dev:
   encoded solution: 3 core nodes (3 lookups)
   loaded: 2 names, 2 versions
 
+A variable alone in a filter is true or false where it holds the string
+true or false, and undefined otherwise, as opam reads it.  So with os bound
+to linux, !os is undefined and bvar.1's dependency on dep is removed:
+
+  $ untimed ../../../bin/main.exe opam --check . bvar
+  packages (1):
+    bvar 1
+  encoded solution: 2 core nodes (2 lookups)
+  loaded: 1 names, 1 versions
+
+and with os bound to false, !os holds:
+
+  $ untimed ../../../bin/main.exe opam --check --environment os=false . bvar
+  packages (2):
+    bvar 1
+    dep 9
+  encoded solution: 3 core nodes (3 lookups)
+  loaded: 2 names, 3 versions
+
 A binding of any other variable, one without a value, and a variable bound
 twice are refused:
 

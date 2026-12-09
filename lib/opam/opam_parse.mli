@@ -5,6 +5,7 @@ type filt =
   | FF
   | FCmp of op * string * string  (** op, variable, constant *)
   | FDef of string
+  | FVar of string
   | FAnd of filt * filt
   | FOr of filt * filt
   | FNot of filt

@@ -26,11 +26,16 @@ val default_opam_version : string
 
 val default_platform : (string * string) list
 
+module ValueBool : sig
+  val valueBool : string -> bool option
+end
+
 module Opam :
     module type of
       Pac.Opam (Pac_common.Ot.Str) (OpamVersionOT) (Pac_common.Ot.Str)
         (OpamVersionOT)
         (Pac_common.Ot.Str)
+        (ValueBool)
 
 module Reduction = Opam.Reduction
 module PackageFormula = Reduction.PackageFormula

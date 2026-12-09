@@ -140,8 +140,18 @@ let avoided ar n v =
 
 let default_opam_version = "2.6.1"
 
+(* opamFilter.ml's value_bool, which reads only these two, the strings
+   [rho] binds a Boolean variable to *)
+module ValueBool = struct
+  let valueBool = function
+    | "true" -> Some true
+    | "false" -> Some false
+    | _ -> None
+end
+
 module Opam =
   Pac.Opam (Ot.Str) (OpamVersionOT) (Ot.Str) (OpamVersionOT) (Ot.Str)
+    (ValueBool)
 
 module Reduction = Opam.Reduction
 module PackageFormula = Reduction.PackageFormula
@@ -210,6 +220,7 @@ let rec xfilt : Opam_parse.filt -> Opam.coq_Filter = function
   | FF -> Opam.FlFalse
   | FCmp (o, x, y) -> Opam.FlCmp (xop o, x, y)
   | FDef x -> Opam.FlDef x
+  | FVar x -> Opam.FlVar x
   | FAnd (a, b) -> Opam.FlAnd (xfilt a, xfilt b)
   | FOr (a, b) -> Opam.FlOr (xfilt a, xfilt b)
   | FNot a -> Opam.FlNot (xfilt a)
