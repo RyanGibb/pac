@@ -123,9 +123,21 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
       end.
 
     (* A feature package is recognised when its name is, it is at g, it
-       has its support edge, and its other edges go to intermediates. *)
+       has its support edge, and its other edges go to intermediates; not
+       when the core root's own package of that name is real, which a
+       resolution could take, and decode would give the root a feature. *)
+    (* A feature name of which the core root's own package is real. *)
+    Definition rootOwn (n : N.t) (f : F.t) (w : G.t) : bool :=
+      match C.inst_root I' with
+      | (Name.GranularOrig n' w', v) =>
+          NEqb.eqb n n' && GEqb.eqb w w' &&
+          realb (Name.GranularFeaturePackage n f w, v)
+      | _ => false
+      end.
+
     Definition gfpGood (n : N.t) (f : F.t) (w : G.t) : bool :=
       nameGood n && negb (isGFP n f w (fst (C.inst_root I'))) &&
+      negb (rootOwn n f w) &&
       C.PackageSet.for_all (fun q =>
           negb (isGFP n f w (fst q)) ||
           (GEqb.eqb w (g (snd q)) &&
@@ -376,10 +388,11 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
       (liftDepsF (fst x) I') (liftDepsA (fst x) I') granW
       (fromL (fst x) I' (C.inst_root I')).
 
-  (* No real feature package of the core root is one the lift recognises:
-     a resolution could take it, and decode would give the root a feature.
-     This is the reduction's soundness hypothesis, read on the core. *)
-  Definition StructuralHyp (x : CF.AsLift.LiftInput) (I' : C.Inst) : Prop :=
+  Definition StructuralHyp (_ : CF.AsLift.LiftInput) (_ : C.Inst) : Prop :=
+    True.
+
+  (* No real feature package of the core root is one the lift recognises. *)
+  Definition RootCarried (x : CF.AsLift.LiftInput) (I' : C.Inst) : Prop :=
     forall n w v f, C.inst_root I' = (Name.GranularOrig n w, v) ->
       C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
         (C.inst_real I') ->
@@ -477,7 +490,10 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
 
     Definition GfpGood (n : N.t) (f : F.t) (w : G.t) : Prop :=
       NameGood n /\
-      (forall v, C.inst_root I' <> (Name.GranularFeaturePackage n f w, v)) /\
+      ((forall v, C.inst_root I' <> (Name.GranularFeaturePackage n f w, v))
+       /\ (forall v, C.inst_root I' = (Name.GranularOrig n w, v) ->
+              ~ C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
+                  (C.inst_real I'))) /\
       (forall v, C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
                    (C.inst_real I') ->
          w = g v /\
@@ -487,17 +503,39 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
            ((Name.GranularFeaturePackage n f w, v), (h, ws)) (C.inst_deps I')
            -> gfpEdge n w v h ws = true).
 
+    Lemma rootOwn_spec : forall n f w, rootOwn I' n f w = false <->
+        forall v, C.inst_root I' = (Name.GranularOrig n w, v) ->
+          ~ C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
+              (C.inst_real I').
+    Proof.
+      intros n f w; unfold rootOwn.
+      destruct (C.inst_root I') as [[n' w' | a b c | a b c | a b c d
+                                     | a b c d e] v];
+        try (split; [intros _ v' E; discriminate E | reflexivity]).
+      split.
+      - intros H v' E Hq; injection E as -> -> ->.
+        rewrite NEqb.eqb_refl, GEqb.eqb_refl, (proj2 (realb_spec _) Hq)
+          in H; discriminate H.
+      - intro H; destruct (NEqb.eqb n n') eqn:E1; [| reflexivity].
+        destruct (GEqb.eqb w w') eqn:E2; [| reflexivity].
+        destruct (realb I' (Name.GranularFeaturePackage n f w, v)) eqn:E3;
+          [| reflexivity].
+        apply NEqb.eqb_true_iff in E1; apply GEqb.eqb_true_iff in E2.
+        subst n' w'; apply realb_spec in E3; destruct (H v eq_refl E3).
+    Qed.
+
     Lemma gfpGood_spec : forall n f w, gfpGood g I' n f w = true <->
         GfpGood n f w.
     Proof.
       intros n f w; unfold gfpGood, GfpGood.
-      rewrite !andb_true_iff, negb_true_iff, nameGood_spec,
-        C.PackageSet.for_all_spec'.
+      rewrite !andb_true_iff, !negb_true_iff, nameGood_spec,
+        C.PackageSet.for_all_spec', rootOwn_spec.
       split.
-      - intros [[Hn Hr] H]; split; [exact Hn |]; split.
+      - intros [[[Hn Hr] Ho] H]; split; [exact Hn |]; split; [split |].
         + intros v E; rewrite E in Hr; cbn [fst] in Hr.
           rewrite (proj2 (isGFP_spec _ _ _ _) eq_refl) in Hr.
           discriminate Hr.
+        + exact Ho.
         + intros v Hq; specialize (H _ Hq); cbn [fst snd] in H.
           rewrite (proj2 (isGFP_spec _ _ _ _) eq_refl) in H.
           cbn [negb orb] in H; rewrite !andb_true_iff in H.
@@ -505,13 +543,14 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
           apply GEqb.eqb_true_iff in Hw; split; [exact Hw |].
           split; [apply C.DependencyRel.mem_spec; exact He1 |].
           exact (proj1 (edgesFrom_spec _ _) He).
-      - intros [Hn [Hr H]]; split; [split; [exact Hn |] |].
+      - intros [Hn [[Hr Ho] H]]; split; [split; [split; [exact Hn |] |] |].
         + destruct (isGFP n f w (fst (C.inst_root I'))) eqn:E;
             [| reflexivity].
           apply isGFP_spec in E; exfalso.
           apply (Hr (snd (C.inst_root I'))).
           destruct (C.inst_root I') as [h v]; cbn [fst snd] in *.
           subst h; reflexivity.
+        + exact Ho.
         + intros [h v] Hq; cbn [fst snd].
           destruct (isGFP n f w h) eqn:E; [| reflexivity].
           apply isGFP_spec in E; subst h.
@@ -2132,7 +2171,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
           unfold keptL; cbn [fst]; try reflexivity.
         1: { cbn [isGoodGFP]; destruct (gfpGood g I' n f w) eqn:Eg;
                [| reflexivity].
-             apply gfpGood_spec in Eg; destruct Eg as (_ & Hnr & _).
+             apply gfpGood_spec in Eg; destruct Eg as (_ & [Hnr _] & _).
              destruct (Hnr u Er). }
         all: cbn [famGoodOf famOf].
         all: match goal with
@@ -2148,7 +2187,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
                end.
       Qed.
 
-      Theorem lift_complete_at : StructuralHyp (g, r) I' ->
+      Theorem lift_complete_at : RootCarried (g, r) I' ->
           W.AsReduction.IsResolution (lift (g, r) I')
             (decodeW (lift (g, r) I') S').
       Proof.
@@ -2398,6 +2437,7 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
 
   Section RoundTrip.
     Variable I : CF.Inst.
+    Hypothesis HR : CF.AsLift.RoundTripHyp I.
 
     Lemma rt_edge_gran : forall q h ws n w,
         C.DependencyRel.In (q, (h, ws)) (reduceDeps I) ->
@@ -2430,9 +2470,20 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
         gfpGood (CF.inst_gran I) (reduce I) n f w = true.
     Proof.
       intros n f w; apply gfpGood_spec; split;
-        [apply nameGood_spec, rt_nameGood |]; split.
+        [apply nameGood_spec, rt_nameGood |]; split; [split |].
       - intros v E; unfold reduce in E; cbn [C.inst_root] in E.
         unfold embedOrigPkg in E; destruct (CF.inst_root I); discriminate E.
+      - intros v E Hq; unfold reduce in E, Hq.
+        cbn [C.inst_root C.inst_real] in E, Hq; unfold embedOrigPkg in E.
+        destruct (CF.inst_root I) as [rn rv] eqn:Er.
+        injection E as <- <- <-.
+        apply mem_reduceReal in Hq; inversion Hq; subst.
+        match goal with
+        | H : CF.Feature.Reduction.Reduced.PackageSet.In _ _ |- _ =>
+            apply CF.Feature.Reduction.mem_reduceReal_featurePackage in H;
+            destruct H as [Hs _]
+        end.
+        apply (HR f); try rewrite Er; exact Hs.
       - intros v Hq; unfold reduce in Hq; cbn [C.inst_real] in Hq.
         apply mem_reduceReal in Hq; inversion Hq; subst.
         match goal with
@@ -2705,49 +2756,39 @@ Module StructuralCarryConcurrentFeature (N V F G : UsualOrderedType).
       destruct (CF.inst_root I) as [n v]; rewrite rt_nameGood; reflexivity.
     Qed.
 
-    Theorem structural_hyp_reduce :
-        CF.AsReduction.SoundnessHyp I ->
-        StructuralHyp (CF.AsLift.liftInput I) (CF.AsReduction.reduce I).
-    Proof.
-      intros Hs n w v f Er Hq; exfalso.
-      unfold CF.AsReduction.reduce, reduce in Er, Hq.
-      cbn [C.inst_root C.inst_real] in Er, Hq.
-      unfold CF.AsReduction.SoundnessHyp in Hs.
-      destruct (CF.inst_root I) as [rn rv] eqn:Er0; cbn in Er.
-      injection Er as <- <- <-.
-      apply mem_reduceReal in Hq; inversion Hq; subst.
-      match goal with
-      | H : CF.Feature.Reduction.Reduced.PackageSet.In _ _ |- _ =>
-          apply CF.Feature.Reduction.mem_reduceReal_featurePackage in H;
-          destruct H as [Hsp _]
-      end.
-      apply (Hs f); try rewrite Er0; exact Hsp.
-    Qed.
   End RoundTrip.
 
-  Theorem lift_correct_all : forall x I', StructuralHyp x I' ->
+  Lemma root_carried : forall x I', RootCarried x I'.
+  Proof.
+    intros [g r] I' n w v f Er Hq; cbn [fst].
+    destruct (gfpGood g I' n f w) eqn:Eg; [| reflexivity].
+    apply gfpGood_spec in Eg; destruct Eg as (_ & [_ Ho] & _).
+    destruct (Ho v Er Hq).
+  Qed.
+
+  Theorem lift_correct_all : forall x I',
       Sound (lift x I') I' /\ Complete (lift x I') I'.
   Proof.
-    intros [g r] I' Hh; split; [apply lift_sound |].
-    intros S' HS'; exact (lift_complete_at g r I' S' HS' Hh).
+    intros [g r] I'; split; [apply lift_sound |].
+    intros S' HS'; exact (lift_complete_at g r I' S' HS' (root_carried _ _)).
   Qed.
 
   Module AsCarryingLift <: S.IsCarryingLift.
     Definition lift := lift.
-    Definition lift_round_trip I (_ : CF.AsLift.RoundTripHyp I) :
+    Definition lift_round_trip I (H : CF.AsLift.RoundTripHyp I) :
         lift (CF.AsLift.liftInput I) (CF.AsReduction.reduce I) =
-        embedW (CF.AsLift.normalForm I) := lift_round_trip I.
+        embedW (CF.AsLift.normalForm I) := lift_round_trip I H.
 
     Definition StructuralHyp := StructuralHyp.
-    Definition structural_hyp_reduce I (Hs : CF.AsReduction.SoundnessHyp I)
+    Definition structural_hyp_reduce I (_ : CF.AsReduction.SoundnessHyp I)
         (_ : CF.AsReduction.CompletenessHyp I)
         (_ : CF.AsLift.RoundTripHyp I) :
         StructuralHyp (CF.AsLift.liftInput I) (CF.AsReduction.reduce I) :=
-      structural_hyp_reduce I Hs.
+      Logic.I.
 
     Theorem lift_correct : forall x I', Liftable x I' ->
         StructuralHyp x I' -> Sound (lift x I') I' /\ Complete (lift x I') I'.
-    Proof. intros x I' _ Hh; exact (lift_correct_all x I' Hh). Qed.
+    Proof. intros x I' _ _; exact (lift_correct_all x I'). Qed.
   End AsCarryingLift.
 End StructuralCarryConcurrentFeature.
 
@@ -2936,17 +2977,27 @@ Module Examples.
       [(wc (it 1 1 2 1), wo 1 1); (wo 2 1, wc (it 1 1 2 1))]) = false.
   Proof. split; vm_compute; reflexivity. Qed.
 
-  (* (d) A reduction whose root supports a feature.  Round-Trip makes the
-     lift recognise the feature, so the core resolution that takes it
-     decodes to a root with a feature, which is no resolution: this is
-     why StructuralHyp asks that the lift recognise no real feature
-     package of the root (see Liftability). *)
+  (* (d) A reduction whose root supports a feature, which Round-Trip no
+     longer covers.  The root's own feature package is carried, with its
+     support edge as a dependency on the root: both sides take it or
+     not, and the root never has a feature. *)
   Definition Id := mkCF [(1, 1)] [((1, 1), true)] [] [] g0 (1, 1).
-  Example d_lift : sameW (lift0 (R.reduce Id)) (S.embedW Id) = true.
+  Definition cd := R.reduce Id.
+  Example d_lift :
+    W.PackageSet.mem (wc (fp 1 true 1)) (W.inst_real (lift0 cd)) &&
+    W.PackageSet.mem (wo 1 1) (W.inst_real (lift0 cd)) &&
+    negb (WF.SupportRel.mem (wo 1 1, true) (W.inst_support (lift0 cd)))
+    = true.
   Proof. vm_compute; reflexivity. Qed.
-  Example d_core : coreOK (R.reduce Id) [o 1 1; fp 1 true 1] = true /\
-    wOK (lift0 (R.reduce Id)) (mkW [(wo 1 1, [true])] []) = false.
-  Proof. split; vm_compute; reflexivity. Qed.
+  Example d_agree :
+    agree (lift0 cd) cd [o 1 1] (mkW [(wo 1 1, [])] []) &&
+    agree (lift0 cd) cd [o 1 1; fp 1 true 1]
+      (mkW [(wo 1 1, []); (wc (fp 1 true 1), [])]
+         [(wo 1 1, wc (fp 1 true 1))]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example d_nofeat :
+    wOK (lift0 cd) (mkW [(wo 1 1, [true])] []) = false.
+  Proof. vm_compute; reflexivity. Qed.
 
   (* (e) A package reaching two granules of one name, at g = identity: a
      carried package (5 at granule 7) needs 2 at 1 and 2 at 2, whose
@@ -3003,144 +3054,3 @@ Module Examples.
        [(wc (it 1 1 2 2), wc (o 1 1)); (wo 2 2, wc (it 1 1 2 2))]) = false.
   Proof. split; vm_compute; reflexivity. Qed.
 End Examples.
-
-(* Why StructuralHyp cannot be True.  Example (d), a reduction whose root
-   supports a feature, is liftable: the lift of the same instance with one
-   redundant edge, which makes the root's feature package unrecognised, is
-   sound and complete for it.  But Round-Trip fixes every carrying lift of
-   (d) to its embedded normal form, which recognises that feature, and the
-   core resolution that takes it then decodes to a root with a feature. *)
-Module Liftability.
-  Import Examples.
-  Module NL := NatCarryLift.
-
-  Lemma nameEq_iff : forall n m, nameEq n m = true <-> n = m.
-  Proof.
-    intros n m; unfold nameEq; rewrite <- R.Name.compare_eq_iff.
-    destruct (R.Name.compare n m); split; congruence.
-  Qed.
-
-  Lemma coreOK_spec : forall I' l,
-      coreOK I' l = true <-> C.IsResolution I' (C.PackageSet.ofList l).
-  Proof.
-    intros [R' D' r] l; unfold coreOK; cbv zeta.
-    cbn [C.inst_real C.inst_deps C.inst_root].
-    rewrite !andb_true_iff, !forallb_forall; split.
-    - intros [[[Hs Hr] Hd] Hu]; constructor;
-        cbn [C.inst_real C.inst_deps C.inst_root].
-      + intros p Hp; apply C.PackageSet.mem_ofList in Hp.
-        apply C.PackageSet.mem_spec; exact (Hs p Hp).
-      + apply C.PackageSet.mem_spec; exact Hr.
-      + intros p Hp n vs He; apply NL.SOeF.elements_in in He.
-        specialize (Hd _ He); cbv beta iota in Hd.
-        apply orb_true_iff in Hd; destruct Hd as [Hd | Hd].
-        * apply C.PackageSet.mem_spec in Hp; rewrite Hp in Hd.
-          discriminate Hd.
-        * apply existsb_exists in Hd; destruct Hd as [[m w] [Hq Hm]].
-          apply andb_true_iff in Hm; destruct Hm as [Hn Hw];
-            cbn [fst snd] in Hn, Hw.
-          apply nameEq_iff in Hn; subst m; exists w; split;
-            [apply C.VSet.mem_spec; exact Hw
-            | apply C.PackageSet.mem_ofList; exact Hq].
-      + intros n v v' Hv Hv'; apply C.PackageSet.mem_ofList in Hv, Hv'.
-        specialize (Hu _ Hv); cbv beta in Hu; rewrite forallb_forall in Hu.
-        specialize (Hu _ Hv'); cbn [fst snd] in Hu.
-        apply orb_true_iff in Hu; destruct Hu as [Hu | Hu].
-        * rewrite (proj2 (nameEq_iff n n) eq_refl) in Hu; discriminate Hu.
-        * apply PeanoNat.Nat.eqb_eq in Hu; exact Hu.
-    - intros [Hs Hr Hd Hu]; cbn [C.inst_real C.inst_deps C.inst_root] in *.
-      split; [split; [split |] |].
-      + intros p Hp; apply C.PackageSet.mem_spec, Hs.
-        apply C.PackageSet.mem_ofList; exact Hp.
-      + apply C.PackageSet.mem_spec; exact Hr.
-      + intros [p [n vs]] He; apply NL.SOeF.elements_in in He.
-        cbv beta iota; apply orb_true_iff.
-        destruct (C.PackageSet.mem p (C.PackageSet.ofList l)) eqn:Hp;
-          [right | left; reflexivity].
-        apply C.PackageSet.mem_spec in Hp.
-        destruct (Hd p Hp n vs He) as [w [Hw HwS]].
-        apply existsb_exists; exists (n, w); split;
-          [apply C.PackageSet.mem_ofList; exact HwS |].
-        cbn [fst snd]; apply andb_true_iff; split;
-          [apply nameEq_iff; reflexivity | apply C.VSet.mem_spec; exact Hw].
-      + intros [n v] Hv; cbv beta; apply forallb_forall.
-        intros [n' v'] Hv'; cbn [fst snd]; apply orb_true_iff.
-        destruct (nameEq n n') eqn:E; [right | left; reflexivity].
-        apply nameEq_iff in E; subst n'.
-        apply PeanoNat.Nat.eqb_eq; apply (Hu n v v');
-          apply C.PackageSet.mem_ofList; assumption.
-  Qed.
-
-  Definition cd := R.reduce Id.
-  Definition selfE : C.DependencyElt.t :=
-    (fp 1 true 1, (R.Name.GranularFeaturePackage 1 true 0, cvs [1])).
-  Definition cd' : C.Inst :=
-    C.MkInst (C.inst_real cd) (C.DependencyRel.add selfE (C.inst_deps cd))
-      (C.inst_root cd).
-
-  Lemma res_cd' : forall S, C.IsResolution cd' S <-> C.IsResolution cd S.
-  Proof.
-    intro S; split; intros [Hs Hr Hd Hu]; constructor; try assumption.
-    - intros p Hp n ws He; apply (Hd p Hp).
-      apply C.DependencyRel.add_spec; right; exact He.
-    - intros p Hp n ws He; apply C.DependencyRel.add_spec in He.
-      destruct He as [E | He]; [| exact (Hd _ Hp _ _ He)].
-      unfold selfE, fp, cvs in E; injection E as -> -> ->.
-      exists 1; split; [apply C.VSet.mem_ofList; left; reflexivity | exact Hp].
-  Qed.
-
-  Lemma cd'_hyp : NL.StructuralHyp (g0, (1, 1)) cd'.
-  Proof.
-    intros n w v f Er Hq; vm_compute in Er; injection Er as <- <- <-.
-    destruct f; [vm_compute; reflexivity |].
-    exfalso; apply C.PackageSet.mem_spec in Hq; vm_compute in Hq.
-    discriminate Hq.
-  Qed.
-
-  Theorem cd_liftable : S.Liftable (g0, (1, 1)) cd.
-  Proof.
-    exists (NL.lift (g0, (1, 1)) cd'); split.
-    - unfold W.AsLift.liftInput; f_equal; vm_compute; reflexivity.
-    - destruct (NL.lift_correct_all _ _ cd'_hyp) as [Hs Hc]; split.
-      + intros y Hy; apply res_cd'; exact (Hs y Hy).
-      + intros S' HS'; apply Hc, res_cd'; exact HS'.
-  Qed.
-
-  Lemma cd_core : C.IsResolution cd (C.PackageSet.ofList [o 1 1; fp 1 true 1]).
-  Proof. apply coreOK_spec; vm_compute; reflexivity. Qed.
-
-  Lemma cd_not_hyp : ~ NL.StructuralHyp (g0, (1, 1)) cd.
-  Proof.
-    intro H; specialize (H 1 0 1 true eq_refl).
-    assert (Hq : C.PackageSet.In (fp 1 true 1) (C.inst_real cd))
-      by (apply C.PackageSet.mem_spec; vm_compute; reflexivity).
-    specialize (H Hq); vm_compute in H; discriminate H.
-  Qed.
-
-  Module NoTrue (M : NatCarryLift.S.IsCarryingLift).
-    Theorem not_hyp :
-        ~ M.StructuralHyp (CF.AsLift.liftInput Id) (CF.AsReduction.reduce Id).
-    Proof.
-      intro H.
-      destruct (M.lift_correct (CF.AsLift.liftInput Id)
-                  (CF.AsReduction.reduce Id) cd_liftable H) as [_ Hc].
-      rewrite (M.lift_round_trip Id Logic.I) in Hc.
-      specialize (Hc _ cd_core).
-      destruct Hc as [_ Hroot _ _ _ _ _ _].
-      unfold S.decodeW in Hroot; cbn [fst] in Hroot.
-      apply S.mem_decSet in Hroot; destruct Hroot as (q & Hq & _ & Eq & Ef).
-      apply C.PackageSet.mem_ofList in Hq; destruct Hq as [<- | [<- | []]].
-      - assert (Ht : WF.FSet.In true
-                  (S.featsDec (S.embedW (CF.AsLift.normalForm Id)) (o 1 1)
-                     (C.PackageSet.ofList [o 1 1; fp 1 true 1]))).
-        { unfold S.featsDec, o; cbn beta iota.
-          replace (S.recName (S.embedW (CF.AsLift.normalForm Id)) 1)
-            with true by (vm_compute; reflexivity).
-          apply S.mem_featsW; split;
-            [apply C.PackageSet.mem_ofList; right; left; reflexivity
-            | vm_compute; reflexivity]. }
-        rewrite <- Ef in Ht; destruct (WF.FSet.empty_spec Ht).
-      - vm_compute in Eq; discriminate Eq.
-    Qed.
-  End NoTrue.
-End Liftability.
