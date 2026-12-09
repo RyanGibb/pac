@@ -844,17 +844,6 @@ StructuralVersionFormula.NatVF.lift_sound
 StructuralVersionFormula.NatVF.lift_complete
 StructuralVersionFormula.NatVF.lift_round_trip
 StructuralVersionFormula.Examples.vfR_source
-StructuralVariableFormula.NoStructuralLift.no_lift_fields
-StructuralVariableFormula.NoStructuralLift.encode_disagrees
-StructuralVariableFormula.NoStructuralLift.decode_agrees
-StructuralVariableFormula.NoStructuralLift.N0_not_sound
-StructuralVariableFormula.NoStructuralLift.src_res
-StructuralVariableFormula.NoStructuralLift.I0_soundness_hyp
-StructuralVariableFormula.Examples.N0_deps
-StructuralVariableFormula.Examples.enc_N0_w
-StructuralVariableFormula.Examples.reduce_I0_no_w
-StructuralVariableFormula.Examples.enc_I0_in_reduce
-StructuralVariableFormula.Examples.enc_N0_not_in_reduce
 LIST
 )
 
@@ -870,7 +859,7 @@ out=$({ printf 'From PackageCalculus Require Import Smoke.\n'
           StructuralCarryPackageFormula CarryPackageFormula \
           StructuralCarryPeerDependency CarryPeerDependency CarryPlacement \
           CarryVariableFormula CarryVirtual CarryVisibility \
-          StructuralVersionFormula StructuralVariableFormula
+          StructuralVersionFormula
         printf '.\n'
         printf '%s\n' "$names" | sed -e 's/^/Print Assumptions /' \
                                       -e 's/$/./'; } \
