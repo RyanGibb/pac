@@ -632,6 +632,11 @@ CarryConcurrentFeature.NatCarry.Lift.lift_complete
 CarryConcurrentFeature.NatCarry.Lift.decode_complete
 CarryConcurrentFeature.NatCarry.Lift.root_carried
 CarryConcurrentFeature.NatCarry.Lift.fromL_go
+CarryConcurrentFeature.NatCarry.Lift.keptL_iff
+CarryConcurrentFeature.NatCarry.Lift.absorbed_kept
+CarryConcurrentFeature.NatCarry.Lift.mem_lift_real
+CarryConcurrentFeature.NatCarry.Lift.mem_lift_depsF
+CarryConcurrentFeature.NatCarry.Lift.mem_lift_depsA
 CarryConcurrentFeature.NatCarry.Lift.embedW_correct
 CarryConcurrentFeature.NatCarry.Codec.encodeW_embedW
 CarryConcurrentFeature.NatCarry.Codec.decodeW_embedW
@@ -659,6 +664,11 @@ CarryFeature.NatCarry.Lift.liftR_complete
 CarryFeature.NatCarry.Lift.recB_spec
 CarryFeature.NatCarry.Lift.recB_reduce
 CarryFeature.NatCarry.Lift.rootFP_spec
+CarryFeature.NatCarry.Lift.vsW_liftVS
+CarryFeature.NatCarry.Lift.embedFSW_empty
+CarryFeature.NatCarry.Lift.mem_depsFR
+CarryFeature.NatCarry.Lift.liftVS_singleton_iff
+CarryFeature.NatCarry.Lift.mem_depsAR
 CarryFeature.NatCarry.Lift.embedW_correct
 CarryFeature.NatCarry.Codec.encodeW_embedW
 CarryFeature.NatCarry.Codec.decodeW_embedW
