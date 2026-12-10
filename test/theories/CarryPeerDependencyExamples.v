@@ -117,7 +117,7 @@ Module PDExamples.
     [((1, 1), (2, vs [1; 2])); ((1, 1), (3, vs [1; 2]))]
     [((2, 1), (3, vs [1]))] (1, 1).
   Definition coreA := R.reduce pdA.
-  Definition e := S.embedPkgW g.
+  Definition e := S.embedPkgW.
   Example a_lift : sameW (lift coreA) (S.embedW pdA) = true.
   Proof. reflexivity. Qed.
   Example a_core :
@@ -255,7 +255,7 @@ Module PDExamples.
       (W.Source.DependencyRel.add
          (e (1, 1), (inr (R.Name.Granular 9 9), SC.carryVS (cvs [9])))
          (W.inst_deps J))
-      (W.inst_peers J) S.granW (W.inst_root J).
+      (W.inst_peers J) (S.granW g) (W.inst_root J).
   Example F_lift : sameW (lift coreF) liftF = true.
   Proof. reflexivity. Qed.
   Definition resF :=
@@ -307,19 +307,44 @@ Module PDExamples.
   Example M_lift :
     W.PeerDependencyRel.equal (W.inst_peers (lift coreM))
       (W.PeerDependencyRel.ofList
-         [(e (2, 1), (inl 3, SC.recVS g (cvs [1])));
-          (e (2, 3), (inl 3, SC.recVS g (cvs [1])));
-          (e (2, 3), (inl 3, SC.recVS g (cvs [1; 2])))]) = true.
+         [(e (2, 1), (inl 3, SC.recVS (cvs [1])));
+          (e (2, 3), (inl 3, SC.recVS (cvs [1])));
+          (e (2, 3), (inl 3, SC.recVS (cvs [1; 2])))]) = true.
   Proof. vm_compute; reflexivity. Qed.
   Example M_merged :
     W.PeerDependencyRel.equal (W.inst_peers (W.Merge.merge (lift coreM)))
       (W.PeerDependencyRel.ofList
-         [(e (2, 1), (inl 3, SC.recVS g (cvs [1])));
-          (e (2, 3), (inl 3, SC.recVS g (cvs [1])))]) = true.
+         [(e (2, 1), (inl 3, SC.recVS (cvs [1])));
+          (e (2, 3), (inl 3, SC.recVS (cvs [1])))]) = true.
   Proof. vm_compute; reflexivity. Qed.
   Definition resM := [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 1; gr 3 1].
   Example M_core : coreOK coreM resM = true.
   Proof. vm_compute; reflexivity. Qed.
   Example M_dec : decOK (W.Merge.merge (lift coreM)) resM = true.
   Proof. vm_compute; reflexivity. Qed.
+
+  (* (O) Another ecosystem's name, entering through Orig: (1,1) needs
+     Orig 5 at 3 or 4.  The lift carries the name and its edge; both
+     sides take one version of it, never both. *)
+  Definition o5 (v : nat) : C.Package.t := (R.Name.Orig 5, R.Version.Orig v).
+  Definition coreO :=
+    mkCore [gr 1 1; o5 3; o5 4] [(gr 1 1, (R.Name.Orig 5, cvs [3; 4]))]
+      (gr 1 1).
+  Example O_core : coreOK coreO [gr 1 1; o5 3] = true.
+  Proof. reflexivity. Qed.
+  Example O_core_both : coreOK coreO [gr 1 1; o5 3; o5 4] = false.
+  Proof. reflexivity. Qed.
+  Example O_dec : decOK (lift coreO) [gr 1 1; o5 3] = true.
+  Proof. reflexivity. Qed.
+  Example O_w : wOK (lift coreO) [e (1, 1); S.fromCore (o5 3)]
+    [(S.fromCore (o5 3), e (1, 1))] = true.
+  Proof. reflexivity. Qed.
+  Example O_w_both :
+    wOK (lift coreO) [e (1, 1); S.fromCore (o5 3); S.fromCore (o5 4)]
+      [(S.fromCore (o5 3), e (1, 1)); (S.fromCore (o5 4), e (1, 1))]
+    = false.
+  Proof. reflexivity. Qed.
+  Example O_enc : encOK coreO (lift coreO) [e (1, 1); S.fromCore (o5 3)]
+    [(S.fromCore (o5 3), e (1, 1))] = true.
+  Proof. reflexivity. Qed.
 End PDExamples.

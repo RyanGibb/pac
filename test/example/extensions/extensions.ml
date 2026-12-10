@@ -240,6 +240,7 @@ module Concurrent = struct
   let compare_version = R.VersionOT.compare
 
   let pp_name f = function
+    | R.Name.Orig n -> str f n
     | R.Name.Granular (n, w) -> Format.fprintf f "<%s,%s>" n w
     | R.Name.Intermediate (n, v, m) -> Format.fprintf f "<%s,%s,%s>" n v m
 
@@ -281,6 +282,7 @@ module Concurrent = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
+      | R.Name.Orig _ -> R.Reduced.VSet.empty
       | R.Name.Granular (m, w) ->
           R.Reduced.versions (R.reduceReal (L.granularSubInst i m w)) n
       | R.Name.Intermediate (m, v, o) ->
@@ -289,6 +291,7 @@ module Concurrent = struct
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
+      | R.Name.Orig _, _ -> R.Reduced.DependeeSet.empty
       | R.Name.Granular (n, _), R.Version.Orig v ->
           R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (n, v))) p
       | R.Name.Intermediate (n, v, m), R.Version.Gran _ ->
@@ -349,6 +352,7 @@ module Peer = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
+      | R.Name.Orig _ -> R.Reduced.VSet.empty
       | R.Name.Granular (m, w) ->
           R.Reduced.versions (R.reduceReal (L.granularSubInst i m w)) n
       | R.Name.Intermediate (m, v, o) ->
@@ -359,6 +363,7 @@ module Peer = struct
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
+      | R.Name.Orig _, _ -> R.Reduced.DependeeSet.empty
       | R.Name.Granular (n, _), R.Version.Orig v ->
           R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (n, v))) p
       | R.Name.Intermediate (n, v, o), R.Version.Orig u ->
@@ -803,6 +808,7 @@ module Concurrent_features = struct
   let compare_version = S.compare
 
   let pp_name f = function
+    | R.Name.Orig n -> str f n
     | R.Name.GranularOrig (n, w) -> Format.fprintf f "<%s,%s>" n w
     | R.Name.GranularFeaturePackage (n, x, w) ->
         Format.fprintf f "<<%s,%s>,%s>" n x w
@@ -871,6 +877,7 @@ module Concurrent_features = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
+      | R.Name.Orig _ -> R.Reduced.VSet.empty
       | R.Name.GranularOrig (m, w) ->
           R.Reduced.versions (R.reduceReal (L.nameSubInst i m w)) n
       | R.Name.GranularFeaturePackage (m, x, w) ->
@@ -889,6 +896,7 @@ module Concurrent_features = struct
   let dependees ((n, v) as p) =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match n with
+      | R.Name.Orig _ -> R.Reduced.DependeeSet.empty
       | R.Name.GranularOrig (m, _) ->
           R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (m, v))) p
       | R.Name.GranularFeaturePackage (m, x, _) ->

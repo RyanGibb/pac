@@ -367,6 +367,60 @@ Module SumUOT (A B : UsualOrderedType) <: UsualOrderedType.
   Include UOTFromCompare SumComp.
 End SumUOT.
 
+(* A sum whose sides are named: what a lift reads as original, and what it
+   carries. *)
+Module TaggedUOT (A B : UsualOrderedType) <: UsualOrderedType.
+  Module AFacts := UOTCompareFacts A.
+  Module BFacts := UOTCompareFacts B.
+  Inductive tagged : Type := Orig (a : A.t) | Carried (b : B.t).
+  Module TaggedComp <: ComparableType.
+    Definition t : Type := tagged.
+    Definition compare (x y : t) : comparison :=
+      match x, y with
+      | Orig a, Orig a' => A.compare a a'
+      | Orig _, Carried _ => Lt
+      | Carried _, Orig _ => Gt
+      | Carried b, Carried b' => B.compare b b'
+      end.
+
+    Lemma compare_eq_iff : forall x y, compare x y = Eq <-> x = y.
+    Proof.
+      intros [a | b] [a' | b']; cbn; try (split; intro H; congruence).
+      - rewrite AFacts.compare_eq_iff; split; congruence.
+      - rewrite BFacts.compare_eq_iff; split; congruence.
+    Qed.
+
+    Lemma compare_antisym : forall x y, compare y x = CompOpp (compare x y).
+    Proof.
+      intros [a | b] [a' | b']; cbn; try reflexivity;
+        [apply AFacts.compare_antisym | apply BFacts.compare_antisym].
+    Qed.
+
+    Lemma compare_lt_trans : forall x y z,
+        compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
+    Proof.
+      intros [a | b] [a' | b'] [a'' | b'']; cbn; intros H1 H2;
+        try congruence;
+        [exact (AFacts.compare_lt_trans _ _ _ H1 H2)
+        | exact (BFacts.compare_lt_trans _ _ _ H1 H2)].
+    Qed.
+  End TaggedComp.
+  Include UOTFromCompare TaggedComp.
+End TaggedUOT.
+
+Module UnitComp <: ComparableType.
+  Definition t := unit.
+  Definition compare (_ _ : t) : comparison := Eq.
+  Lemma compare_eq_iff : forall x y, compare x y = Eq <-> x = y.
+  Proof. intros [] []; split; reflexivity. Qed.
+  Lemma compare_antisym : forall x y, compare y x = CompOpp (compare x y).
+  Proof. reflexivity. Qed.
+  Lemma compare_lt_trans : forall x y z,
+      compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
+  Proof. discriminate. Qed.
+End UnitComp.
+Module UnitOT := UOTFromCompare UnitComp.
+
 (* MSets makes the filter/exists_/for_all specs conditional on the
    predicate respecting E.eq; with eq Leibniz that condition is vacuous, so it is
    discharged once here rather than re-proved inline at every call site. *)

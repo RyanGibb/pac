@@ -118,8 +118,11 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
     Module IntermediateName := TripleUOT N V N.
     Module GranularNameFacts := UOTCompareFacts GranularName.
     Module IntermediateNameFacts := UOTCompareFacts IntermediateName.
+    Module NFacts := UOTCompareFacts N.
     #[local] Hint Rewrite GranularNameFacts.compare_eq_iff
-      IntermediateNameFacts.compare_eq_iff : cmp_conc.
+      IntermediateNameFacts.compare_eq_iff NFacts.compare_eq_iff : cmp_conc.
+    #[local] Hint Extern 1 => cmp_by NFacts.compare_antisym : cmp_conc.
+    #[local] Hint Extern 1 => cmp_by NFacts.compare_lt_trans : cmp_conc.
     #[local] Hint Extern 1 =>
       cmp_by GranularNameFacts.compare_antisym : cmp_conc.
     #[local] Hint Extern 1 =>
@@ -129,14 +132,20 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
     #[local] Hint Extern 1 =>
       cmp_by IntermediateNameFacts.compare_lt_trans : cmp_conc.
 
+    (* Orig is a name the reduction never produces: another ecosystem's
+       name, entering the core. *)
     Module Name.
       Inductive name : Type :=
+      | Orig (n : N.t)
       | Granular (n : N.t) (w : G.t)
       | Intermediate (n : N.t) (v : V.t) (m : N.t).
       Definition t := name.
 
       Definition compare (x y : t) : comparison :=
         match x, y with
+        | Orig n1, Orig n2 => N.compare n1 n2
+        | Orig _, _ => Lt
+        | _, Orig _ => Gt
         | Granular n1 w1, Granular n2 w2 =>
             GranularName.compare (n1, w1) (n2, w2)
         | Granular _ _, Intermediate _ _ _ => Lt
@@ -391,7 +400,7 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
     Lemma tryInvPkg_some : forall g (p' : Reduced.Package.t) (p : Package.t),
         tryInvPkg g p' = Some p -> embedPkg g p = p'.
     Proof.
-      intros g [[n w | n v m] [v' | w']] p H; cbn [tryInvPkg] in H;
+      intros g [[n0 | n w | n v m] [v' | w']] p H; cbn [tryInvPkg] in H;
         try discriminate.
       destruct (G.eq_dec w (g v')) as [-> | NE]; [| discriminate].
       injection H as <-; reflexivity.
@@ -971,6 +980,26 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
         intros I n v m u; apply Reduced.dependees_empty_iff; intros [m0 vs] H.
         apply mem_reduceDeps in H; inversion H.
       Qed.
+
+      Theorem versions_lookupOrig : forall I n,
+          Reduced.versions (reduceReal I) (Name.Orig n) = Reduced.VSet.empty.
+      Proof.
+        intros I n; apply Reduced.VSet.ext; intro y.
+        rewrite Reduced.mem_versions, mem_reduceReal; split; intro H;
+          [inversion H | destruct (Reduced.VSet.empty_spec H)].
+      Qed.
+
+      Theorem dependees_lookupOrig : forall I n y,
+          Reduced.dependees (reduceDeps I) (Name.Orig n, y) =
+          Reduced.DependeeSet.empty.
+      Proof.
+        intros I n y; apply Reduced.dependees_empty_iff; intros [m vs] H.
+        apply mem_reduceDeps in H; inversion H.
+      Qed.
+
+      Theorem reduceDeps_not_orig : forall I q n vs,
+          ~ Reduced.DependencyRel.In (q, (Name.Orig n, vs)) (reduceDeps I).
+      Proof. intros I q n vs H; apply mem_reduceDeps in H; inversion H. Qed.
 
     End Locality.
 
