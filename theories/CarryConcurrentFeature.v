@@ -2860,6 +2860,187 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         destruct (Ho v Er Hq).
       Qed.
 
+      (* The lift's parts by membership, for the lift definitions. *)
+      Lemma keptL_iff : forall q, keptL g I' q = true <->
+          famGoodOf g I' (fst q) = false /\ isGoodGFP g I' q = false.
+      Proof.
+        intros [[n w | n f w | n v m | n v m f | n v f m f'] u];
+          unfold keptL, isGoodGFP, famGoodOf; cbn [fst famOf];
+          rewrite ?negb_true_iff; intuition.
+      Qed.
+
+      Lemma absorbed_kept : forall q h ws,
+          absorbed g I' (q, (h, ws)) = false /\ isGoodGFP g I' q = false <->
+          keptL g I' q = true /\ famGoodOf g I' h = false.
+      Proof.
+        intros [hq u] h ws; rewrite keptL_iff; unfold absorbed.
+        rewrite !orb_false_iff; cbn [fst].
+        destruct hq as [n w | n f w | n v m | n v m f | n v f m f'];
+          unfold isGoodGFP;
+          [intuition | | intuition | intuition | intuition].
+        cbn [famGoodOf famOf]; split.
+        - intros [[[Hh _] _] Hg]; auto.
+        - intros [[_ Hg] Hh]; split; [split; [split; [exact Hh | reflexivity] |]
+                                      | exact Hg].
+          destruct h; try reflexivity; rewrite Hg; reflexivity.
+      Qed.
+
+      (* The real packages: a recognised name's granular packages, read as
+         originals, and every package the lift does not recognise, carried
+         as it is. *)
+      Lemma mem_lift_real : forall p,
+          Wide.PackageSet.In p (Wide.inst_real (lift g I')) <->
+          (exists n w v, p = (inl n, inl (v, w)) /\
+             C.PackageSet.In (Name.GranularOrig n w, v) (C.inst_real I') /\
+             nameGood g I' n = true) \/
+          (exists h u, p = (inr h, inr u) /\
+             C.PackageSet.In (h, u) (C.inst_real I') /\
+             ((exists n w, h = Name.GranularOrig n w /\
+                 nameGood g I' n = false) \/
+              (exists n f w, h = Name.GranularFeaturePackage n f w /\
+                 gfpGood g I' n f w = false) \/
+              (exists n v m, famOf h = Some (n, v, m) /\
+                 famGood g I' n v m = false))).
+      Proof.
+        intro p; cbn [lift Wide.inst_real]; rewrite mem_liftReal; split.
+        - intros (q & Hq & Hk & ->); apply keptL_iff in Hk.
+          destruct Hk as [Hf Hg].
+          destruct q as [[n w | n f w | n v m | n v m f | n v f m f'] u];
+            unfold fromL; cbn [fst famGoodOf famOf isGoodGFP] in Hf, Hg.
+          + destruct (nameGood g I' n) eqn:Eg.
+            * left; exists n, w, u; repeat split; assumption.
+            * right; exists (Name.GranularOrig n w), u.
+              split; [reflexivity | split; [exact Hq |]].
+              left; exists n, w; auto.
+          + right; exists (Name.GranularFeaturePackage n f w), u.
+            split; [reflexivity | split; [exact Hq |]].
+            right; left; exists n, f, w; auto.
+          + right; exists (Name.Intermediate n v m), u.
+            split; [reflexivity | split; [exact Hq |]].
+            right; right; exists n, v, m; auto.
+          + right; exists (Name.IntermediateF n v m f), u.
+            split; [reflexivity | split; [exact Hq |]].
+            right; right; exists n, v, m; auto.
+          + right; exists (Name.IntermediateA n v f m f'), u.
+            split; [reflexivity | split; [exact Hq |]].
+            right; right; exists n, v, m; auto.
+        - intros [(n & w & v & -> & Hq & Eg) | (h & u & -> & Hq & Hc)].
+          + exists (Name.GranularOrig n w, v); split; [exact Hq |].
+            split; [reflexivity | unfold fromL; rewrite Eg; reflexivity].
+          + exists (h, u); split; [exact Hq |].
+            destruct Hc as [(n & w & -> & Eg) | [(n & f & w & -> & Eg)
+                                                | (n & v & m & Ef & Eg)]].
+            * split; [reflexivity | unfold fromL; rewrite Eg; reflexivity].
+            * split; [| reflexivity].
+              apply keptL_iff; cbn [fst famGoodOf famOf isGoodGFP].
+              split; [reflexivity | exact Eg].
+            * split; [| destruct h; try discriminate Ef; reflexivity].
+              apply keptL_iff; cbn [fst]; unfold famGoodOf; rewrite Ef.
+              split; [exact Eg |].
+              destruct h; try discriminate Ef; reflexivity.
+      Qed.
+
+      (* The parameterised dependencies: an original's dependency read off
+         a recognised intermediate, and every edge from a package the lift
+         keeps into no recognised intermediate, carried. *)
+      Lemma mem_lift_depsF : forall d,
+          Wide.Feature.ParameterisedDependencyRel.In d
+            (Wide.inst_depsF (lift g I')) <->
+          (exists n v m ws fs,
+             (C.DependencyRel.In (go g n v, (Name.Intermediate n v m, ws))
+                (C.inst_deps I') \/
+              exists f, C.DependencyRel.In
+                (go g n v, (Name.IntermediateF n v m f, ws))
+                (C.inst_deps I')) /\
+             famGood g I' n v m = true /\
+             (forall f, Wide.Feature.FSet.In f fs <->
+                C.DependencyRel.In
+                  (go g n v, (Name.IntermediateF n v m f, ws))
+                  (C.inst_deps I')) /\
+             d = ((inl n, inl (v, g v)), (inl m, (VSW g ws, fs)))) \/
+          (exists q h ws, C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') /\
+             C.PackageSet.In q (C.inst_real I') /\ keptL g I' q = true /\
+             famGoodOf g I' h = false /\ d = (fromL g I' q, tgt g I' h ws)).
+      Proof.
+        intro d; rewrite depF_lift, (mem_recF g I'), (mem_carF g I').
+        split.
+        - intros [(n & v & m & ws & Hd & Eg & ->)
+                 | (q & h & ws & Hd & Hq & Ha & Hg & ->)].
+          + left; exists n, v, m, ws,
+              (embedFS (Lifting.gatherF (C.inst_deps I') (go g n v) n v m ws)).
+            split; [exact Hd | split; [exact Eg | split; [| reflexivity]]].
+            intro f; rewrite mem_embedFS, Lifting.mem_gatherF; reflexivity.
+          + right; exists q, h, ws.
+            destruct (proj1 (absorbed_kept q h ws) (conj Ha Hg)) as [Hk Hh].
+            repeat split; assumption.
+        - intros [(n & v & m & ws & fs & Hd & Eg & Hfs & ->)
+                 | (q & h & ws & Hd & Hq & Hk & Hh & ->)].
+          + left; exists n, v, m, ws; split; [exact Hd | split; [exact Eg |]].
+            do 4 f_equal; apply Wide.Feature.FSet.ext; intro f.
+            rewrite Hfs, mem_embedFS, Lifting.mem_gatherF; reflexivity.
+          + right; exists q, h, ws.
+            destruct (proj2 (absorbed_kept q h ws) (conj Hk Hh)) as [Ha Hg].
+            repeat split; assumption.
+      Qed.
+
+      (* The additional dependencies: a feature's dependency read off a
+         recognised intermediate, and a recognised feature package's edge
+         into an intermediate it does not recognise, carried. *)
+      Lemma mem_lift_depsA : forall d,
+          Wide.Feature.AdditionalDependencyRel.In d
+            (Wide.inst_depsA (lift g I')) <->
+          (exists n v f m ws fs,
+             (C.DependencyRel.In (gfp g n f v, (Name.Intermediate n v m, ws))
+                (C.inst_deps I') \/
+              exists f', C.DependencyRel.In
+                (gfp g n f v, (Name.IntermediateA n v f m f', ws))
+                (C.inst_deps I')) /\
+             famGood g I' n v m = true /\
+             (forall f', Wide.Feature.FSet.In f' fs <->
+                C.DependencyRel.In
+                  (gfp g n f v, (Name.IntermediateA n v f m f', ws))
+                  (C.inst_deps I')) /\
+             d = (((inl n, inl (v, g v)), f), (inl m, (VSW g ws, fs)))) \/
+          (exists n f w v h ws,
+             C.DependencyRel.In
+               ((Name.GranularFeaturePackage n f w, v), (h, ws))
+               (C.inst_deps I') /\
+             C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
+               (C.inst_real I') /\
+             gfpGood g I' n f w = true /\ isInter h = true /\
+             famGoodOf g I' h = false /\
+             d = (((inl n, inl (v, w)), f),
+                  (inr h, (inrV ws, Wide.Feature.FSet.empty)))).
+      Proof.
+        intro d; rewrite depA_lift, (mem_recA g I'), (mem_carA g I'); split.
+        - intros [(n & v & f & m & ws & Hd & Eg & ->)
+                 | (n & f & w & v & h & ws & Hd & Hq & Ha & Hg & ->)].
+          + left; exists n, v, f, m, ws,
+              (embedFS (Lifting.gatherA (C.inst_deps I') (gfp g n f v)
+                          n v f m ws)).
+            split; [exact Hd | split; [exact Eg | split; [| reflexivity]]].
+            intro f'; rewrite mem_embedFS, Lifting.mem_gatherA; reflexivity.
+          + right; pose proof (carA_inter g I' n f w v h ws Hq Hd Ha Hg) as Hi.
+            exists n, f, w, v, h, ws.
+            split; [exact Hd | split; [exact Hq | split; [exact Hg |]]].
+            split; [exact Hi |].
+            split; [| rewrite (tgt_inter g I' h ws Hi); reflexivity].
+            unfold absorbed in Ha; rewrite !orb_false_iff in Ha.
+            exact (proj1 (proj1 Ha)).
+        - intros [(n & v & f & m & ws & fs & Hd & Eg & Hfs & ->)
+                 | (n & f & w & v & h & ws & Hd & Hq & Hg & Hi & Hh & ->)].
+          + left; exists n, v, f, m, ws.
+            split; [exact Hd | split; [exact Eg |]].
+            do 4 f_equal; apply Wide.Feature.FSet.ext; intro f'.
+            rewrite Hfs, mem_embedFS, Lifting.mem_gatherA; reflexivity.
+          + right; exists n, f, w, v, h, ws.
+            split; [exact Hd | split; [exact Hq |]].
+            split; [| split; [exact Hg |]].
+            * unfold absorbed; rewrite Hh.
+              destruct h; try discriminate Hi; reflexivity.
+            * rewrite (tgt_inter g I' h ws Hi); reflexivity.
+      Qed.
+
       Section Complete.
         Variable S' : C.PackageSet.t.
         Hypothesis HS' : C.IsResolution I' S'.

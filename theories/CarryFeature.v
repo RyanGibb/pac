@@ -587,6 +587,247 @@ Module CarryFeature (N V F : UsualOrderedType).
       - intro H; exists n, v; split; [reflexivity | exact H].
     Qed.
 
+    Lemma vsW_liftVS : forall ws, embedVSW (Lifting.liftVS ws) = vsW ws.
+    Proof.
+      intro ws; apply Wide.VSet.ext; intro u.
+      rewrite mem_embedVSW, mem_liftVS, mem_vsW; reflexivity.
+    Qed.
+
+    Lemma embedFSW_empty : embedFSW Fe.FSet.empty = Wide.FSet.empty.
+    Proof.
+      apply Wide.FSet.ext; intro g; rewrite mem_embedFSW; split; intro H;
+        [destruct (Fe.FSet.empty_spec H) | destruct (Wide.FSet.empty_spec H)].
+    Qed.
+
+    (* The lift's parameterised dependencies, by membership: an edge
+       between packages of W as it stands; an original's edges to
+       recognised feature packages of one name at one version set,
+       gathered; and a carried feature package's edge to a recognised one,
+       one feature each. *)
+    Lemma mem_depsFR : forall rec I' p h vs fs,
+        Wide.ParameterisedDependencyRel.In (p, (h, (vs, fs)))
+          (Wide.inst_depsF (liftR rec I')) <->
+        (exists ws,
+           C.DependencyRel.In (toCore p, (h, ws)) (C.inst_deps I') /\
+           isW rec (fst p) = true /\ isW rec h = true /\
+           vs = vsW ws /\ fs = Wide.FSet.empty) \/
+        (exists n v m g ws, p = (Name.Orig n, v) /\ h = Name.Orig m /\
+           C.DependencyRel.In ((Name.Orig n, v), (Name.FeaturePackage m g, ws))
+             (C.inst_deps I') /\ rec m g = true /\ vs = vsW ws /\
+           forall g', Wide.FSet.In g' fs <->
+             C.DependencyRel.In
+               ((Name.Orig n, v), (Name.FeaturePackage m g', ws))
+               (C.inst_deps I') /\ rec m g' = true) \/
+        (exists n f v m g ws, p = (Name.FeaturePackage n f, v) /\
+           rec n f = false /\ h = Name.Orig m /\
+           C.DependencyRel.In
+             ((Name.FeaturePackage n f, v), (Name.FeaturePackage m g, ws))
+             (C.inst_deps I') /\ rec m g = true /\ vs = vsW ws /\
+           fs = Wide.FSet.singleton g).
+    Proof.
+      intros rec I' p h vs fs; unfold liftR, carriedF; cbn [Wide.inst_depsF].
+      rewrite Wide.ParameterisedDependencyRel.union_spec, SOdf.mem_map,
+        SOdF.mem_filterMap.
+      split.
+      - intros [[[[n v] [m [vs0 fs0]]] [Hd E]] | [[q [h0 ws]] [He E]]].
+        + cbn [embedPkgW] in E; injection E as -> -> -> ->.
+          apply mem_liftDepsF in Hd.
+          destruct Hd as [[ws [He [-> ->]]] | [g [ws [He [-> ->]]]]];
+            apply mem_mainDeps in He; destruct He as [He [_ Hh]].
+          * left; exists ws; rewrite vsW_liftVS, embedFSW_empty.
+            repeat split; exact He.
+          * right; left; exists n, v, m, g, ws.
+            do 3 (split; [first [reflexivity | exact He] |]).
+            split; [exact Hh | split; [apply vsW_liftVS |]].
+            intro g'; rewrite mem_embedFSW, Lifting.mem_gatherFs, mem_mainDeps.
+            cbn [fst isRec]; intuition.
+        + destruct q as [[n | n f] v]; cbn [fst] in E.
+          * destruct (isRec rec h0) eqn:Ei; [discriminate E |].
+            unfold fromCore in E; injection E as Ep E; subst p.
+            destruct h0 as [m | m g]; cbn [isRec] in Ei; [discriminate Ei |].
+            cbn [carriedHead] in E; rewrite Ei in E; injection E; intros; subst.
+            left; exists ws; cbn [fst isW]; rewrite Ei.
+            repeat split; exact He.
+          * destruct (rec n f) eqn:Er; [discriminate E |].
+            unfold fromCore in E; injection E as Ep E; subst p.
+            destruct h0 as [m | m g]; cbn [carriedHead] in E.
+            -- injection E; intros; subst; left; exists ws.
+               cbn [fst isW]; rewrite Er; repeat split; exact He.
+            -- destruct (rec m g) eqn:Eg; injection E; intros; subst.
+               ++ right; right; exists n, f, v, m, g, ws.
+                  repeat split; assumption.
+               ++ left; exists ws; cbn [fst isW]; rewrite Er, Eg.
+                  repeat split; exact He.
+      - intros [[ws [He [Hp [Hh [-> ->]]]]]
+               | [(n & v & m & g & ws & -> & -> & He & Hr & -> & Hfs)
+               | (n & f & v & m & g & ws & -> & Hr & -> & He & Hg & -> & ->)]].
+        + destruct p as [[n | n f] v]; cbn [fst isW] in Hp.
+          * destruct h as [m | m g].
+            -- left; exists ((n, v), (m, (Lifting.liftVS ws, Fe.FSet.empty))).
+               split.
+               ++ apply mem_liftDepsF; left; exists ws; split; [| auto].
+                  apply mem_mainDeps; split; [exact He | split; reflexivity].
+               ++ cbn [embedPkgW]; rewrite vsW_liftVS, embedFSW_empty.
+                  reflexivity.
+            -- right; exists ((Name.Orig n, v), (Name.FeaturePackage m g, ws)).
+               cbn [isW] in Hh; apply negb_true_iff in Hh.
+               split; [exact He |]; cbn [fst isRec carriedHead].
+               rewrite Hh; reflexivity.
+          * apply negb_true_iff in Hp.
+            right; exists ((Name.FeaturePackage n f, v), (h, ws)).
+            split; [exact He |]; cbn [fst]; rewrite Hp.
+            destruct h as [m | m g]; cbn [carriedHead]; [reflexivity |].
+            cbn [isW] in Hh; apply negb_true_iff in Hh; rewrite Hh.
+            reflexivity.
+        + left.
+          exists ((n, v), (m, (Lifting.liftVS ws,
+            Lifting.gatherFs (mainDeps rec I') (Name.Orig n, v) m ws))).
+          split.
+          * apply mem_liftDepsF; right; exists g, ws; split; [| auto].
+            apply mem_mainDeps.
+            split; [exact He | split; [reflexivity | exact Hr]].
+          * cbn [embedPkgW]; rewrite vsW_liftVS; do 3 f_equal.
+            apply Wide.FSet.ext; intro g'.
+            rewrite Hfs, mem_embedFSW, Lifting.mem_gatherFs, mem_mainDeps.
+            cbn [fst isRec]; intuition.
+        + right; exists ((Name.FeaturePackage n f, v),
+                         (Name.FeaturePackage m g, ws)).
+          split; [exact He |]; cbn [fst carriedHead]; rewrite Hr, Hg.
+          reflexivity.
+    Qed.
+
+    Lemma liftVS_singleton_iff : forall ws v,
+        Lifting.liftVS ws = Fe.VSet.singleton v <-> ws = C.VSet.singleton v.
+    Proof.
+      intros ws v; split; intro E.
+      - apply C.VSet.ext; intro u; rewrite <- mem_liftVS, E.
+        rewrite Lifting.SOtv.singleton_in, SOvt.singleton_in; reflexivity.
+      - subst ws; apply Lifting.liftVS_singleton.
+    Qed.
+
+    (* The lift's additional dependencies, by membership: a recognised
+       feature package's edge to a package of W as it stands, but for its
+       edge to its own real package; and its edges to recognised feature
+       packages of one name at one version set, gathered. *)
+    Lemma mem_depsAR : forall rec I' p f h vs fs,
+        Wide.AdditionalDependencyRel.In ((p, f), (h, (vs, fs)))
+          (Wide.inst_depsA (liftR rec I')) <->
+        exists n v, p = (Name.Orig n, v) /\ rec n f = true /\
+        ((exists ws,
+            C.DependencyRel.In ((Name.FeaturePackage n f, v), (h, ws))
+              (C.inst_deps I') /\
+            isW rec h = true /\ vs = vsW ws /\ fs = Wide.FSet.empty /\
+            ~ (h = Name.Orig n /\ ws = C.VSet.singleton v /\
+               C.PackageSet.In (Name.FeaturePackage n f, v) (C.inst_real I') /\
+               C.PackageSet.In (Name.Orig n, v) (C.inst_real I'))) \/
+         (exists m g ws, h = Name.Orig m /\
+            C.DependencyRel.In
+              ((Name.FeaturePackage n f, v), (Name.FeaturePackage m g, ws))
+              (C.inst_deps I') /\ rec m g = true /\ vs = vsW ws /\
+            forall g', Wide.FSet.In g' fs <->
+              C.DependencyRel.In
+                ((Name.FeaturePackage n f, v), (Name.FeaturePackage m g', ws))
+                (C.inst_deps I') /\ rec m g' = true)).
+    Proof.
+      intros rec I' p f h vs fs.
+      assert (Hbase : forall n v ws,
+        Fe.AdditionalDependencyRel.In
+          (((n, v), f), (n, (Lifting.liftVS ws, Fe.FSet.empty)))
+          (Lifting.baseDeps (Lifting.liftReal (mainReal rec I'))
+             (Lifting.liftSupport (mainReal rec I'))) <->
+        rec n f = true /\ ws = C.VSet.singleton v /\
+        C.PackageSet.In (Name.FeaturePackage n f, v) (C.inst_real I') /\
+        C.PackageSet.In (Name.Orig n, v) (C.inst_real I')).
+      { intros n v ws; rewrite Lifting.mem_baseDeps; split.
+        - intros (n0 & v0 & f0 & Hs & HR & E).
+          assert (Ews : Lifting.liftVS ws = Fe.VSet.singleton v)
+            by (injection E; intros; congruence).
+          injection E; intros; subst.
+          apply Lifting.mem_liftSupport, mem_mainReal in Hs.
+          apply Lifting.mem_liftReal, mem_mainReal in HR.
+          destruct Hs as [Hs Hr]; cbn [fst isRec] in Hr.
+          apply liftVS_singleton_iff in Ews.
+          split; [exact Hr | split; [exact Ews |]].
+          split; [exact Hs | exact (proj1 HR)].
+        - intros (Hr & -> & Hs & HR); exists n, v, f.
+          split; [apply Lifting.mem_liftSupport, mem_mainReal;
+                  split; [exact Hs | exact Hr] |].
+          split; [apply Lifting.mem_liftReal, mem_mainReal;
+                  split; [exact HR | reflexivity] |].
+          rewrite Lifting.liftVS_singleton; reflexivity. }
+      unfold liftR, carriedA; cbn [Wide.inst_depsA].
+      rewrite Wide.AdditionalDependencyRel.union_spec, SOda.mem_map,
+        SOdA.mem_filterMap.
+      split.
+      - intros [[[[[n v] f'] [m [vs0 fs0]]] [Hd E]] | [[q [h0 ws]] [He E]]].
+        + cbn [embedPkgW] in E; injection E as -> -> -> -> ->.
+          exists n, v; apply mem_liftDepsA in Hd; destruct Hd as [Hd Hnb].
+          apply mem_liftDepsARaw in Hd.
+          destruct Hd as [[ws [He [-> ->]]] | [g [ws [He [-> ->]]]]];
+            apply mem_mainDeps in He; destruct He as [He [Hr Hh]];
+            cbn [fst isRec] in Hr; (split; [reflexivity | split; [exact Hr |]]).
+          * left; exists ws; rewrite vsW_liftVS, embedFSW_empty.
+            split; [exact He | split; [reflexivity |]].
+            split; [reflexivity | split; [reflexivity |]].
+            intros (E & Hws & Hs & HR); injection E as ->.
+            apply Hnb, Hbase; repeat split; assumption.
+          * right; exists m, g, ws.
+            split; [reflexivity | split; [exact He | split; [exact Hh |]]].
+            split; [apply vsW_liftVS |].
+            intro g'; rewrite mem_embedFSW, Lifting.mem_gatherFs, mem_mainDeps.
+            cbn [fst isRec]; intuition.
+        + destruct q as [[n | n f'] v]; cbn beta iota in E; [discriminate E |].
+          destruct (rec n f' && negb (isRec rec h0)) eqn:Eb; [| discriminate E].
+          apply andb_true_iff in Eb; destruct Eb as [Hr Hi].
+          apply negb_true_iff in Hi; injection E; intros; subst.
+          exists n, v; split; [reflexivity | split; [exact Hr |]].
+          left; exists ws; split; [exact He |].
+          destruct h as [m | m g]; cbn [isRec] in Hi; [discriminate Hi |].
+          cbn [isW]; rewrite Hi; split; [reflexivity |].
+          split; [reflexivity | split; [reflexivity |]].
+          intros [E0 _]; discriminate E0.
+      - intros (n & v & -> & Hr & [(ws & He & Hh & -> & -> & Hnb)
+                                  | (m & g & ws & -> & He & Hg & -> & Hfs)]).
+        + destruct h as [m | m g].
+          * left; exists (((n, v), f), (m, (Lifting.liftVS ws, Fe.FSet.empty))).
+            split.
+            -- apply mem_liftDepsA; split.
+               ++ apply mem_liftDepsARaw; left; exists ws; split; [| auto].
+                  apply mem_mainDeps.
+                  split; [exact He | split; [exact Hr | reflexivity]].
+               ++ intro H.
+                  destruct (baseDeps_inv _ _ _ _ _ _ _ _ H) as [Em _].
+                  subst m; apply Hbase in H.
+                  destruct H as (_ & Hws & Hs & HR); apply Hnb.
+                  repeat split; assumption.
+            -- cbn [embedPkgW]; rewrite vsW_liftVS, embedFSW_empty.
+               reflexivity.
+          * right; exists ((Name.FeaturePackage n f, v),
+                           (Name.FeaturePackage m g, ws)).
+            cbn [isW] in Hh; apply negb_true_iff in Hh.
+            split; [exact He |]; cbn [isRec]; rewrite Hr, Hh.
+            reflexivity.
+        + left.
+          exists (((n, v), f), (m, (Lifting.liftVS ws,
+            Lifting.gatherFs (mainDeps rec I') (Name.FeaturePackage n f, v)
+              m ws))).
+          split.
+          * apply mem_liftDepsA; split.
+            -- apply mem_liftDepsARaw; right; exists g, ws; split; [| auto].
+               apply mem_mainDeps.
+               split; [exact He | split; [exact Hr | exact Hg]].
+            -- intro H; apply baseDeps_inv in H; destruct H as [_ [_ H]].
+               assert (Hin : Fe.FSet.In g (Lifting.gatherFs (mainDeps rec I')
+                               (Name.FeaturePackage n f, v) m ws)).
+               { apply Lifting.mem_gatherFs, mem_mainDeps.
+                 split; [exact He | split; [exact Hr | exact Hg]]. }
+               rewrite H in Hin; exact (Fe.FSet.empty_spec Hin).
+          * cbn [embedPkgW]; rewrite vsW_liftVS; do 3 f_equal.
+            apply Wide.FSet.ext; intro g'.
+            rewrite Hfs, mem_embedFSW, Lifting.mem_gatherFs, mem_mainDeps.
+            cbn [fst isRec]; intuition.
+    Qed.
+
     Lemma mem_encodeW : forall J T q,
         C.PackageSet.In q (encodeW J T) <->
         (exists fs, Wide.FeaturedSet.In (fromCore q, fs) T) \/
