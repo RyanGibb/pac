@@ -730,6 +730,14 @@ CarryPeerDependency.NatCarry.Lift.mem_lift_real
 CarryPeerDependency.NatCarry.Lift.mem_lift_deps
 CarryPeerDependency.NatCarry.Lift.mem_lift_peers
 CarryPeerDependency.NatCarry.Lift.lift_root
+CarryPeerDependency.NatCarry.Lift.carryAll_ok
+CarryPeerDependency.NatCarry.Lift.decodePkg_mixed
+CarryPeerDependency.NatCarry.Lift.toCore_rdP
+CarryPeerDependency.NatCarry.Lift.toCore_gran
+CarryPeerDependency.NatCarry.Lift.toCore_name
+CarryPeerDependency.NatCarry.Lift.rdP_gr
+CarryPeerDependency.NatCarry.Codec.decodeSetW_embedW
+CarryPeerDependency.Examples.O_lift
 CarryPeerDependency.Examples.c_rounds
 CarryPeerDependency.Examples.c_lift
 CarryPlacement.NatCarry.Lift.lift
