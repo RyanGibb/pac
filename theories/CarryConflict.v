@@ -504,6 +504,83 @@ Module CarryConflict (N V : UsualOrderedType).
         + exists (q, (n, ws)); split; [exact He | apply Hm; auto].
     Qed.
 
+    Lemma mem_lift_deps : forall x I' p m ws',
+        Wide.Source.DependencyRel.In (p, (m, ws'))
+          (Wide.inst_deps (lift x I')) <->
+        (exists ws, C.DependencyRel.In (p, (m, ws)) (C.inst_deps I') /\
+           ~ (recog I' m = true /\ C.VSet.In Version.Bot ws) /\
+           ws' = toWVS ws) \/
+        (p = (m, Version.Bot) /\ ws' = Wide.VSet.empty /\
+         ~ C.PackageSet.In (m, Version.Bot) (C.inst_real I') /\
+         ((exists w, C.PackageSet.In (m, w) (C.inst_real I')) \/
+          (exists q ws, C.DependencyRel.In (q, (m, ws)) (C.inst_deps I')))).
+    Proof.
+      intros x I' p m ws'; cbn [lift Wide.inst_deps]; unfold liftDeps.
+      rewrite Wide.Source.DependencyRel.union_spec, mem_tryDeps, mem_markers.
+      split.
+      - intros [[ws [He [Hc ->]]] | [n [E [Hn Hu]]]].
+        + left; exists ws; split; [exact He |]; split; [| reflexivity].
+          rewrite <- isConfE_true, Hc; discriminate.
+        + injection E as -> <- ->; right.
+          split; [reflexivity |]; split; [reflexivity |]; split; assumption.
+      - intros [[ws [He [Hc ->]]] | [-> [-> [Hn Hu]]]].
+        + left; exists ws; split; [exact He |]; split; [| reflexivity].
+          destruct (isConfE I' m ws) eqn:E; [| reflexivity].
+          apply isConfE_true in E; contradiction.
+        + right; exists m; split; [reflexivity | split; assumption].
+    Qed.
+
+    Lemma mem_lift_conf : forall x I' p m ws',
+        Wide.ConflictRel.In (p, (m, ws')) (Wide.inst_conf (lift x I')) <->
+        exists ws, C.DependencyRel.In (p, (m, ws)) (C.inst_deps I') /\
+          recog I' m = true /\ C.VSet.In Version.Bot ws /\
+          (forall w, Wide.VSet.In w ws' <->
+             C.PackageSet.In (m, w) (C.inst_real I') /\ w <> Version.Bot /\
+             ~ C.VSet.In w ws).
+    Proof.
+      intros x I' p m ws'; cbn [lift Wide.inst_conf]; unfold liftConf.
+      rewrite mem_tryConfs.
+      assert (Hv : forall ws w, recog I' m = true ->
+                (Wide.VSet.In w (Wide.VSet.diff
+                   (Wide.Source.versions (liftReal I') m) (toWVS ws)) <->
+                 C.PackageSet.In (m, w) (C.inst_real I') /\
+                 w <> Version.Bot /\ ~ C.VSet.In w ws)).
+      { intros ws w Hr.
+        rewrite Wide.VSet.diff_spec, Wide.Source.mem_versions, mem_liftReal,
+          mem_toWVS.
+        split.
+        - intros [[Hw Hn] Hws]; split; [exact Hw | split; [| exact Hws]].
+          intros ->; rewrite (Hn m eq_refl) in Hr; discriminate Hr.
+        - intros [Hw [Hn Hws]]; split; [| exact Hws]; split; [exact Hw |].
+          intros n E; injection E as -> ->; contradiction (Hn eq_refl). }
+      split.
+      - intros [ws [He [Hc ->]]]; apply isConfE_true in Hc.
+        destruct Hc as [Hr Hb]; exists ws; split; [exact He |].
+        split; [exact Hr | split; [exact Hb |]]; intro w; exact (Hv ws w Hr).
+      - intros [ws [He [Hr [Hb Hset]]]]; exists ws; split; [exact He |].
+        split; [apply isConfE_true; auto |].
+        apply Wide.VSet.ext; intro w; rewrite Hset; symmetry.
+        exact (Hv ws w Hr).
+    Qed.
+
+    Lemma mem_normalForm_conf : forall I p m vs,
+        Cf.ConflictRel.In (p, (m, vs)) (Cf.inst_conf (Lifting.normalForm I))
+        <->
+        exists vs0, Cf.ConflictRel.In (p, (m, vs0)) (Cf.inst_conf I) /\
+          (forall v, Cf.VSet.In v vs <->
+             Cf.VSet.In v vs0 /\ Cf.PackageSet.In (m, v) (Cf.inst_real I)).
+    Proof.
+      intros I p m vs; cbn [Lifting.normalForm Cf.inst_conf Cf.inst_real].
+      unfold Lifting.restrictReal; rewrite Lifting.SOcc.mem_map; split.
+      - intros [[q [n vs0]] [H E]]; cbv beta iota in E.
+        injection E as -> -> ->; exists vs0; split; [exact H |].
+        intro v; rewrite Cf.VSet.inter_spec, Cf.Source.mem_versions.
+        reflexivity.
+      - intros [vs0 [H Hv]]; exists (p, (m, vs0)); split; [exact H |].
+        cbv beta iota; f_equal; f_equal; apply Cf.VSet.ext; intro v.
+        rewrite Hv, Cf.VSet.inter_spec, Cf.Source.mem_versions; reflexivity.
+    Qed.
+
     Lemma carried_recog : forall x I' n, recog I' n = true ->
         carried (lift x I') n = false.
     Proof.
