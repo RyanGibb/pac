@@ -102,6 +102,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       IntermediateNameFacts.compare_eq_iff
         ParameterisedIntermediateNameFacts.compare_eq_iff
       AdditionalIntermediateNameFacts.compare_eq_iff : cmp_fconc.
+    Module NFacts := UOTCompareFacts N.
+    #[local] Hint Rewrite NFacts.compare_eq_iff : cmp_fconc.
+    #[local] Hint Extern 1 => cmp_by NFacts.compare_antisym : cmp_fconc.
+    #[local] Hint Extern 1 => cmp_by NFacts.compare_lt_trans : cmp_fconc.
     #[local] Hint Extern 1 =>
       cmp_by GranularOriginalNameFacts.compare_antisym : cmp_fconc.
     #[local] Hint Extern 1 =>
@@ -123,8 +127,11 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     #[local] Hint Extern 1 =>
       cmp_by AdditionalIntermediateNameFacts.compare_lt_trans : cmp_fconc.
 
+    (* Orig is a name the reduction never produces: another ecosystem's
+       name, entering the core. *)
     Module Name.
       Inductive name : Type :=
+      | Orig (n : N.t)
       | GranularOrig (n : N.t) (w : G.t)
       | GranularFeaturePackage (n : N.t) (f : F.t) (w : G.t)
       | Intermediate (n : N.t) (v : V.t) (m : N.t)
@@ -134,6 +141,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
 
       Definition compare (x y : t) : comparison :=
         match x, y with
+        | Orig n1, Orig n2 => N.compare n1 n2
+        | Orig _, _ => Lt
+        | _, Orig _ => Gt
         | GranularOrig n1 w1, GranularOrig n2 w2 =>
             GranularOriginalName.compare (n1, w1) (n2, w2)
         | GranularOrig _ _, _ => Lt
@@ -672,7 +682,8 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Proof.
       intros g n v S f; unfold featsOf; rewrite SOtf.mem_filterMap.
       split.
-      - intros [[[n' w | n' f' w | n' v' m | n' v' m f' | n' v' f' m f''] u]
+      - intros [[[n0 | n' w | n' f' w | n' v' m | n' v' m f'
+                  | n' v' f' m f''] u]
                  [HS He]]; cbn beta iota in He; try discriminate.
         destruct (Reduced.Package.eq_dec
                     (Name.GranularFeaturePackage n' f' w, u)
@@ -693,7 +704,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       intros I S n v fs; unfold concurrentFeatureResolution;
         rewrite SOts.mem_filterMap.
       split.
-      - intros [[[n0 w | n0 f w | n0 v1 m | n0 v1 m f | n0 v1 f m f'] v0]
+      - intros [[[n00 | n0 w | n0 f w | n0 v1 m | n0 v1 m f | n0 v1 f m f'] v0]
                   [HeS Hy]];
           cbn beta iota in Hy; try discriminate.
         destruct (G.eq_dec w (inst_gran I v0)) as [-> | NE]; [| discriminate].
@@ -1697,6 +1708,26 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             | eassumption | eassumption].
       Qed.
 
+      Theorem versions_lookupOrig : forall I n,
+          Reduced.versions (reduceReal I) (Name.Orig n) = Reduced.VSet.empty.
+      Proof.
+        intros I n; apply Reduced.VSet.ext; intro y.
+        rewrite Reduced.mem_versions, mem_reduceReal; split; intro H;
+          [inversion H | destruct (Reduced.VSet.empty_spec H)].
+      Qed.
+
+      Theorem dependees_lookupOrig : forall I n y,
+          Reduced.dependees (reduceDeps I) (Name.Orig n, y) =
+          Reduced.DependeeSet.empty.
+      Proof.
+        intros I n y; apply Reduced.dependees_empty_iff; intros [m vs] H.
+        apply mem_reduceDeps in H; inversion H.
+      Qed.
+
+      Theorem reduceDeps_not_orig : forall I q n vs,
+          ~ Reduced.DependencyRel.In (q, (Name.Orig n, vs)) (reduceDeps I).
+      Proof. intros I q n vs H; apply mem_reduceDeps in H; inversion H. Qed.
+
     End Locality.
 
     Module Lifting.
@@ -1721,7 +1752,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       Lemma tryInvOrig_some : forall g q p,
           tryInvOrig g q = Some p -> embedOrigPkg g p = q.
       Proof.
-        intros g [[n w | n f w | n v' m | n v' m f | n v' f m f'] v] p H;
+        intros g [[n0 | n w | n f w | n v' m | n v' m f | n v' f m f'] v] p H;
           cbn in H; try discriminate.
         destruct (G.compare w (g v)) eqn:C; try discriminate.
         apply GFacts.compare_eq_iff in C as ->.
@@ -1768,7 +1799,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       Lemma tryInvFeaturePkg_some : forall g q x,
           tryInvFeaturePkg g q = Some x -> embedFeaturePkg g x = q.
       Proof.
-        intros g [[n w | n f w | n v' m | n v' m f | n v' f m f'] v] x H;
+        intros g [[n0 | n w | n f w | n v' m | n v' m f | n v' f m f'] v] x H;
           cbn in H; try discriminate.
         destruct (G.compare w (g v)) eqn:C; try discriminate.
         apply GFacts.compare_eq_iff in C as ->.

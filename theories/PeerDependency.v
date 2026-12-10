@@ -938,6 +938,26 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         apply mem_reduceDeps in H; inversion H.
       Qed.
 
+      Theorem versions_lookupOrig : forall I n,
+          Reduced.versions (reduceReal I) (Name.Orig n) = Reduced.VSet.empty.
+      Proof.
+        intros I n; apply Reduced.VSet.ext; intro y.
+        rewrite Reduced.mem_versions, mem_reduceReal; split; intro H;
+          [inversion H | destruct (Reduced.VSet.empty_spec H)].
+      Qed.
+
+      Theorem dependees_lookupOrig : forall I n y,
+          Reduced.dependees (reduceDeps I) (Name.Orig n, y) =
+          Reduced.DependeeSet.empty.
+      Proof.
+        intros I n y; apply Reduced.dependees_empty_iff; intros [m vs] H.
+        apply mem_reduceDeps in H; inversion H.
+      Qed.
+
+      Theorem reduceDeps_not_orig : forall I q n vs,
+          ~ Reduced.DependencyRel.In (q, (Name.Orig n, vs)) (reduceDeps I).
+      Proof. intros I q n vs H; apply mem_reduceDeps in H; inversion H. Qed.
+
     End Locality.
 
     Module Lifting.

@@ -3,19 +3,6 @@ From PackageCalculus Require Import Prelude Core Concurrent.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-Module UnitComp <: ComparableType.
-  Definition t := unit.
-  Definition compare (_ _ : t) : comparison := Eq.
-  Lemma compare_eq_iff : forall x y, compare x y = Eq <-> x = y.
-  Proof. intros [] []; split; reflexivity. Qed.
-  Lemma compare_antisym : forall x y, compare y x = CompOpp (compare x y).
-  Proof. reflexivity. Qed.
-  Lemma compare_lt_trans : forall x y z,
-      compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
-  Proof. discriminate. Qed.
-End UnitComp.
-Module UnitOT := UOTFromCompare UnitComp.
-
 (* Concurrent's carrying lift.  W is Concurrent over wider names and
    versions.  A name is an original name (inl) or a
    core name (inr); a version is an original version with its granularity

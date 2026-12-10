@@ -7,19 +7,6 @@ Import ListNotations.
 From Stdlib Require Import Orders OrdersEx List Bool.
 From PackageCalculus Require Import Prelude Core Concurrent PeerDependency.
 
-Module UnitComp <: ComparableType.
-  Definition t := unit.
-  Definition compare (_ _ : t) : comparison := Eq.
-  Lemma compare_eq_iff : forall x y, compare x y = Eq <-> x = y.
-  Proof. intros [] []; split; reflexivity. Qed.
-  Lemma compare_antisym : forall x y, compare y x = CompOpp (compare x y).
-  Proof. reflexivity. Qed.
-  Lemma compare_lt_trans : forall x y z,
-      compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
-  Proof. discriminate. Qed.
-End UnitComp.
-Module UnitOT := UOTFromCompare UnitComp.
-
 (* Peer Dependency's carrying lift.  W is Peer Dependency over wider names
    and versions.  A name is an original name (inl) or a core name (inr); a
    version is an original version with its granularity (inl), or a core
