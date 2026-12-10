@@ -2065,6 +2065,99 @@ Module CarryPlacement (N V : UsualOrderedType).
         injection E as -> _; change (0 < Nat.max 1 x); lia.
     Qed.
 
+    (* The lift by membership.  Recognised, it is lift_0 of the core
+       instance, read in W by embedInstW; carried, it is carryAll. *)
+    Lemma mem_liftReal_any : forall R' a v,
+        P.PackageSet.In (a, v) (Lifting.liftReal R') <->
+        C.PackageSet.In (Name.Location [] a, Version.Occupant v) R'.
+    Proof.
+      intros R' a v; unfold Lifting.liftReal.
+      rewrite Lifting.SOtp.mem_filterMap.
+      split.
+      - intros [[[b | [| c l] a' | l a'] [v' | l' u |]] [Hq E]];
+          try discriminate E.
+        injection E as -> ->; exact Hq.
+      - intro H; exists (Name.Location [] a, Version.Occupant v).
+        split; [exact H | reflexivity].
+    Qed.
+
+    Lemma mem_liftRel_any : forall x R' D' peer optional p n vs,
+        P.Source.DependencyRel.In (p, (n, vs))
+          (Lifting.liftRel x R' D' peer optional) <->
+        exists q l ws, C.DependencyRel.In (q, (Name.Walk l n, ws)) D' /\
+          (q = (Name.Location [] (fst p), Version.Occupant (snd p)) \/
+           (fst p = x /\ (exists b, q = (Name.Root b, Version.Occupant (snd p)))
+            /\ ~ P.PackageSet.In p (Lifting.liftReal R'))) /\
+          Lifting.decodePeer l ws = peer /\
+          C.VSet.mem Version.Bot ws = optional /\
+          vs = Lifting.decodeFound ws.
+    Proof.
+      intros x R' D' peer optional p n vs; unfold Lifting.liftRel.
+      rewrite Lifting.SOtdd.mem_filterMap; split.
+      - intros [[[qn qv] [hn ws]] [Hd E]].
+        destruct qn as [b | [| c l0] a | l0 a], qv as [v | l1 u |],
+          hn as [b' | l2 a' | l2 n']; cbn [Lifting.tryInvAtom] in E;
+          try discriminate E.
+        + destruct (P.PackageSet.mem (x, v) (Lifting.liftReal R')) eqn:Hm;
+            [discriminate E |].
+          apply Lifting.decodeAtom_some in E; destruct E as [E1 [E2 E3]].
+          injection E3 as -> -> ->.
+          exists (Name.Root b, Version.Occupant v), l2, ws.
+          split; [exact Hd |].
+          split; [right; split; [reflexivity | split; [exists b; reflexivity |]]
+                 | auto].
+          intro H; apply P.PackageSet.mem_spec in H; congruence.
+        + apply Lifting.decodeAtom_some in E; destruct E as [E1 [E2 E3]].
+          injection E3 as -> -> ->.
+          exists (Name.Location [] a, Version.Occupant v), l2, ws.
+          split; [exact Hd | split; [left; reflexivity | auto]].
+      - intros [q [l [ws [Hd [Hq [E1 [E2 ->]]]]]]].
+        exists (q, (Name.Walk l n, ws)); split; [exact Hd |].
+        destruct p as [a v]; cbn [fst snd] in Hq.
+        destruct Hq as [-> | [Ex [[b ->] Hn]]].
+        + cbn [Lifting.tryInvAtom]; apply Lifting.decodeAtom_some; auto.
+        + subst a; cbn [Lifting.tryInvAtom].
+          destruct (P.PackageSet.mem (x, v) (Lifting.liftReal R')) eqn:Hm.
+          * apply P.PackageSet.mem_spec in Hm; contradiction.
+          * apply Lifting.decodeAtom_some; auto.
+    Qed.
+
+    Lemma mem_carryRoot_iff : forall r R' D' q h,
+        Wide.Source.DependencyRel.In (q, h) (carryRoot r R' D') <->
+        q = r /\
+        ((exists n ws, C.DependencyRel.In (r, (n, ws)) D' /\
+            ((atRoot r n = true /\ C.VSet.mem (snd r) ws = false /\
+              h = (Name.Root (nameOf (fst r)), Wide.VSet.empty)) \/
+             (atRoot r n = false /\ h = (n, vsW ws)))) \/
+         (C.PackageSet.mem r R' = false /\
+          h = (Name.Root (nameOf (fst r)), Wide.VSet.empty))).
+    Proof.
+      intros r R' D' q h; split; [apply mem_carryRoot |].
+      intros [-> [[n [ws [Hd [[Hn [Hm ->]] | [Hn ->]]]]] | [Hm ->]]].
+      - exact (carryRoot_unsat r R' D' n ws Hd Hn Hm).
+      - exact (carryRoot_edge r R' D' n ws Hd Hn).
+      - exact (carryRoot_guard r R' D' Hm).
+    Qed.
+
+    Lemma mem_markNames : forall I' a,
+        NSet.In a (markNames I') <->
+        (exists w, C.PackageSet.In (Name.Location [] a, w) (C.inst_real I')) \/
+        (exists q ws, C.DependencyRel.In (q, (Name.Location [] a, ws))
+                        (C.inst_deps I')).
+    Proof.
+      intros I' a; unfold markNames.
+      rewrite NSet.union_spec, SOcn.mem_filterMap, SOdn'.mem_filterMap.
+      split.
+      - intros [[[n w] [Hq E]] | [[q [n ws]] [Hd E]]];
+          cbv beta in E; cbn [fst snd] in E; apply locName_some in E;
+          rewrite E in *;
+          [left; exists w; exact Hq | right; exists q, ws; exact Hd].
+      - intros [[w Hq] | [q [ws Hd]]];
+          [left; exists (Name.Location [] a, w)
+          | right; exists (q, (Name.Location [] a, ws))];
+          split; solve [assumption | reflexivity].
+    Qed.
+
     Theorem lift_sound : forall d I', K.Sound (lift d I') I'.
     Proof.
       intros d I'; unfold lift.
