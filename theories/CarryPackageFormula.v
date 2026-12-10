@@ -1660,6 +1660,80 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       rewrite Wide.DependencyRel.union_spec; reflexivity.
     Qed.
 
+    Lemma mem_lift_deps : forall x I' s psi,
+        Wide.DependencyRel.In (s, psi) (Wide.inst_deps (lift x I')) <->
+        (exists h, C.DependencyRel.In (s, h) (C.inst_deps I') /\
+           dropped I' s = false /\
+           ((exists m ws, h = (Name.Orig m, ws) /\
+               C.VSet.In Version.Bot ws /\ BotRecP I' m /\
+               psi = embedF (PF.FNeg (PF.FAtom m
+                       (PF.VSet.diff (liftVq (C.inst_real I') m)
+                          (Lifting.decodeVS ws))))) \/
+            (exists m ws, h = (Name.Orig m, ws) /\
+               ~ (C.VSet.In Version.Bot ws /\ BotRecP I' m) /\
+               psi = Wide.FAtom (Name.Orig m) (toWVS ws)) \/
+            (exists chis ws u, h = (Name.Disjunct chis, ws) /\
+               dnName I' (Name.Disjunct chis) = true /\
+               unspineL chis = Some u /\ psi = embedF u) \/
+            (exists chis ws, h = (Name.Disjunct chis, ws) /\
+               (dnName I' (Name.Disjunct chis) = false \/
+                unspineL chis = None) /\
+               psi = Wide.FAtom (Name.Disjunct chis) (toWVS ws)))) \/
+        (exists m, s = (Name.Orig m, Version.Bot) /\
+           Wide.Source.NSet.In (Name.Orig m) (names0 I') /\
+           ~ C.PackageSet.In s (C.inst_real I') /\
+           psi = Wide.FAtom (Name.Orig m) Wide.VSet.empty).
+    Proof.
+      intros x I' s psi; unfold lift; cbn [Wide.inst_deps].
+      rewrite Wide.DependencyRel.union_spec, mem_depsW, mem_placeholderDeps,
+        mem_placeholders.
+      split.
+      - intros [(h & He & Hd & ->) | [(m & -> & Hn & HR) ->]].
+        + left; exists h; split; [exact He |]; split; [exact Hd |].
+          destruct h as [[m | chis] ws]; cbn [liftFormula].
+          * destruct (C.VSet.mem Version.Bot ws && botRec I' m) eqn:B.
+            -- left; exists m, ws; apply andb_true_iff in B.
+               destruct B as [B1 B2]; split; [reflexivity |].
+               split; [apply C.VSet.mem_spec; exact B1 |].
+               split; [apply botRec_spec; exact B2 | reflexivity].
+            -- right; left; exists m, ws; split; [reflexivity |].
+               split; [| reflexivity]; intros [H1 H2].
+               rewrite (proj2 (C.VSet.mem_spec _ _) H1),
+                 (proj2 (botRec_spec _ _) H2) in B; discriminate B.
+          * destruct (dnName I' (Name.Disjunct chis)) eqn:Dn;
+              destruct (unspineL chis) as [u |] eqn:Hu.
+            -- right; right; left; exists chis, ws, u.
+               split; [reflexivity | split; [exact Dn |]].
+               split; [exact Hu | reflexivity].
+            -- right; right; right; exists chis, ws.
+               split; [reflexivity | split; [right; exact Hu | reflexivity]].
+            -- right; right; right; exists chis, ws.
+               split; [reflexivity | split; [left; exact Dn | reflexivity]].
+            -- right; right; right; exists chis, ws.
+               split; [reflexivity | split; [left; exact Dn | reflexivity]].
+        + right; exists m; split; [reflexivity |].
+          split; [exact Hn | split; [exact HR | reflexivity]].
+      - intros [(h & He & Hd & Hc) | (m & -> & Hn & HR & ->)].
+        + left; exists h; split; [exact He |]; split; [exact Hd |].
+          destruct Hc as [(m & ws & -> & Hb & Hr & ->)
+                         | [(m & ws & -> & Hn & ->)
+                         | [(chis & ws & u & -> & Dn & Hu & ->)
+                         | (chis & ws & -> & Hn & ->)]]];
+            cbn [liftFormula].
+          * rewrite (proj2 (C.VSet.mem_spec _ _) Hb),
+              (proj2 (botRec_spec _ _) Hr); reflexivity.
+          * destruct (C.VSet.mem Version.Bot ws && botRec I' m) eqn:B;
+              [| reflexivity].
+            exfalso; apply Hn; apply andb_true_iff in B.
+            destruct B as [B1 B2]; split;
+              [apply C.VSet.mem_spec; exact B1 | apply botRec_spec; exact B2].
+          * rewrite Dn, Hu; reflexivity.
+          * destruct Hn as [Hn | Hn]; rewrite Hn; [reflexivity |].
+            destruct (dnName I' (Name.Disjunct chis)); reflexivity.
+        + right; split; [| reflexivity].
+          exists m; split; [reflexivity | split; assumption].
+    Qed.
+
     Lemma botRecognised_spec : forall I' m,
         botRecognised I' m = true <->
         BotRecP I' m /\ Wide.Source.NSet.In (Name.Orig m) (names0 I').
