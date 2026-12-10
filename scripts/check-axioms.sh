@@ -877,6 +877,9 @@ CarryFeature.NatCarry.Lift.merge_lift_functionalInName
 CarryFeature.NatCarry.Lift.merge_lift_correct
 CarryConcurrentFeature.NatCarry.Lift.merge_lift_functionalInName
 CarryConcurrentFeature.NatCarry.Lift.merge_lift_correct
+CarryConcurrentFeature.NatCarry.Lift.merge_lift_sound
+CarryConcurrentFeature.NatCarry.Lift.merge_complete
+CarryConcurrentFeature.NatCarry.Lift.merge_lift_correct_own
 CarryPeerDependency.NatCarry.Lift.lift_deps_functionalInName
 CarryPeerDependency.NatCarry.Lift.codec_real_deps
 CarryPeerDependency.NatCarry.Lift.merge_lift_functionalInName

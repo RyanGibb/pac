@@ -4207,9 +4207,9 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
 
     (* A carried edge into an original of m and one into a feature package
        of m are two dependencies on m in W.  Merged, the lift is functional
-       in name, and correct with the codec read at the lift: encode and
-       decode's parents read each dependency's version and feature sets,
-       which merging changes. *)
+       in name, and correct with the codec read at the lift or at the merge
+       (merge_lift_correct_own), though encode and decode's parents read
+       each dependency's version and feature sets, which merging changes. *)
     Theorem merge_lift_functionalInName : forall g I',
         Wide.Feature.Reduction.Lifting.ParameterisedFunctionalInName
           (Wide.inst_depsF (Wide.Merge.merge (lift g I'))) /\
@@ -4231,6 +4231,738 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       - intros S' HS'; pose proof (Hc S' HS') as H.
         destruct (decodeW (lift g I') S') as [S pi].
         exact (proj2 (Wide.Merge.merge_resolution_iff (lift g I') S pi) H).
+    Qed.
+
+    (* The codec read at the merged lift.  Decode recognises the same
+       packages, and picks a subset of the parents that still meets every
+       merged dependency.  Encode drops only intermediates of an additional
+       dependency whose feature is not chosen, which no chosen package
+       needs. *)
+    Lemma toCore_merge : forall J p,
+        toCore (Wide.Merge.merge J) p = toCore J p.
+    Proof. reflexivity. Qed.
+
+    Lemma granAt_merge : forall J v,
+        granAt (Wide.Merge.merge J) v = granAt J v.
+    Proof. reflexivity. Qed.
+
+    Lemma mergeF_inv : forall J p a vs fs,
+        Wide.Feature.ParameterisedDependencyRel.In (p, (a, (vs, fs)))
+          (Wide.inst_depsF (Wide.Merge.merge J)) ->
+        (exists vs0 fs0, Wide.Feature.ParameterisedDependencyRel.In
+           (p, (a, (vs0, fs0))) (Wide.inst_depsF J)) /\
+        (forall vs0 fs0, Wide.Feature.ParameterisedDependencyRel.In
+           (p, (a, (vs0, fs0))) (Wide.inst_depsF J) ->
+         Wide.VSet.Subset vs vs0 /\ Wide.Feature.FSet.Subset fs0 fs) /\
+        (forall f, Wide.Feature.FSet.In f fs -> exists vs0 fs0,
+           Wide.Feature.ParameterisedDependencyRel.In
+             (p, (a, (vs0, fs0))) (Wide.inst_depsF J) /\
+           Wide.Feature.FSet.In f fs0).
+    Proof.
+      intros J p a vs fs H; cbn [Wide.Merge.merge Wide.inst_depsF] in H.
+      apply Wide.Merge.FM.Param.mem_merge in H.
+      destruct H as [Hex [-> ->]]; split; [exact Hex |]; split.
+      - intros vs0 fs0 Hd; split.
+        + intros x Hx; apply Wide.Merge.FM.Param.mem_mergedVS in Hx.
+          exact (proj2 Hx _ _ Hd).
+        + intros f Hf; apply Wide.Merge.FM.Param.mem_mergedFS.
+          exists vs0, fs0; auto.
+      - intros f Hf; apply Wide.Merge.FM.Param.mem_mergedFS in Hf; exact Hf.
+    Qed.
+
+    Lemma mergeA_inv : forall J k a vs fs,
+        Wide.Feature.AdditionalDependencyRel.In (k, (a, (vs, fs)))
+          (Wide.inst_depsA (Wide.Merge.merge J)) ->
+        (exists vs0 fs0, Wide.Feature.AdditionalDependencyRel.In
+           (k, (a, (vs0, fs0))) (Wide.inst_depsA J)) /\
+        (forall vs0 fs0, Wide.Feature.AdditionalDependencyRel.In
+           (k, (a, (vs0, fs0))) (Wide.inst_depsA J) ->
+         Wide.VSet.Subset vs vs0 /\ Wide.Feature.FSet.Subset fs0 fs) /\
+        (forall f, Wide.Feature.FSet.In f fs -> exists vs0 fs0,
+           Wide.Feature.AdditionalDependencyRel.In
+             (k, (a, (vs0, fs0))) (Wide.inst_depsA J) /\
+           Wide.Feature.FSet.In f fs0).
+    Proof.
+      intros J k a vs fs H; cbn [Wide.Merge.merge Wide.inst_depsA] in H.
+      apply Wide.Merge.FM.Addl.mem_merge in H.
+      destruct H as [Hex [-> ->]]; split; [exact Hex |]; split.
+      - intros vs0 fs0 Hd; split.
+        + intros x Hx; apply Wide.Merge.FM.Addl.mem_mergedVS in Hx.
+          exact (proj2 Hx _ _ Hd).
+        + intros f Hf; apply Wide.Merge.FM.Addl.mem_mergedFS.
+          exists vs0, fs0; auto.
+      - intros f Hf; apply Wide.Merge.FM.Addl.mem_mergedFS in Hf; exact Hf.
+    Qed.
+
+    Lemma mergeF_in : forall J p a vs fs,
+        Wide.Feature.ParameterisedDependencyRel.In (p, (a, (vs, fs)))
+          (Wide.inst_depsF J) ->
+        exists vs' fs', Wide.Feature.ParameterisedDependencyRel.In
+          (p, (a, (vs', fs'))) (Wide.inst_depsF (Wide.Merge.merge J)) /\
+        Wide.Feature.FSet.Subset fs fs'.
+    Proof.
+      intros J p a vs fs Hd.
+      exists (Wide.Merge.FM.Param.mergedVS (Wide.inst_depsF J) p a),
+        (Wide.Merge.FM.Param.mergedFS (Wide.inst_depsF J) p a); split.
+      - cbn [Wide.Merge.merge Wide.inst_depsF].
+        apply Wide.Merge.FM.Param.mem_merge.
+        split; [exists vs, fs; exact Hd | split; reflexivity].
+      - intros f Hf; apply Wide.Merge.FM.Param.mem_mergedFS.
+        exists vs, fs; auto.
+    Qed.
+
+    Lemma mergeA_in : forall J k a vs fs,
+        Wide.Feature.AdditionalDependencyRel.In (k, (a, (vs, fs)))
+          (Wide.inst_depsA J) ->
+        exists vs' fs', Wide.Feature.AdditionalDependencyRel.In
+          (k, (a, (vs', fs'))) (Wide.inst_depsA (Wide.Merge.merge J)) /\
+        Wide.Feature.FSet.Subset fs fs'.
+    Proof.
+      intros J k a vs fs Hd.
+      exists (Wide.Merge.FM.Addl.mergedVS (Wide.inst_depsA J) k a),
+        (Wide.Merge.FM.Addl.mergedFS (Wide.inst_depsA J) k a); split.
+      - cbn [Wide.Merge.merge Wide.inst_depsA].
+        apply Wide.Merge.FM.Addl.mem_merge.
+        split; [exists vs, fs; exact Hd | split; reflexivity].
+      - intros f Hf; apply Wide.Merge.FM.Addl.mem_mergedFS.
+        exists vs, fs; auto.
+    Qed.
+
+    Lemma activeb_sub : forall S pi p fs fs0 a x,
+        Wide.Feature.FSet.Subset fs0 fs ->
+        Wide.Reduction.activeb S pi p fs a x = true ->
+        Wide.Reduction.activeb S pi p fs0 a x = true.
+    Proof.
+      intros S pi p fs fs0 a x Hs H.
+      apply Wide.Reduction.activeb_iff in H.
+      destruct H as (Hp & (fs' & Hs' & HS) & Hpi).
+      apply Wide.Reduction.activeb_iff; split; [exact Hp |].
+      split; [exists fs'; split; [intros f Hf; exact (Hs' _ (Hs _ Hf))
+                                 | exact HS] | exact Hpi].
+    Qed.
+
+    (* A dependency of J whose parent edge at x is taken: its merge is
+       active at x. *)
+    Lemma activeF_merge : forall J S pi p fs_p a vs fs x,
+        W.IsResolution (Wide.Merge.merge J) (S, pi) ->
+        Wide.Feature.FeaturedSet.In (p, fs_p) S ->
+        Wide.Feature.ParameterisedDependencyRel.In (p, (a, (vs, fs)))
+          (Wide.inst_depsF J) ->
+        Wide.ParentRel.In ((a, x), p) pi ->
+        exists vs' fs', Wide.Feature.ParameterisedDependencyRel.In
+          (p, (a, (vs', fs'))) (Wide.inst_depsF (Wide.Merge.merge J)) /\
+        Wide.VSet.In x vs' /\ Wide.Feature.FSet.Subset fs fs' /\
+        Wide.Reduction.activeb S pi p fs' a x = true.
+    Proof.
+      intros J S pi p fs_p a vs fs x HW Hp Hd Hpi.
+      destruct HW as [_ _ [Hcf _] Hfun _ _ _ _]; cbn [fst snd] in Hcf, Hfun.
+      destruct (mergeF_in _ _ _ _ _ Hd) as (vs' & fs' & Hm & Hs).
+      destruct (Hcf _ _ Hp _ _ _ Hm) as (y & Hy & (fs1 & Hs1 & HS1) & Hpi1).
+      pose proof (Hfun _ _ _ _ Hpi1 Hpi) as ->.
+      exists vs', fs'; split; [exact Hm |]; split; [exact Hy |].
+      split; [exact Hs |].
+      apply Wide.Reduction.activeb_iff; split; [exists fs_p; exact Hp |].
+      split; [exists fs1; auto | exact Hpi].
+    Qed.
+
+    Lemma activeA_merge : forall J S pi p fs_p f a vs fs x,
+        W.IsResolution (Wide.Merge.merge J) (S, pi) ->
+        Wide.Feature.FeaturedSet.In (p, fs_p) S ->
+        Wide.Feature.FSet.In f fs_p ->
+        Wide.Feature.AdditionalDependencyRel.In ((p, f), (a, (vs, fs)))
+          (Wide.inst_depsA J) ->
+        Wide.ParentRel.In ((a, x), p) pi ->
+        exists vs' fs', Wide.Feature.AdditionalDependencyRel.In
+          ((p, f), (a, (vs', fs'))) (Wide.inst_depsA (Wide.Merge.merge J)) /\
+        Wide.VSet.In x vs' /\ Wide.Feature.FSet.Subset fs fs' /\
+        Wide.Reduction.activeb S pi p fs' a x = true.
+    Proof.
+      intros J S pi p fs_p f a vs fs x HW Hp Hf Hd Hpi.
+      destruct HW as [_ _ [_ Hca] Hfun _ _ _ _]; cbn [fst snd] in Hca, Hfun.
+      destruct (mergeA_in _ _ _ _ _ Hd) as (vs' & fs' & Hm & Hs).
+      destruct (Hca _ _ Hp _ Hf _ _ _ Hm)
+        as (y & Hy & (fs1 & Hs1 & HS1) & Hpi1).
+      pose proof (Hfun _ _ _ _ Hpi1 Hpi) as ->.
+      exists vs', fs'; split; [exact Hm |]; split; [exact Hy |].
+      split; [exact Hs |].
+      apply Wide.Reduction.activeb_iff; split; [exists fs_p; exact Hp |].
+      split; [exists fs1; auto | exact Hpi].
+    Qed.
+
+    Lemma encW_merge_sub : forall J S pi q,
+        EncW (Wide.Merge.merge J) S pi q -> EncW J S pi q.
+    Proof.
+      intros J S pi q H.
+      destruct H as [p fs q H E | n v w fs f H Hw Hf
+             | n v m vs fs u Hd Hx Ha | n v m vs fs u f Hd Hx Ha Hf
+             | n v f m vs fs u Hd Hx Ha | n v f m vs fs u f' Hd Hx Ha Hf].
+      - rewrite toCore_merge in E; exact (EncPkg J S pi p fs q H E).
+      - rewrite granAt_merge in Hw; exact (EncFeat J S pi n v w fs f H Hw Hf).
+      - destruct (mergeF_inv _ _ _ _ _ Hd) as [[vs0 [fs0 Hd0]] [Hall _]].
+        destruct (Hall _ _ Hd0) as [Hv Hs].
+        exact (EncFInt J S pi n v m vs0 fs0 u Hd0 (Hv _ Hx)
+                 (activeb_sub _ _ _ _ _ _ _ Hs Ha)).
+      - destruct (mergeF_inv _ _ _ _ _ Hd) as [_ [Hall Hex]].
+        destruct (Hex _ Hf) as (vs0 & fs0 & Hd0 & Hf0).
+        destruct (Hall _ _ Hd0) as [Hv Hs].
+        exact (EncFIntF J S pi n v m vs0 fs0 u f Hd0 (Hv _ Hx)
+                 (activeb_sub _ _ _ _ _ _ _ Hs Ha) Hf0).
+      - destruct (mergeA_inv _ _ _ _ _ Hd) as [[vs0 [fs0 Hd0]] [Hall _]].
+        destruct (Hall _ _ Hd0) as [Hv Hs].
+        exact (EncAInt J S pi n v f m vs0 fs0 u Hd0 (Hv _ Hx)
+                 (activeb_sub _ _ _ _ _ _ _ Hs Ha)).
+      - destruct (mergeA_inv _ _ _ _ _ Hd) as [_ [Hall Hex]].
+        destruct (Hex _ Hf) as (vs0 & fs0 & Hd0 & Hf0).
+        destruct (Hall _ _ Hd0) as [Hv Hs].
+        exact (EncAIntA J S pi n v f m vs0 fs0 u f' Hd0 (Hv _ Hx)
+                 (activeb_sub _ _ _ _ _ _ _ Hs Ha) Hf0).
+    Qed.
+
+    (* What encode at J adds and encode at the merge does not: an
+       intermediate of an additional dependency whose feature is not
+       chosen. *)
+    Lemma encW_merge_up : forall J S pi q,
+        W.IsResolution (Wide.Merge.merge J) (S, pi) -> EncW J S pi q ->
+        EncW (Wide.Merge.merge J) S pi q \/
+        exists n v f m vs fs fs_p,
+          Wide.Feature.AdditionalDependencyRel.In
+            (((NW.Orig n, VW.Orig v), f), (NW.Orig m, (vs, fs)))
+            (Wide.inst_depsA J) /\
+          Wide.ParentRel.In ((NW.Orig m, VW.Orig (snd q)),
+                             (NW.Orig n, VW.Orig v)) pi /\
+          Wide.Feature.FeaturedSet.In ((NW.Orig n, VW.Orig v), fs_p) S /\
+          ~ Wide.Feature.FSet.In f fs_p /\
+          (fst q = Name.Intermediate n v m \/
+           exists f', fst q = Name.IntermediateA n v f m f').
+    Proof.
+      intros J S pi q HW H.
+      destruct H as [p fs q H E | n v w fs f H Hw Hf
+             | n v m vs fs u Hd Hx Ha | n v m vs fs u f Hd Hx Ha Hf
+             | n v f m vs fs u Hd Hx Ha | n v f m vs fs u f' Hd Hx Ha Hf].
+      - left; rewrite <- (toCore_merge J) in E.
+        exact (EncPkg _ S pi p fs q H E).
+      - left; rewrite <- (granAt_merge J) in Hw.
+        exact (EncFeat _ S pi n v w fs f H Hw Hf).
+      - left; pose proof Ha as Ha0; apply Wide.Reduction.activeb_iff in Ha0.
+        destruct Ha0 as ((fs_p & Hp) & _ & Hpi).
+        destruct (activeF_merge _ _ _ _ _ _ _ _ _ HW Hp Hd Hpi)
+          as (vs' & fs' & Hm & Hx' & _ & Ha').
+        exact (EncFInt _ S pi n v m vs' fs' u Hm Hx' Ha').
+      - left; pose proof Ha as Ha0; apply Wide.Reduction.activeb_iff in Ha0.
+        destruct Ha0 as ((fs_p & Hp) & _ & Hpi).
+        destruct (activeF_merge _ _ _ _ _ _ _ _ _ HW Hp Hd Hpi)
+          as (vs' & fs' & Hm & Hx' & Hs & Ha').
+        exact (EncFIntF _ S pi n v m vs' fs' u f Hm Hx' Ha' (Hs _ Hf)).
+      - pose proof Ha as Ha0; apply Wide.Reduction.activeb_iff in Ha0.
+        destruct Ha0 as ((fs_p & Hp) & _ & Hpi).
+        destruct (Wide.Feature.FSet.mem f fs_p) eqn:Em.
+        + left; apply Wide.Feature.FSet.mem_spec in Em.
+          destruct (activeA_merge _ _ _ _ _ _ _ _ _ _ HW Hp Em Hd Hpi)
+            as (vs' & fs' & Hm & Hx' & _ & Ha').
+          exact (EncAInt _ S pi n v f m vs' fs' u Hm Hx' Ha').
+        + right; exists n, v, f, m, vs, fs, fs_p.
+          split; [exact Hd |]; split; [exact Hpi |]; split; [exact Hp |].
+          split; [intro Hin; apply Wide.Feature.FSet.mem_spec in Hin;
+                  congruence |].
+          left; reflexivity.
+      - pose proof Ha as Ha0; apply Wide.Reduction.activeb_iff in Ha0.
+        destruct Ha0 as ((fs_p & Hp) & _ & Hpi).
+        destruct (Wide.Feature.FSet.mem f fs_p) eqn:Em.
+        + left; apply Wide.Feature.FSet.mem_spec in Em.
+          destruct (activeA_merge _ _ _ _ _ _ _ _ _ _ HW Hp Em Hd Hpi)
+            as (vs' & fs' & Hm & Hx' & Hs & Ha').
+          exact (EncAIntA _ S pi n v f m vs' fs' u f' Hm Hx' Ha' (Hs _ Hf)).
+        + right; exists n, v, f, m, vs, fs, fs_p.
+          split; [exact Hd |]; split; [exact Hpi |]; split; [exact Hp |].
+          split; [intro Hin; apply Wide.Feature.FSet.mem_spec in Hin;
+                  congruence |].
+          right; exists f'; reflexivity.
+    Qed.
+
+    (* An encoded intermediate of the family (n, v, m) is a package of S,
+       or comes with the family's parent edge and its intermediate. *)
+    Lemma encW_fam : forall J S pi q n v m,
+        EncW J S pi q -> famOf (fst q) = Some (n, v, m) ->
+        (exists p fs, Wide.Feature.FeaturedSet.In (p, fs) S /\
+           toCore J p = Some q) \/
+        (Wide.ParentRel.In ((NW.Orig m, VW.Orig (snd q)),
+                            (NW.Orig n, VW.Orig v)) pi /\
+         EncW J S pi (Name.Intermediate n v m, snd q)).
+    Proof.
+      intros J S pi q n0 v0 m0 H Ef.
+      destruct H as [p fs q H E | n v w fs f H Hw Hf
+             | n v m vs fs u Hd Hx Ha | n v m vs fs u f Hd Hx Ha Hf
+             | n v f m vs fs u Hd Hx Ha | n v f m vs fs u f' Hd Hx Ha Hf];
+        cbn [fst snd famOf] in Ef |- *.
+      - left; exists p, fs; auto.
+      - discriminate Ef.
+      - injection Ef as <- <- <-; right.
+        apply Wide.Reduction.activeb_iff in Ha as Ha0.
+        split; [exact (proj2 (proj2 Ha0)) |].
+        exact (EncFInt _ S pi n v m vs fs u Hd Hx Ha).
+      - injection Ef as <- <- <-; right.
+        apply Wide.Reduction.activeb_iff in Ha as Ha0.
+        split; [exact (proj2 (proj2 Ha0)) |].
+        exact (EncFInt _ S pi n v m vs fs u Hd Hx Ha).
+      - injection Ef as <- <- <-; right.
+        apply Wide.Reduction.activeb_iff in Ha as Ha0.
+        split; [exact (proj2 (proj2 Ha0)) |].
+        exact (EncAInt _ S pi n v f m vs fs u Hd Hx Ha).
+      - injection Ef as <- <- <-; right.
+        apply Wide.Reduction.activeb_iff in Ha as Ha0.
+        split; [exact (proj2 (proj2 Ha0)) |].
+        exact (EncAInt _ S pi n v f m vs fs u Hd Hx Ha).
+    Qed.
+
+    Theorem merge_lift_sound : forall g I',
+        K.Sound (Wide.Merge.merge (lift g I')) I'.
+    Proof.
+      intros g I' [Sx pi] HWm.
+      pose proof (proj1 (Wide.Merge.merge_resolution_iff (lift g I') Sx pi)
+                    HWm) as HW.
+      destruct (lift_sound g I' (Sx, pi) HW) as [Csub Croot Cclo Cuniq].
+      pose proof HW as [_ Hroot _ Hfun _ Hunif _ _].
+      cbn [fst snd] in Hroot, Hfun, Hunif.
+      constructor.
+      - intros q Hq; apply mem_encodeW in Hq; apply Csub.
+        apply mem_encodeW; exact (encW_merge_sub _ _ _ _ Hq).
+      - apply mem_encodeW; cbn [fst snd].
+        apply (EncPkg _ _ _ _ _ _ Hroot); rewrite toCore_merge.
+        exact (toCore_fromL g I' _).
+      - intros q Hq h ws Hd; apply mem_encodeW in Hq; cbn [fst snd] in Hq.
+        pose proof (encW_merge_sub _ _ _ _ Hq) as Hq0.
+        destruct (Cclo q (proj2 (mem_encodeW (lift g I') (Sx, pi) q) Hq0)
+                    h ws Hd)
+          as [u [Hu Hhu]].
+        exists u; split; [exact Hu |].
+        apply mem_encodeW in Hhu; cbn [fst snd] in Hhu.
+        apply mem_encodeW; cbn [fst snd].
+        destruct (encW_merge_up _ _ _ _ HWm Hhu)
+          as [He | (n & v & f & m & vs & fs & fs_p & Hd0 & Hpi0 & Hp0
+                    & Hnf & Hh)];
+          [exact He |].
+        cbn [fst snd] in Hpi0, Hh.
+        destruct (recDepA g I' _ _ _ _ _ _ Hd0) as (Hg & _).
+        pose proof Hg as Hg'; apply famGood_spec in Hg'.
+        destruct Hg' as (Hn & _ & _ & Hin & _).
+        assert (HqR := enc_real g I' _ _ _ HW Hq0).
+        assert (Hfi : famIs h n v m = true)
+          by (apply famIs_spec; destruct Hh as [-> | [f' ->]]; reflexivity).
+        pose proof (Hin _ _ _ HqR Hd Hfi) as HA.
+        destruct (enc_view g I' _ _ _ HW Hq0)
+          as [(fs1 & S1 & K1 & _)
+             | [(n1 & f1 & w1 & v1 & fs1 & E1 & S1 & F1 & G1 & _)
+             | (n1 & v1 & m1 & Ef1 & G1 & P1 & _)]].
+        + destruct (allowed_kept g I' _ _ _ _ _ Hg K1 HA Hfi) as [-> Hh2].
+          assert (Eh : h = Name.Intermediate n v m).
+          { destruct Hh as [E | [f' E]]; [exact E |].
+            destruct Hh2 as [E' | [f'' E']]; rewrite E in E';
+              discriminate E'. }
+          subst h.
+          rewrite (fromL_go g I' n v (proj2 (nameGood_spec g I' n) Hn))
+            in S1.
+          assert (Hdep : Wide.Feature.ParameterisedDependencyRel.In
+              ((NW.Orig n, VW.Orig v), (NW.Orig m, (VSW ws,
+                 embedFS (Lifting.gatherF (C.inst_deps I') (go g n v) n v m
+                            ws))))
+              (Wide.inst_depsF (lift g I'))).
+          { apply depF_lift; left; apply mem_recF; exists n, v, m, ws.
+            split; [left; exact Hd |]; split; [exact Hg | reflexivity]. }
+          destruct (activeF_merge _ _ _ _ _ _ _ _ _ HWm S1 Hdep Hpi0)
+            as (vs' & fs' & Hm & Hx' & _ & Ha').
+          exact (EncFInt _ _ _ n v m vs' fs' u Hm Hx' Ha').
+        + subst q.
+          destruct (allowed_gfp g I' _ _ _ _ _ _ _ _ HA Hfi) as [Eq Hh2].
+          unfold gfp in Eq; injection Eq as -> -> ->.
+          destruct Hh2 as [-> | [f' ->]].
+          * assert (Hdep : Wide.Feature.AdditionalDependencyRel.In
+                (((NW.Orig n, VW.Orig v), f1), (NW.Orig m, (VSW ws,
+                   embedFS (Lifting.gatherA (C.inst_deps I') (gfp g n f1 v)
+                              n v f1 m ws))))
+                (Wide.inst_depsA (lift g I'))).
+            { apply depA_lift; left; apply mem_recA.
+              exists n, v, f1, m, ws.
+              split; [left; exact Hd |]; split; [exact Hg | reflexivity]. }
+            destruct (activeA_merge _ _ _ _ _ _ _ _ _ _ HWm S1 F1 Hdep Hpi0)
+              as (vs' & fs' & Hm & Hx' & _ & Ha').
+            exact (EncAInt _ _ _ n v f1 m vs' fs' u Hm Hx' Ha').
+          * exfalso; destruct Hh as [E | [f'' E]]; [discriminate E |].
+            injection E as <- _; rewrite (Hunif _ _ _ _ S1 Hp0) in F1.
+            exact (Hnf F1).
+        + assert (Eh : famIs (fst q) n v m = true /\
+                       h = Name.Intermediate n v m).
+          { destruct Hh as [Eh | [f' Eh]]; subst h; unfold allowedIn in HA.
+            - destruct (pkEqb q (go g n v)) eqn:Ep.
+              + apply pkEqb_true_iff in Ep; subst q.
+                cbn [go fst famOf] in Ef1; discriminate Ef1.
+              + destruct q as [[nO | a b | a b c | a b c | a b c d
+                                | a b c d e] uq];
+                  cbn [fst famOf orb] in Ef1, HA |- *;
+                  try discriminate Ef1; try discriminate HA; auto.
+            - exfalso; apply andb_true_iff in HA; destruct HA as [Ep _].
+              apply pkEqb_true_iff in Ep; subst q.
+              cbn [gfp fst famOf] in Ef1; discriminate Ef1. }
+          destruct Eh as [Ef Eh]; subst h; apply famIs_spec in Ef.
+          rewrite Ef in Ef1; injection Ef1 as <- <- <-.
+          destruct (encW_fam _ _ _ _ _ _ _ Hq Ef)
+            as [(p & fs2 & Hp & Ec) | [Hpi1 Hi]].
+          * exfalso; destruct HWm as [Hsub _ _ _ _ _ _ _].
+            cbn [fst] in Hsub; pose proof (Hsub _ _ Hp) as Hr.
+            cbn [Wide.Merge.merge lift Wide.inst_real] in Hr.
+            apply mem_liftReal in Hr; destruct Hr as (q1 & _ & Hk & ->).
+            rewrite toCore_merge, toCore_fromL in Ec; injection Ec as ->.
+            destruct q as [hq uq]; cbn [fst] in Ef.
+            rewrite (keptL_inter _ _ _ _ _ _ _ Ef G1) in Hk.
+            discriminate Hk.
+          * pose proof (Hfun _ _ _ _ Hpi0 Hpi1) as E; injection E as E.
+            rewrite E; exact Hi.
+      - intros h u1 u2 H1 H2; apply mem_encodeW in H1, H2.
+        apply (Cuniq h u1 u2); apply mem_encodeW;
+          [exact (encW_merge_sub _ _ _ _ H1)
+          | exact (encW_merge_sub _ _ _ _ H2)].
+    Qed.
+
+    (* Decode: the merge keeps every set decode reads but the parents'
+       version sets. *)
+    Lemma recInt_merge : forall J n v m,
+        recInt (Wide.Merge.merge J) n v m = recInt J n v m.
+    Proof.
+      intros J n v m; unfold recInt; f_equal; apply Bool.eq_iff_eq_true.
+      - rewrite !Wide.Feature.ParameterisedDependencyRel.exists_spec'.
+        split; intros [[p [a [vs fs]]] [Hd Hb]].
+        + destruct (mergeF_inv _ _ _ _ _ Hd) as [[vs0 [fs0 Hd0]] _].
+          exists (p, (a, (vs0, fs0))); split; [exact Hd0 | exact Hb].
+        + destruct (mergeF_in _ _ _ _ _ Hd) as (vs' & fs' & Hm & _).
+          exists (p, (a, (vs', fs'))); split; [exact Hm | exact Hb].
+      - rewrite !Wide.Feature.AdditionalDependencyRel.exists_spec'.
+        split; intros [[k [a [vs fs]]] [Hd Hb]].
+        + destruct (mergeA_inv _ _ _ _ _ Hd) as [[vs0 [fs0 Hd0]] _].
+          exists (k, (a, (vs0, fs0))); split; [exact Hd0 | exact Hb].
+        + destruct (mergeA_in _ _ _ _ _ Hd) as (vs' & fs' & Hm & _).
+          exists (k, (a, (vs', fs'))); split; [exact Hm | exact Hb].
+    Qed.
+
+    Lemma recIntF_merge : forall J n v m f,
+        recIntF (Wide.Merge.merge J) n v m f = recIntF J n v m f.
+    Proof.
+      intros J n v m f; unfold recIntF; apply Bool.eq_iff_eq_true.
+      rewrite !Wide.Feature.ParameterisedDependencyRel.exists_spec'.
+      split; intros [[p [a [vs fs]]] [Hd Hb]]; cbn beta iota in Hb;
+        apply andb_true_iff in Hb; destruct Hb as [Hb Hf];
+        apply Wide.Feature.FSet.mem_spec in Hf.
+      - destruct (mergeF_inv _ _ _ _ _ Hd) as [_ [_ Hex]].
+        destruct (Hex _ Hf) as (vs0 & fs0 & Hd0 & Hf0).
+        exists (p, (a, (vs0, fs0))); split; [exact Hd0 | cbn beta iota].
+        apply andb_true_iff; split; [exact Hb |].
+        apply Wide.Feature.FSet.mem_spec; exact Hf0.
+      - destruct (mergeF_in _ _ _ _ _ Hd) as (vs' & fs' & Hm & Hs).
+        exists (p, (a, (vs', fs'))); split; [exact Hm | cbn beta iota].
+        apply andb_true_iff; split; [exact Hb |].
+        apply Wide.Feature.FSet.mem_spec; exact (Hs _ Hf).
+    Qed.
+
+    Lemma recIntA_merge : forall J n v f m f',
+        recIntA (Wide.Merge.merge J) n v f m f' = recIntA J n v f m f'.
+    Proof.
+      intros J n v f m f'; unfold recIntA; apply Bool.eq_iff_eq_true.
+      rewrite !Wide.Feature.AdditionalDependencyRel.exists_spec'.
+      split; intros [[[p f0] [a [vs fs]]] [Hd Hb]]; cbn beta iota in Hb;
+        apply andb_true_iff in Hb; destruct Hb as [Hb Hf];
+        apply Wide.Feature.FSet.mem_spec in Hf.
+      - destruct (mergeA_inv _ _ _ _ _ Hd) as [_ [_ Hex]].
+        destruct (Hex _ Hf) as (vs0 & fs0 & Hd0 & Hf0).
+        exists ((p, f0), (a, (vs0, fs0))); split; [exact Hd0 | cbn beta iota].
+        apply andb_true_iff; split; [exact Hb |].
+        apply Wide.Feature.FSet.mem_spec; exact Hf0.
+      - destruct (mergeA_in _ _ _ _ _ Hd) as (vs' & fs' & Hm & Hs).
+        exists ((p, f0), (a, (vs', fs'))); split; [exact Hm | cbn beta iota].
+        apply andb_true_iff; split; [exact Hb |].
+        apply Wide.Feature.FSet.mem_spec; exact (Hs _ Hf).
+    Qed.
+
+    Lemma recognised_merge : forall J q,
+        recognised (Wide.Merge.merge J) q = recognised J q.
+    Proof.
+      intros J [[nO | n w | n f w | n v m | n v m f | n v f m f'] u];
+        cbn [recognised].
+      - reflexivity.
+      - reflexivity.
+      - reflexivity.
+      - apply recInt_merge.
+      - apply recIntF_merge.
+      - apply recIntA_merge.
+    Qed.
+
+    Lemma kept_merge : forall J q, kept (Wide.Merge.merge J) q = kept J q.
+    Proof.
+      intros J q; unfold kept; rewrite recognised_merge; reflexivity.
+    Qed.
+
+    Lemma decSet_merge : forall J S',
+        decSet (Wide.Merge.merge J) S' = decSet J S'.
+    Proof.
+      intros J S'; apply Wide.Feature.FeaturedSet.ext; intros [p fs].
+      rewrite !mem_decSet; split; intros (q & Hq & Hk & E1 & E2);
+        exists q; split; try exact Hq.
+      - rewrite kept_merge in Hk; split; [exact Hk |].
+        split; [exact E1 | exact E2].
+      - rewrite kept_merge; split; [exact Hk |].
+        split; [exact E1 | exact E2].
+    Qed.
+
+    Lemma inDec_merge : forall J S' p,
+        inDec (Wide.Merge.merge J) S' p = inDec J S' p.
+    Proof.
+      intros J S' p; unfold inDec; rewrite toCore_merge.
+      destruct (toCore J p) as [q |]; [| reflexivity].
+      rewrite kept_merge; reflexivity.
+    Qed.
+
+    Lemma hasFeat_merge : forall J S' p f,
+        hasFeat (Wide.Merge.merge J) S' p f = hasFeat J S' p f.
+    Proof.
+      intros J S' p f; unfold hasFeat; rewrite inDec_merge; reflexivity.
+    Qed.
+
+    Lemma decSet_inDec : forall J S' p fs,
+        Wide.Feature.FeaturedSet.In (p, fs) (decSet J S') ->
+        inDec J S' p = true.
+    Proof.
+      intros J S' p fs H; apply mem_decSet in H.
+      destruct H as (q & Hq & Hk & -> & _).
+      unfold inDec; rewrite toCore_fromCore.
+      apply C.PackageSet.mem_spec in Hq; rewrite Hq, WPEqb.eqb_refl, Hk.
+      reflexivity.
+    Qed.
+
+    Lemma inDec_orig : forall J S' n v w,
+        inDec J S' (NW.Orig n, VW.Orig v) = true -> granAt J v = Some w ->
+        C.PackageSet.In (Name.GranularOrig n w, v) S'.
+    Proof.
+      intros J S' n v w H Eg; unfold inDec, toCore in H; cbn beta iota in H.
+      rewrite Eg in H; cbn beta iota in H.
+      apply andb_true_iff in H; destruct H as [H _].
+      apply andb_true_iff in H; destruct H as [H _].
+      apply C.PackageSet.mem_spec; exact H.
+    Qed.
+
+    Lemma decSet_feat : forall J S' p fs f,
+        Wide.Feature.FeaturedSet.In (p, fs) (decSet J S') ->
+        Wide.Feature.FSet.In f fs -> hasFeat J S' p f = true.
+    Proof.
+      intros J S' p fs f H Hf.
+      pose proof (decSet_inDec _ _ _ _ H) as Hin.
+      apply mem_decSet in H; destruct H as (q & Hq & Hk & -> & ->).
+      destruct q as [[nO | n w | n f0 w | n v m | n v m f0 | n v f0 m f1] u];
+        cbn [featsDec] in Hf; try destruct (Wide.Feature.FSet.empty_spec Hf).
+      destruct (origAt J n w u) eqn:Eo; cbn beta iota in Hf;
+        [| destruct (Wide.Feature.FSet.empty_spec Hf)].
+      apply mem_featsW in Hf; destruct Hf as [Hg Hr].
+      cbn [fromCore] in Hin |- *; rewrite Eo in Hin |- *.
+      cbn beta iota in Hin |- *.
+      unfold origAt, atGran in Eo; apply andb_true_iff in Eo.
+      destruct Eo as [_ Eo].
+      destruct (granAt J u) as [w' |] eqn:Eg; [| discriminate Eo].
+      apply GEqb.eqb_true_iff in Eo; subst w'.
+      unfold hasFeat; rewrite Hin; cbn beta iota; rewrite Eg; cbn beta iota.
+      apply C.PackageSet.mem_spec in Hg; rewrite Hg, Hr; reflexivity.
+    Qed.
+
+    Lemma hasFeat_orig : forall J S' n v w f,
+        hasFeat J S' (NW.Orig n, VW.Orig v) f = true ->
+        granAt J v = Some w ->
+        C.PackageSet.In (Name.GranularFeaturePackage n f w, v) S'.
+    Proof.
+      intros J S' n v w f H Eg; unfold hasFeat in H; cbn beta iota in H.
+      rewrite Eg in H; cbn beta iota in H.
+      apply andb_true_iff in H; destruct H as [_ H].
+      apply andb_true_iff in H; destruct H as [H _].
+      apply C.PackageSet.mem_spec; exact H.
+    Qed.
+
+    Lemma decPi_merge_sub : forall J S' e,
+        Wide.ParentRel.In e (decPi (Wide.Merge.merge J) S') ->
+        Wide.ParentRel.In e (decPi J S').
+    Proof.
+      intros J S' e H; apply mem_decPi in H; apply mem_decPi.
+      destruct H as [(n & v & w & m & vs & fs & Hd & Eg & Hs & He)
+             | [(p & a & vs & fs & Hd & Ho & Hp & He)
+             | [(n & v & w & f & m & vs & fs & Hd & Eg & Hs & He)
+             | (p & f & a & vs & fs & Hd & Ho & Hp & He)]]].
+      - destruct (mergeF_inv _ _ _ _ _ Hd) as [[vs0 [fs0 Hd0]] [Hall _]].
+        left; exists n, v, w, m, vs0, fs0.
+        split; [exact Hd0 |].
+        split; [rewrite <- (granAt_merge J); exact Eg |].
+        split; [exact Hs |].
+        apply mem_chosenInt in He; apply mem_chosenInt.
+        destruct He as (u & -> & Hx & Hi); exists u.
+        split; [reflexivity |].
+        split; [exact (proj1 (Hall _ _ Hd0) _ Hx) | exact Hi].
+      - destruct (mergeF_inv _ _ _ _ _ Hd) as [[vs0 [fs0 Hd0]] [Hall _]].
+        right; left; exists p, a, vs0, fs0.
+        split; [exact Hd0 |]; split; [exact Ho |].
+        split; [rewrite <- (inDec_merge J); exact Hp |].
+        apply mem_chosenAny in He; apply mem_chosenAny.
+        destruct He as (x & -> & Hx & Hi); exists x.
+        split; [reflexivity |].
+        split; [exact (proj1 (Hall _ _ Hd0) _ Hx) |].
+        rewrite <- (inDec_merge J); exact Hi.
+      - destruct (mergeA_inv _ _ _ _ _ Hd) as [[vs0 [fs0 Hd0]] [Hall _]].
+        right; right; left; exists n, v, w, f, m, vs0, fs0.
+        split; [exact Hd0 |].
+        split; [rewrite <- (granAt_merge J); exact Eg |].
+        split; [exact Hs |].
+        apply mem_chosenInt in He; apply mem_chosenInt.
+        destruct He as (u & -> & Hx & Hi); exists u.
+        split; [reflexivity |].
+        split; [exact (proj1 (Hall _ _ Hd0) _ Hx) | exact Hi].
+      - destruct (mergeA_inv _ _ _ _ _ Hd) as [[vs0 [fs0 Hd0]] [Hall _]].
+        right; right; right; exists p, f, a, vs0, fs0.
+        split; [exact Hd0 |]; split; [exact Ho |].
+        split; [rewrite <- (hasFeat_merge J); exact Hp |].
+        apply mem_chosenAny in He; apply mem_chosenAny.
+        destruct He as (x & -> & Hx & Hi); exists x.
+        split; [reflexivity |].
+        split; [exact (proj1 (Hall _ _ Hd0) _ Hx) |].
+        rewrite <- (inDec_merge J); exact Hi.
+    Qed.
+
+    (* A parent edge decode picks at J for a chosen package's merged
+       dependency, decode picks at the merge too. *)
+    Lemma decPi_merge_keep : forall J S' p a x,
+        inDec J S' p = true ->
+        Wide.ParentRel.In ((a, x), p) (decPi J S') ->
+        (forall n v w, p = (NW.Orig n, VW.Orig v) -> granAt J v = Some w ->
+         forall m u,
+         C.PackageSet.In (Name.Intermediate n v m, u) S' ->
+         a = NW.Orig m -> x = VW.Orig u ->
+         Wide.ParentRel.In ((a, x), p) (decPi (Wide.Merge.merge J) S')) ->
+        (OrigDep p a = false -> inDec J S' (a, x) = true ->
+         Wide.ParentRel.In ((a, x), p) (decPi (Wide.Merge.merge J) S')) ->
+        Wide.ParentRel.In ((a, x), p) (decPi (Wide.Merge.merge J) S').
+    Proof.
+      intros J S' p a x Hin He HO HC; apply mem_decPi in He.
+      destruct He as [(n & v & w & m & vs0 & fs0 & _ & Eg & _ & He)
+             | [(p0 & a0 & vs0 & fs0 & _ & Ho & _ & He)
+             | [(n & v & w & f & m & vs0 & fs0 & _ & Eg & _ & He)
+             | (p0 & f & a0 & vs0 & fs0 & _ & Ho & _ & He)]]].
+      - apply mem_chosenInt in He; destruct He as (u & E & _ & Hi).
+        injection E as Ea Ex Ep; exact (HO n v w Ep Eg m u Hi Ea Ex).
+      - apply mem_chosenAny in He; destruct He as (x0 & E & _ & Hi).
+        injection E as <- <- <-; exact (HC Ho Hi).
+      - apply mem_chosenInt in He; destruct He as (u & E & _ & Hi).
+        injection E as Ea Ex Ep; exact (HO n v w Ep Eg m u Hi Ea Ex).
+      - apply mem_chosenAny in He; destruct He as (x0 & E & _ & Hi).
+        injection E as <- <- <-; exact (HC Ho Hi).
+    Qed.
+
+    Lemma decPi_merge_keepF : forall J S' p fs_p a vs fs x,
+        Wide.Feature.FeaturedSet.In (p, fs_p) (decSet J S') ->
+        Wide.Feature.ParameterisedDependencyRel.In (p, (a, (vs, fs)))
+          (Wide.inst_depsF (Wide.Merge.merge J)) ->
+        Wide.VSet.In x vs ->
+        Wide.ParentRel.In ((a, x), p) (decPi J S') ->
+        Wide.ParentRel.In ((a, x), p) (decPi (Wide.Merge.merge J) S').
+    Proof.
+      intros J S' p fs_p a vs fs x Hp Hd Hx He.
+      pose proof (decSet_inDec _ _ _ _ Hp) as Hin.
+      apply (decPi_merge_keep _ _ _ _ _ Hin He).
+      - intros n v w -> Eg m u Hi -> ->; apply mem_decPi; left.
+        exists n, v, w, m, vs, fs; split; [exact Hd |].
+        split; [rewrite granAt_merge; exact Eg |].
+        split; [exact (inDec_orig _ _ _ _ _ Hin Eg) |].
+        apply mem_chosenInt; exists u; auto.
+      - intros Ho Hi; apply mem_decPi; right; left.
+        exists p, a, vs, fs; split; [exact Hd |]; split; [exact Ho |].
+        split; [rewrite inDec_merge; exact Hin |].
+        apply mem_chosenAny; exists x; split; [reflexivity |].
+        split; [exact Hx | rewrite inDec_merge; exact Hi].
+    Qed.
+
+    Lemma decPi_merge_keepA : forall J S' p fs_p f a vs fs x,
+        Wide.Feature.FeaturedSet.In (p, fs_p) (decSet J S') ->
+        Wide.Feature.FSet.In f fs_p ->
+        Wide.Feature.AdditionalDependencyRel.In ((p, f), (a, (vs, fs)))
+          (Wide.inst_depsA (Wide.Merge.merge J)) ->
+        Wide.VSet.In x vs ->
+        Wide.ParentRel.In ((a, x), p) (decPi J S') ->
+        Wide.ParentRel.In ((a, x), p) (decPi (Wide.Merge.merge J) S').
+    Proof.
+      intros J S' p fs_p f a vs fs x Hp Hf Hd Hx He.
+      pose proof (decSet_inDec _ _ _ _ Hp) as Hin.
+      pose proof (decSet_feat _ _ _ _ _ Hp Hf) as Hh.
+      apply (decPi_merge_keep _ _ _ _ _ Hin He).
+      - intros n v w -> Eg m u Hi -> ->; apply mem_decPi; right; right; left.
+        exists n, v, w, f, m, vs, fs; split; [exact Hd |].
+        split; [rewrite granAt_merge; exact Eg |].
+        split; [exact (hasFeat_orig _ _ _ _ _ _ Hh Eg) |].
+        apply mem_chosenInt; exists u; auto.
+      - intros Ho Hi; apply mem_decPi; right; right; right.
+        exists p, f, a, vs, fs; split; [exact Hd |]; split; [exact Ho |].
+        split; [rewrite hasFeat_merge; exact Hh |].
+        apply mem_chosenAny; exists x; split; [reflexivity |].
+        split; [exact Hx | rewrite inDec_merge; exact Hi].
+    Qed.
+
+    (* Fewer parent edges, keeping a witness for each dependency. *)
+    Lemma res_narrow : forall J S pi pi',
+        Wide.IsResolution J S pi ->
+        (forall e, Wide.ParentRel.In e pi' -> Wide.ParentRel.In e pi) ->
+        (forall p fs_p a vs fs x, Wide.Feature.FeaturedSet.In (p, fs_p) S ->
+           Wide.Feature.ParameterisedDependencyRel.In (p, (a, (vs, fs)))
+             (Wide.inst_depsF J) ->
+           Wide.VSet.In x vs -> Wide.ParentRel.In ((a, x), p) pi ->
+           Wide.ParentRel.In ((a, x), p) pi') ->
+        (forall p fs_p f a vs fs x,
+           Wide.Feature.FeaturedSet.In (p, fs_p) S ->
+           Wide.Feature.FSet.In f fs_p ->
+           Wide.Feature.AdditionalDependencyRel.In ((p, f), (a, (vs, fs)))
+             (Wide.inst_depsA J) ->
+           Wide.VSet.In x vs -> Wide.ParentRel.In ((a, x), p) pi ->
+           Wide.ParentRel.In ((a, x), p) pi') ->
+        Wide.IsResolution J S pi'.
+    Proof.
+      intros J S pi pi' [Hsub Hroot [Hcf Hca] Hfun Hgran Hunif Hsupp Hps]
+        Hle HkF HkA.
+      constructor; try assumption.
+      - split.
+        + intros p fs_p Hp a vs fs Hd.
+          destruct (Hcf _ _ Hp _ _ _ Hd) as (x & Hx & HS & Hpi).
+          exists x; split; [exact Hx |].
+          split; [exact HS | exact (HkF _ _ _ _ _ _ Hp Hd Hx Hpi)].
+        + intros p fs_p Hp f Hf a vs fs Hd.
+          destruct (Hca _ _ Hp _ Hf _ _ _ Hd) as (x & Hx & HS & Hpi).
+          exists x; split; [exact Hx |].
+          split; [exact HS | exact (HkA _ _ _ _ _ _ _ Hp Hf Hd Hx Hpi)].
+      - intros n v v' p H1 H2; exact (Hfun _ _ _ _ (Hle _ H1) (Hle _ H2)).
+      - intros q p H; exact (Hps _ _ (Hle _ H)).
+    Qed.
+
+    Theorem merge_complete : forall J I', K.Complete J I' ->
+        K.Complete (Wide.Merge.merge J) I'.
+    Proof.
+      intros J I' Hc S' HS'.
+      pose proof (proj2 (Wide.Merge.merge_resolution_iff J (decSet J S')
+                           (decPi J S')) (Hc S' HS')) as H.
+      change (Wide.IsResolution (Wide.Merge.merge J)
+                (decSet (Wide.Merge.merge J) S')
+                (decPi (Wide.Merge.merge J) S')).
+      rewrite decSet_merge; apply (res_narrow _ _ _ _ H).
+      - apply decPi_merge_sub.
+      - intros p fs_p a vs fs x Hp Hd Hx Hpi.
+        exact (decPi_merge_keepF _ _ _ _ _ _ _ _ Hp Hd Hx Hpi).
+      - intros p fs_p f a vs fs x Hp Hf Hd Hx Hpi.
+        exact (decPi_merge_keepA _ _ _ _ _ _ _ _ _ Hp Hf Hd Hx Hpi).
+    Qed.
+
+    (* Merged, the lift is correct with its own codec too. *)
+    Theorem merge_lift_correct_own : forall g I',
+        C.AsCalculus.FunctionalInName I' ->
+        K.Sound (Wide.Merge.merge (lift g I')) I' /\
+        K.Complete (Wide.Merge.merge (lift g I')) I'.
+    Proof.
+      intros g I' Hfn; split; [apply merge_lift_sound |].
+      apply merge_complete; exact (proj2 (lift_correct g I' Hfn)).
     Qed.
 
     Corollary embedW_correct : forall I, CF.AsLift.RoundTripHyp I ->

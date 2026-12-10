@@ -279,6 +279,44 @@ Module CFExamples.
     (S.decodeW (lift0 cm) (C.PackageSet.ofList [o 1 1; o 2 1; fp 2 true 1]))
     = true.
   Proof. vm_compute; reflexivity. Qed.
+  (* (u) Encode at the merged lift differs from encode at the lift, and
+     both are correct.  The feature true of (1,1) has two additional
+     dependencies on 2: at {1, 2} with no feature, and at {1} with true;
+     merged, one at {1} with true.  With true not chosen and (2,1) taken
+     without it, the first is active at the lift, so its encode adds the
+     intermediate (1,1,2) at 1; the merged one is not, so its encode does
+     not.  No chosen package needs that intermediate. *)
+  Definition itA (n v : nat) (f : bool) (m : nat) (f' : bool) (u : nat) :
+      C.Package.t := (R.Name.IntermediateA n v f m f', u).
+  Definition cu := mkCore
+    [o 0 1; o 1 1; fp 1 true 1; o 2 1; o 2 2; fp 2 true 1; it 1 1 2 1;
+     it 1 1 2 2; itA 1 1 true 2 true 1]
+    [(fp 1 true 1, (R.Name.GranularOrig 1 0, cvs [1]));
+     (fp 1 true 1, (R.Name.Intermediate 1 1 2, cvs [1; 2]));
+     (fp 1 true 1, (R.Name.IntermediateA 1 1 true 2 true, cvs [1]));
+     (it 1 1 2 1, (R.Name.GranularOrig 2 0, cvs [1]));
+     (it 1 1 2 2, (R.Name.GranularOrig 2 0, cvs [2]));
+     (itA 1 1 true 2 true 1,
+      (R.Name.GranularFeaturePackage 2 true 0, cvs [1]));
+     (itA 1 1 true 2 true 1, (R.Name.Intermediate 1 1 2, cvs [1]));
+     (fp 2 true 1, (R.Name.GranularOrig 2 0, cvs [1]))] (o 0 1).
+  Definition yu := mkW [(wo 0 1, []); (wo 1 1, []); (wo 2 1, [])]
+    [(wo 2 1, wo 1 1)].
+  Example u_merged : WF.AdditionalDependencyRel.equal
+    (W.inst_depsA (W.Merge.merge (lift0 cu)))
+    (WF.AdditionalDependencyRel.ofList
+       [((wo 1 1, true), (S.NW.Orig 2, (wvs [1], WF.FSet.ofList [true])))])
+    = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example u_encode :
+    wOK (W.Merge.merge (lift0 cu)) yu &&
+    C.PackageSet.equal (S.encodeW (lift0 cu) yu)
+      (C.PackageSet.ofList [o 0 1; o 1 1; o 2 1; it 1 1 2 1]) &&
+    C.PackageSet.equal (S.encodeW (W.Merge.merge (lift0 cu)) yu)
+      (C.PackageSet.ofList [o 0 1; o 1 1; o 2 1]) &&
+    coreOK cu [o 0 1; o 1 1; o 2 1; it 1 1 2 1] &&
+    coreOK cu [o 0 1; o 1 1; o 2 1] = true.
+  Proof. vm_compute; reflexivity. Qed.
 
   (* (o) A name another ecosystem brings into the core, Orig 7.  The lift
      carries it, and (1,1)'s edge into it, as it carries any name it does
