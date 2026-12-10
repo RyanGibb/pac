@@ -100,7 +100,7 @@ Module CoExamples.
      (i 1 10 2 2, (gn 2 2, orv [20]))] (e 1 10).
   Example c_lift : sameW (L Cc)
     (mkW [o 1 10; o 2 10; o 2 11; o 2 20]
-       [(o 1 10, (inl 2, ov [11; 20]))] (o 1 10)) = true.
+       [(o 1 10, (NW.Orig 2, ov [11; 20]))] (o 1 10)) = true.
   Proof. reflexivity. Qed.
   Example c_core_11 : coreOK Cc [e 1 10; i 1 10 2 1; e 2 11] = true.
   Proof. reflexivity. Qed.
@@ -134,8 +134,8 @@ Module CoExamples.
     [(e 1 10, (gn 2 1, orv [10])); (e 1 10, (gn 2 2, orv [20]))] (e 1 10).
   Example h_lift : sameW (L H)
     (mkW [o 1 10; cr (e 2 10); cr (e 2 20)]
-       [(o 1 10, (inr (gn 2 1), cv [Version.Orig 10]));
-        (o 1 10, (inr (gn 2 2), cv [Version.Orig 20]))] (o 1 10))
+       [(o 1 10, (NW.Carried (gn 2 1), cv [Version.Orig 10]));
+        (o 1 10, (NW.Carried (gn 2 2), cv [Version.Orig 20]))] (o 1 10))
     = true.
   Proof. reflexivity. Qed.
   Example h_core : coreOK H [e 1 10; e 2 10; e 2 20] = true.
@@ -160,7 +160,7 @@ Module CoExamples.
     [(e 1 10, (gn 2 5, orv [20]))] (e 1 10).
   Example g_lift : sameW (L Gg)
     (mkW [o 1 10; cr (gn 2 5, Version.Orig 20)]
-       [(o 1 10, (inr (gn 2 5), cv [Version.Orig 20]))] (o 1 10)) = true.
+       [(o 1 10, (NW.Carried (gn 2 5), cv [Version.Orig 20]))] (o 1 10)) = true.
   Proof. reflexivity. Qed.
   Example g_core : coreOK Gg [e 1 10; (gn 2 5, Version.Orig 20)] = true.
   Proof. reflexivity. Qed.

@@ -3,20 +3,20 @@ From PackageCalculus Require Import Prelude Core Feature ConcurrentFeature.
 From PackageCalculus Require Signatures.
 
 (* Concurrent Feature's carrying lift.  W is Concurrent Feature over the
-   wider names N + Name and versions Orig V + Carried V.  An original
-   package (n, v) is (inl n, Orig v), of granule g v: one name spans every
-   granule, as a dependency needs.  A carried core package (h, u) is
-   (inr h, Carried u), of the one granule every carried version shares, so
-   that it has one version, as in the core.  A granular package is read as
-   original exactly when the instance has an original package of its name
-   and it is at g. *)
+   wider names Orig N + Carried Name and versions Orig V + Carried V.  An
+   original package (n, v) is (Orig n, Orig v), of granule g v: one name
+   spans every granule, as a dependency needs.  A carried core package
+   (h, u) is (Carried h, Carried u), of the one granule every carried
+   version shares, so that it has one version, as in the core.  A granular
+   package is read as original exactly when the instance has an original
+   package of its name and it is at g. *)
 Module CarryConcurrentFeature (N V F G : UsualOrderedType).
   Module CF := ConcurrentFeature N V F G.
   Module C := CF.Reduction.Reduced.
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus CF.AsReduction.
     Import CF.Reduction.
-    Module NW := SumUOT N CF.Reduction.NameOT.
+    Module NW := TaggedUOT N CF.Reduction.NameOT.
     Module VW := TaggedUOT V V.
     Module GW := SumUOT G UnitOT.
     Module Wide := ConcurrentFeature NW VW F GW.
@@ -47,19 +47,19 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     Definition toCore (J : Wide.Inst) (p : Wide.Package.t) :
         option C.Package.t :=
       match p with
-      | (inl n, VW.Orig v) =>
+      | (NW.Orig n, VW.Orig v) =>
           match granAt J v with
           | Some w => Some (Name.GranularOrig n w, v)
           | None => None
           end
-      | (inr h, VW.Carried u) => Some (h, u)
+      | (NW.Carried h, VW.Carried u) => Some (h, u)
       | _ => None
       end.
 
     Definition recName (J : Wide.Inst) (n : N.t) : bool :=
       Wide.PackageSet.exists_ (fun p =>
           match p with
-          | (inl n', VW.Orig _) => NEqb.eqb n n'
+          | (NW.Orig n', VW.Orig _) => NEqb.eqb n n'
           | _ => false
           end)
         (Wide.inst_real J).
@@ -70,22 +70,23 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     Definition fromCore (J : Wide.Inst) (q : C.Package.t) : Wide.Package.t :=
       match q with
       | (Name.GranularOrig n w, v) =>
-          if origAt J n w v then (inl n, VW.Orig v)
-          else (inr (fst q), VW.Carried v)
-      | (h, u) => (inr h, VW.Carried u)
+          if origAt J n w v then (NW.Orig n, VW.Orig v)
+          else (NW.Carried (fst q), VW.Carried v)
+      | (h, u) => (NW.Carried h, VW.Carried u)
       end.
 
     Definition Consistent (J : Wide.Inst) (p : Wide.Package.t) : Prop :=
       match p with
-      | (inl n, VW.Orig v) => recName J n = true /\ granAt J v <> None
-      | (inr (Name.GranularOrig n w), VW.Carried v) => origAt J n w v = false
-      | (inr _, VW.Carried _) => True
+      | (NW.Orig n, VW.Orig v) => recName J n = true /\ granAt J v <> None
+      | (NW.Carried (Name.GranularOrig n w), VW.Carried v) =>
+          origAt J n w v = false
+      | (NW.Carried _, VW.Carried _) => True
       | _ => False
       end.
 
     (* An instance of Concurrent Feature, read in the wider types. *)
     Definition embedPkgW (p : CF.Package.t) : Wide.Package.t :=
-      (inl (fst p), VW.Orig (snd p)).
+      (NW.Orig (fst p), VW.Orig (snd p)).
 
     Module SOv := SetOps V VW CF.VSet Wide.VSet.
     Definition embedVSW (vs : CF.VSet.t) : Wide.VSet.t :=
@@ -110,10 +111,10 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Wide.MkInst (SOp.map embedPkgW (CF.inst_real I))
         (SOs.map (fun '(p, f) => (embedPkgW p, f)) (CF.inst_support I))
         (SOdF.map (fun '(p, (m, (vs, fs))) =>
-             (embedPkgW p, (inl m, (embedVSW vs, embedFS fs))))
+             (embedPkgW p, (NW.Orig m, (embedVSW vs, embedFS fs))))
            (CF.inst_depsF I))
         (SOdA.map (fun '((p, f), (m, (vs, fs))) =>
-             ((embedPkgW p, f), (inl m, (embedVSW vs, embedFS fs))))
+             ((embedPkgW p, f), (NW.Orig m, (embedVSW vs, embedFS fs))))
            (CF.inst_depsA I))
         (granW (CF.inst_gran I)) (embedPkgW (CF.inst_root I)).
 
@@ -131,17 +132,17 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
        feature intermediate of such a dependency's features. *)
     Definition recGFP (J : Wide.Inst) (n : N.t) (f : F.t) (w : G.t) (v : V.t) :
         bool :=
-      Wide.Feature.SupportRel.mem ((inl n, VW.Orig v), f)
+      Wide.Feature.SupportRel.mem ((NW.Orig n, VW.Orig v), f)
         (Wide.inst_support J) && atGran J v w.
 
     Definition isParent (n : N.t) (v : V.t) (p : Wide.Package.t) : bool :=
       match p with
-      | (inl n', VW.Orig v') => NEqb.eqb n n' && VEqb.eqb v v'
+      | (NW.Orig n', VW.Orig v') => NEqb.eqb n n' && VEqb.eqb v v'
       | _ => false
       end.
 
     Definition isOrigName (m : N.t) (a : NW.t) : bool :=
-      match a with inl m' => NEqb.eqb m m' | inr _ => false end.
+      match a with NW.Orig m' => NEqb.eqb m m' | NW.Carried _ => false end.
 
     Definition recInt (J : Wide.Inst) (n : N.t) (v : V.t) (m : N.t) : bool :=
       Wide.Feature.ParameterisedDependencyRel.exists_ (fun '(p, (a, _)) =>
@@ -223,7 +224,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         (p : Wide.Package.t) (f : F.t) : bool :=
       inDec J S' p &&
       match p with
-      | (inl n, VW.Orig v) =>
+      | (NW.Orig n, VW.Orig v) =>
           match granAt J v with
           | Some w =>
               C.PackageSet.mem (Name.GranularFeaturePackage n f w, v) S' &&
@@ -261,7 +262,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Wide.ParentRel.union
         (SOpF.unionMap (fun '(p, (a, (vs, _))) =>
              match p, a with
-             | (inl n, VW.Orig v), inl m =>
+             | (NW.Orig n, VW.Orig v), NW.Orig m =>
                  match granAt J v with
                  | Some w =>
                      if C.PackageSet.mem (Name.GranularOrig n w, v) S'
@@ -274,7 +275,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
              end) (Wide.inst_depsF J))
         (SOpA.unionMap (fun '((p, f), (a, (vs, _))) =>
              match p, a with
-             | (inl n, VW.Orig v), inl m =>
+             | (NW.Orig n, VW.Orig v), NW.Orig m =>
                  match granAt J v with
                  | Some w =>
                      if C.PackageSet.mem
@@ -327,7 +328,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       (C.PackageSet.union
         (SOwc.unionMap (fun '(p, fs) =>
              match p with
-             | (inl n, VW.Orig v) =>
+             | (NW.Orig n, VW.Orig v) =>
                  match granAt J v with
                  | Some w =>
                      SOfc.map (fun f => (Name.GranularFeaturePackage n f w, v))
@@ -339,7 +340,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       (C.PackageSet.union
         (SOdc.unionMap (fun '(p, (a, (vs, fs))) =>
              match p, a with
-             | (inl n, VW.Orig v), inl m =>
+             | (NW.Orig n, VW.Orig v), NW.Orig m =>
                  activeInts S pi p fs a vs (fun u =>
                    C.PackageSet.add (Name.Intermediate n v m, u)
                      (SOfc.map (fun f => (Name.IntermediateF n v m f, u)) fs))
@@ -347,7 +348,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
              end) (Wide.inst_depsF J))
         (SOac.unionMap (fun '((p, f), (a, (vs, fs))) =>
              match p, a with
-             | (inl n, VW.Orig v), inl m =>
+             | (NW.Orig n, VW.Orig v), NW.Orig m =>
                  activeInts S pi p fs a vs (fun u =>
                    C.PackageSet.add (Name.Intermediate n v m, u)
                      (SOfc.map (fun f' => (Name.IntermediateA n v f m f', u))
@@ -450,7 +451,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Proof. reflexivity. Qed.
 
       Lemma mem_embedReal : forall n v,
-          Wide.PackageSet.In (inl n, VW.Orig v) (Wide.inst_real (embedW J)) <->
+          Wide.PackageSet.In (NW.Orig n, VW.Orig v)
+            (Wide.inst_real (embedW J)) <->
           CF.PackageSet.In (n, v) (CF.inst_real J).
       Proof.
         intros n v; cbn [embedW Wide.inst_real]; rewrite SOp.mem_map; split.
@@ -459,7 +461,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Qed.
 
       Lemma mem_embedSupport : forall n v f,
-          Wide.Feature.SupportRel.In ((inl n, VW.Orig v), f)
+          Wide.Feature.SupportRel.In ((NW.Orig n, VW.Orig v), f)
             (Wide.inst_support (embedW J)) <->
           CF.Feature.SupportRel.In ((n, v), f) (CF.inst_support J).
       Proof.
@@ -473,7 +475,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Lemma mem_embedDepsF : forall p a vs fs,
           Wide.Feature.ParameterisedDependencyRel.In (p, (a, (vs, fs)))
             (Wide.inst_depsF (embedW J)) <->
-          exists n v m vs0 fs0, p = (inl n, VW.Orig v) /\ a = inl m /\
+          exists n v m vs0 fs0, p = (NW.Orig n, VW.Orig v) /\ a = NW.Orig m /\
             vs = embedVSW vs0 /\ fs = embedFS fs0 /\
             CF.Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs0, fs0)))
               (CF.inst_depsF J).
@@ -489,7 +491,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Lemma mem_embedDepsA : forall p f a vs fs,
           Wide.Feature.AdditionalDependencyRel.In ((p, f), (a, (vs, fs)))
             (Wide.inst_depsA (embedW J)) <->
-          exists n v m vs0 fs0, p = (inl n, VW.Orig v) /\ a = inl m /\
+          exists n v m vs0 fs0, p = (NW.Orig n, VW.Orig v) /\ a = NW.Orig m /\
             vs = embedVSW vs0 /\ fs = embedFS fs0 /\
             CF.Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs0, fs0)))
               (CF.inst_depsA J).
@@ -507,7 +509,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           recName (embedW J) n = true.
       Proof.
         intros n v H; unfold recName; apply Wide.PackageSet.exists_spec'.
-        exists (inl n, VW.Orig v); split;
+        exists (NW.Orig n, VW.Orig v); split;
           [apply mem_embedReal; auto | apply NEqb.eqb_refl].
       Qed.
 
@@ -529,12 +531,12 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Qed.
 
       Lemma isParent_refl : forall n v,
-          isParent n v (inl n, VW.Orig v) = true.
+          isParent n v (NW.Orig n, VW.Orig v) = true.
       Proof.
         intros n v; cbn; rewrite NEqb.eqb_refl, VEqb.eqb_refl; reflexivity.
       Qed.
 
-      Lemma isOrigName_refl : forall m, isOrigName m (inl m) = true.
+      Lemma isOrigName_refl : forall m, isOrigName m (NW.Orig m) = true.
       Proof. intro m; cbn; apply NEqb.eqb_refl. Qed.
 
       Lemma recInt_embedW_F : forall n v m vs fs,
@@ -544,7 +546,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Proof.
         intros n v m vs fs H; unfold recInt; apply orb_true_iff; left.
         apply Wide.Feature.ParameterisedDependencyRel.exists_spec'.
-        exists ((inl n, VW.Orig v), (inl m, (embedVSW vs, embedFS fs))).
+        exists ((NW.Orig n, VW.Orig v), (NW.Orig m, (embedVSW vs, embedFS fs))).
         split; [apply mem_embedDepsF; exists n, v, m, vs, fs; auto |].
         cbn beta iota; rewrite isParent_refl, isOrigName_refl; reflexivity.
       Qed.
@@ -556,8 +558,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Proof.
         intros n v f m vs fs H; unfold recInt; apply orb_true_iff; right.
         apply Wide.Feature.AdditionalDependencyRel.exists_spec'.
-        exists (((inl n, VW.Orig v), f),
-          (inl m, (embedVSW vs, embedFS fs))).
+        exists (((NW.Orig n, VW.Orig v), f),
+          (NW.Orig m, (embedVSW vs, embedFS fs))).
         split; [apply mem_embedDepsA; exists n, v, m, vs, fs; auto |].
         cbn beta iota; rewrite isParent_refl, isOrigName_refl; reflexivity.
       Qed.
@@ -569,7 +571,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Proof.
         intros n v m vs fs f H Hf; unfold recIntF.
         apply Wide.Feature.ParameterisedDependencyRel.exists_spec'.
-        exists ((inl n, VW.Orig v), (inl m, (embedVSW vs, embedFS fs))).
+        exists ((NW.Orig n, VW.Orig v), (NW.Orig m, (embedVSW vs, embedFS fs))).
         split; [apply mem_embedDepsF; exists n, v, m, vs, fs; auto |].
         cbn beta iota; rewrite isParent_refl, isOrigName_refl.
         apply Wide.Feature.FSet.mem_spec, mem_embedFS; exact Hf.
@@ -582,8 +584,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Proof.
         intros n v f m vs fs f' H Hf; unfold recIntA.
         apply Wide.Feature.AdditionalDependencyRel.exists_spec'.
-        exists (((inl n, VW.Orig v), f),
-          (inl m, (embedVSW vs, embedFS fs))).
+        exists (((NW.Orig n, VW.Orig v), f),
+          (NW.Orig m, (embedVSW vs, embedFS fs))).
         split; [apply mem_embedDepsA; exists n, v, m, vs, fs; auto |].
         cbn beta iota; rewrite isParent_refl, isOrigName_refl, FEqb.eqb_refl.
         apply Wide.Feature.FSet.mem_spec, mem_embedFS; exact Hf.
@@ -654,17 +656,21 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Definition OrigDep (p : Wide.Package.t) (a : NW.t) : bool :=
-      match p, a with (inl _, VW.Orig _), inl _ => true | _, _ => false end.
+      match p, a with
+      | (NW.Orig _, VW.Orig _), NW.Orig _ => true
+      | _, _ => false
+      end.
 
     Lemma mem_decPi : forall J S' e,
         Wide.ParentRel.In e (decPi J S') <->
         (exists n v w m vs fs,
            Wide.Feature.ParameterisedDependencyRel.In
-             ((inl n, VW.Orig v), (inl m, (vs, fs))) (Wide.inst_depsF J) /\
+             ((NW.Orig n, VW.Orig v), (NW.Orig m, (vs, fs)))
+             (Wide.inst_depsF J) /\
            granAt J v = Some w /\
            C.PackageSet.In (Name.GranularOrig n w, v) S' /\
            Wide.ParentRel.In e
-             (chosenInt S' n v m (inl n, VW.Orig v) (inl m) vs))
+             (chosenInt S' n v m (NW.Orig n, VW.Orig v) (NW.Orig m) vs))
         \/
         (exists p a vs fs,
            Wide.Feature.ParameterisedDependencyRel.In (p, (a, (vs, fs)))
@@ -674,12 +680,12 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         \/
         (exists n v w f m vs fs,
            Wide.Feature.AdditionalDependencyRel.In
-             (((inl n, VW.Orig v), f), (inl m, (vs, fs)))
+             (((NW.Orig n, VW.Orig v), f), (NW.Orig m, (vs, fs)))
              (Wide.inst_depsA J) /\
            granAt J v = Some w /\
            C.PackageSet.In (Name.GranularFeaturePackage n f w, v) S' /\
            Wide.ParentRel.In e
-             (chosenInt S' n v m (inl n, VW.Orig v) (inl m) vs))
+             (chosenInt S' n v m (NW.Orig n, VW.Orig v) (NW.Orig m) vs))
         \/
         (exists p f a vs fs,
            Wide.Feature.AdditionalDependencyRel.In ((p, f), (a, (vs, fs)))
@@ -715,7 +721,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                | [(p & a & vs & fs & Hd & Ho & Hp & He)
                | [(n & v & w & f & m & vs & fs & Hd & Eg & Hs & He)
                | (p & f & a & vs & fs & Hd & Ho & Hp & He)]]].
-        + left; exists ((inl n, VW.Orig v), (inl m, (vs, fs))).
+        + left; exists ((NW.Orig n, VW.Orig v), (NW.Orig m, (vs, fs))).
           split; [exact Hd | cbn beta iota; rewrite Eg].
           apply SOpF.in_if_empty; split;
             [apply C.PackageSet.mem_spec; exact Hs | exact He].
@@ -723,7 +729,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           destruct p as [[n | h] [v | u]], a as [m | h'];
             cbn in Ho; try discriminate Ho; cbn beta iota;
             apply SOpF.in_if_empty; split; assumption.
-        + right; exists (((inl n, VW.Orig v), f), (inl m, (vs, fs))).
+        + right; exists (((NW.Orig n, VW.Orig v), f), (NW.Orig m, (vs, fs))).
           split; [exact Hd | cbn beta iota; rewrite Eg].
           apply SOpA.in_if_empty; split;
             [apply C.PackageSet.mem_spec; exact Hs | exact He].
@@ -738,36 +744,38 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     | EncPkg : forall p fs q, Wide.Feature.FeaturedSet.In (p, fs) S ->
         toCore J p = Some q -> EncW J S pi q
     | EncFeat : forall n v w fs f,
-        Wide.Feature.FeaturedSet.In ((inl n, VW.Orig v), fs) S ->
+        Wide.Feature.FeaturedSet.In ((NW.Orig n, VW.Orig v), fs) S ->
         granAt J v = Some w -> Wide.Feature.FSet.In f fs ->
         EncW J S pi (Name.GranularFeaturePackage n f w, v)
     | EncFInt : forall n v m vs fs u,
         Wide.Feature.ParameterisedDependencyRel.In
-          ((inl n, VW.Orig v), (inl m, (vs, fs))) (Wide.inst_depsF J) ->
+          ((NW.Orig n, VW.Orig v), (NW.Orig m, (vs, fs))) (Wide.inst_depsF J) ->
         Wide.VSet.In (VW.Orig u) vs ->
-        Wide.Reduction.activeb S pi (inl n, VW.Orig v) fs (inl m)
+        Wide.Reduction.activeb S pi (NW.Orig n, VW.Orig v) fs (NW.Orig m)
           (VW.Orig u) = true ->
         EncW J S pi (Name.Intermediate n v m, u)
     | EncFIntF : forall n v m vs fs u f,
         Wide.Feature.ParameterisedDependencyRel.In
-          ((inl n, VW.Orig v), (inl m, (vs, fs))) (Wide.inst_depsF J) ->
+          ((NW.Orig n, VW.Orig v), (NW.Orig m, (vs, fs))) (Wide.inst_depsF J) ->
         Wide.VSet.In (VW.Orig u) vs ->
-        Wide.Reduction.activeb S pi (inl n, VW.Orig v) fs (inl m)
+        Wide.Reduction.activeb S pi (NW.Orig n, VW.Orig v) fs (NW.Orig m)
           (VW.Orig u) = true ->
         Wide.Feature.FSet.In f fs ->
         EncW J S pi (Name.IntermediateF n v m f, u)
     | EncAInt : forall n v f m vs fs u,
         Wide.Feature.AdditionalDependencyRel.In
-          (((inl n, VW.Orig v), f), (inl m, (vs, fs))) (Wide.inst_depsA J) ->
+          (((NW.Orig n, VW.Orig v), f), (NW.Orig m, (vs, fs)))
+          (Wide.inst_depsA J) ->
         Wide.VSet.In (VW.Orig u) vs ->
-        Wide.Reduction.activeb S pi (inl n, VW.Orig v) fs (inl m)
+        Wide.Reduction.activeb S pi (NW.Orig n, VW.Orig v) fs (NW.Orig m)
           (VW.Orig u) = true ->
         EncW J S pi (Name.Intermediate n v m, u)
     | EncAIntA : forall n v f m vs fs u f',
         Wide.Feature.AdditionalDependencyRel.In
-          (((inl n, VW.Orig v), f), (inl m, (vs, fs))) (Wide.inst_depsA J) ->
+          (((NW.Orig n, VW.Orig v), f), (NW.Orig m, (vs, fs)))
+          (Wide.inst_depsA J) ->
         Wide.VSet.In (VW.Orig u) vs ->
-        Wide.Reduction.activeb S pi (inl n, VW.Orig v) fs (inl m)
+        Wide.Reduction.activeb S pi (NW.Orig n, VW.Orig v) fs (NW.Orig m)
           (VW.Orig u) = true ->
         Wide.Feature.FSet.In f' fs ->
         EncW J S pi (Name.IntermediateA n v f m f', u).
@@ -814,26 +822,28 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                | n v m vs fs u f H Hx Ha Hf | n v f m vs fs u H Hx Ha
                | n v f m vs fs u f' H Hx Ha Hf].
         + left; exists (p, fs); split; [exact H | exact E].
-        + right; left; exists ((inl n, VW.Orig v), fs); split; [exact H |].
+        + right; left; exists ((NW.Orig n, VW.Orig v), fs); split; [exact H |].
           cbn beta iota; rewrite Hg; apply SOfc.mem_map; exists f; auto.
-        + right; right; left; exists ((inl n, VW.Orig v), (inl m, (vs, fs))).
+        + right; right; left;
+          exists ((NW.Orig n, VW.Orig v), (NW.Orig m, (vs, fs))).
           split; [exact H | cbn beta iota; unfold activeInts].
           apply SOxc.mem_unionMap; exists (VW.Orig u); split; [exact Hx |].
           cbn beta iota; rewrite Ha; apply C.PackageSet.add_spec; left.
           reflexivity.
-        + right; right; left; exists ((inl n, VW.Orig v), (inl m, (vs, fs))).
+        + right; right; left;
+          exists ((NW.Orig n, VW.Orig v), (NW.Orig m, (vs, fs))).
           split; [exact H | cbn beta iota; unfold activeInts].
           apply SOxc.mem_unionMap; exists (VW.Orig u); split; [exact Hx |].
           cbn beta iota; rewrite Ha; apply C.PackageSet.add_spec; right.
           apply SOfc.mem_map; exists f; auto.
         + right; right; right.
-          exists (((inl n, VW.Orig v), f), (inl m, (vs, fs))).
+          exists (((NW.Orig n, VW.Orig v), f), (NW.Orig m, (vs, fs))).
           split; [exact H | cbn beta iota; unfold activeInts].
           apply SOxc.mem_unionMap; exists (VW.Orig u); split; [exact Hx |].
           cbn beta iota; rewrite Ha; apply C.PackageSet.add_spec; left.
           reflexivity.
         + right; right; right.
-          exists (((inl n, VW.Orig v), f), (inl m, (vs, fs))).
+          exists (((NW.Orig n, VW.Orig v), f), (NW.Orig m, (vs, fs))).
           split; [exact H | cbn beta iota; unfold activeInts].
           apply SOxc.mem_unionMap; exists (VW.Orig u); split; [exact Hx |].
           cbn beta iota; rewrite Ha; apply C.PackageSet.add_spec; right.
@@ -866,7 +876,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
 
     Lemma activeb_embed : forall x n v fs m u,
         Wide.Reduction.activeb (fst (embedRes x)) (snd (embedRes x))
-          (inl n, VW.Orig v) (embedFS fs) (inl m) (VW.Orig u) =
+          (NW.Orig n, VW.Orig v) (embedFS fs) (NW.Orig m) (VW.Orig u) =
         CF.Reduction.activeb (fst x) (snd x) (n, v) fs m u.
     Proof.
       intros x n v fs m u; apply Bool.eq_iff_eq_true.
@@ -1371,9 +1381,9 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Definition fromL (q : C.Package.t) : Wide.Package.t :=
         match q with
         | (Name.GranularOrig n w, v) =>
-            if nameGood n && GEqb.eqb w (g v) then (inl n, VW.Orig v)
-            else (inr (fst q), VW.Carried v)
-        | (h, u) => (inr h, VW.Carried u)
+            if nameGood n && GEqb.eqb w (g v) then (NW.Orig n, VW.Orig v)
+            else (NW.Carried (fst q), VW.Carried v)
+        | (h, u) => (NW.Carried h, VW.Carried u)
         end.
 
       Definition liftReal : Wide.PackageSet.t :=
@@ -1384,7 +1394,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         SOcs.filterMap (fun q =>
             match q with
             | (Name.GranularFeaturePackage n f w, v) =>
-                if gfpGood n f w then Some ((inl n, VW.Orig v), f) else None
+                if gfpGood n f w then Some ((NW.Orig n, VW.Orig v), f) else None
             | _ => None
             end) (C.inst_real I').
 
@@ -1393,8 +1403,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Definition mkRF (q : C.Package.t) (n : N.t) (v : V.t) (m : N.t)
           (ws : C.VSet.t) : option Wide.Feature.ParameterisedDependencyElt.t :=
         if pkEqb q (go n v) && famGood n v m
-        then Some ((inl n, VW.Orig v),
-                   (inl m, (VSW ws,
+        then Some ((NW.Orig n, VW.Orig v),
+                   (NW.Orig m, (VSW ws,
                      embedFS (Lifting.gatherF (C.inst_deps I') q n v m ws))))
         else None.
 
@@ -1410,8 +1420,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           (m : N.t) (ws : C.VSet.t) :
           option Wide.Feature.AdditionalDependencyElt.t :=
         if pkEqb q (gfp n f v) && famGood n v m
-        then Some (((inl n, VW.Orig v), f),
-                   (inl m, (VSW ws,
+        then Some (((NW.Orig n, VW.Orig v), f),
+                   (NW.Orig m, (VSW ws,
                      embedFS (Lifting.gatherA (C.inst_deps I') q n v f m ws))))
         else None.
 
@@ -1443,7 +1453,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Definition VW1 (w : G.t) (ws : C.VSet.t) : Wide.VSet.t :=
         SOvx.filterMap (fun u =>
             if GEqb.eqb (g u) w then Some (VW.Orig u) else None) ws.
-      Definition inrV (ws : C.VSet.t) : Wide.VSet.t :=
+      Definition carriedV (ws : C.VSet.t) : Wide.VSet.t :=
         SOvx.map VW.Carried ws.
 
       (* A carried edge's target: a recognised original, a recognised feature
@@ -1452,13 +1462,13 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           NW.t * (Wide.VSet.t * Wide.Feature.FSet.t) :=
         match h with
         | Name.GranularOrig m w =>
-            if nameGood m then (inl m, (VW1 w ws, Wide.Feature.FSet.empty))
-            else (inr h, (inrV ws, Wide.Feature.FSet.empty))
+            if nameGood m then (NW.Orig m, (VW1 w ws, Wide.Feature.FSet.empty))
+            else (NW.Carried h, (carriedV ws, Wide.Feature.FSet.empty))
         | Name.GranularFeaturePackage m f w =>
             if gfpGood m f w
-            then (inl m, (VW1 w ws, Wide.Feature.FSet.singleton f))
-            else (inr h, (inrV ws, Wide.Feature.FSet.empty))
-        | _ => (inr h, (inrV ws, Wide.Feature.FSet.empty))
+            then (NW.Orig m, (VW1 w ws, Wide.Feature.FSet.singleton f))
+            else (NW.Carried h, (carriedV ws, Wide.Feature.FSet.empty))
+        | _ => (NW.Carried h, (carriedV ws, Wide.Feature.FSet.empty))
         end.
 
       Definition carF (e : C.DependencyElt.t) :
@@ -1473,7 +1483,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         match q with
         | (Name.GranularFeaturePackage n f w, v) =>
             if realb q && negb (absorbed e) && gfpGood n f w
-            then Some (((inl n, VW.Orig v), f), tgt h ws) else None
+            then Some (((NW.Orig n, VW.Orig v), f), tgt h ws) else None
         | _ => None
         end.
 
@@ -1879,7 +1889,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
 
       Lemma mem_liftSupport : forall p f,
           Wide.Feature.SupportRel.In (p, f) (liftSupport g I') <->
-          exists n w v, p = (inl n, VW.Orig v) /\
+          exists n w v, p = (NW.Orig n, VW.Orig v) /\
             C.PackageSet.In (Name.GranularFeaturePackage n f w, v)
               (C.inst_real I') /\ gfpGood g I' n f w = true.
       Proof.
@@ -1904,8 +1914,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
              exists f, C.DependencyRel.In
                (go g n v, (Name.IntermediateF n v m f, ws)) (C.inst_deps I')) /\
             famGood g I' n v m = true /\
-            d = ((inl n, VW.Orig v),
-                 (inl m, (VSW ws, embedFS
+            d = ((NW.Orig n, VW.Orig v),
+                 (NW.Orig m, (VSW ws, embedFS
                    (Lifting.gatherF (C.inst_deps I') (go g n v) n v m ws)))).
       Proof.
         intro d; rewrite SOeF.mem_filterMap; split.
@@ -1937,8 +1947,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                (gfp g n f v, (Name.IntermediateA n v f m f', ws))
                (C.inst_deps I')) /\
             famGood g I' n v m = true /\
-            d = (((inl n, VW.Orig v), f),
-                 (inl m, (VSW ws, embedFS
+            d = (((NW.Orig n, VW.Orig v), f),
+                 (NW.Orig m, (VSW ws, embedFS
                    (Lifting.gatherA (C.inst_deps I') (gfp g n f v) n v f m
                       ws)))).
       Proof.
@@ -2004,7 +2014,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
             absorbed g I' ((Name.GranularFeaturePackage n f w, v), (h, ws))
               = false /\
             gfpGood g I' n f w = true /\
-            d = (((inl n, VW.Orig v), f), tgt g I' h ws).
+            d = (((NW.Orig n, VW.Orig v), f), tgt g I' h ws).
       Proof.
         intro d; rewrite SOeA.mem_filterMap; split.
         - intros [[q [h ws]] [Hd E]]; unfold carA in E; cbn beta iota in E.
@@ -2034,11 +2044,11 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           split; [apply GEqb.eqb_true_iff; exact Hg | reflexivity].
       Qed.
 
-      Lemma mem_inrV : forall ws x,
-          Wide.VSet.In x (inrV ws) <->
+      Lemma mem_carriedV : forall ws x,
+          Wide.VSet.In x (carriedV ws) <->
           exists u, x = VW.Carried u /\ C.VSet.In u ws.
       Proof.
-        intros ws x; unfold inrV; rewrite SOvx.mem_map.
+        intros ws x; unfold carriedV; rewrite SOvx.mem_map.
         split; intros [u [H E]]; exists u; auto.
       Qed.
 
@@ -2051,7 +2061,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Qed.
 
       Lemma tgt_inter : forall h ws, isInter h = true ->
-          tgt g I' h ws = (inr h, (inrV ws, Wide.Feature.FSet.empty)).
+          tgt g I' h ws =
+          (NW.Carried h, (carriedV ws, Wide.Feature.FSet.empty)).
       Proof.
         intros [nO | a b | a b c | a b c | a b c d | a b c d e] ws H;
           try discriminate H; reflexivity.
@@ -2075,7 +2086,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Lemma fromL_real_go : forall n w v, nameGood g I' n = true ->
           C.PackageSet.In (Name.GranularOrig n w, v) (C.inst_real I') ->
           w = g v /\
-          fromL g I' (Name.GranularOrig n w, v) = (inl n, VW.Orig v).
+          fromL g I' (Name.GranularOrig n w, v) = (NW.Orig n, VW.Orig v).
       Proof.
         intros n w v Hg Hq.
         pose proof Hg as Hg'; apply nameGood_spec in Hg'.
@@ -2084,10 +2095,10 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Qed.
 
       (* A carried dependency from an original goes to an intermediate. *)
-      Lemma carF_inl_inter : forall q h ws n x,
+      Lemma carF_orig_inter : forall q h ws n x,
           C.PackageSet.In q (C.inst_real I') ->
           C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') ->
-          fromL g I' q = (inl n, x) -> isInter h = true.
+          fromL g I' q = (NW.Orig n, x) -> isInter h = true.
       Proof.
         intros [[nO | n0 w | n0 f w | a b c | a b c d | a b c d e] v]
           h ws n x Hq Hd E; cbn [fromL fst] in E; try discriminate E.
@@ -2141,7 +2152,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
             [| discriminate Hb].
           apply NEqb.eqb_true_iff in Hb; subst n'.
           split; [exact Eg | exists w, v; exact Hq].
-        - intros [Hg (w & v & Hq)]; exists (inl n, VW.Orig v); split.
+        - intros [Hg (w & v & Hq)]; exists (NW.Orig n, VW.Orig v); split.
           + apply mem_liftReal; exists (Name.GranularOrig n w, v).
             split; [exact Hq |]; split; [reflexivity |].
             symmetry; exact (proj2 (fromL_real_go g I' n w v Hg Hq)).
@@ -2212,7 +2223,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       (* A dependency of the lift between originals is a recognised one. *)
       Lemma recDepF : forall n v m vs fs,
           Wide.Feature.ParameterisedDependencyRel.In
-            ((inl n, VW.Orig v), (inl m, (vs, fs)))
+            ((NW.Orig n, VW.Orig v), (NW.Orig m, (vs, fs)))
             (Wide.inst_depsF (lift g I')) ->
           famGood g I' n v m = true /\
           exists ws, vs = VSW ws /\
@@ -2231,14 +2242,14 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           split; [exact Hg |]; exists ws; auto.
         - apply mem_carF in Hd.
           destruct Hd as (q & h & ws & Hd & Hq & _ & _ & E).
-          assert (E1 : fromL g I' q = (inl n, VW.Orig v)) by congruence.
-          pose proof (carF_inl_inter g I' _ _ _ _ _ Hq Hd E1) as Hi.
+          assert (E1 : fromL g I' q = (NW.Orig n, VW.Orig v)) by congruence.
+          pose proof (carF_orig_inter g I' _ _ _ _ _ Hq Hd E1) as Hi.
           rewrite (tgt_inter g I' _ ws Hi) in E; discriminate E.
       Qed.
 
       Lemma recDepA : forall n v f m vs fs,
           Wide.Feature.AdditionalDependencyRel.In
-            (((inl n, VW.Orig v), f), (inl m, (vs, fs)))
+            (((NW.Orig n, VW.Orig v), f), (NW.Orig m, (vs, fs)))
             (Wide.inst_depsA (lift g I')) ->
           famGood g I' n v m = true /\
           exists ws, vs = VSW ws /\
@@ -2491,11 +2502,12 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Proof.
         intros h ws Sx pi a vs0 fs0 x fs' Et Hx HS Hs.
         assert (Hc : forall h', tgt g I' h ws =
-                       (inr h', (inrV ws, Wide.Feature.FSet.empty)) ->
+                       (NW.Carried h',
+                        (carriedV ws, Wide.Feature.FSet.empty)) ->
                      exists u, C.VSet.In u ws /\
                        EncW (lift g I') Sx pi (h', u)).
         { intros h' E; rewrite E in Et; injection Et as <- <- <-.
-          apply mem_inrV in Hx; destruct Hx as (u & -> & Hu).
+          apply mem_carriedV in Hx; destruct Hx as (u & -> & Hu).
           exists u; split; [exact Hu |].
           exact (EncPkg (lift g I') _ _ _ _ _ HS eq_refl). }
         destruct h as [nO | m w | m f w | a1 b c | a1 b c d | a1 b c d e];
@@ -2520,13 +2532,13 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           (exists fs, Wide.Feature.FeaturedSet.In (fromL g I' q, fs) Sx /\
              keptL g I' q = true /\ C.PackageSet.In q (C.inst_real I')) \/
           (exists n f w v fs, q = (Name.GranularFeaturePackage n f w, v) /\
-             Wide.Feature.FeaturedSet.In ((inl n, VW.Orig v), fs) Sx /\
+             Wide.Feature.FeaturedSet.In ((NW.Orig n, VW.Orig v), fs) Sx /\
              Wide.Feature.FSet.In f fs /\ gfpGood g I' n f w = true /\
              C.PackageSet.In q (C.inst_real I')) \/
           (exists n v m, famOf (fst q) = Some (n, v, m) /\
              famGood g I' n v m = true /\
-             Wide.ParentRel.In ((inl m, VW.Orig (snd q)),
-                             (inl n, VW.Orig v)) pi /\
+             Wide.ParentRel.In ((NW.Orig m, VW.Orig (snd q)),
+                             (NW.Orig n, VW.Orig v)) pi /\
              C.PackageSet.In q (C.inst_real I')).
       Proof.
         intros Sx pi q HW Hq.
@@ -2615,7 +2627,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         destruct (nameGood g I' n) eqn:Eg.
         - destruct (fromL_real_go g I' n w u1 Eg H1) as [E1 F1].
           destruct (fromL_real_go g I' n w u2 Eg H2) as [E2 F2].
-          exists (inl n), (VW.Orig u1), (VW.Orig u2).
+          exists (NW.Orig n), (VW.Orig u1), (VW.Orig u2).
           split; [exact F1 |]; split; [exact F2 |].
           split; [cbn [granW]; congruence |].
           intro E; injection E as ->; reflexivity.
@@ -2667,7 +2679,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                  destruct (allowed_kept _ _ _ _ _ Ea Hk (Hin _ _ _ Hq1 Hd Hfi)
                              Hfi)
                    as [-> Hh].
-                 assert (Ep : fromL g I' (go g n v) = (inl n, VW.Orig v)).
+                 assert (Ep : fromL g I' (go g n v) = (NW.Orig n, VW.Orig v)).
                  { cbn [fromL go fst].
                    rewrite (proj2 (nameGood_spec g I' n) Hn), GEqb.eqb_refl.
                    reflexivity. }
@@ -2675,7 +2687,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                  set (fsd := embedFS
                    (Lifting.gatherF (C.inst_deps I') (go g n v) n v m ws)).
                  assert (Hdep : Wide.Feature.ParameterisedDependencyRel.In
-                     ((inl n, VW.Orig v), (inl m, (VSW ws, fsd)))
+                     ((NW.Orig n, VW.Orig v), (NW.Orig m, (VSW ws, fsd)))
                      (Wide.inst_depsF (lift g I'))).
                  { apply depF_lift; left; apply mem_recF; exists n, v, m, ws.
                    split; [destruct Hh as [-> | [f ->]];
@@ -2685,7 +2697,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                    as (x & Hx & (fs' & Hs & HS) & Hpi).
                  apply mem_VSW in Hx; destruct Hx as (u & -> & Hu).
                  assert (Hact : Wide.Reduction.activeb Sx pi
-                           (inl n, VW.Orig v) fsd (inl m) (VW.Orig u)
+                           (NW.Orig n, VW.Orig v) fsd (NW.Orig m) (VW.Orig u)
                            = true).
                  { apply Wide.Reduction.activeb_iff; split;
                      [exists fs; exact H |].
@@ -2760,8 +2772,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                  set (fsd := embedFS (Lifting.gatherA (C.inst_deps I')
                                         (gfp g n0 f v0) n0 v0 f m ws)).
                  assert (Hdep : Wide.Feature.AdditionalDependencyRel.In
-                     (((inl n0, VW.Orig v0), f),
-                      (inl m, (VSW ws, fsd)))
+                     (((NW.Orig n0, VW.Orig v0), f),
+                      (NW.Orig m, (VSW ws, fsd)))
                      (Wide.inst_depsA (lift g I'))).
                  { apply depA_lift; left; apply mem_recA.
                    exists n0, v0, f, m, ws.
@@ -2772,7 +2784,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                    as (x & Hx & (fs' & Hs & HS) & Hpi).
                  apply mem_VSW in Hx; destruct Hx as (u & -> & Hu).
                  assert (Hact : Wide.Reduction.activeb Sx pi
-                           (inl n0, VW.Orig v0) fsd (inl m) (VW.Orig u)
+                           (NW.Orig n0, VW.Orig v0) fsd (NW.Orig m) (VW.Orig u)
                            = true).
                  { apply Wide.Reduction.activeb_iff; split;
                      [exists fs; exact H |].
@@ -2796,7 +2808,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                  rewrite <- Hgw; exact (EncPkg (lift g I') _ _ _ _ _ H eq_refl).
             * destruct (tgt g I' h ws) as [a [vs0 fs0]] eqn:Et.
               assert (Hdep : Wide.Feature.AdditionalDependencyRel.In
-                  (((inl n, VW.Orig v), f), (a, (vs0, fs0)))
+                  (((NW.Orig n, VW.Orig v), f), (a, (vs0, fs0)))
                   (Wide.inst_depsA (lift g I'))).
               { apply depA_lift; right; apply mem_carA.
                 exists n, f, w, v, h, ws; split; [exact Hd |].
@@ -2917,7 +2929,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         split; intros (x & H1 & H2 & H3); exists x; auto.
       Qed.
 
-      Lemma fromL_inl : forall q n x, fromL g I' q = (inl n, x) ->
+      Lemma fromL_orig : forall q n x, fromL g I' q = (NW.Orig n, x) ->
           exists v, q = (Name.GranularOrig n (g v), v) /\ x = VW.Orig v /\
             nameGood g I' n = true.
       Proof.
@@ -2929,7 +2941,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         injection E as -> <-; exists v; auto.
       Qed.
 
-      Lemma fromL_inr : forall q h x, fromL g I' q = (inr h, x) ->
+      Lemma fromL_carried : forall q h x, fromL g I' q = (NW.Carried h, x) ->
           exists u, q = (h, u) /\ x = VW.Carried u.
       Proof.
         intros [[nO | n0 w | a b c | a b c | a b c d | a b c d e] v] h x E;
@@ -2940,7 +2952,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       Qed.
 
       Lemma fromL_go : forall n v, nameGood g I' n = true ->
-          fromL g I' (go g n v) = (inl n, VW.Orig v).
+          fromL g I' (go g n v) = (NW.Orig n, VW.Orig v).
       Proof.
         intros n v Hn; cbn [fromL go fst]; rewrite Hn, GEqb.eqb_refl.
         reflexivity.
@@ -3006,10 +3018,10 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
          as it is. *)
       Lemma mem_lift_real : forall p,
           Wide.PackageSet.In p (Wide.inst_real (lift g I')) <->
-          (exists n v, p = (inl n, VW.Orig v) /\
+          (exists n v, p = (NW.Orig n, VW.Orig v) /\
              C.PackageSet.In (Name.GranularOrig n (g v), v) (C.inst_real I') /\
              nameGood g I' n = true) \/
-          (exists h u, p = (inr h, VW.Carried u) /\
+          (exists h u, p = (NW.Carried h, VW.Carried u) /\
              C.PackageSet.In (h, u) (C.inst_real I') /\
              ((exists n, h = Name.Orig n) \/
               (exists n w, h = Name.GranularOrig n w /\
@@ -3084,7 +3096,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                 C.DependencyRel.In
                   (go g n v, (Name.IntermediateF n v m f, ws))
                   (C.inst_deps I')) /\
-             d = ((inl n, VW.Orig v), (inl m, (VSW ws, fs)))) \/
+             d = ((NW.Orig n, VW.Orig v), (NW.Orig m, (VSW ws, fs)))) \/
           (exists q h ws, C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') /\
              C.PackageSet.In q (C.inst_real I') /\ keptL g I' q = true /\
              famGoodOf g I' h = false /\ d = (fromL g I' q, tgt g I' h ws)).
@@ -3127,7 +3139,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                 C.DependencyRel.In
                   (gfp g n f v, (Name.IntermediateA n v f m f', ws))
                   (C.inst_deps I')) /\
-             d = (((inl n, VW.Orig v), f), (inl m, (VSW ws, fs)))) \/
+             d = (((NW.Orig n, VW.Orig v), f), (NW.Orig m, (VSW ws, fs)))) \/
           (exists n f w v h ws,
              C.DependencyRel.In
                ((Name.GranularFeaturePackage n f w, v), (h, ws))
@@ -3136,8 +3148,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                (C.inst_real I') /\
              gfpGood g I' n f w = true /\ isInter h = true /\
              famGoodOf g I' h = false /\
-             d = (((inl n, VW.Orig v), f),
-                  (inr h, (inrV ws, Wide.Feature.FSet.empty)))).
+             d = (((NW.Orig n, VW.Orig v), f),
+                  (NW.Carried h, (carriedV ws, Wide.Feature.FSet.empty)))).
       Proof.
         intro d; rewrite depA_lift, (mem_recA g I'), (mem_carA g I'); split.
         - intros [(n & v & f & m & ws & Hd & Eg & ->)
@@ -3378,16 +3390,17 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         Proof.
           intros h ws u a vs0 fs0 Hh Hu Hf Et.
           assert (Hc : keptL g I' (h, u) = true ->
-                    fromL g I' (h, u) = (inr h, VW.Carried u) ->
+                    fromL g I' (h, u) = (NW.Carried h, VW.Carried u) ->
                     tgt g I' h ws =
-                      (inr h, (inrV ws, Wide.Feature.FSet.empty)) ->
+                      (NW.Carried h, (carriedV ws, Wide.Feature.FSet.empty)) ->
                     exists x, Wide.VSet.In x vs0 /\
                       (exists fs', Wide.Feature.FSet.Subset fs0 fs' /\
                          Wide.Feature.FeaturedSet.In ((a, x), fs')
                            (decSet (lift g I') S')) /\
                       inDec (lift g I') S' (a, x) = true).
           { intros Hk Ef E; rewrite E in Et; injection Et as <- <- <-.
-            exists (VW.Carried u); split; [apply mem_inrV; exists u; auto |].
+            exists (VW.Carried u);
+              split; [apply mem_carriedV; exists u; auto |].
             split; [eexists; split; [apply Wide.Feature.FSet.empty_subset |];
                     exact (dec_in' _ _ Hh Hk Ef) |].
             apply inDec_lift; exists (h, u); split; [exact Hh |].
@@ -3408,9 +3421,10 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
               * apply inDec_lift; exists (Name.GranularOrig m w, u).
                 split; [exact Hh | split; [reflexivity | symmetry; exact Ef]].
             + assert (Ef : fromL g I' (Name.GranularOrig m w, u) =
-                           (inr (Name.GranularOrig m w), VW.Carried u))
+                           (NW.Carried (Name.GranularOrig m w), VW.Carried u))
                 by (cbn [fromL fst]; rewrite Eg; reflexivity).
-              exists (VW.Carried u); split; [apply mem_inrV; exists u; auto |].
+              exists (VW.Carried u);
+                split; [apply mem_carriedV; exists u; auto |].
               split; [eexists; split;
                 [apply Wide.Feature.FSet.empty_subset |] |].
               * exact (dec_in' _ _ Hh eq_refl Ef).
@@ -3434,7 +3448,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                 subst f'; apply featsDec_go; auto.
               * apply inDec_lift; exists (Name.GranularOrig m w, u).
                 split; [exact Ho | split; [reflexivity | symmetry; exact Ef]].
-            + exists (VW.Carried u); split; [apply mem_inrV; exists u; auto |].
+            + exists (VW.Carried u);
+                split; [apply mem_carriedV; exists u; auto |].
               assert (Hk : keptL g I' (Name.GranularFeaturePackage m f w, u)
                            = true) by (unfold keptL; cbn [fst isGoodGFP];
                                        rewrite Eg; reflexivity).
@@ -3453,7 +3468,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           destruct (fromL g I' q) as [[n | h0] [x0 | x0]] eqn:Ef;
             try reflexivity.
           rewrite (tgt_inter g I' _ ws
-            (carF_inl_inter g I' _ _ _ _ _ Hq Hd Ef)).
+            (carF_orig_inter g I' _ _ _ _ _ Hq Hd Ef)).
           reflexivity.
         Qed.
 
@@ -3469,14 +3484,14 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
            an intermediate, or a carried edge's. *)
         Lemma entry_view : forall a x p,
             Wide.ParentRel.In ((a, x), p) (decPi (lift g I') S') ->
-            (exists n v m u, a = inl m /\ p = (inl n, VW.Orig v) /\
+            (exists n v m u, a = NW.Orig m /\ p = (NW.Orig n, VW.Orig v) /\
                x = VW.Orig u /\ famGood g I' n v m = true /\
                C.PackageSet.In (Name.Intermediate n v m, u) S' /\
                C.PackageSet.In (Name.GranularOrig n (g v), v) S') \/
             (OrigDep p a = false /\
              inDec (lift g I') S' p = true /\
              inDec (lift g I') S' (a, x) = true /\
-             forall m, a = inl m -> exists q h ws w u,
+             forall m, a = NW.Orig m -> exists q h ws w u,
                C.PackageSet.In q (C.inst_real I') /\
                C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') /\
                p = fromL g I' q /\ granOf m h = Some w /\ x = VW.Orig u /\
@@ -3681,9 +3696,9 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
               pose proof Er as Er'; apply recName_lift in Er'.
               destruct Er' as [Hn0 _].
               assert (Ef0 : fromL g I' (Name.GranularOrig n0 (g v0), v0) =
-                            (inl n0, VW.Orig v0))
+                            (NW.Orig n0, VW.Orig v0))
                 by exact (fromL_go n0 v0 Hn0).
-              assert (Ep' : p = (inl n0, VW.Orig v0))
+              assert (Ep' : p = (NW.Orig n0, VW.Orig v0))
                 by (rewrite Ep; exact Ef0).
               clear Ep; subst p.
               apply mem_featsW in Hf; destruct Hf as [Hgfp Hrg].
@@ -3739,7 +3754,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                   as (x & Hx & [fs' [Hs HS]] & Hin).
                 exists x; split; [exact Hx |]; split; [exists fs'; auto |].
                 apply mem_decPi; right; right; right.
-                exists (inl n0, VW.Orig v0), f, a, vs, fs; split.
+                exists (NW.Orig n0, VW.Orig v0), f, a, vs, fs; split.
                 { apply depA_lift; right; apply mem_carA.
                   exists n0, f, (g v0), v0, h, ws; repeat split; auto.
                   rewrite <- Et; reflexivity. }
@@ -3784,9 +3799,9 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                 apply inDec_lift in Hx, Hx'.
                 destruct Hx as (q1 & Hq1 & _ & E1).
                 destruct Hx' as (q2 & Hq2 & _ & E2).
-                destruct (fromL_inl q1 m (VW.Orig u) (eq_sym E1))
+                destruct (fromL_orig q1 m (VW.Orig u) (eq_sym E1))
                   as (v1 & -> & E1' & _).
-                destruct (fromL_inl q2 m (VW.Orig u') (eq_sym E2))
+                destruct (fromL_orig q2 m (VW.Orig u') (eq_sym E2))
                   as (v2 & -> & E2' & _).
                 injection E1' as <-; injection E2' as <-.
                 assert (Eg2 : g u' = g u) by congruence.
@@ -3795,22 +3810,22 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
               * apply inDec_lift in Hx, Hx'.
                 destruct Hx as (q1 & Hq1 & _ & E1).
                 destruct Hx' as (q2 & Hq2 & _ & E2).
-                destruct (fromL_inr q1 h x (eq_sym E1)) as (u1 & -> & ->).
-                destruct (fromL_inr q2 h x' (eq_sym E2)) as (u2 & -> & ->).
+                destruct (fromL_carried q1 h x (eq_sym E1)) as (u1 & -> & ->).
+                destruct (fromL_carried q2 h x' (eq_sym E2)) as (u2 & -> & ->).
                 rewrite (S'_uniq _ _ _ Hq1 Hq2); reflexivity.
           - intros a x1 x2 fs1 fs2 H1 H2 Hne Hgr.
             apply dec_inv in H1, H2.
             destruct H1 as (q1 & Hq1 & _ & E1 & _).
             destruct H2 as (q2 & Hq2 & _ & E2 & _).
             apply Hne; destruct a as [n | h].
-            + destruct (fromL_inl q1 n x1 (eq_sym E1)) as
+            + destruct (fromL_orig q1 n x1 (eq_sym E1)) as
                 (v1 & -> & -> & _).
-              destruct (fromL_inl q2 n x2 (eq_sym E2)) as
+              destruct (fromL_orig q2 n x2 (eq_sym E2)) as
                 (v2 & -> & -> & _).
               cbn [lift Wide.inst_gran granW] in Hgr; injection Hgr as Hgr.
               rewrite Hgr in Hq1; rewrite (S'_uniq _ _ _ Hq1 Hq2); reflexivity.
-            + destruct (fromL_inr q1 h x1 (eq_sym E1)) as (u1 & -> & ->).
-              destruct (fromL_inr q2 h x2 (eq_sym E2)) as (u2 & -> & ->).
+            + destruct (fromL_carried q1 h x1 (eq_sym E1)) as (u1 & -> & ->).
+              destruct (fromL_carried q2 h x2 (eq_sym E2)) as (u2 & -> & ->).
               rewrite (S'_uniq _ _ _ Hq1 Hq2); reflexivity.
           - intros a x fs1 fs2 H1 H2.
             apply dec_inv in H1, H2.
@@ -3833,7 +3848,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
             unfold recGFP in Hrg; apply andb_true_iff in Hrg.
             destruct Hrg as [Hrg _].
             apply Wide.Feature.SupportRel.mem_spec in Hrg.
-            assert (Hp : forall p, p = (inl n, VW.Orig v) ->
+            assert (Hp : forall p, p = (NW.Orig n, VW.Orig v) ->
                       Wide.Feature.SupportRel.In (p, f)
                         (Wide.inst_support (lift g I')))
               by (intros p ->; exact Hrg).
@@ -4111,7 +4126,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
 
       Lemma rt_depsF : liftDepsF (CF.inst_gran I) (reduce I) =
           SOdF.map (fun '(p, (m, (vs, fs))) =>
-              (embedPkgW p, (inl m, (embedVSW vs, embedFS fs))))
+              (embedPkgW p, (NW.Orig m, (embedVSW vs, embedFS fs))))
             (Lifting.mergeDepsF (CF.inst_depsF I)).
       Proof.
         apply Wide.Feature.ParameterisedDependencyRel.ext; intro d.
@@ -4141,7 +4156,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
 
       Lemma rt_depsA : liftDepsA (CF.inst_gran I) (reduce I) =
           SOdA.map (fun '((p, f), (m, (vs, fs))) =>
-              ((embedPkgW p, f), (inl m, (embedVSW vs, embedFS fs))))
+              ((embedPkgW p, f), (NW.Orig m, (embedVSW vs, embedFS fs))))
             (Lifting.mergeDepsA (CF.inst_depsA I)).
       Proof.
         apply Wide.Feature.AdditionalDependencyRel.ext; intro d.
@@ -4320,9 +4335,9 @@ Module Examples.
 
   Definition g0 (_ : nat) : nat := 0.
   Definition o (n v : nat) : C.Package.t := (Name.GranularOrig n 0, v).
-  Definition wo (n v : nat) : Wide.Package.t := (inl n, VW.Orig v).
+  Definition wo (n v : nat) : Wide.Package.t := (NW.Orig n, VW.Orig v).
   Definition wc (q : C.Package.t) : Wide.Package.t :=
-    (inr (fst q), VW.Carried (snd q)).
+    (NW.Carried (fst q), VW.Carried (snd q)).
   Definition peq (p q : Wide.Package.t) : bool :=
     match Wide.Package.compare p q with Eq => true | _ => false end.
   Definition mkCore Rl Dl r : C.Inst :=
@@ -4363,7 +4378,7 @@ Module Examples.
     Wide.PackageSet.mem (wo 1 1) (Wide.inst_real (lift g0 co)) &&
     Wide.PackageSet.mem (wc (Name.Orig 7, 3)) (Wide.inst_real (lift g0 co)) &&
     Wide.Feature.ParameterisedDependencyRel.mem
-      (wo 1 1, (inr (Name.Orig 7),
+      (wo 1 1, (NW.Carried (Name.Orig 7),
                 (Wide.VSet.ofList [VW.Carried 3], Wide.Feature.FSet.empty)))
       (Wide.inst_depsF (lift g0 co)) = true.
   Proof. reflexivity. Qed.

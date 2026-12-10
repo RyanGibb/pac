@@ -8,13 +8,13 @@ From Stdlib Require Import Orders OrdersEx List Bool.
 From PackageCalculus Require Import Prelude Core Concurrent PeerDependency.
 
 (* Peer Dependency's carrying lift.  W is Peer Dependency over wider names
-   and versions.  A name is an original name (inl) or a core name (inr); a
-   version is an original version (Orig) or a core version (Carried).  An
-   original version v has granularity g v, and every carried version one
-   shared granularity, so a carried name has at most one version in a
-   resolution, as a core name does.  A granular core package
+   and versions.  A name is an original name (Orig) or a core name
+   (Carried); a version is an original version (Orig) or a core version
+   (Carried).  An original version v has granularity g v, and every carried
+   version one shared granularity, so a carried name has at most one
+   version in a resolution, as a core name does.  A granular core package
    (Granular n (g v), Orig v) has two readings: the original package
-   (inl n, Orig v), or itself; every other core package has one, itself.
+   (Orig n, Orig v), or itself; every other core package has one, itself.
    So two granularity classes of one name, carried, are two names in W. *)
 Module CarryPeerDependency (N V G : UsualOrderedType).
   Module PD := PeerDependency N V G.
@@ -22,7 +22,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus PD.AsReduction.
     Import PD.Reduction.
-    Module NW := SumUOT N PD.Concurrent.Reduction.NameOT.
+    Module NW := TaggedUOT N PD.Concurrent.Reduction.NameOT.
     Module VW := TaggedUOT V PD.Concurrent.Reduction.VersionOT.
     Module GW := SumUOT G UnitOT.
     Module Wide := PeerDependency NW VW GW.
@@ -39,10 +39,10 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       match y with VW.Orig v => inl (g v) | VW.Carried _ => inr tt end.
 
     Definition fromCore (q : C.Package.t) : Wide.Package.t :=
-      (inr (fst q), VW.Carried (snd q)).
+      (NW.Carried (fst q), VW.Carried (snd q)).
 
     Definition origW (n : N.t) (v : V.t) : Wide.Package.t :=
-      (inl n, VW.Orig v).
+      (NW.Orig n, VW.Orig v).
 
     (* An original package's core package takes its granularity from gw,
        the instance's.  Mixed packages, an original name with a core version
@@ -50,12 +50,12 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Definition toCore (gw : VW.t -> GW.t) (p : Wide.Package.t) :
         option C.Package.t :=
       match p with
-      | (inl n, VW.Orig v) =>
+      | (NW.Orig n, VW.Orig v) =>
           match gw (VW.Orig v) with
           | inl w => Some (Name.Granular n w, Version.Orig v)
           | inr _ => None
           end
-      | (inr k, VW.Carried y) => Some (k, y)
+      | (NW.Carried k, VW.Carried y) => Some (k, y)
       | _ => None
       end.
 
@@ -94,11 +94,11 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
 
     Definition embedDepW (e : PD.Source.DependencyElt.t) :
         Wide.Source.DependencyElt.t :=
-      (embedPkgW (fst e), (inl (fst (snd e)), embedVSW (snd (snd e)))).
+      (embedPkgW (fst e), (NW.Orig (fst (snd e)), embedVSW (snd (snd e)))).
 
     Definition embedPeerW (e : PD.PeerDependencyElt.t) :
         Wide.PeerDependencyElt.t :=
-      (embedPkgW (fst e), (inl (fst (snd e)), embedVSW (snd (snd e)))).
+      (embedPkgW (fst e), (NW.Orig (fst (snd e)), embedVSW (snd (snd e)))).
 
     Definition embedW (I : PD.Inst) : Wide.Inst :=
       Wide.MkInst (SOp.map embedPkgW (PD.inst_real I))
@@ -124,7 +124,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Definition recSrc (e : Wide.Source.DependencyElt.t) :
         option (N.t * V.t * N.t) :=
       match e with
-      | ((inl n, VW.Orig v), (inl m, vs)) =>
+      | ((NW.Orig n, VW.Orig v), (NW.Orig m, vs)) =>
           if unmarked vs then Some (n, v, m) else None
       | _ => None
       end.
@@ -153,8 +153,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
             SOvc.filterMap (fun y =>
                 match y with
                 | VW.Orig u =>
-                    if Wide.PackageSet.mem (inl m, y) S &&
-                       Wide.ParentRel.mem ((inl m, y), fst e) pi
+                    if Wide.PackageSet.mem (NW.Orig m, y) S &&
+                       Wide.ParentRel.mem ((NW.Orig m, y), fst e) pi
                     then Some (Name.Intermediate n v m, Version.Orig u)
                     else None
                 | VW.Carried _ => None
@@ -361,7 +361,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
             Wide.ParentRel.mem_spec
             in Hb.
           destruct Hb as [Hmu Hpi].
-          change (inl m, VW.Orig u) with (embedPkgW (m, u)) in Hmu, Hpi.
+          change (NW.Orig m, VW.Orig u) with (embedPkgW (m, u)) in Hmu, Hpi.
           apply Wide.PackageSet.mem_spec, embedPkgW_in in Hm.
           apply embedPkgW_in in Hmu; apply embedParW_in in Hpi.
           exact (CoreIntermediate S pi (PD.inst_deps I) g n v m vs u
@@ -502,7 +502,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
 
     Definition carryDep (rd : C.Package.t -> Wide.Package.t)
         (e : C.DependencyElt.t) : Wide.Source.DependencyElt.t :=
-      (rd (fst e), (inr (fst (snd e)), carryVS (snd (snd e)))).
+      (rd (fst e), (NW.Carried (fst (snd e)), carryVS (snd (snd e)))).
 
     Module SOcd := SetOps C.DependencyElt Wide.Source.DependencyElt
       C.DependencyRel Wide.Source.DependencyRel.
@@ -558,7 +558,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         Wide.Source.DependencyRel.In (p, (nm, vs))
           (Wide.inst_deps (carryWith g rd I'))
         <-> exists q k ws, C.DependencyRel.In (q, (k, ws)) (C.inst_deps I') /\
-          p = rd q /\ nm = inr k /\ vs = carryVS ws.
+          p = rd q /\ nm = NW.Carried k /\ vs = carryVS ws.
     Proof.
       intros g rd I' p nm vs; cbn [carryWith Wide.inst_deps];
         rewrite SOcd.mem_map.
@@ -578,7 +578,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       destruct E as [[p [nm vs]] [He Hb]].
       apply mem_carry_deps in He;
         destruct He as (q & k & ws & _ & -> & -> & ->).
-      change (rd q, (inr k, carryVS ws)) with (carryDep rd (q, (k, ws))) in Hb.
+      change (rd q, (NW.Carried k, carryVS ws))
+        with (carryDep rd (q, (k, ws))) in Hb.
       rewrite recSrc_carryDep in Hb; discriminate Hb.
     Qed.
 
@@ -641,8 +642,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         | intro H; left; exact H].
       destruct e as [p [nm vs]]; apply mem_carry_deps in He.
       destruct He as (q' & k & ws & _ & -> & -> & ->).
-      change (rd q', (inr k, carryVS ws)) with (carryDep rd (q', (k, ws)))
-        in Hq.
+      change (rd q', (NW.Carried k, carryVS ws))
+        with (carryDep rd (q', (k, ws))) in Hq.
       unfold intermediatesW in Hq; rewrite recSrc_carryDep in Hq.
       exact (C.PackageSet.empty_spec Hq).
     Qed.
@@ -676,7 +677,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       - intros q Hq; apply Henc in Hq; exact (Hreal _ Hq).
       - apply Henc; exact Hroot.
       - intros q Hq k ws Hd; apply Henc in Hq.
-        destruct (Hpc _ Hq (inr k) (carryVS ws)) as [y [Hy [HyS _]]];
+        destruct (Hpc _ Hq (NW.Carried k) (carryVS ws)) as [y [Hy [HyS _]]];
           [apply mem_carry_deps; exists q, k, ws; auto |].
         apply mem_carryVS in Hy; destruct Hy as [y' [Hy' ->]].
         exists y'; split; [exact Hy' |].
@@ -731,9 +732,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
                   /\ C.VSet.In y ws /\
                   Wide.PackageSet.In (rd q)
                     (decodeSetW (carryWith g rd I') S') /\
-                  Wide.PackageSet.In (inr k, VW.Carried y)
+                  Wide.PackageSet.In (NW.Carried k, VW.Carried y)
                     (decodeSetW (carryWith g rd I') S') /\
-                  c = ((inr k, VW.Carried y), rd q)).
+                  c = ((NW.Carried k, VW.Carried y), rd q)).
       { intro c; unfold decodeParW; rewrite SOdq.mem_unionMap; split.
         - intros [[p [nm vs]] [He Hc']].
           apply mem_carry_deps in He.
@@ -742,8 +743,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
           destruct Hc' as [y [Hy [Hb ->]]]; cbn [fst snd] in Hy, Hb |- *.
           apply mem_carryVS in Hy; destruct Hy as [y' [Hy' ->]].
           unfold parentOK in Hb; cbn [fst snd] in Hb.
-          change (rd q, (inr k, carryVS ws)) with (carryDep rd (q, (k, ws)))
-            in Hb.
+          change (rd q, (NW.Carried k, carryVS ws))
+            with (carryDep rd (q, (k, ws))) in Hb.
           rewrite recSrc_carryDep in Hb; cbn [fst snd] in Hb.
           rewrite andb_true_iff, !Wide.PackageSet.mem_spec in Hb.
           exists q, k, ws, y'; tauto.
@@ -755,7 +756,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
           split; [apply mem_carryVS; exists y; auto |].
           split; [| reflexivity].
           unfold parentOK; cbn [fst snd].
-          change (rd q, (inr k, carryVS ws)) with (carryDep rd (q, (k, ws))).
+          change (rd q, (NW.Carried k, carryVS ws))
+            with (carryDep rd (q, (k, ws))).
           rewrite recSrc_carryDep; cbn [fst snd].
           rewrite andb_true_iff, !Wide.PackageSet.mem_spec; auto. }
       constructor; [constructor |];
@@ -769,7 +771,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         destruct Hd as (q' & k & ws & Hd & E & -> & ->).
         apply (rd_injective _ _ Ht) in E; subst q'.
         destruct (Hdep _ Hq _ _ Hd) as [y [Hy HyS]].
-        assert (Hk : Wide.PackageSet.In (inr k, VW.Carried y)
+        assert (Hk : Wide.PackageSet.In (NW.Carried k, VW.Carried y)
                        (decodeSetW (carryWith g rd I') S')).
         { pose proof (co_target _ _ _ Hc _ _ _ y Hd) as Et.
           exact (eq_ind (rd (k, y))
@@ -897,7 +899,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         option Wide.Source.DependencyElt.t :=
       match e with
       | ((Name.Granular a _, Version.Orig b), (Name.Intermediate _ _ m, ws)) =>
-          if isRecS1b e then Some (origW a b, (inl m, recVS ws)) else None
+          if isRecS1b e then Some (origW a b, (NW.Orig m, recVS ws)) else None
       | _ => None
       end.
     Definition carDep (e : C.DependencyElt.t) :
@@ -912,7 +914,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
           if NEqb.eqb a' a && VEqb.eqb b' b &&
              C.PackageSet.mem (itmP a b o u) (C.inst_real I') &&
              recDb a b o && recDb a b m
-          then Some (origW o u, (inl m, recVS ws)) else None
+          then Some (origW o u, (NW.Orig m, recVS ws)) else None
       | _ => None
       end.
 
@@ -1167,11 +1169,11 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Lemma mem_mixed_deps : forall p nm vs,
         Wide.Source.DependencyRel.In (p, (nm, vs)) (Wide.inst_deps mixed) <->
         (exists q k ws, C.DependencyRel.In (q, (k, ws)) (C.inst_deps I') /\
-           carriedb (q, (k, ws)) = true /\ p = rdP q /\ nm = inr k /\
+           carriedb (q, (k, ws)) = true /\ p = rdP q /\ nm = NW.Carried k /\
            vs = carryVS ws) \/
         (exists a b m ws, C.DependencyRel.In
            (grP g a b, (Name.Intermediate a b m, ws)) (C.inst_deps I') /\
-           RecD a b m /\ p = origW a b /\ nm = inl m /\ vs = recVS ws).
+           RecD a b m /\ p = origW a b /\ nm = NW.Orig m /\ vs = recVS ws).
     Proof.
       intros p nm vs; cbn [mixed Wide.inst_deps].
       rewrite Wide.Source.DependencyRel.union_spec, !SOcd.mem_filterMap.
@@ -1214,7 +1216,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         exists a b o u m ws, C.DependencyRel.In
           (itmP a b o u, (Name.Intermediate a b m, ws)) (C.inst_deps I') /\
           C.PackageSet.In (itmP a b o u) (C.inst_real I') /\
-          RecD a b o /\ RecD a b m /\ p = origW o u /\ nm = inl m /\
+          RecD a b o /\ RecD a b m /\ p = origW o u /\ nm = NW.Orig m /\
           vs = recVS ws.
     Proof.
       intros p nm vs; cbn [mixed Wide.inst_peers]; rewrite SOcp.mem_filterMap.
@@ -1245,7 +1247,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Qed.
 
     Lemma recSrc_rec : forall a b m ws,
-        recSrc (origW a b, (inl m, recVS ws)) = Some (a, b, m).
+        recSrc (origW a b, (NW.Orig m, recVS ws)) = Some (a, b, m).
     Proof.
       intros a b m ws; unfold recSrc, origW; rewrite unmarked_recVS.
       reflexivity.
@@ -1259,14 +1261,14 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       - intros [[p [nm vs]] [He Hb]]; apply mem_mixed_deps in He.
         destruct He as [(q & k & ws & _ & _ & -> & -> & ->) |
                         (a2 & b2 & m2 & ws & _ & Hr & -> & -> & ->)].
-        + change (rdP q, (inr k, carryVS ws)) with (carryDep rdP (q, (k, ws)))
-            in Hb.
+        + change (rdP q, (NW.Carried k, carryVS ws))
+            with (carryDep rdP (q, (k, ws))) in Hb.
           rewrite recSrc_carryDep in Hb; discriminate Hb.
         + rewrite recSrc_rec in Hb.
           rewrite !andb_true_iff, !NEqb.eqb_true_iff, VEqb.eqb_true_iff in Hb.
           destruct Hb as [[-> ->] ->]; exact Hr.
       - intro Hr; destruct (RecD_S1 a b m Hr) as [ws H].
-        exists (origW a b, (inl m, recVS ws)); split.
+        exists (origW a b, (NW.Orig m, recVS ws)); split.
         + apply mem_mixed_deps; right; exists a, b, m, ws; auto.
         + rewrite recSrc_rec, !NEqb.eqb_refl, VEqb.eqb_refl; reflexivity.
     Qed.
@@ -1540,8 +1542,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
              (C.inst_deps I') /\
            C.VSet.In (Version.Orig u) ws /\
            Wide.PackageSet.In (origW a b) Sw /\
-           Wide.PackageSet.In (inl m, VW.Orig u) Sw /\
-           Wide.ParentRel.In ((inl m, VW.Orig u), origW a b) pi)).
+           Wide.PackageSet.In (NW.Orig m, VW.Orig u) Sw /\
+           Wide.ParentRel.In ((NW.Orig m, VW.Orig u), origW a b) pi)).
       { intro q'; unfold encodeW'.
         rewrite C.PackageSet.union_spec, SOe.mem_filterMap, SOdc.mem_unionMap.
         split.
@@ -1549,7 +1551,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
           apply mem_mixed_deps in He.
           destruct He as [(q & k & ws & _ & _ & -> & -> & ->) |
                           (a & b & m & ws & Hd & Hr & -> & -> & ->)].
-          + change (rdP q, (inr k, carryVS ws)) with
+          + change (rdP q, (NW.Carried k, carryVS ws)) with
               (carryDep rdP (q, (k, ws))) in Hq.
             unfold intermediatesW in Hq; rewrite recSrc_carryDep in Hq.
             destruct (C.PackageSet.empty_spec Hq).
@@ -1572,7 +1574,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
             exists a, b, m, u, ws; repeat split; assumption.
         - intros [H | (a & b & m & u & ws & -> & Hr & Hd & Hu & Ho & Hm & Hpi)];
             [left; exact H | right].
-          exists (origW a b, (inl m, recVS ws)); split;
+          exists (origW a b, (NW.Orig m, recVS ws)); split;
             [apply mem_mixed_deps; right; exists a, b, m, ws; auto |].
           unfold intermediatesW; rewrite recSrc_rec; cbn [fst snd].
           rewrite (proj2 (Wide.PackageSet.mem_spec _ _) Ho).
@@ -1607,11 +1609,12 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
                           & Hpi)].
         + destruct (Hback _ _ Hp Ht) as [Hq [Hn ->]].
           destruct (carriedb (q', (k, ws))) eqn:Hc.
-          * destruct (Hpc (rdP q') Hp (inr k) (carryVS ws)) as [y [Hy [HyS _]]];
+          * destruct (Hpc (rdP q') Hp (NW.Carried k) (carryVS ws))
+              as [y [Hy [HyS _]]];
               [apply mem_mixed_deps; left; exists q', k, ws; auto |].
             apply mem_carryVS in Hy; destruct Hy as [y' [Hy' ->]].
             exists y'; split; [exact Hy' |].
-            apply Henc; left; exists (inr k, VW.Carried y'); split;
+            apply Henc; left; exists (NW.Carried k, VW.Carried y'); split;
               [exact HyS | reflexivity].
           * unfold carriedb in Hc; cbn [fst] in Hc; rewrite Hn in Hc.
             cbn [negb andb] in Hc; apply negb_false_iff in Hc.
@@ -1619,7 +1622,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
             injection E as -> -> ->.
             destruct (D1P _ _ _ (HD a b m Hr)) as [Ha _].
             unfold grP in Hp; rewrite (rdP_gr _ _ Ha) in Hp.
-            destruct (Hpc (origW a b) Hp (inl m) (recVS ws'))
+            destruct (Hpc (origW a b) Hp (NW.Orig m) (recVS ws'))
               as [x [Hx [HxS Hpx]]];
               [apply mem_mixed_deps; right; exists a, b, m, ws'; auto |].
             apply mem_recVS in Hx; destruct Hx as [u [Hu ->]].
@@ -1632,15 +1635,15 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
           destruct (Hedges k ws Hd) as [[-> ->] | [m' [-> Hr']]].
           * exists (Version.Orig u); split;
               [apply C.VSet.singleton_spec; reflexivity |].
-            apply Henc; left; exists (inl m, VW.Orig u); split;
+            apply Henc; left; exists (NW.Orig m, VW.Orig u); split;
               [exact Hm | reflexivity].
           * destruct (RecD_S1 a b m' Hr') as [ws' Hd'].
-            destruct (Hpc (origW a b) Ho (inl m') (recVS ws'))
+            destruct (Hpc (origW a b) Ho (NW.Orig m') (recVS ws'))
               as [x [Hx [HxS Hpx]]];
               [apply mem_mixed_deps; right; exists a, b, m', ws'; auto |].
             apply mem_recVS in Hx; destruct Hx as [w [Hw ->]].
             assert (Hpe : Wide.VSet.In (VW.Orig w) (recVS ws)).
-            { refine (Hpeer (inl m, VW.Orig u) Hm (inl m') (recVS ws) _
+            { refine (Hpeer (NW.Orig m, VW.Orig u) Hm (NW.Orig m') (recVS ws) _
                         (origW a b) Hpi (recVS ws') _ (VW.Orig w) _
                         Hpx).
               - apply mem_mixed_peers; exists a, b, m, u, m', ws.
@@ -1706,7 +1709,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
                   (C.inst_deps I') ->
                 C.VSet.In (Version.Orig u) ws ->
                 C.PackageSet.In (itmP a b m u) S' ->
-                Wide.PackageSet.In (inl m, VW.Orig u) (decodeSetW mixed S')).
+                Wide.PackageSet.In (NW.Orig m, VW.Orig u)
+                  (decodeSetW mixed S')).
       { intros a b m u ws Hr Hd Hu Hi.
         destruct (D2'P a b m (HD a b m Hr) ws Hd _ Hu) as [u' [Eu [_ Hs2]]].
         injection Eu as <-.
@@ -1720,14 +1724,15 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         (exists q k ws y, C.DependencyRel.In (q, (k, ws)) (C.inst_deps I') /\
            carriedb (q, (k, ws)) = true /\ C.VSet.In y ws /\
            Wide.PackageSet.In (rdP q) (decodeSetW mixed S') /\
-           Wide.PackageSet.In (inr k, VW.Carried y) (decodeSetW mixed S') /\
-           c = ((inr k, VW.Carried y), rdP q)) \/
+           Wide.PackageSet.In (NW.Carried k, VW.Carried y)
+             (decodeSetW mixed S') /\
+           c = ((NW.Carried k, VW.Carried y), rdP q)) \/
         (exists a b m ws u, C.DependencyRel.In
            (grP g a b, (Name.Intermediate a b m, ws)) (C.inst_deps I') /\
            RecD a b m /\ C.VSet.In (Version.Orig u) ws /\
            Wide.PackageSet.In (origW a b) (decodeSetW mixed S') /\
            C.PackageSet.In (itmP a b m u) S' /\
-           c = ((inl m, VW.Orig u), origW a b))).
+           c = ((NW.Orig m, VW.Orig u), origW a b))).
       { intro c; unfold decodeParW; rewrite SOdq.mem_unionMap; split.
         - intros [[p [nm vs]] [He Hc]]; apply mem_mixed_deps in He.
           destruct He as [(q & k & ws & Hd & Hcar & -> & -> & ->) |
@@ -1736,7 +1741,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
             destruct Hc as [y [Hy [Hb ->]]]; cbn [fst snd] in Hy, Hb |- *.
             apply mem_carryVS in Hy; destruct Hy as [y' [Hy' ->]].
             unfold parentOK in Hb; cbn [fst snd] in Hb.
-            change (rdP q, (inr k, carryVS ws)) with
+            change (rdP q, (NW.Carried k, carryVS ws)) with
               (carryDep rdP (q, (k, ws))) in Hb.
             rewrite recSrc_carryDep in Hb; cbn [fst snd] in Hb.
             rewrite andb_true_iff, !Wide.PackageSet.mem_spec in Hb.
@@ -1754,18 +1759,18 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
               assumption.
         - intros [(q & k & ws & y & Hd & Hcar & Hy & Hq & Hk & ->) |
                   (a & b & m & ws & u & Hd & Hr & Hu & Ho & Hi & ->)].
-          + exists (rdP q, (inr k, carryVS ws)); split;
+          + exists (rdP q, (NW.Carried k, carryVS ws)); split;
               [apply mem_mixed_deps; left; exists q, k, ws; auto |].
             unfold parentsOf; apply SOvq.mem_filterMap_if.
             exists (VW.Carried y); cbn [fst snd]; split;
               [apply mem_carryVS; exists y; auto |].
             split; [| reflexivity].
             unfold parentOK; cbn [fst snd].
-            change (rdP q, (inr k, carryVS ws)) with
+            change (rdP q, (NW.Carried k, carryVS ws)) with
               (carryDep rdP (q, (k, ws))).
             rewrite recSrc_carryDep; cbn [fst snd].
             rewrite andb_true_iff, !Wide.PackageSet.mem_spec; auto.
-          + exists (origW a b, (inl m, recVS ws)); split;
+          + exists (origW a b, (NW.Orig m, recVS ws)); split;
               [apply mem_mixed_deps; right; exists a, b, m, ws; auto |].
             unfold parentsOf; apply SOvq.mem_filterMap_if.
             exists (VW.Orig u); cbn [fst snd]; split;
@@ -1778,7 +1783,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       assert (Htgt : forall q k ws y,
                 C.DependencyRel.In (q, (k, ws)) (C.inst_deps I') ->
                 carriedb (q, (k, ws)) = true -> C.PackageSet.In (k, y) S' ->
-                Wide.PackageSet.In (inr k, VW.Carried y) (decodeSetW mixed S')).
+                Wide.PackageSet.In (NW.Carried k, VW.Carried y)
+                  (decodeSetW mixed S')).
       { intros q k ws y Hd Hc Hy; unfold carriedb in Hc; cbn [fst] in Hc.
         apply andb_true_iff in Hc; destruct Hc as [Hn Hs].
         apply negb_true_iff in Hn, Hs.
@@ -2174,13 +2180,13 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         Wide.Source.DependencyRel.In (p, (nm, vs)) (Wide.inst_deps mixed) <->
         (exists a b m ws, C.DependencyRel.In
            (grP g a b, (Name.Intermediate a b m, ws)) (C.inst_deps I') /\
-           RecD a b m /\ p = origW a b /\ nm = inl m /\
+           RecD a b m /\ p = origW a b /\ nm = NW.Orig m /\
            vs = recVS ws) \/
         (exists q k ws, C.DependencyRel.In (q, (k, ws)) (C.inst_deps I') /\
            (forall a b m y, q = (Name.Intermediate a b m, y) ->
               ~ RecD a b m) /\
            (forall a b m, k = Name.Intermediate a b m -> ~ RecD a b m) /\
-           p = rdP q /\ nm = inr k /\ vs = carryVS ws).
+           p = rdP q /\ nm = NW.Carried k /\ vs = carryVS ws).
     Proof.
       intros Hf p nm vs; rewrite mem_mixed_deps; split.
       - intros [(q & k & ws & Hd & Hc & -> & -> & ->) | Hr];
@@ -2357,13 +2363,14 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         (exists a b m ws, C.DependencyRel.In
            (grP g a b, (Name.Intermediate a b m, ws)) (C.inst_deps I') /\
            RecD g I' (snd (recX g I')) a b m /\ p = origW a b /\
-           nm = inl m /\ vs = recVS ws) \/
+           nm = NW.Orig m /\ vs = recVS ws) \/
         (exists q k ws, C.DependencyRel.In (q, (k, ws)) (C.inst_deps I') /\
            (forall a b m y, q = (Name.Intermediate a b m, y) ->
               ~ RecD g I' (snd (recX g I')) a b m) /\
            (forall a b m, k = Name.Intermediate a b m ->
               ~ RecD g I' (snd (recX g I')) a b m) /\
-           p = rdP g (fst (recX g I')) q /\ nm = inr k /\ vs = carryVS ws).
+           p = rdP g (fst (recX g I')) q /\ nm = NW.Carried k /\
+           vs = carryVS ws).
     Proof.
       intros g I' p nm vs; rewrite lift_mixed.
       apply mem_fixed_deps, recX_fixed.
@@ -2376,7 +2383,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
           C.PackageSet.In (itmP a b o u) (C.inst_real I') /\
           RecD g I' (snd (recX g I')) a b o /\
           RecD g I' (snd (recX g I')) a b m /\ p = origW o u /\
-          nm = inl m /\ vs = recVS ws.
+          nm = NW.Orig m /\ vs = recVS ws.
     Proof. intros g I' p nm vs; rewrite lift_mixed; apply mem_mixed_peers. Qed.
 
     Lemma lift_root : forall g I',
@@ -2959,11 +2966,11 @@ Module Examples.
          fromCore (it 1 1 2 2); fromCore (gr 2 1); fromCore (gr 2 2)])
       (Wide.Source.DependencyRel.ofList
          [(embedPkgW (1, 1),
-           (inr (Name.Intermediate 1 1 2), carryVS (cvs [1; 2])));
+           (NW.Carried (Name.Intermediate 1 1 2), carryVS (cvs [1; 2])));
           (fromCore (it 1 1 2 1),
-           (inr (Name.Granular 2 1), carryVS (cvs [1])));
+           (NW.Carried (Name.Granular 2 1), carryVS (cvs [1])));
           (fromCore (it 1 1 2 2),
-           (inr (Name.Granular 9 9), carryVS (cvs [9])))])
+           (NW.Carried (Name.Granular 9 9), carryVS (cvs [9])))])
       Wide.PeerDependencyRel.empty (granW g) (embedPkgW (1, 1)).
   Example c_lift :
     Wide.PackageSet.equal (Wide.inst_real (lift g coreC))
@@ -2985,7 +2992,7 @@ Module Examples.
          [embedPkgW (1, 1); fromCore (Name.Orig 5, Version.Orig 3)]) &&
     Wide.Source.DependencyRel.equal (Wide.inst_deps (lift g coreO))
       (Wide.Source.DependencyRel.ofList
-         [(embedPkgW (1, 1), (inr (Name.Orig 5), carryVS (cvs [3])))]) &&
+         [(embedPkgW (1, 1), (NW.Carried (Name.Orig 5), carryVS (cvs [3])))]) &&
     Wide.PeerDependencyRel.is_empty (Wide.inst_peers (lift g coreO)) &&
     wpEq (Wide.inst_root (lift g coreO)) (embedPkgW (1, 1)) = true.
   Proof. reflexivity. Qed.

@@ -4,20 +4,21 @@ From PackageCalculus Require Signatures.
 Import ListNotations.
 
 (* The carrying variant, for Visibility.  W is Visibility over tagged
-   names: inl n is the name n of an instance of Visibility, and inr h is
-   the reduction's name h, kept as it is.  An instance of Visibility is
-   read in W under inl.  J recognises a core name by what its inl part
+   names: Orig n is the name n of an instance of Visibility, and Carried h
+   is the reduction's name h, kept as it is.  An instance of Visibility is
+   read in W under Orig.  J recognises a core name by what its Orig part
    has: an Occurrence at one of its origins of a name it mentions, and
    the Intermediate or Agreement of one of its dependencies.  The
-   reduction's encode and decode act on the inl part, and every core
-   package of a name J does not recognise is carried, under inr. *)
+   reduction's encode and decode act on the Orig part, and every core
+   package (h, v) of a name J does not recognise is carried, as
+   (Carried h, v). *)
 Module CarryVisibility (N V : UsualOrderedType).
   Module Vis := Visibility N V.
   Import Vis Vis.Reduction.
   Module C := Vis.Reduction.Reduced.
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus AsReduction.
-    Module TagOT := SumUOT N NameOT.
+    Module TagOT := TaggedUOT N NameOT.
     Module Wide := Visibility TagOT V.
     Module W := Wide.AsReduction.
 
@@ -28,10 +29,10 @@ Module CarryVisibility (N V : UsualOrderedType).
 
     (* Carried packages and core packages correspond one to one. *)
     Definition fromCore (q : C.Package.t) : Wide.Package.t :=
-      (inr (fst q), snd q).
+      (TagOT.Carried (fst q), snd q).
     Definition toCore (p : Wide.Package.t) : option C.Package.t :=
       match p with
-      | (inr h, v) => Some (h, v)
+      | (TagOT.Carried h, v) => Some (h, v)
       | _ => None
       end.
 
@@ -44,7 +45,7 @@ Module CarryVisibility (N V : UsualOrderedType).
     Qed.
 
     Definition embedPkg (p : Package.t) : Wide.Package.t :=
-      (inl (fst p), snd p).
+      (TagOT.Orig (fst p), snd p).
 
     Module SOv := SetOps V V VSet Wide.VSet.
     Module SOvb := SetOps V V Wide.VSet VSet.
@@ -67,10 +68,11 @@ Module CarryVisibility (N V : UsualOrderedType).
 
     Definition embDeps (D : Source.DependencyRel.t) :
         Wide.Source.DependencyRel.t :=
-      SOd.map (fun '(p, (m, vs)) => (embedPkg p, (inl m, embedVSW vs))) D.
+      SOd.map (fun '(p, (m, vs)) =>
+        (embedPkg p, (TagOT.Orig m, embedVSW vs))) D.
     Definition embPub (P : PublicDependencyRel.t) :
         Wide.PublicDependencyRel.t :=
-      SOu.map (fun '(p, m) => (embedPkg p, inl m)) P.
+      SOu.map (fun '(p, m) => (embedPkg p, TagOT.Orig m)) P.
 
     (* An instance of Visibility, read in W. *)
     Definition embedW (I : Inst) : Wide.Inst :=
@@ -85,16 +87,16 @@ Module CarryVisibility (N V : UsualOrderedType).
       end.
     Definition rootOf (J : Wide.Inst) : Package.t :=
       match Wide.inst_root J with
-      | (inl n, v) => (n, v)
-      | (inr h, _) => nameOrigin h
+      | (TagOT.Orig n, v) => (n, v)
+      | (TagOT.Carried h, _) => nameOrigin h
       end.
 
-    Definition isInl (y : TagOT.t) : bool :=
-      match y with inl _ => true | inr _ => false end.
+    Definition isOrig (y : TagOT.t) : bool :=
+      match y with TagOT.Orig _ => true | TagOT.Carried _ => false end.
 
     Definition unembedPkg (p : Wide.Package.t) : option Package.t :=
       match p with
-      | (inl n, v) => Some (n, v)
+      | (TagOT.Orig n, v) => Some (n, v)
       | _ => None
       end.
 
@@ -105,18 +107,18 @@ Module CarryVisibility (N V : UsualOrderedType).
       Wide.PublicDependencyRel PublicDependencyRel.
     Module SOwr := SetOps Wide.ParentElt ParentElt Wide.ParentRel ParentRel.
 
-    (* The part of J it recognises: its inl packages, and their
-       dependencies and publicity on inl names. *)
+    (* The part of J it recognises: its Orig packages, and their
+       dependencies and publicity on Orig names. *)
     Definition unembed (J : Wide.Inst) : Inst :=
       MkInst (SOwp.filterMap unembedPkg (Wide.inst_real J))
         (SOwd.filterMap (fun '(p, (y, ws)) =>
             match unembedPkg p, y with
-            | Some p0, inl m => Some (p0, (m, unembedVS ws))
+            | Some p0, TagOT.Orig m => Some (p0, (m, unembedVS ws))
             | _, _ => None
             end) (Wide.inst_deps J))
         (SOwu.filterMap (fun '(p, y) =>
             match unembedPkg p, y with
-            | Some p0, inl m => Some (p0, m)
+            | Some p0, TagOT.Orig m => Some (p0, m)
             | _, _ => None
             end) (Wide.inst_pub J))
         (rootOf J).
@@ -184,7 +186,7 @@ Module CarryVisibility (N V : UsualOrderedType).
           | None => None
           end) S.
 
-    (* The reduction's encode on the inl part, and the carried part. *)
+    (* The reduction's encode on the Orig part, and the carried part. *)
     Definition encodeSP (J : Wide.Inst) (S : Wide.PackageSet.t)
         (pi : Wide.ParentRel.t) : C.PackageSet.t :=
       C.PackageSet.union (coreResolution (unembed J) (origS S) (origPi pi))
@@ -215,13 +217,13 @@ Module CarryVisibility (N V : UsualOrderedType).
       Wide.Source.DependencyRel Wide.ParentRel.
     Module SOvw := SetOps V Wide.ParentElt Wide.VSet Wide.ParentRel.
 
-    (* A dependency that is not between inl names is carried, so the core
+    (* A dependency that is not between Orig names is carried, so the core
        has no Agreement package for it: its parent edges are read off the
        chosen packages. *)
     Definition carriedParents (J : Wide.Inst) (S : Wide.PackageSet.t) :
         Wide.ParentRel.t :=
       SOdw.unionMap (fun '(p, (y, ws)) =>
-          if (isInl (fst p) && isInl y) || negb (Wide.PackageSet.mem p S)
+          if (isOrig (fst p) && isOrig y) || negb (Wide.PackageSet.mem p S)
           then Wide.ParentRel.empty
           else SOvw.filterMap (fun u =>
                    if Wide.PackageSet.mem (y, u) S then Some ((y, u), p)
@@ -235,7 +237,7 @@ Module CarryVisibility (N V : UsualOrderedType).
         (SOcw.filterMap (fun q =>
             if recogName J (fst q) then None else Some (fromCore q)) S').
 
-    (* The reduction's decode on the image of the inl part, and each other
+    (* The reduction's decode on the image of the Orig part, and each other
        core package as itself. *)
     Definition decodeW (J : Wide.Inst) (S' : C.PackageSet.t) :
         Wide.PackageSet.t * Wide.ParentRel.t :=
@@ -300,8 +302,8 @@ Module CarryVisibility (N V : UsualOrderedType).
       - intro H; exists p; auto.
     Qed.
 
-    Lemma embS_inl : forall S p,
-        Wide.PackageSet.In p (embS S) -> isInl (fst p) = true.
+    Lemma embS_orig : forall S p,
+        Wide.PackageSet.In p (embS S) -> isOrig (fst p) = true.
     Proof.
       intros S p H; apply mem_embS' in H; destruct H as [p0 [_ ->]].
       reflexivity.
@@ -364,8 +366,9 @@ Module CarryVisibility (N V : UsualOrderedType).
 
     Lemma mem_unembed_deps : forall J p0 m vs,
         Source.DependencyRel.In (p0, (m, vs)) (inst_deps (unembed J)) <->
-        exists ws, Wide.Source.DependencyRel.In (embedPkg p0, (inl m, ws))
-          (Wide.inst_deps J) /\ vs = unembedVS ws.
+        exists ws,
+          Wide.Source.DependencyRel.In (embedPkg p0, (TagOT.Orig m, ws))
+            (Wide.inst_deps J) /\ vs = unembedVS ws.
     Proof.
       intros J p0 m vs; unfold unembed; cbn [inst_deps].
       rewrite SOwd.mem_filterMap; split.
@@ -374,14 +377,15 @@ Module CarryVisibility (N V : UsualOrderedType).
         destruct y as [m' | h]; [| discriminate Hf].
         injection Hf as -> -> <-; apply unembedPkg_some in Ep; subst p.
         exists ws; auto.
-      - intros [ws [Hd ->]]; exists (embedPkg p0, (inl m, ws)).
+      - intros [ws [Hd ->]]; exists (embedPkg p0, (TagOT.Orig m, ws)).
         split; [exact Hd |]; cbn beta iota.
         rewrite unembedPkg_embed; reflexivity.
     Qed.
 
     Lemma mem_unembed_pub : forall J p0 m,
         PublicDependencyRel.In (p0, m) (inst_pub (unembed J)) <->
-        Wide.PublicDependencyRel.In (embedPkg p0, inl m) (Wide.inst_pub J).
+        Wide.PublicDependencyRel.In (embedPkg p0, TagOT.Orig m)
+          (Wide.inst_pub J).
     Proof.
       intros J p0 m; unfold unembed; cbn [inst_pub].
       rewrite SOwu.mem_filterMap; split.
@@ -390,7 +394,7 @@ Module CarryVisibility (N V : UsualOrderedType).
         destruct y as [m' | h]; [| discriminate Hf].
         injection Hf as -> ->; apply unembedPkg_some in Ep; subst p.
         exact Hd.
-      - intro Hd; exists (embedPkg p0, inl m); split; [exact Hd |].
+      - intro Hd; exists (embedPkg p0, TagOT.Orig m); split; [exact Hd |].
         cbn beta iota; rewrite unembedPkg_embed; reflexivity.
     Qed.
 
@@ -426,8 +430,8 @@ Module CarryVisibility (N V : UsualOrderedType).
       - exact (rootOf_embedW (MkInst R D P r)).
     Qed.
 
-    Lemma carried_inl : forall J S pi,
-        (forall p, Wide.PackageSet.In p S -> isInl (fst p) = true) ->
+    Lemma carried_orig : forall J S pi,
+        (forall p, Wide.PackageSet.In p S -> isOrig (fst p) = true) ->
         carriedEnc J S pi = C.PackageSet.empty.
     Proof.
       intros J S pi H; apply C.PackageSet.ext; intro x; unfold carriedEnc.
@@ -443,7 +447,7 @@ Module CarryVisibility (N V : UsualOrderedType).
         encodeSP (embedW X) S pi = coreResolution X (origS S) (origPi pi).
     Proof.
       intros X S pi Hs; unfold encodeSP.
-      rewrite (carried_inl _ _ _ (fun p Hp => embS_inl _ _ (Hs _ Hp))),
+      rewrite (carried_orig _ _ _ (fun p Hp => embS_orig _ _ (Hs _ Hp))),
         unembed_embedW.
       apply C.PackageSet.ext; intro x; rewrite C.PackageSet.union_spec.
       split; [intros [H | H]; [exact H | destruct (C.PackageSet.empty_spec H)]
@@ -454,7 +458,7 @@ Module CarryVisibility (N V : UsualOrderedType).
         encodeSP (embedW I) (embS S) (embPi pi) = coreResolution I S pi.
     Proof.
       intros I S pi; unfold encodeSP.
-      rewrite (carried_inl _ _ _ (embS_inl S)), unembed_embedW, origS_embS,
+      rewrite (carried_orig _ _ _ (embS_orig S)), unembed_embedW, origS_embS,
         origPi_embPi.
       apply C.PackageSet.ext; intro x; rewrite C.PackageSet.union_spec.
       split; [intros [H | H]; [exact H | destruct (C.PackageSet.empty_spec H)]
@@ -841,7 +845,7 @@ Module CarryVisibility (N V : UsualOrderedType).
       cbn [embedW Wide.inst_deps] in Hd; unfold embDeps in Hd.
       apply SOd.mem_map in Hd.
       destruct Hd as [[p1 [m1 vs1]] [_ E]]; cbn beta iota in E.
-      injection E as -> -> ->; cbn [embedPkg fst isInl andb orb] in He.
+      injection E as -> -> ->; cbn [embedPkg fst isOrig andb orb] in He.
       destruct (Wide.ParentRel.empty_spec He).
     Qed.
 
@@ -1008,7 +1012,7 @@ Module CarryVisibility (N V : UsualOrderedType).
       - intros p0 Hp n v v' H1 H2; apply mem_origS in Hp.
         apply (inSub_embed J pi p0 (n, v)) in H1.
         apply (inSub_embed J pi p0 (n, v')) in H2.
-        exact (Hvv _ Hp (inl n) v v' H1 H2).
+        exact (Hvv _ Hp (TagOT.Orig n) v v' H1 H2).
     Qed.
 
     Lemma inSub_unembed : forall X pi0 p0 y,
@@ -1134,7 +1138,7 @@ Module CarryVisibility (N V : UsualOrderedType).
     (* The lift.  When the reduction of lift_0 is the core instance,
        set by set, it is lift_0.  Otherwise W is the core instance as
        it stands, rooted at its own root: every package and edge is carried
-       and public, nothing is inl, so J recognises nothing. *)
+       and public, nothing is Orig, so J recognises nothing. *)
 
     Definition imageb (x : Package.t) (I' : C.Inst) : bool :=
       C.PackageSet.equal (reduceReal (Lifting.lift x I')) (C.inst_real I') &&
@@ -1149,9 +1153,11 @@ Module CarryVisibility (N V : UsualOrderedType).
 
     Definition carryCore (I' : C.Inst) : Wide.Inst :=
       Wide.MkInst (SOcw.map fromCore (C.inst_real I'))
-        (SOcwd.map (fun '(p, (y, ws)) => (fromCore p, (inr y, toWVS ws)))
+        (SOcwd.map
+           (fun '(p, (y, ws)) => (fromCore p, (TagOT.Carried y, toWVS ws)))
            (C.inst_deps I'))
-        (SOcwu.map (fun '(p, (y, _)) => (fromCore p, inr y)) (C.inst_deps I'))
+        (SOcwu.map (fun '(p, (y, _)) => (fromCore p, TagOT.Carried y))
+           (C.inst_deps I'))
         (fromCore (C.inst_root I')).
 
     Definition liftImage (x : Package.t) (I' : C.Inst) : Wide.Inst :=
@@ -1220,7 +1226,7 @@ Module CarryVisibility (N V : UsualOrderedType).
           (Wide.inst_deps (carryCore I')) <->
         exists q y0 ws0,
           C.DependencyRel.In (q, (y0, ws0)) (C.inst_deps I') /\
-          p = fromCore q /\ y = inr y0 /\ ws = toWVS ws0.
+          p = fromCore q /\ y = TagOT.Carried y0 /\ ws = toWVS ws0.
     Proof.
       intros I' p y ws; cbn [carryCore Wide.inst_deps]; rewrite SOcwd.mem_map.
       split.
@@ -1234,7 +1240,7 @@ Module CarryVisibility (N V : UsualOrderedType).
         Wide.PublicDependencyRel.In (p, y) (Wide.inst_pub (carryCore I')) <->
         exists q y0 ws0,
           C.DependencyRel.In (q, (y0, ws0)) (C.inst_deps I') /\
-          p = fromCore q /\ y = inr y0.
+          p = fromCore q /\ y = TagOT.Carried y0.
     Proof.
       intros I' p y; cbn [carryCore Wide.inst_pub]; rewrite SOcwu.mem_map.
       split.
@@ -1299,14 +1305,14 @@ Module CarryVisibility (N V : UsualOrderedType).
         Wide.ParentRel.In (c, p) (carriedParents J S) <->
         exists ws,
           Wide.Source.DependencyRel.In (p, (fst c, ws)) (Wide.inst_deps J) /\
-          isInl (fst p) && isInl (fst c) = false /\
+          isOrig (fst p) && isOrig (fst c) = false /\
           Wide.PackageSet.In p S /\ Wide.VSet.In (snd c) ws /\
           Wide.PackageSet.In c S.
     Proof.
       intros J S [y u] p; unfold carriedParents; rewrite SOdw.mem_unionMap.
       cbn [fst snd]; split.
       - intros [[p' [y' ws]] [Hd He]]; cbn beta iota in He.
-        destruct (isInl (fst p') && isInl y') eqn:E1;
+        destruct (isOrig (fst p') && isOrig y') eqn:E1;
           [destruct (Wide.ParentRel.empty_spec He) |].
         destruct (Wide.PackageSet.mem p' S) eqn:E2;
           [| destruct (Wide.ParentRel.empty_spec He)].
@@ -1371,16 +1377,17 @@ Module CarryVisibility (N V : UsualOrderedType).
       - apply Henc; split; [exact Hroot | apply Wide.Self].
       - intros q Hq y ws Hd; apply Henc in Hq; destruct Hq as [HqS Hv].
         assert (Hd' : Wide.Source.DependencyRel.In
-                        (fromCore q, (inr y, toWVS ws))
+                        (fromCore q, (TagOT.Carried y, toWVS ws))
                         (Wide.inst_deps (carryCore I')))
           by (apply mem_cc_deps; exists q, y, ws; auto).
         destruct (Hpc _ HqS _ _ Hd') as [u [Hu [HuS Hpi]]].
         exists u; split; [apply mem_toWVS; exact Hu |].
         apply Henc; split; [exact HuS |].
-        apply (Wide.PublicPropagation _ _ _ (fromCore q) (inr y) u Hv Hpi).
+        apply (Wide.PublicPropagation _ _ _ (fromCore q) (TagOT.Carried y) u
+                 Hv Hpi).
         apply mem_cc_pub; exists q, y, ws; auto.
       - intros n v v' H1 H2; apply Henc in H1, H2.
-        exact (Hvv _ Hroot (inr n) v v' (proj2 H1) (proj2 H2)).
+        exact (Hvv _ Hroot (TagOT.Carried n) v v' (proj2 H1) (proj2 H2)).
     Qed.
 
     Section CarryComplete.
@@ -1458,7 +1465,7 @@ Module CarryVisibility (N V : UsualOrderedType).
           destruct Hd as (q0 & y0 & ws0 & Hd & E & -> & ->).
           rewrite Ep in E; apply fromCore_inj in E; subst q0.
           destruct (C.res_dep_closure _ _ Hres _ Hq _ _ Hd) as [u [Hu HuS]].
-          assert (HuD : Wide.PackageSet.In (inr y0, u)
+          assert (HuD : Wide.PackageSet.In (TagOT.Carried y0, u)
                           (decodeS (carryCore I') S'))
             by (apply mem_decodeS_cc; exists (y0, u); auto).
           exists u; split; [apply mem_toWVS; exact Hu |].
@@ -1745,9 +1752,9 @@ Module Examples.
          [occ 0 r0 0; occ 1 r0 0; itm 0 0 1 r0 0; agr 0 0 1 0; (xN, 0)])) &&
     Wide.PublicDependencyRel.equal (Wide.inst_pub (Lift.lift tt kCore))
       (Wide.PublicDependencyRel.ofList
-         [(fromCore (occ 0 r0 0), inr (Name.Intermediate 0 0 1 r0));
-          (fromCore (itm 0 0 1 r0 0), inr (Name.Occurrence 1 r0));
-          (fromCore (itm 0 0 1 r0 0), inr (Name.Agreement 0 0 1))]) &&
+         [(fromCore (occ 0 r0 0), TagOT.Carried (Name.Intermediate 0 0 1 r0));
+          (fromCore (itm 0 0 1 r0 0), TagOT.Carried (Name.Occurrence 1 r0));
+          (fromCore (itm 0 0 1 r0 0), TagOT.Carried (Name.Agreement 0 0 1))]) &&
     wpeqb (Wide.inst_root (Lift.lift tt kCore)) (fromCore (occ 0 r0 0))
     = true.
   Proof. vm_compute; reflexivity. Qed.

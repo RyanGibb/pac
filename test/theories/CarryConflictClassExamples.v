@@ -52,7 +52,8 @@ Module CCExamples.
      name 1}; choosing (2,20) as well is excluded on both sides. *)
   Example ccA_lift_explicit : sameW liftA
     (mkW [wo 1 10; wo 1 11; wo 2 20] []
-       [(wo 1 10, inl 0); (wo 1 11, inl 0); (wo 2 20, inl 0)] (wo 1 10))
+       [(wo 1 10, NW.Orig 0); (wo 1 11, NW.Orig 0); (wo 2 20, NW.Orig 0)]
+       (wo 1 10))
     = true.
   Proof. reflexivity. Qed.
   Example ccA_w : wOK liftA [wo 1 10] = true.
@@ -80,13 +81,13 @@ Module CCExamples.
   Proof. reflexivity. Qed.
 
   (* (c) The root needs class 0 with no version.  The edge is not at
-     {Name 1}, so class 0 is carried: the root needs (inr 0) at no
+     {Name 1}, so class 0 is carried: the root needs (Carried 0) at no
      version.  Neither side has a resolution. *)
   Definition ccC := mkCore [o 1 10; kp 0 1]
     [(o 1 10, (Name.Class 0, C.VSet.empty))] (o 1 10).
   Definition liftC := Lift.lift tt ccC.
   Example ccC_lift : sameW liftC
-    (mkW [wo 1 10; wk 0 1] [(wo 1 10, (inr 0, Wide.VSet.empty))] []
+    (mkW [wo 1 10; wk 0 1] [(wo 1 10, (NW.Carried 0, Wide.VSet.empty))] []
        (wo 1 10)) = true.
   Proof. reflexivity. Qed.
   Example ccC_core_root : coreOK ccC [o 1 10] = false.
@@ -126,7 +127,8 @@ Module CCExamples.
   Definition liftH := Lift.lift tt ccH.
   Example ccH_lift : sameW liftH
     (mkW [wo 1 1; wk 0 2; wo 2 1]
-       [(wo 1 1, (inr 0, wvs [inr 2])); (wk 0 2, (inl 2, wvs [inl 1]))]
+       [(wo 1 1, (NW.Carried 0, wvs [VW.Carried 2]));
+        (wk 0 2, (NW.Orig 2, wvs [VW.Orig 1]))]
        [] (wo 1 1)) = true.
   Proof. reflexivity. Qed.
   Example ccH_core : coreOK ccH [o 1 1; kp 0 2; o 2 1] = true.
@@ -161,10 +163,12 @@ Module CCExamples.
   Definition p3 := mkCore [o 1 1; o 2 1; o 3 1; kp 0 2; kp 0 3]
     (pEdges 2) (o 1 1).
   Definition wpEdges (dead : nat) :=
-    [(wo 1 1, (inr 0, wvs [inr 2; inr 3]));
-     (wo 2 1, (inr 0, wvs [inr 2])); (wo 3 1, (inr 0, wvs [inr 3]));
-     (wk 0 2, (inl 2, wvs [inl 1])); (wk 0 3, (inl 3, wvs [inl 1]));
-     (wo dead 1, (inl 4, wvs [inl 1]))].
+    [(wo 1 1, (NW.Carried 0, wvs [VW.Carried 2; VW.Carried 3]));
+     (wo 2 1, (NW.Carried 0, wvs [VW.Carried 2]));
+     (wo 3 1, (NW.Carried 0, wvs [VW.Carried 3]));
+     (wk 0 2, (NW.Orig 2, wvs [VW.Orig 1]));
+     (wk 0 3, (NW.Orig 3, wvs [VW.Orig 1]));
+     (wo dead 1, (NW.Orig 4, wvs [VW.Orig 1]))].
   Definition liftP2 := Lift.lift tt p2.
   Definition liftP3 := Lift.lift tt p3.
   Example p2_lift : sameW liftP2
@@ -212,8 +216,9 @@ Module CCExamples.
   Definition liftM := Lift.lift tt ccM.
   Example ccM_lift : sameW liftM
     (mkW [wo 1 10; wo 2 20; wk 1 2; wo 3 30]
-       [(wo 1 10, (inr 1, wvs [inr 2])); (wk 1 2, (inl 3, wvs [inl 30]))]
-       [(wo 1 10, inl 0); (wo 2 20, inl 0)] (wo 1 10)) = true.
+       [(wo 1 10, (NW.Carried 1, wvs [VW.Carried 2]));
+        (wk 1 2, (NW.Orig 3, wvs [VW.Orig 30]))]
+       [(wo 1 10, NW.Orig 0); (wo 2 20, NW.Orig 0)] (wo 1 10)) = true.
   Proof. reflexivity. Qed.
   Example ccM_core : coreOK ccM [o 1 10; kp 0 1; kp 1 2; o 3 30] = true.
   Proof. reflexivity. Qed.

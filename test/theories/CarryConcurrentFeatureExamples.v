@@ -26,9 +26,9 @@ Module CFExamples.
   Definition cvs (l : list nat) : C.VSet.t := C.VSet.ofList l.
   Definition vs (l : list nat) : CF.VSet.t := CF.VSet.ofList l.
   Definition fs (l : list bool) : Ft.FSet.t := Ft.FSet.ofList l.
-  Definition wo (n v : nat) : W.Package.t := (inl n, S.VW.Orig v).
+  Definition wo (n v : nat) : W.Package.t := (S.NW.Orig n, S.VW.Orig v).
   Definition wc (q : C.Package.t) : W.Package.t :=
-    (inr (fst q), S.VW.Carried (snd q)).
+    (S.NW.Carried (fst q), S.VW.Carried (snd q)).
 
   Definition nameEq (n m : R.Name.t) : bool :=
     match R.Name.compare n m with Eq => true | _ => false end.
@@ -266,13 +266,13 @@ Module CFExamples.
   Example m_lift : WF.ParameterisedDependencyRel.equal
     (W.inst_depsF (lift0 cm))
     (WF.ParameterisedDependencyRel.ofList
-       [(wc (o 1 1), (inl 2, (wvs [1; 2], WF.FSet.empty)));
-        (wc (o 1 1), (inl 2, (wvs [1], WF.FSet.ofList [true])))]) = true.
+       [(wc (o 1 1), (S.NW.Orig 2, (wvs [1; 2], WF.FSet.empty)));
+        (wc (o 1 1), (S.NW.Orig 2, (wvs [1], WF.FSet.ofList [true])))]) = true.
   Proof. vm_compute; reflexivity. Qed.
   Example m_merged : WF.ParameterisedDependencyRel.equal
     (W.inst_depsF (W.Merge.merge (lift0 cm)))
     (WF.ParameterisedDependencyRel.ofList
-       [(wc (o 1 1), (inl 2, (wvs [1], WF.FSet.ofList [true])))]) = true.
+       [(wc (o 1 1), (S.NW.Orig 2, (wvs [1], WF.FSet.ofList [true])))]) = true.
   Proof. vm_compute; reflexivity. Qed.
   Example m_agree : agree (W.Merge.merge (lift0 cm)) cm
     [o 1 1; o 2 1; fp 2 true 1]
@@ -292,7 +292,7 @@ Module CFExamples.
   Example o_lift : sameW (lift0 co)
     (W.MkInst (W.PackageSet.ofList [wo 1 1; wc q7]) WF.SupportRel.empty
        (WF.ParameterisedDependencyRel.ofList
-          [(wo 1 1, (inr (R.Name.Orig 7),
+          [(wo 1 1, (S.NW.Carried (R.Name.Orig 7),
                      (W.VSet.ofList [S.VW.Carried 3], WF.FSet.empty)))])
        WF.AdditionalDependencyRel.empty (S.granW g0) (wo 1 1)) = true.
   Proof. vm_compute; reflexivity. Qed.

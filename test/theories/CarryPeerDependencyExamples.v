@@ -253,7 +253,7 @@ Module PDExamples.
     let J := S.embedW pdA in
     W.MkInst (W.PackageSet.add (S.fromCore (gr 9 9)) (W.inst_real J))
       (W.Source.DependencyRel.add
-         (e (1, 1), (inr (R.Name.Granular 9 9), SC.carryVS (cvs [9])))
+         (e (1, 1), (S.NW.Carried (R.Name.Granular 9 9), SC.carryVS (cvs [9])))
          (W.inst_deps J))
       (W.inst_peers J) (S.granW g) (W.inst_root J).
   Example F_lift : sameW (lift coreF) liftF = true.
@@ -307,15 +307,15 @@ Module PDExamples.
   Example M_lift :
     W.PeerDependencyRel.equal (W.inst_peers (lift coreM))
       (W.PeerDependencyRel.ofList
-         [(e (2, 1), (inl 3, SC.recVS (cvs [1])));
-          (e (2, 3), (inl 3, SC.recVS (cvs [1])));
-          (e (2, 3), (inl 3, SC.recVS (cvs [1; 2])))]) = true.
+         [(e (2, 1), (S.NW.Orig 3, SC.recVS (cvs [1])));
+          (e (2, 3), (S.NW.Orig 3, SC.recVS (cvs [1])));
+          (e (2, 3), (S.NW.Orig 3, SC.recVS (cvs [1; 2])))]) = true.
   Proof. vm_compute; reflexivity. Qed.
   Example M_merged :
     W.PeerDependencyRel.equal (W.inst_peers (W.Merge.merge (lift coreM)))
       (W.PeerDependencyRel.ofList
-         [(e (2, 1), (inl 3, SC.recVS (cvs [1])));
-          (e (2, 3), (inl 3, SC.recVS (cvs [1])))]) = true.
+         [(e (2, 1), (S.NW.Orig 3, SC.recVS (cvs [1])));
+          (e (2, 3), (S.NW.Orig 3, SC.recVS (cvs [1])))]) = true.
   Proof. vm_compute; reflexivity. Qed.
   Definition resM := [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 1; gr 3 1].
   Example M_core : coreOK coreM resM = true.

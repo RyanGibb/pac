@@ -4,16 +4,17 @@ From PackageCalculus Require Signatures.
 Import ListNotations.
 
 (* Conflict Class's carrying lift.  W is Conflict Class over the wider
-   names N + N and V + N, which name every core package: inl for an
-   original name or version, inr for a class name or a Name version. *)
+   names Orig N + Carried N and versions Orig V + Carried N, which name
+   every core package: Orig for an original name or version, Carried for
+   a class name or a Name version. *)
 Module CarryConflictClass (N V : UsualOrderedType).
   Module CC := ConflictClass N V.
   Module C := CC.Reduction.Reduced.
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus CC.AsReduction.
     Import CC.Reduction.
-    Module NW := SumUOT N N.
-    Module VW := SumUOT V N.
+    Module NW := TaggedUOT N N.
+    Module VW := TaggedUOT V N.
     Module Wide := ConflictClass NW VW.
     Module W := Wide.AsReduction.
 
@@ -22,35 +23,41 @@ Module CarryConflictClass (N V : UsualOrderedType).
     Definition carryInput (_ : CC.Inst) : CarryInput := tt.
 
     Definition toName (a : NW.t) : Name.t :=
-      match a with inl n => Name.Orig n | inr k => Name.Class k end.
+      match a with NW.Orig n => Name.Orig n | NW.Carried k => Name.Class k end.
     Definition toVer (b : VW.t) : Version.t :=
-      match b with inl v => Version.Orig v | inr n => Version.Name n end.
+      match b with
+      | VW.Orig v => Version.Orig v
+      | VW.Carried n => Version.Name n
+      end.
     Definition fromName (m : Name.t) : NW.t :=
-      match m with Name.Orig n => inl n | Name.Class k => inr k end.
+      match m with Name.Orig n => NW.Orig n | Name.Class k => NW.Carried k end.
     Definition fromVer (w : Version.t) : VW.t :=
-      match w with Version.Orig v => inl v | Version.Name n => inr n end.
+      match w with
+      | Version.Orig v => VW.Orig v
+      | Version.Name n => VW.Carried n
+      end.
 
     Definition toCore (p : Wide.Package.t) : C.Package.t :=
       match p with
-      | (inl n, inl v) => (Name.Orig n, Version.Orig v)
-      | (inl n, inr m) => (Name.Orig n, Version.Name m)
-      | (inr k, inl v) => (Name.Class k, Version.Orig v)
-      | (inr k, inr m) => (Name.Class k, Version.Name m)
+      | (NW.Orig n, VW.Orig v) => (Name.Orig n, Version.Orig v)
+      | (NW.Orig n, VW.Carried m) => (Name.Orig n, Version.Name m)
+      | (NW.Carried k, VW.Orig v) => (Name.Class k, Version.Orig v)
+      | (NW.Carried k, VW.Carried m) => (Name.Class k, Version.Name m)
       end.
 
     Definition fromCore (q : C.Package.t) : Wide.Package.t :=
       match q with
-      | (Name.Orig n, Version.Orig v) => (inl n, inl v)
-      | (Name.Orig n, Version.Name m) => (inl n, inr m)
-      | (Name.Class k, Version.Orig v) => (inr k, inl v)
-      | (Name.Class k, Version.Name m) => (inr k, inr m)
+      | (Name.Orig n, Version.Orig v) => (NW.Orig n, VW.Orig v)
+      | (Name.Orig n, Version.Name m) => (NW.Orig n, VW.Carried m)
+      | (Name.Class k, Version.Orig v) => (NW.Carried k, VW.Orig v)
+      | (Name.Class k, Version.Name m) => (NW.Carried k, VW.Carried m)
       end.
 
     Module SOvw := SetOps VersionOT VW C.VSet Wide.VSet.
     Definition fromVS (ws : C.VSet.t) : Wide.VSet.t := SOvw.map fromVer ws.
 
     Definition embedPkgW (p : CC.Package.t) : Wide.Package.t :=
-      (inl (fst p), inl (snd p)).
+      (NW.Orig (fst p), VW.Orig (snd p)).
 
     Module SOp := SetOps CC.Package Wide.Package CC.PackageSet
       Wide.PackageSet.
@@ -63,18 +70,18 @@ Module CarryConflictClass (N V : UsualOrderedType).
     Definition embedW (I : CC.Inst) : W.Inst :=
       Wide.MkInst (SOp.map embedPkgW (CC.inst_real I))
         (SOd.map (fun '(p, (n, vs)) =>
-                    (embedPkgW p, (inl n, SOv.map inl vs)))
+                    (embedPkgW p, (NW.Orig n, SOv.map VW.Orig vs)))
            (CC.inst_deps I))
-        (SOc.map (fun '(p, k) => (embedPkgW p, inl k)) (CC.inst_cls I))
+        (SOc.map (fun '(p, k) => (embedPkgW p, NW.Orig k)) (CC.inst_cls I))
         (embedPkgW (CC.inst_root I)).
 
     (* A class the lift recognises: one its instance has a member of. *)
     Definition recognised (J : Wide.Inst) (k : N.t) : bool :=
       existsb (fun '((_, c)) =>
                  match c with
-                 | inl k' =>
+                 | NW.Orig k' =>
                      match N.compare k k' with Eq => true | _ => false end
-                 | inr _ => false
+                 | NW.Carried _ => false
                  end)
         (Wide.ConflictClassRel.elements (Wide.inst_cls J)).
 
@@ -84,13 +91,13 @@ Module CarryConflictClass (N V : UsualOrderedType).
       Wide.ConflictClassRel C.PackageSet.
 
     (* The reduction's encode on recognised classes: a chosen member (n, v)
-       of class inl k brings (Class k, Name n).  Carried packages map to
+       of class Orig k brings (Class k, Name n).  Carried packages map to
        themselves. *)
     Definition encodeW (J : W.Inst) (S : W.Resolution) : C.PackageSet.t :=
       C.PackageSet.union (SOe.map toCore S)
         (SOk.filterMap (fun '((p, c)) =>
             match p, c with
-            | (inl n, inl _), inl k =>
+            | (NW.Orig n, VW.Orig _), NW.Orig k =>
                 if Wide.PackageSet.mem p S
                 then Some (Name.Class k, Version.Name n) else None
             | _, _ => None
@@ -146,8 +153,9 @@ Module CarryConflictClass (N V : UsualOrderedType).
         C.PackageSet.In q (encodeW J T) <->
         (exists p, Wide.PackageSet.In p T /\ q = toCore p) \/
         (exists n v k,
-           Wide.ConflictClassRel.In ((inl n, inl v), inl k) (Wide.inst_cls J) /\
-           Wide.PackageSet.In (inl n, inl v) T /\
+           Wide.ConflictClassRel.In ((NW.Orig n, VW.Orig v), NW.Orig k)
+             (Wide.inst_cls J) /\
+           Wide.PackageSet.In (NW.Orig n, VW.Orig v) T /\
            q = (Name.Class k, Version.Name n)).
     Proof.
       intros J T q; unfold encodeW.
@@ -159,14 +167,15 @@ Module CarryConflictClass (N V : UsualOrderedType).
         exists n, v, k; split; [exact Hc |].
         split; [apply Wide.PackageSet.mem_spec; exact Hm | reflexivity].
       - destruct H as [n [v [k [Hc [Hp ->]]]]].
-        exists ((inl n, inl v), inl k); split; [exact Hc |]; cbn beta iota.
+        exists ((NW.Orig n, VW.Orig v), NW.Orig k); split; [exact Hc |];
+          cbn beta iota.
         rewrite (proj2 (Wide.PackageSet.mem_spec _ _) Hp); reflexivity.
     Qed.
 
     Lemma mem_keepBy : forall g U p,
         Wide.PackageSet.In p (SOd'.filterMap (keepBy g) U) <->
         C.PackageSet.In (toCore p) U /\
-        (forall k n, p = (inr k, inr n) -> g k = false).
+        (forall k n, p = (NW.Carried k, VW.Carried n) -> g k = false).
     Proof.
       intros g U p; rewrite SOd'.mem_filterMap; split.
       - intros [[[n | k] [v | m]] [Hq Hf]]; cbn [keepBy fromCore] in Hf.
@@ -181,7 +190,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
 
     Lemma recognised_spec : forall J k,
         recognised J k = true <->
-        exists p, Wide.ConflictClassRel.In (p, inl k) (Wide.inst_cls J).
+        exists p, Wide.ConflictClassRel.In (p, NW.Orig k) (Wide.inst_cls J).
     Proof.
       intros J k; unfold recognised; rewrite existsb_exists; split.
       - intros [[p [k' | k']] [Hin Hf]]; cbn beta iota in Hf;
@@ -189,14 +198,14 @@ Module CarryConflictClass (N V : UsualOrderedType).
         destruct (N.compare k k') eqn:E; try discriminate Hf.
         apply NFacts.compare_eq_iff in E; subst k'.
         exists p; apply SOk.elements_in; exact Hin.
-      - intros [p Hp]; exists (p, inl k); split;
+      - intros [p Hp]; exists (p, NW.Orig k); split;
           [apply SOk.elements_in; exact Hp |].
         cbn beta iota; rewrite (proj2 (NFacts.compare_eq_iff k k) eq_refl).
         reflexivity.
     Qed.
 
     Lemma mem_embedCls : forall I n v k,
-        Wide.ConflictClassRel.In ((inl n, inl v), inl k)
+        Wide.ConflictClassRel.In ((NW.Orig n, VW.Orig v), NW.Orig k)
           (Wide.inst_cls (embedW I))
         <-> CC.ConflictClassRel.In ((n, v), k) (CC.inst_cls I).
     Proof.
@@ -209,7 +218,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
     Qed.
 
     Lemma mem_embedSetW : forall (T : CC.PackageSet.t) n v,
-        Wide.PackageSet.In (inl n, inl v) (SOp.map embedPkgW T) <->
+        Wide.PackageSet.In (NW.Orig n, VW.Orig v) (SOp.map embedPkgW T) <->
         CC.PackageSet.In (n, v) T.
     Proof.
       intros T n v; rewrite SOp.mem_map; split.
@@ -255,7 +264,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
         + exfalso; rewrite <- (fromCore_toCore p), E in Hr.
           specialize (Hr k n eq_refl).
           assert (Ht : recognised (embedW I) k = true)
-            by (apply recognised_spec; exists (inl n, inl v);
+            by (apply recognised_spec; exists (NW.Orig n, VW.Orig v);
                 apply mem_embedCls; exact Hc).
           congruence.
       - intros [q [Hq ->]]; apply mem_conflictClassResolution in Hq.
@@ -263,7 +272,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
         intros k n E; destruct q; discriminate E.
     Qed.
 
-    Lemma fromVS_embedVS : forall vs, fromVS (embedVS vs) = SOv.map inl vs.
+    Lemma fromVS_embedVS : forall vs, fromVS (embedVS vs) = SOv.map VW.Orig vs.
     Proof.
       intro vs; apply Wide.VSet.ext; intro w'.
       rewrite mem_fromVS, SOv.mem_map; split.
@@ -348,7 +357,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
         option Wide.ConflictClassElt.t :=
       match e with
       | ((Name.Orig n, Version.Orig v), (Name.Class k, _)) =>
-          if recog I' k then Some ((inl n, inl v), inl k) else None
+          if recog I' k then Some ((NW.Orig n, VW.Orig v), NW.Orig k) else None
       | _ => None
       end.
 
@@ -449,7 +458,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
     Lemma mem_liftReal : forall x I' p,
         Wide.PackageSet.In p (Wide.inst_real (lift x I')) <->
         C.PackageSet.In (toCore p) (C.inst_real I') /\
-        (forall k n, p = (inr k, inr n) -> recog I' k = false).
+        (forall k n, p = (NW.Carried k, VW.Carried n) -> recog I' k = false).
     Proof. intros; unfold lift; cbn [Wide.inst_real]; apply mem_keepBy. Qed.
 
     Lemma mem_liftDeps : forall x I' p m' ws',
@@ -472,7 +481,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
 
     Lemma mem_liftCls : forall x I' p c,
         Wide.ConflictClassRel.In (p, c) (Wide.inst_cls (lift x I')) <->
-        exists n v k ws, p = (inl n, inl v) /\ c = inl k /\
+        exists n v k ws, p = (NW.Orig n, VW.Orig v) /\ c = NW.Orig k /\
           C.DependencyRel.In ((Name.Orig n, Version.Orig v), (Name.Class k, ws))
             (C.inst_deps I') /\ recog I' k = true.
     Proof.
@@ -494,7 +503,8 @@ Module CarryConflictClass (N V : UsualOrderedType).
       - apply recognised_spec; pose proof Hk as HP; apply recog_spec in HP.
         destruct HP as [[q [ws He]] [Hshape _]].
         destruct (Hshape _ _ He) as [n [v [-> _]]].
-        exists (inl n, inl v); apply mem_liftCls; exists n, v, k, ws; auto.
+        exists (NW.Orig n, VW.Orig v); apply mem_liftCls;
+          exists n, v, k, ws; auto.
       - destruct (recognised (lift x I') k) eqn:Hr; [| reflexivity].
         apply recognised_spec in Hr; destruct Hr as [p Hp].
         apply mem_liftCls in Hp.
@@ -505,7 +515,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
     Lemma mem_decodeW_lift : forall x I' U p,
         Wide.PackageSet.In p (decodeW (lift x I') U) <->
         C.PackageSet.In (toCore p) U /\
-        (forall k n, p = (inr k, inr n) -> recog I' k = false).
+        (forall k n, p = (NW.Carried k, VW.Carried n) -> recog I' k = false).
     Proof.
       intros x I' U p; unfold decodeW; rewrite mem_keepBy.
       setoid_rewrite recognised_lift; reflexivity.
@@ -518,7 +528,8 @@ Module CarryConflictClass (N V : UsualOrderedType).
         in Hsub, Hroot, Hdep.
       assert (HR : forall p, Wide.PackageSet.In p T ->
                 C.PackageSet.In (toCore p) (C.inst_real I') /\
-                (forall k n, p = (inr k, inr n) -> recog I' k = false))
+                (forall k n, p = (NW.Carried k, VW.Carried n) ->
+                   recog I' k = false))
         by (intros p Hp; apply (proj1 (mem_liftReal x I' p)), Hsub, Hp).
       constructor.
       - intros q Hq; apply mem_encodeW in Hq.
@@ -540,7 +551,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
             destruct (Hshape _ _ He) as [n [v [Eq [Hws _]]]].
             exists (Version.Name n); split; [apply Hws; reflexivity |].
             apply mem_encodeW; right; exists n, v, k.
-            assert (Ep : p = (inl n, inl v))
+            assert (Ep : p = (NW.Orig n, VW.Orig v))
               by (rewrite <- (fromCore_toCore p), Eq; reflexivity).
             split; [| split; [rewrite <- Ep; exact Hp | reflexivity]].
             apply mem_liftCls; exists n, v, k, ws; rewrite <- Eq; auto.
@@ -558,8 +569,8 @@ Module CarryConflictClass (N V : UsualOrderedType).
           destruct Hc as [n' [v' [k' [ws' [_ [Ec [_ Hk]]]]]]].
           injection Ec as <-; apply recog_spec in Hk.
           destruct Hk as [_ [_ [Hout _]]]; exact (Hout (Version.Name n) _ He).
-      - assert (Hcls : forall n v k w, Wide.PackageSet.In (inr k, w) T ->
-                  Wide.ConflictClassRel.In ((inl n, inl v), inl k)
+      - assert (Hcls : forall n v k w, Wide.PackageSet.In (NW.Carried k, w) T ->
+                  Wide.ConflictClassRel.In ((NW.Orig n, VW.Orig v), NW.Orig k)
                     (Wide.inst_cls (lift x I')) -> False).
         { intros n v k w Hp Hc; apply mem_liftCls in Hc.
           destruct Hc as [n' [v' [k' [ws [_ [Ec [_ Hk]]]]]]].
@@ -586,7 +597,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
             try discriminate E'.
           all: injection E' as <- _; exact (Hcls n v k _ Hp' Hc).
         + injection E as -> ->; injection E' as <- ->.
-          pose proof (Hexcl (inl k) _ _ Hp Hp' Hc Hc') as Epp.
+          pose proof (Hexcl (NW.Orig k) _ _ Hp Hp' Hc Hc') as Epp.
           injection Epp as <- _; reflexivity.
     Qed.
 
@@ -695,7 +706,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
           + intros k n E; destruct q; discriminate E. }
       assert (Hd : Wide.inst_deps (lift tt (reduce I)) =
                    SOd.map (fun '(p, (n, vs)) =>
-                              (embedPkgW p, (inl n, SOv.map inl vs)))
+                              (embedPkgW p, (NW.Orig n, SOv.map VW.Orig vs)))
                      (CC.inst_deps I)).
       { apply Wide.Source.DependencyRel.ext; intros [p [m' ws']].
         rewrite mem_liftDeps, SOd.mem_map.
@@ -715,7 +726,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
           rewrite toCore_embedPkgW; apply mem_reduceDeps; left.
           exists q, n, vs; auto. }
       assert (Hc : Wide.inst_cls (lift tt (reduce I)) =
-                   SOc.map (fun '(p, k) => (embedPkgW p, inl k))
+                   SOc.map (fun '(p, k) => (embedPkgW p, NW.Orig k))
                      (CC.inst_cls I)).
       { apply Wide.ConflictClassRel.ext; intros [p c].
         rewrite mem_liftCls, SOc.mem_map.
@@ -762,8 +773,8 @@ Module Examples.
   Definition o (n v : nat) : C.Package.t := (Name.Orig n, Version.Orig v).
   Definition kp (k n : nat) : C.Package.t :=
     (Name.Class k, Version.Name n).
-  Definition wo (n v : nat) : Wide.Package.t := (inl n, inl v).
-  Definition wk (k n : nat) : Wide.Package.t := (inr k, inr n).
+  Definition wo (n v : nat) : Wide.Package.t := (NW.Orig n, VW.Orig v).
+  Definition wk (k n : nat) : Wide.Package.t := (NW.Carried k, VW.Carried n).
 
   Definition nwEq (a b : NW.t) : bool :=
     match NW.compare a b with Eq => true | _ => false end.
@@ -808,7 +819,7 @@ Module Examples.
     [(o 1 10, (Name.Orig 2, cvs [Version.Orig 20]))] (o 1 10).
   Definition liftB := Lift.lift tt ccB.
   Example ccB_lift : sameW liftB
-    (mkW [wo 1 10; wo 2 20] [(wo 1 10, (inl 2, wvs [inl 20]))] []
+    (mkW [wo 1 10; wo 2 20] [(wo 1 10, (NW.Orig 2, wvs [VW.Orig 20]))] []
        (wo 1 10)) = true.
   Proof. reflexivity. Qed.
 
@@ -822,8 +833,9 @@ Module Examples.
   Definition liftD := Lift.lift tt ccD.
   Example ccD_lift : sameW liftD
     (mkW [wo 1 1; wo 2 1; wo 3 1; wk 0 2; wk 0 3]
-       [(wo 1 1, (inr 0, wvs [inr 2; inr 3]));
-        (wo 2 1, (inr 0, wvs [inr 2])); (wo 3 1, (inr 0, wvs [inr 3]))]
+       [(wo 1 1, (NW.Carried 0, wvs [VW.Carried 2; VW.Carried 3]));
+        (wo 2 1, (NW.Carried 0, wvs [VW.Carried 2]));
+        (wo 3 1, (NW.Carried 0, wvs [VW.Carried 3]))]
        [] (wo 1 1)) = true.
   Proof. reflexivity. Qed.
 End Examples.
