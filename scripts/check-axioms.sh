@@ -739,6 +739,10 @@ CarryPlacement.NatCarry.Lift.mem_decode_carry
 CarryPlacement.NatCarry.Codec.encodeW_embedW
 CarryPlacement.NatCarry.Codec.decodeW_embedW
 CarryPlacement.NatCarry.Codec.encodeW_embedInst
+CarryPlacement.NatCarry.Lift.mem_liftReal_any
+CarryPlacement.NatCarry.Lift.mem_liftRel_any
+CarryPlacement.NatCarry.Lift.mem_carryRoot_iff
+CarryPlacement.NatCarry.Lift.mem_markNames
 CarryVariableFormula.NatCarry.Lift.lift
 CarryVariableFormula.NatCarry.Lift.lift_round_trip
 CarryVariableFormula.NatCarry.Lift.lift_correct
@@ -751,6 +755,9 @@ CarryVariableFormula.NatCarry.Lift.lift_reduce
 CarryVariableFormula.NatCarry.Codec.encodeW_embedW
 CarryVariableFormula.NatCarry.Codec.decodeW_embedW
 CarryVariableFormula.NatCarry.reduce_normalForm
+CarryVariableFormula.NatCarry.mem_liftAtoms_any
+CarryVariableFormula.NatCarry.mem_normalForm_deps
+CarryVariableFormula.NatCarry.Lift.mem_allNames
 CarryVirtual.NatCarry.Lift.lift
 CarryVirtual.NatCarry.Lift.lift_round_trip
 CarryVirtual.NatCarry.Lift.lift_correct
@@ -805,6 +812,14 @@ CarryVersionFormula.NatCarry.Lift.lift_round_trip
 CarryVersionFormula.NatCarry.Lift.lift_correct
 CarryVersionFormula.NatCarry.Lift.lift_sound
 CarryVersionFormula.NatCarry.Lift.lift_complete
+CarryVersionFormula.NatCarry.Lift.mem_liftDeps
+CarryVersionFormula.NatCarry.Lift.mem_normalForm
+CarryVersionFormula.NatCarry.Lift.LeftB
+CarryVersionFormula.NatCarry.Lift.ranges_bounds
+CarryVersionFormula.NatCarry.Lift.in_elements
+CarryVersionFormula.NatCarry.Lift.mem_ranges
+CarryVersionFormula.NatCarry.Lift.ranges_starts
+CarryVersionFormula.NatCarry.Lift.ranges_sorted
 LIST
 )
 
