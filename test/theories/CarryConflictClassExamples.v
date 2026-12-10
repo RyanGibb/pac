@@ -230,4 +230,17 @@ Module CCExamples.
   Example ccM_dec : decOK liftM [o 1 10; kp 0 1; kp 1 2; o 3 30]
     [wo 1 10; wk 1 2; wo 3 30] = true.
   Proof. reflexivity. Qed.
+
+  (* (x) The reduction of clsI with a dependency from (Class 0, Orig 5),
+     which is not real.  A package of class 0 has a dependency, so class 0
+     is carried. *)
+  Definition ccX := C.MkInst (C.inst_real ccA)
+    (C.DependencyRel.add ((Name.Class 0, Version.Orig 5),
+       (Name.Orig 1, cvs [Version.Orig 10])) (C.inst_deps ccA))
+    (C.inst_root ccA).
+  Example ccX_rec : Lift.recog ccX 0 = false.
+  Proof. reflexivity. Qed.
+  Example ccX_cls : Wide.ConflictClassRel.is_empty
+    (Wide.inst_cls (Lift.lift tt ccX)) = true.
+  Proof. reflexivity. Qed.
 End CCExamples.

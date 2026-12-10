@@ -606,6 +606,9 @@ CarryConflictClass.NatCarry.Lift.lift_sound
 CarryConflictClass.NatCarry.Lift.lift_complete
 CarryConflictClass.NatCarry.Lift.recog_spec
 CarryConflictClass.NatCarry.Lift.recog_reduce
+CarryConflictClass.NatCarry.Lift.mem_liftReal
+CarryConflictClass.NatCarry.Lift.mem_liftDeps
+CarryConflictClass.NatCarry.Lift.mem_liftCls
 CarryConflictClass.NatCarry.Lift.embedW_correct
 CarryConflictClass.NatCarry.Codec.encodeW_embedW
 CarryConflictClass.NatCarry.Codec.decodeW_embedW

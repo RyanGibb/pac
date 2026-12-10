@@ -299,7 +299,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
 
     Definition fromClassPkg (k : N.t) (e : C.DependencyElt.t) : bool :=
       match e with
-      | ((Name.Class k', Version.Name _), _) => NEqb.eqb k' k
+      | ((Name.Class k', _), _) => NEqb.eqb k' k
       | _ => false
       end.
 
@@ -368,7 +368,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
            (C.PackageSet.In q (C.inst_real I') ->
             C.PackageSet.In (Name.Class k, Version.Name n) (C.inst_real I')))
       /\
-      (forall n h, ~ C.DependencyRel.In ((Name.Class k, Version.Name n), h)
+      (forall w h, ~ C.DependencyRel.In ((Name.Class k, w), h)
                        (C.inst_deps I')) /\
       (forall v, ~ C.PackageSet.In (Name.Class k, Version.Orig v)
                      (C.inst_real I')) /\
@@ -400,7 +400,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
             -- apply negb_true_iff, not_true_iff_false in Hr.
                exfalso; apply Hr, C.PackageSet.mem_spec; exact Hq.
             -- apply C.PackageSet.mem_spec; exact Hr.
-        + intros n [m ws] He; specialize (Hall _ He); unfold edgeOK in Hall.
+        + intros w [m ws] He; specialize (Hall _ He); unfold edgeOK in Hall.
           apply andb_true_iff in Hall; destruct Hall as [_ H2].
           cbn [fromClassPkg] in H2; rewrite NEqb.eqb_refl in H2;
             discriminate H2.
@@ -430,11 +430,11 @@ Module CarryConflictClass (N V : UsualOrderedType).
                end.
                cbn [negb orb]; apply C.PackageSet.mem_spec, Hr.
                apply C.PackageSet.mem_spec; exact Hm.
-          * destruct q' as [[n | k'] [v | m']]; cbn [fromClassPkg];
+          * destruct q' as [[n | k'] w]; cbn [fromClassPkg];
               try reflexivity.
             destruct (NEqb.eqb k' k) eqn:E; [| reflexivity].
             apply NEqb.eqb_true_iff in E; subst k'.
-            destruct (Hout m' _ He').
+            destruct (Hout w _ He').
         + destruct (C.PackageSet.exists_ (junkAt k) R') eqn:E;
             [| reflexivity].
           apply C.PackageSet.exists_spec' in E.
@@ -557,7 +557,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
         + exfalso; apply mem_liftCls in Hc.
           destruct Hc as [n' [v' [k' [ws' [_ [Ec [_ Hk]]]]]]].
           injection Ec as <-; apply recog_spec in Hk.
-          destruct Hk as [_ [_ [Hout _]]]; exact (Hout n _ He).
+          destruct Hk as [_ [_ [Hout _]]]; exact (Hout (Version.Name n) _ He).
       - assert (Hcls : forall n v k w, Wide.PackageSet.In (inr k, w) T ->
                   Wide.ConflictClassRel.In ((inl n, inl v), inl k)
                     (Wide.inst_cls (lift x I')) -> False).
@@ -663,7 +663,7 @@ Module CarryConflictClass (N V : UsualOrderedType).
         intro Hq; apply mem_reduceReal; right; exists n', v', k.
         split; [exact Hc' |]; split; [| reflexivity].
         exact (embedPkg_mem_real (n', v') I Hq).
-      - intros n' h He; apply mem_reduceDeps in He.
+      - intros w h He; apply mem_reduceDeps in He.
         destruct He as [[p [m [vs [_ E]]]] | [n0 [v0 [k0 [_ E]]]]];
           discriminate E.
       - intros u Hu; apply mem_reduceReal in Hu.
