@@ -23,15 +23,15 @@ Module VFExamples.
         negb (nameEq (fst a) (fst b)) || pkgEqb a b) S) S.
 
   Definition wOK (J : W.Inst) (S : W.Resolution) : bool :=
-    let '(J0, _) := J in let '(S0, sigma) := S in
-    Wide.PackageSet.subset S0 (Wide.inst_real J0) &&
-    Wide.PackageSet.mem (Wide.inst_root J0) S0 &&
+    let '(S0, sigma) := S in
+    Wide.PackageSet.subset S0 (Wide.inst_real J) &&
+    Wide.PackageSet.mem (Wide.inst_root J) S0 &&
     Wide.DependencyRel.for_all (fun e =>
         negb (Wide.PackageSet.mem (fst e) S0) ||
-        Wide.satisfiesb S0 sigma (snd e)) (Wide.inst_deps J0) &&
+        Wide.satisfiesb S0 sigma (snd e)) (Wide.inst_deps J) &&
     Wide.PackageSet.for_all (fun a => Wide.PackageSet.for_all (fun b =>
         negb (nameEq (fst a) (fst b)) || pkgEqb a b) S0) S0 &&
-    List.forallb (fun x => Wide.YSet.mem (sigma x) (Wide.inst_dom J0 x))
+    List.forallb (fun x => Wide.YSet.mem (sigma x) (Wide.inst_dom J x))
       BoolFinite.enum.
 
   (* (a) *)
@@ -102,17 +102,17 @@ Module VFExamples.
   (* (d) x <= 2, and x = 1 or x = 2, over {1, 2}: one value set, but
      their reductions differ, and so do their lifts; each is recognised. *)
   Definition I2 : AsReduction.Inst :=
-    (MkInst (PackageSet.singleton (0, 0))
-       (DependencyRel.singleton
-          ((0, 0), FDisj (FVarCmp false OpEq 1) (FVarCmp false OpEq 2)))
-       dom (0, 0), 0).
+    MkInst (PackageSet.singleton (0, 0))
+      (DependencyRel.singleton
+         ((0, 0), FDisj (FVarCmp false OpEq 1) (FVarCmp false OpEq 2)))
+      dom (0, 0).
   Definition C2 := AsReduction.reduce I2.
   Example d_recognised :
     instEqb (AsReduction.reduce (AsLift.lift (x0 (0, 0)) C2)) C2 = true.
   Proof. vm_compute; reflexivity. Qed.
   Example d_lifts_differ :
-    Wide.DependencyRel.equal (Wide.inst_deps (fst (Lift.lift c0 Ca)))
-      (Wide.inst_deps (fst (Lift.lift c0 C2))) = false.
+    Wide.DependencyRel.equal (Wide.inst_deps (Lift.lift c0 Ca))
+      (Wide.inst_deps (Lift.lift c0 C2)) = false.
   Proof. vm_compute; reflexivity. Qed.
   Example d_core :
     coreOK C2 (encodeW (Lift.lift c0 C2) (embedRes Sa)) = true.
@@ -124,16 +124,16 @@ Module VFExamples.
      It has no resolution, but its reduction has {(0,0)}.  Round-Trip
      does not cover it, so the lift carries it with a value filled in. *)
   Definition Ie : AsReduction.Inst :=
-    (MkInst (PackageSet.singleton (0, 0)) DependencyRel.empty
-       (fun _ => YSet.empty) (0, 0), 0).
+    MkInst (PackageSet.singleton (0, 0)) DependencyRel.empty
+      (fun _ => YSet.empty) (0, 0).
   Definition Ce := AsReduction.reduce Ie.
   Definition Se := Reduced.PackageSet.ofList [o 0 0].
   Example e_core : coreOK Ce Se = true.
   Proof. vm_compute; reflexivity. Qed.
   Example e_carried :
     Wide.DependencyRel.equal
-      (Wide.inst_deps (fst (Lift.lift (carryInput Ie) Ce)))
-      (Wide.inst_deps (fst (embedW (AsLift.normalForm Ie)))) = false.
+      (Wide.inst_deps (Lift.lift (carryInput Ie) Ce))
+      (Wide.inst_deps (embedW (AsLift.normalForm Ie))) = false.
   Proof. vm_compute; reflexivity. Qed.
   Example e_w :
     wOK (Lift.lift (carryInput Ie) Ce)
@@ -149,11 +149,11 @@ Module VFExamples.
   (* (f) The normal form keeps comparisons: x <= 2 over {1, 2} stays one,
      x >= 1, and x = 1 or x = 2 is read back as x = 1 or x <> 1. *)
   Example f_Ia :
-    DependencyRel.equal (inst_deps (fst (AsLift.normalForm Ia)))
+    DependencyRel.equal (inst_deps (AsLift.normalForm Ia))
       (DependencyRel.singleton ((0, 0), FVarCmp false OpGe 1)) = true.
   Proof. vm_compute; reflexivity. Qed.
   Example f_I2 :
-    DependencyRel.equal (inst_deps (fst (AsLift.normalForm I2)))
+    DependencyRel.equal (inst_deps (AsLift.normalForm I2))
       (DependencyRel.singleton
          ((0, 0), FDisj (FVarCmp false OpEq 1) (FVarCmp false OpNe 1)))
     = true.

@@ -14,7 +14,7 @@ End BoolFinite.
 (* Variable Formula's carrying lift.  W is Variable Formula over the core's
    own names and versions, so a core package is a W package as it is. *)
 Module CarryVariableFormula (N V : UsualOrderedType)
-    (X : FiniteUsualOrderedType) (Y : UsualOrderedType).
+    (X : FiniteUsualOrderedType) (Y : InhabitedUsualOrderedType).
   Module VF := VariableFormula N V X Y.
   Import VF VF.Reduction.
   Module FC := VF.FormulaCalculus.
@@ -270,13 +270,13 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Qed.
   End FCN.
 
-  Lemma liftDeps_normalForm : forall I y0,
-      liftDeps (inst_dom I) (inst_deps (Lifting.normalForm I y0)) =
+  Lemma liftDeps_normalForm : forall I,
+      liftDeps (inst_dom I) (inst_deps (Lifting.normalForm I)) =
       FC.inst_deps (Lifting.FCLifting.normalForm
         (FC.MkInst (liftReal (inst_dom I) (inst_real I))
            (liftDeps (inst_dom I) (inst_deps I)) (liftPkg (inst_root I)))).
   Proof.
-    intros [R D Y_x r] y0;
+    intros [R D Y_x r];
       unfold Lifting.normalForm, Lifting.FCLifting.normalForm;
       cbn [inst_real inst_deps inst_dom inst_root FC.inst_real FC.inst_deps].
     assert (Ea := fun psi => proj1 (Lifting.FCLifting.atoms_ext _ _ psi
@@ -301,7 +301,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       cbn beta iota in Hin; unfold FC.depEdges in Hin.
       apply FC.SOfd.mem_map in Hin; destruct Hin as [a [Ha E]].
       injection E as -> ->; rewrite Ea in Ha.
-      exists p1, (Lifting.decodeFormula Y_x y0 (fst p1) a); split.
+      exists p1, (Lifting.decodeFormula Y_x (fst p1) a); split.
       + apply Lifting.SOdd.mem_unionMap; exists (p1, psi);
           split; [exact Hd | cbn beta iota].
         apply Lifting.SOfd.mem_map; exists a; auto.
@@ -309,15 +309,15 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         reflexivity.
   Qed.
 
-  Theorem reduce_normalForm : forall I y0,
-      reduce (Lifting.normalForm I y0) = reduce I.
+  Theorem reduce_normalForm : forall I,
+      reduce (Lifting.normalForm I) = reduce I.
   Proof.
-    intros I y0.
-    assert (E := liftDeps_normalForm I y0).
+    intros I.
+    assert (E := liftDeps_normalForm I).
     unfold reduce, reduceReal, reduceDeps.
-    change (inst_real (Lifting.normalForm I y0)) with (inst_real I).
-    change (inst_dom (Lifting.normalForm I y0)) with (inst_dom I).
-    change (inst_root (Lifting.normalForm I y0)) with (inst_root I).
+    change (inst_real (Lifting.normalForm I)) with (inst_real I).
+    change (inst_dom (Lifting.normalForm I)) with (inst_dom I).
+    change (inst_root (Lifting.normalForm I)) with (inst_root I).
     rewrite E.
     change (FC.MkInst (liftReal (inst_dom I) (inst_real I))
               (FC.inst_deps (Lifting.FCLifting.normalForm
@@ -336,14 +336,14 @@ Module CarryVariableFormula (N V : UsualOrderedType)
   (* The lift and the normal form by membership.  A dependency of the
      lift is a core dependency from an original package, read back by
      Package Formula's liftDependee and then by decodeFormula. *)
-  Lemma mem_liftAtoms_any : forall Y_x y0 R' D' p psi,
-      DependencyRel.In (p, psi) (Lifting.liftAtoms Y_x y0 R' D') <->
+  Lemma mem_liftAtoms_any : forall Y_x R' D' p psi,
+      DependencyRel.In (p, psi) (Lifting.liftAtoms Y_x R' D') <->
       exists h chi, Reduced.DependencyRel.In (embedPkg p, h) D' /\
         Lifting.FCLifting.liftDependee
           (FC.Source.versions (Lifting.FCLifting.liftReal R')) h = Some chi /\
-        psi = Lifting.decodeFormula Y_x y0 (fst p) chi.
+        psi = Lifting.decodeFormula Y_x (fst p) chi.
   Proof.
-    intros Y_x y0 R' D' p psi; unfold Lifting.liftAtoms.
+    intros Y_x R' D' p psi; unfold Lifting.liftAtoms.
     rewrite Lifting.SOal.mem_filterMap; split.
     - intros [[[[m | x] [v | y]] chi] [Hin E]]; cbn beta iota in E;
         try discriminate E.
@@ -368,16 +368,16 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       + reflexivity.
   Qed.
 
-  Lemma mem_normalForm_deps : forall I y0 p psi',
-      DependencyRel.In (p, psi') (inst_deps (Lifting.normalForm I y0)) <->
+  Lemma mem_normalForm_deps : forall I p psi',
+      DependencyRel.In (p, psi') (inst_deps (Lifting.normalForm I)) <->
       exists psi chi, DependencyRel.In (p, psi) (inst_deps I) /\
         FC.PackageFormulaSet.In chi
           (Lifting.FCLifting.atoms
              (liftOracle (inst_dom I) (Source.versions (inst_real I)))
              (liftFormula (inst_dom I) psi)) /\
-        psi' = Lifting.decodeFormula (inst_dom I) y0 (fst p) chi.
+        psi' = Lifting.decodeFormula (inst_dom I) (fst p) chi.
   Proof.
-    intros I y0 p psi'; unfold Lifting.normalForm; cbn [inst_deps].
+    intros I p psi'; unfold Lifting.normalForm; cbn [inst_deps].
     rewrite Lifting.SOdd.mem_unionMap; split.
     - intros [[p0 psi] [Hd Hin]]; cbn beta iota in Hin.
       apply Lifting.SOfd.mem_map in Hin; destruct Hin as [chi [Hc E]].
@@ -393,11 +393,10 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       VariableFormula FC.Reduction.NameOT FC.Reduction.VersionOT X Y.
     Module W := Wide.AsReduction.
 
-    (* What the reduction erases: the value sets and y0.  The root is read
-       off the core's root. *)
-    Definition CarryInput := ((X.t -> YSet.t) * Y.t)%type.
-    Definition carryInput (I : AsReduction.Inst) : CarryInput :=
-      (inst_dom (fst I), snd I).
+    (* What the reduction erases: the value sets.  The root is read off the
+       core's root. *)
+    Definition CarryInput := (X.t -> YSet.t)%type.
+    Definition carryInput (I : AsReduction.Inst) : CarryInput := inst_dom I.
 
 
     Definition toCore (p : Wide.Package.t) : Reduced.Package.t := p.
@@ -453,8 +452,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         (SOdw.map (fun e => (embedPkg (fst e), embF (snd e))) (inst_deps I))
         (fun x => toWY (inst_dom I x)) (embedPkg (inst_root I)).
 
-    Definition embedW (I : AsReduction.Inst) : W.Inst :=
-      (embedInst (fst I), snd I).
+    Definition embedW (I : AsReduction.Inst) : W.Inst := embedInst I.
 
     Definition embedRes (S : AsReduction.Resolution) :
         W.Resolution :=
@@ -564,9 +562,8 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Definition encodeW (J : W.Inst) (S : W.Resolution) :
         Reduced.PackageSet.t :=
       Reduced.PackageSet.union (SOwc.map toCore (fst S))
-        (encR (domV (fst J)) (recogSet (fst J) (Wide.inst_real (fst J)))
-           (recogDeps (fst J))
-           (liftModelR (fst J) (recogSet (fst J) (fst S)) (snd S))).
+        (encR (domV J) (recogSet J (Wide.inst_real J)) (recogDeps J)
+           (liftModelR J (recogSet J (fst S)) (snd S))).
 
     Definition dropped (J : Wide.Inst) (q : Reduced.Package.t) : bool :=
       synth q && negb (carried J (fst q)).
@@ -577,9 +574,8 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Definition decodeW (J : W.Inst) (S' : Reduced.PackageSet.t) :
         W.Resolution :=
       (SOcw.filterMap (fun q =>
-           if dropped (fst J) q then None else Some (fromCore q)) S',
-       assignment (snd J) (domV (fst J))
-         (Reduced.PackageSet.filter (dropped (fst J)) S')).
+           if dropped J q then None else Some (fromCore q)) S',
+       assignment (domV J) (Reduced.PackageSet.filter (dropped J) S')).
 
     (* The codec on the reduction's output. *)
     Lemma synth_embedPkg : forall p, synth (embedPkg p) = false.
@@ -692,7 +688,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Theorem encodeW_embedW : forall I S,
         encodeW (embedW I) (embedRes S) = AsReduction.encode I S.
     Proof.
-      intros [I y0] [S sigma]; unfold encodeW, embedW, embedRes,
+      intros I [S sigma]; unfold encodeW, embedW, embedRes,
         AsReduction.encode; cbn [fst snd].
       unfold liftModelR; rewrite !recogSet_embed, recogDeps_embed,
         assignPkgsR_embed.
@@ -718,7 +714,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         /\ forall x, snd (decodeW (embedW I) S') x =
                      snd (embedRes (AsReduction.decode I S')) x.
     Proof.
-      intros [I y0] S'; unfold decodeW, embedW, embedRes, AsReduction.decode;
+      intros I S'; unfold decodeW, embedW, embedRes, AsReduction.decode;
         cbn [fst snd]; split.
       - apply Wide.PackageSet.ext; intro q.
         rewrite SOcw.mem_filterMap, SOpw.mem_map; split.
@@ -861,30 +857,28 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         K.Sound (embedW (AsLift.normalForm I)) (AsReduction.reduce I) /\
         K.Complete (embedW (AsLift.normalForm I)) (AsReduction.reduce I).
     Proof.
-      intros [I y0] Hne; split.
+      intros I Hne; split.
       - intros [SW sigma] H; unfold W.IsResolution in H.
         cbn [fst snd embedW AsLift.normalForm] in H.
         rewrite (embed_res_shape _ _ _ H) in H |- *.
         change (SOpw.map embedPkg _, sigma) with
-          (embedRes (recogSet (embedInst (Lifting.normalForm I y0)) SW, sigma)).
-        change (embedInst (Lifting.normalForm I y0), y0) with
-          (embedW (AsLift.normalForm (I, y0))).
+          (embedRes (recogSet (embedInst (Lifting.normalForm I)) SW, sigma)).
         rewrite encodeW_embedW; unfold AsReduction.encode; cbn [fst snd].
         apply embed_resolution in H.
         unfold AsReduction.reduce; cbn [fst].
-        rewrite <- (reduce_normalForm I y0).
+        rewrite <- (reduce_normalForm I).
         exact (variable_formula_completeness _ _ _ H).
       - intros S' H; unfold W.IsResolution.
-        destruct (decodeW_embedW (AsLift.normalForm (I, y0)) S') as [E1 E2].
-        destruct (decodeW (embedW (AsLift.normalForm (I, y0))) S')
+        destruct (decodeW_embedW (AsLift.normalForm I) S') as [E1 E2].
+        destruct (decodeW (embedW (AsLift.normalForm I)) S')
           as [SW sigma].
         cbn [fst snd] in E1, E2 |- *; subst SW.
         cbn [fst embedW AsLift.normalForm].
         apply embed_resolution.
         unfold AsReduction.decode in E2; cbn [fst snd] in E2.
         unfold AsReduction.reduce in H; cbn [fst] in H.
-        rewrite <- (reduce_normalForm I y0) in H.
-        assert (Hs := variable_formula_soundness y0 (Lifting.normalForm I y0)
+        rewrite <- (reduce_normalForm I) in H.
+        assert (Hs := variable_formula_soundness (Lifting.normalForm I)
                         Hne S' H).
         destruct Hs as [Hsub Hroot Hclo Huniq Hs]; constructor; auto.
         + intros p Hp psi Hd; apply (sat_sigma_ext _ _ _ psi
@@ -934,21 +928,20 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Module SOdd' := SetOps Reduced.DependencyElt Wide.DependencyElt
       Reduced.DependencyRel Wide.DependencyRel.
 
-    Definition carryAll (c : CarryInput) (I' : Reduced.Inst) :
+    Definition carryAll (Y_x : X.t -> YSet.t) (I' : Reduced.Inst) :
         W.Inst :=
-      let '(Y_x, y0) := c in
-      (Wide.MkInst
-         (Wide.PackageSet.union (SOcw.map fromCore (Reduced.inst_real I'))
-            (SOnw.map (fun n => (n, Version.Bot)) (markerNames I')))
-         (Wide.DependencyRel.union
-            (SOdd'.map (fun e =>
-                (fromCore (fst e),
-                 Wide.FAtom (fst (snd e)) (toWV (snd (snd e)))))
-               (Reduced.inst_deps I'))
-            (SOnd.map
-               (fun n => ((n, Version.Bot), Wide.FAtom n Wide.VSet.empty))
-               (markerNames I')))
-         (fun z => toWY (Y_x z)) (fromCore (Reduced.inst_root I')), y0).
+      Wide.MkInst
+        (Wide.PackageSet.union (SOcw.map fromCore (Reduced.inst_real I'))
+           (SOnw.map (fun n => (n, Version.Bot)) (markerNames I')))
+        (Wide.DependencyRel.union
+           (SOdd'.map (fun e =>
+               (fromCore (fst e),
+                Wide.FAtom (fst (snd e)) (toWV (snd (snd e)))))
+              (Reduced.inst_deps I'))
+           (SOnd.map
+              (fun n => ((n, Version.Bot), Wide.FAtom n Wide.VSet.empty))
+              (markerNames I')))
+        (fun z => toWY (Y_x z)) (fromCore (Reduced.inst_root I')).
 
     (* Every value set is non-empty: Round-Trip asks for it, as the thesis
        does. *)
@@ -957,18 +950,16 @@ Module CarryVariableFormula (N V : UsualOrderedType)
 
     (* A carried instance never reads a variable, so an empty value set may
        be given a value. *)
-    Definition fillDom (Y_x : X.t -> YSet.t) (y0 : Y.t) (z : X.t) : YSet.t :=
-      if YSet.is_empty (Y_x z) then YSet.singleton y0 else Y_x z.
+    Definition fillDom (Y_x : X.t -> YSet.t) (z : X.t) : YSet.t :=
+      if YSet.is_empty (Y_x z) then YSet.singleton Y.y0 else Y_x z.
 
-    Definition lift (c : CarryInput) (I' : Reduced.Inst) :
-        W.Inst :=
-      let '(Y_x, y0) := c in
-      let carried := carryAll (fillDom Y_x y0, y0) I' in
+    Definition lift (Y_x : X.t -> YSet.t) (I' : Reduced.Inst) : W.Inst :=
+      let carried := carryAll (fillDom Y_x) I' in
       match tryInvPkg (Reduced.inst_root I') with
       | Some r =>
           if hasValues Y_x &&
-             instEqb (AsReduction.reduce (AsLift.lift (Y_x, y0, r) I')) I'
-          then embedW (AsLift.lift (Y_x, y0, r) I') else carried
+             instEqb (AsReduction.reduce (AsLift.lift (Y_x, r) I')) I'
+          then embedW (AsLift.lift (Y_x, r) I') else carried
       | None => carried
       end.
     Module PkgF := UOTCompareFacts Reduced.Package.
@@ -1087,8 +1078,8 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Qed.
 
     Section CarryAll.
-      Variables (Y_x : X.t -> YSet.t) (y0 : Y.t) (I' : Reduced.Inst).
-      Let J := fst (carryAll (Y_x, y0) I').
+      Variables (Y_x : X.t -> YSet.t) (I' : Reduced.Inst).
+      Let J := carryAll Y_x I'.
 
       Lemma mem_carry_real : forall q,
           Wide.PackageSet.In q (Wide.inst_real J) <->
@@ -1211,7 +1202,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       Lemma encodeW_carry : forall S sigma,
           Wide.PackageSet.Subset S (Wide.inst_real J) ->
           forall q, Reduced.PackageSet.In q
-                      (encodeW (carryAll (Y_x, y0) I') (S, sigma)) <->
+                      (encodeW (carryAll Y_x I') (S, sigma)) <->
                     Wide.PackageSet.In q S.
       Proof.
         intros S sigma Hsub q; unfold encodeW; fold J; cbn [fst snd].
@@ -1235,7 +1226,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         exact (Wide.VSet.empty_spec Hw).
       Qed.
 
-      Theorem carry_sound : K.Sound (carryAll (Y_x, y0) I') I'.
+      Theorem carry_sound : K.Sound (carryAll Y_x I') I'.
       Proof.
         intros [S sigma] H; unfold W.IsResolution in H.
         cbn [fst snd] in H; fold J in H.
@@ -1260,7 +1251,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       Qed.
 
       Theorem carry_complete : (forall z, exists y, YSet.In y (Y_x z)) ->
-          K.Complete (carryAll (Y_x, y0) I') I'.
+          K.Complete (carryAll Y_x I') I'.
       Proof.
         intros Hne S' H.
         assert (Hkeep : forall q, Reduced.PackageSet.In q
@@ -1271,7 +1262,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
           rewrite Hc, Bool.andb_false_r; reflexivity. }
         assert (Hsub := Reduced.res_subset _ _ H).
         assert (HD : forall q, Wide.PackageSet.In q (fst (decodeW
-                       (carryAll (Y_x, y0) I') S')) <->
+                       (carryAll Y_x I') S')) <->
                      Reduced.PackageSet.In q S').
         { intro q; unfold decodeW; fold J; cbn [fst].
           rewrite SOcw.mem_filterMap; split.
@@ -1313,13 +1304,12 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         AsLift.lift (AsLift.liftInput I) (AsReduction.reduce I) =
         AsLift.normalForm I.
     Proof.
-      intro I; exact (f_equal (fun J => (J, snd I))
-        (Lifting.variable_formula_lift_round_trip (fst I) (snd I))).
+      intro I; exact (Lifting.variable_formula_lift_round_trip I).
     Qed.
 
     Lemma liftInput_lift : forall x I',
         AsLift.liftInput (AsLift.lift x I') = x.
-    Proof. intros [[Y_x y0] r] I'; reflexivity. Qed.
+    Proof. intros [Y_x r] I'; reflexivity. Qed.
 
     Lemma lift_fixed : forall x I',
         AsReduction.reduce (AsLift.lift x I') = I' ->
@@ -1345,12 +1335,12 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         destruct (E y Hy).
     Qed.
 
-    Lemma fillDom_values : forall Y_x y0 z,
-        exists y, YSet.In y (fillDom Y_x y0 z).
+    Lemma fillDom_values : forall Y_x z,
+        exists y, YSet.In y (fillDom Y_x z).
     Proof.
-      intros Y_x y0 z; unfold fillDom.
+      intros Y_x z; unfold fillDom.
       destruct (YSet.is_empty (Y_x z)) eqn:E.
-      - exists y0; apply YSet.singleton_spec; reflexivity.
+      - exists Y.y0; apply YSet.singleton_spec; reflexivity.
       - destruct (YSet.choose (Y_x z)) as [y |] eqn:Ec;
           [exists y; exact (YSet.choose_spec1 Ec) |].
         apply YSet.choose_spec2, YSet.is_empty_spec in Ec; congruence.
@@ -1362,18 +1352,18 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         lift (carryInput I) (AsReduction.reduce I) =
         embedW (AsLift.normalForm I).
     Proof.
-      intros [I y0] Hne; unfold lift, carryInput; cbn [fst snd].
-      change (Reduced.inst_root (AsReduction.reduce (I, y0)))
+      intros I Hne; unfold lift, carryInput; cbv beta zeta.
+      change (Reduced.inst_root (AsReduction.reduce I))
         with (embedPkg (inst_root I)).
       rewrite tryInvPkg_embed.
-      assert (E : AsLift.lift (inst_dom I, y0, inst_root I)
-                    (AsReduction.reduce (I, y0)) = AsLift.normalForm (I, y0))
-        by exact (lift_reduce (I, y0)).
+      assert (E : AsLift.lift (inst_dom I, inst_root I)
+                    (AsReduction.reduce I) = AsLift.normalForm I)
+        by exact (lift_reduce I).
       assert (Hv : hasValues (inst_dom I) = true)
         by exact (proj2 (hasValues_spec _) Hne).
-      assert (Er : AsReduction.reduce (AsLift.normalForm (I, y0)) =
-                   AsReduction.reduce (I, y0))
-        by exact (reduce_normalForm I y0).
+      assert (Er : AsReduction.reduce (AsLift.normalForm I) =
+                   AsReduction.reduce I)
+        by exact (reduce_normalForm I).
       rewrite Hv, E, Er, instEqb_refl; reflexivity.
     Qed.
 
@@ -1382,18 +1372,18 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         Reduced.AsCalculus.FunctionalInName I' ->
         K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
     Proof.
-      intros [Y_x y0] I' _; unfold lift.
-      assert (Hc : K.Sound (carryAll (fillDom Y_x y0, y0) I') I' /\
-                   K.Complete (carryAll (fillDom Y_x y0, y0) I') I')
+      intros Y_x I' _; unfold lift.
+      assert (Hc : K.Sound (carryAll (fillDom Y_x) I') I' /\
+                   K.Complete (carryAll (fillDom Y_x) I') I')
         by (split; [apply carry_sound |
                     apply carry_complete; apply fillDom_values]).
       destruct (tryInvPkg (Reduced.inst_root I')) as [r |]; [| exact Hc].
       destruct (hasValues Y_x) eqn:Eh; [| exact Hc]; cbn [andb].
-      destruct (instEqb (AsReduction.reduce (AsLift.lift (Y_x, y0, r) I')) I')
+      destruct (instEqb (AsReduction.reduce (AsLift.lift (Y_x, r) I')) I')
         eqn:Eq; [| exact Hc].
       apply instEqb_true in Eq.
       rewrite <- (lift_fixed _ _ Eq).
-      remember (AsLift.lift (Y_x, y0, r) I') as J0 eqn:EJ.
+      remember (AsLift.lift (Y_x, r) I') as J0 eqn:EJ.
       assert (Hne : AsReduction.SoundnessHyp J0)
         by (subst J0; exact (proj1 (hasValues_spec _) Eh)).
       rewrite <- Eq; exact (embedW_normalForm_correct J0 Hne).
@@ -1403,8 +1393,13 @@ Module CarryVariableFormula (N V : UsualOrderedType)
   Module Merged := K.Merged Lift.
 End CarryVariableFormula.
 
+Module NatValues <: InhabitedUsualOrderedType.
+  Include Nat_as_OT.
+  Definition y0 : t := 0.
+End NatValues.
+
 Module NatCarry :=
-  CarryVariableFormula Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT.
+  CarryVariableFormula Nat_as_OT Nat_as_OT BoolFinite NatValues.
 
 (* The lift on the reduction's output and on a core instance it never
    produces.  The resolutions on both sides and the codec between them are
@@ -1415,14 +1410,13 @@ Module Examples.
   Definition o (n v : nat) : Reduced.Package.t :=
     (Name.Orig (inl n), Version.Orig (inl v)).
   Definition dom (_ : bool) : YSet.t := YSet.ofList [1; 2].
-  Definition x0 (r : Package.t) : AsLift.LiftInput := (dom, 0, r).
-  Definition c0 : CarryInput := (dom, 0).
+  Definition x0 (r : Package.t) : AsLift.LiftInput := (dom, r).
+  Definition c0 : CarryInput := dom.
 
   (* (a) The reduction of a small instance: (0,0) needs x <= 2. *)
   Definition Ia : AsReduction.Inst :=
-    (MkInst (PackageSet.singleton (0, 0))
-       (DependencyRel.singleton ((0, 0), FVarCmp false OpLe 2)) dom (0, 0),
-     0).
+    MkInst (PackageSet.singleton (0, 0))
+      (DependencyRel.singleton ((0, 0), FVarCmp false OpLe 2)) dom (0, 0).
   Definition Ca := AsReduction.reduce Ia.
   Definition Sa : AsReduction.Resolution :=
     (PackageSet.singleton (0, 0), fun _ => 1).
@@ -1431,8 +1425,8 @@ Module Examples.
     instEqb (AsReduction.reduce (AsLift.lift (x0 (0, 0)) Ca)) Ca = true.
   Proof. reflexivity. Qed.
   Example a_lift :
-    Wide.DependencyRel.equal (Wide.inst_deps (fst (Lift.lift c0 Ca)))
-      (Wide.inst_deps (fst (embedW (AsLift.normalForm Ia)))) = true.
+    Wide.DependencyRel.equal (Wide.inst_deps (Lift.lift c0 Ca))
+      (Wide.inst_deps (embedW (AsLift.normalForm Ia))) = true.
   Proof. reflexivity. Qed.
 
   (* (b) No synthetic name: (1,10) needs 2 at 20.  It is not a reduction

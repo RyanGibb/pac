@@ -26,8 +26,13 @@ End BoolFinite.
 Module Feature := Feature Nat_as_OT Nat_as_OT BoolFinite.
 Module Virtual := Virtual Nat_as_OT Nat_as_OT.
 Module PackageFormula := PackageFormula Nat_as_OT Nat_as_OT.
+Module NatValues <: InhabitedUsualOrderedType.
+  Include Nat_as_OT.
+  Definition y0 : t := 0.
+End NatValues.
+
 Module VariableFormula :=
-  VariableFormula Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT.
+  VariableFormula Nat_as_OT Nat_as_OT BoolFinite NatValues.
 Module ConcurrentFeature :=
   ConcurrentFeature Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT.
 Module Debian := Debian Nat_as_OT Nat_as_OT.
