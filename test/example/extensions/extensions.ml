@@ -397,6 +397,7 @@ module Visibility = struct
   let compare_version = S.compare
 
   let pp_name f = function
+    | R.Name.Orig n -> str f n
     | R.Name.Occurrence (n, (m, u)) -> Format.fprintf f "<%s,(%s,%s)>" n m u
     | R.Name.Intermediate (n, v, m, (o, u)) ->
         Format.fprintf f "<%s,%s,%s,(%s,%s)>" n v m o u
@@ -438,6 +439,7 @@ module Visibility = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
+      | R.Name.Orig _ -> R.Reduced.VSet.empty
       | R.Name.Occurrence (m, _) -> R.embedVS (M.Source.versions r m)
       | R.Name.Intermediate (m, v, o, _) -> R.embedVS (L.depRange d (m, v) o)
       | R.Name.Agreement (m, v, o) ->
@@ -446,6 +448,7 @@ module Visibility = struct
   let dependees ((n, v) as p) =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match n with
+      | R.Name.Orig _ -> R.Reduced.DependeeSet.empty
       | R.Name.Occurrence (m, q) ->
           R.Reduced.dependees
             (R.reduceDeps (L.occurrencePkgSubInst i (m, v) q))
@@ -945,6 +948,7 @@ module Placement = struct
   let path = function [] -> "ε" | l -> String.concat "/" (List.rev l)
 
   let pp_name f = function
+    | R.Name.Orig n -> str f n
     | R.Name.Root _ -> str f "<ε>"
     | R.Name.Location (l, a) -> Format.fprintf f "<%s,%s>" (path l) a
     | R.Name.Walk (l, a) -> Format.fprintf f "<%s⇑%s>" (path l) a
@@ -982,6 +986,7 @@ module Placement = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
+      | R.Name.Orig _ -> R.Reduced.VSet.empty
       | R.Name.Root _ ->
           R.Reduced.VSet.singleton (R.Version.Occupant (snd i.M.inst_root))
       | R.Name.Location (_, a) | R.Name.Walk (_, a) ->
@@ -990,6 +995,7 @@ module Placement = struct
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
+      | R.Name.Orig _, _ -> R.Reduced.DependeeSet.empty
       | R.Name.Root _, _ -> R.dependees (L.occupantSubInst i i.M.inst_root) p
       | R.Name.Location (_, a), R.Version.Occupant v ->
           R.dependees (L.occupantSubInst i (a, v)) p
@@ -1030,6 +1036,7 @@ module Npm_placement = struct
   let path = function [] -> "ε" | l -> String.concat "/" (List.rev l)
 
   let pp_name f = function
+    | R.Name.Orig n -> str f n
     | R.Name.Root _ -> str f "<ε>"
     | R.Name.Location (l, a) -> Format.fprintf f "<%s,%s>" (path l) a
     | R.Name.Walk (l, a) -> Format.fprintf f "<%s⇑%s>" (path l) a
@@ -1120,6 +1127,7 @@ module Npm_placement = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
+      | R.Name.Orig _ -> R.Reduced.VSet.empty
       | R.Name.Root _ ->
           R.Reduced.VSet.singleton (R.Version.Occupant M.Occupant.Proj)
       | R.Name.Location (_, a) | R.Name.Walk (_, a) ->
@@ -1133,6 +1141,7 @@ module Npm_placement = struct
       | R.Name.Location _, _ -> []
       | R.Name.Walk (l, a), w ->
           R.Reduced.DependeeSet.elements (R.walkDeps l a w)
+      | R.Name.Orig _, _ -> []
       | R.Name.Root _, _ -> unasked ())
 
   let real = R.Reduced.PackageSet.elements (M.Reduction.reduceReal i d)

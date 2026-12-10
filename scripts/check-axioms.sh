@@ -175,9 +175,12 @@ Visibility.Reduction.Lifting.visibility_lift_resolutions
 Visibility.Reduction.Locality.dependees_lookupAgreement
 Visibility.Reduction.Locality.dependees_lookupIntermediate
 Visibility.Reduction.Locality.dependees_lookupOccurrence
+Visibility.Reduction.Locality.dependees_lookupOrig
 Visibility.Reduction.Locality.versions_lookupAgreement
 Visibility.Reduction.Locality.versions_lookupIntermediate
 Visibility.Reduction.Locality.versions_lookupOccurrence
+Visibility.Reduction.Locality.versions_lookupOrig
+Visibility.Reduction.Locality.reduceDeps_not_orig
 Visibility.Reduction.reduce
 Visibility.Reduction.reduceDeps
 Visibility.Reduction.reduceDepsIntermediateToAgreement
@@ -212,11 +215,14 @@ Placement.Reduction.Lifting.placement_lift_idempotent
 Placement.Reduction.Lifting.placement_lift_resolutions
 Placement.Reduction.Locality.dependees_lookupAbsent
 Placement.Reduction.Locality.dependees_lookupLocation
+Placement.Reduction.Locality.dependees_lookupOrig
 Placement.Reduction.Locality.dependees_lookupRoot
 Placement.Reduction.Locality.dependees_lookupWalk
 Placement.Reduction.Locality.versions_lookupLocation
+Placement.Reduction.Locality.versions_lookupOrig
 Placement.Reduction.Locality.versions_lookupRoot
 Placement.Reduction.Locality.versions_lookupWalk
+Placement.Reduction.Locality.reduceDeps_not_orig
 Placement.Reduction.coreResolution
 Placement.Reduction.dependees
 Placement.Reduction.lookup_resolution

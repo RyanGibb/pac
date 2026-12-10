@@ -86,7 +86,9 @@ Module CarryPlacement (N V : UsualOrderedType).
       match n with Name.Root _ => true | _ => false end.
 
     Definition nameOf (n : Name.t) : N.t :=
-      match n with Name.Root a | Name.Location _ a | Name.Walk _ a => a end.
+      match n with
+      | Name.Orig a | Name.Root a | Name.Location _ a | Name.Walk _ a => a
+      end.
 
     Definition markb (a : N.t) (q : Wide.Package.t) : bool :=
       match q with
@@ -113,6 +115,7 @@ Module CarryPlacement (N V : UsualOrderedType).
        other. *)
     Definition gridb (J : Wide.Inst) (d : nat) (n : Name.t) : bool :=
       match n with
+      | Name.Orig _ => false
       | Name.Root a =>
           match fst (Wide.inst_root J) with
           | Name.Root b => NEqb.eqb a b
@@ -151,6 +154,7 @@ Module CarryPlacement (N V : UsualOrderedType).
     Definition valueW (J : Wide.Inst) (L0 : P.LayoutRel.t) (n : Name.t) :
         Version.t :=
       match n with
+      | Name.Orig _ => Version.Bot
       | Name.Root _ => snd (Wide.inst_root J)
       | Name.Location l a =>
           match P.VSet.choose (P.occupants L0 l a) with
@@ -326,7 +330,8 @@ Module CarryPlacement (N V : UsualOrderedType).
     Lemma inRange_normalForm : forall I d n,
         InRange (Lifting.normalForm I) d n -> InRange I d n.
     Proof.
-      intros I d [a | l a | l a] H; cbn [InRange] in H |- *; [exact H | |];
+      intros I d [n0 | a | l a | l a] H; cbn [InRange] in H |- *;
+        [destruct H | exact H | |];
         destruct H as [Hl Hk]; split; try exact Hl;
         exact (List.Forall_impl _ (locationNames_normalForm I) Hk).
     Qed.
@@ -391,7 +396,8 @@ Module CarryPlacement (N V : UsualOrderedType).
         C.PackageSet.In q (reduceReal I d) ->
         dependees (Lifting.normalForm I) q = dependees I q.
     Proof.
-      intros I d [m w] Hq; destruct m as [| l a | l a].
+      intros I d [m w] Hq; destruct m as [| | l a | l a].
+      - reflexivity.
       - destruct w as [v | l' u |]; cbn [dependees]; [| reflexivity..].
         change (P.inst_root (Lifting.normalForm I)) with (P.inst_root I).
         apply edgeAtoms_normalForm; right; split; reflexivity.
@@ -848,8 +854,9 @@ Module CarryPlacement (N V : UsualOrderedType).
     Lemma gridb_embed : forall I d n,
         gridb (embedInstW I) d n = true <-> InRange I d n.
     Proof.
-      intros I d [a | l a | l a]; cbn [gridb InRange];
-        [change (NEqb.eqb a (fst (P.inst_root I)) = true <->
+      intros I d [n0 | a | l a | l a]; cbn [gridb InRange];
+        [split; [discriminate | intros []]
+        | change (NEqb.eqb a (fst (P.inst_root I)) = true <->
                  a = fst (P.inst_root I)); apply NEqb.eqb_true_iff | |];
         rewrite namesW_embed, andb_true_iff, Nat.leb_le, forallb_forall;
         unfold LocationPath; rewrite List.Forall_forall;
@@ -906,7 +913,7 @@ Module CarryPlacement (N V : UsualOrderedType).
                  (gridNames (embedInstW I0) d))
         with (List.map (fun n => (n, value I0 L n))
                 (gridNames (embedInstW I0) d))
-        by (apply List.map_ext; intros [a | l a | l a]; reflexivity).
+        by (apply List.map_ext; intros [n0 | a | l a | l a]; reflexivity).
       rewrite C.PackageSet.add_spec, C.PackageSet.union_spec,
         !C.PackageSet.mem_ofList, SOc.mem_filterMap.
       cbn [List.map List.In]; split.
@@ -937,7 +944,7 @@ Module CarryPlacement (N V : UsualOrderedType).
     Proof.
       intros J d S' l a v; unfold gridOccupants; rewrite SOg.mem_filterMap.
       split.
-      - intros [[[| l' a' | l' a'] [v' | l'' u |]] [Hq E]];
+      - intros [[[| | l' a' | l' a'] [v' | l'' u |]] [Hq E]];
           cbn beta iota in E; try discriminate E.
         destruct (gridb J d (Name.Location l' a')) eqn:Hg; [| discriminate E].
         injection E as -> -> ->; split; [exact Hq | exact Hg].
@@ -1551,7 +1558,7 @@ Module CarryPlacement (N V : UsualOrderedType).
     Lemma locName_some : forall n a,
         locName n = Some a -> n = Name.Location [] a.
     Proof.
-      intros [r | [| b l] a' | l a'] a E; cbn [locName] in E;
+      intros [n0 | r | [| b l] a' | l a'] a E; cbn [locName] in E;
         try discriminate E.
       injection E as ->; reflexivity.
     Qed.
@@ -1763,7 +1770,8 @@ Module CarryPlacement (N V : UsualOrderedType).
     Lemma gridb_carry_named : forall x I' d n, isRoot n = false ->
         gridb (fst (carryAll x I')) d n = false.
     Proof.
-      intros x I' d [b | l a | l a] Hn; [discriminate Hn | |];
+      intros x I' d [n0 | b | l a | l a] Hn;
+        [reflexivity | discriminate Hn | |];
         cbn [gridb forallb];
         destruct (NSet.mem a (namesW (fst (carryAll x I')))) eqn:Hm;
         first [apply andb_false_iff; right; reflexivity
@@ -1779,7 +1787,7 @@ Module CarryPlacement (N V : UsualOrderedType).
       intros x I' d q Hq; apply mem_carryReal, proj2 in Hq.
       destruct (isRoot (fst q)) eqn:Hn;
         [| exact (gridb_carry_named _ _ _ _ Hn)].
-      destruct q as [[b | l a | l a] w]; try discriminate Hn.
+      destruct q as [[n0 | b | l a | l a] w]; try discriminate Hn.
       cbn [fst] in Hq |- *.
       destruct (gridb (fst (carryAll x I')) d (Name.Root b)) eqn:Hg;
         [exfalso | reflexivity].
@@ -1787,7 +1795,7 @@ Module CarryPlacement (N V : UsualOrderedType).
       { revert Hg; cbn [gridb].
         change (fst (Wide.inst_root (fst (carryAll x I'))))
           with (fst (C.inst_root I')).
-        destruct (fst (C.inst_root I')) as [c | l a | l a]; intro Hg;
+        destruct (fst (C.inst_root I')) as [n0 | c | l a | l a]; intro Hg;
           try discriminate Hg.
         apply NEqb.eqb_true_iff in Hg; subst; reflexivity. }
       unfold atRoot in Hq; rewrite Hr, (proj2 (nameEqb_iff _ _) eq_refl) in Hq.
@@ -2074,7 +2082,7 @@ Module CarryPlacement (N V : UsualOrderedType).
       intros R' a v; unfold Lifting.liftReal.
       rewrite Lifting.SOtp.mem_filterMap.
       split.
-      - intros [[[b | [| c l] a' | l a'] [v' | l' u |]] [Hq E]];
+      - intros [[[n0 | b | [| c l] a' | l a'] [v' | l' u |]] [Hq E]];
           try discriminate E.
         injection E as -> ->; exact Hq.
       - intro H; exists (Name.Location [] a, Version.Occupant v).
@@ -2095,8 +2103,8 @@ Module CarryPlacement (N V : UsualOrderedType).
       intros x R' D' peer optional p n vs; unfold Lifting.liftRel.
       rewrite Lifting.SOtdd.mem_filterMap; split.
       - intros [[[qn qv] [hn ws]] [Hd E]].
-        destruct qn as [b | [| c l0] a | l0 a], qv as [v | l1 u |],
-          hn as [b' | l2 a' | l2 n']; cbn [Lifting.tryInvAtom] in E;
+        destruct qn as [n0 | b | [| c l0] a | l0 a], qv as [v | l1 u |],
+          hn as [n1 | b' | l2 a' | l2 n']; cbn [Lifting.tryInvAtom] in E;
           try discriminate E.
         + destruct (P.PackageSet.mem (x, v) (Lifting.liftReal R')) eqn:Hm;
             [discriminate E |].

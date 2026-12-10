@@ -80,15 +80,16 @@ Module CarryVisibility (N V : UsualOrderedType).
         (embPub (inst_pub I)) (embedPkg (inst_root I)).
 
     (* The origin J's root names: for embedW I, I's root. *)
-    Definition nameOrigin (x : Name.t) : Package.t :=
+    Definition nameOrigin (x : Name.t) (v : V.t) : Package.t :=
       match x with
+      | Name.Orig n => (n, v)
       | Name.Occurrence _ q | Name.Intermediate _ _ _ q => q
       | Name.Agreement n v _ => (n, v)
       end.
     Definition rootOf (J : Wide.Inst) : Package.t :=
       match Wide.inst_root J with
       | (TagOT.Orig n, v) => (n, v)
-      | (TagOT.Carried h, _) => nameOrigin h
+      | (TagOT.Carried h, v) => nameOrigin h v
       end.
 
     Definition isOrig (y : TagOT.t) : bool :=
@@ -203,6 +204,7 @@ Module CarryVisibility (N V : UsualOrderedType).
        of one of its dependencies. *)
     Definition recogI (I0 : Inst) (x : Name.t) : bool :=
       match x with
+      | Name.Orig _ => false
       | Name.Occurrence n q => PackageSet.mem q (origins I0) && mentions I0 n
       | Name.Intermediate n v m q =>
           PackageSet.mem q (origins I0) &&
@@ -1281,7 +1283,7 @@ Module CarryVisibility (N V : UsualOrderedType).
       assert (Hc : forall r p m,
                  Lifting.carriesb (inst_deps (bare r)) p m = false)
         by reflexivity.
-      intros r [n q | n v m q | n v m]; cbn [recogI];
+      intros r [n0 | n q | n v m q | n v m]; cbn [recogI];
         rewrite ?Hm, ?Hc, ?andb_false_r; reflexivity.
     Qed.
 
@@ -1547,7 +1549,7 @@ Module CarryVisibility (N V : UsualOrderedType).
         rootOfCore r' = Some x <-> r' = embedRoot x.
     Proof.
       intros r' x; split.
-      - destruct r' as [[n q | n v m q | n v m] v']; cbn [rootOfCore];
+      - destruct r' as [[n0 | n q | n v m q | n v m] v']; cbn [rootOfCore];
           try discriminate.
         destruct (PackageEqb.eqb q (n, v')) eqn:E; [| discriminate].
         intro H; injection H as <-.
@@ -1603,7 +1605,7 @@ Module CarryVisibility (N V : UsualOrderedType).
       intros R' n v; unfold Lifting.liftReal.
       rewrite Lifting.SOtp.mem_filterMap; split.
       - intros [[x w] [Hx Hf]]; cbn beta iota in Hf.
-        destruct x as [n' q | | ]; try discriminate Hf.
+        destruct x as [| n' q | | ]; try discriminate Hf.
         injection Hf as E1 E2; subst; exists q; exact Hx.
       - intros [q Hq]; exists (Name.Occurrence n q, v).
         split; [exact Hq | reflexivity].
@@ -1619,7 +1621,7 @@ Module CarryVisibility (N V : UsualOrderedType).
       intros D' n v m vs; unfold Lifting.carriedDeps.
       rewrite Lifting.SOtdd.mem_filterMap; split.
       - intros [[[x w] [y ws]] [He Hf]]; unfold Lifting.tryInvDep in Hf.
-        destruct x as [n1 q | | ]; destruct y as [ | n2 v2 m2 q2 | ];
+        destruct x as [| n1 q | | ]; destruct y as [| | n2 v2 m2 q2 | ];
           cbn beta iota in Hf; try discriminate Hf.
         injection Hf as E1 E2 E3 E4; subst.
         exists q, n2, v2, q2, ws; split; [exact He | reflexivity].
@@ -1640,7 +1642,7 @@ Module CarryVisibility (N V : UsualOrderedType).
         exfalso; apply H; exists (Name.Occurrence n q, v); split;
           [exact Hq |].
         cbn beta iota; rewrite E; reflexivity.
-      - intros H [[x v] [Hq Hb]]; destruct x as [n q | | ];
+      - intros H [[x v] [Hq Hb]]; destruct x as [| n q | | ];
           cbn beta iota in Hb; try discriminate Hb.
         rewrite (H n q v Hq), PackageEqb.eqb_refl in Hb; discriminate Hb.
     Qed.
@@ -1655,7 +1657,7 @@ Module CarryVisibility (N V : UsualOrderedType).
       intros r R' D' n v m; unfold Lifting.liftPub.
       rewrite Lifting.SOtdu.mem_filterMap; split.
       - intros [[[x w] [y ws]] [He Hf]]; unfold Lifting.tryInvPub in Hf.
-        destruct x as [n1 q | | ]; destruct y as [ | n2 v2 m2 q2 | ];
+        destruct x as [| n1 q | | ]; destruct y as [| | n2 v2 m2 q2 | ];
           cbn beta iota in Hf; try discriminate Hf.
         destruct (orb (negb (PackageEqb.eqb q (n1, w)))
                     (andb (Lifting.soleb r R') (PackageEqb.eqb q r))) eqn:Hb;

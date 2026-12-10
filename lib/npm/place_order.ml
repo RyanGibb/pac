@@ -216,7 +216,7 @@ struct
         match n with
         | Reduction.Name.Walk (l, a) | Reduction.Name.Location (l, a) ->
             (List.length l, lock_path l, a)
-        | Reduction.Name.Root _ -> (-1, "", ""))
+        | Reduction.Name.Root _ | Reduction.Name.Orig _ -> (-1, "", ""))
 
   let before tbl n m =
     let d, p, a = name_rank tbl n and d', p', a' = name_rank tbl m in
