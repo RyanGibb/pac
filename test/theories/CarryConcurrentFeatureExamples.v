@@ -26,8 +26,9 @@ Module CFExamples.
   Definition cvs (l : list nat) : C.VSet.t := C.VSet.ofList l.
   Definition vs (l : list nat) : CF.VSet.t := CF.VSet.ofList l.
   Definition fs (l : list bool) : Ft.FSet.t := Ft.FSet.ofList l.
-  Definition wo (n v : nat) : W.Package.t := (inl n, inl (v, 0)).
-  Definition wc (q : C.Package.t) : W.Package.t := (inr (fst q), inr (snd q)).
+  Definition wo (n v : nat) : W.Package.t := (inl n, S.VW.Orig v).
+  Definition wc (q : C.Package.t) : W.Package.t :=
+    (inr (fst q), S.VW.Carried (snd q)).
 
   Definition nameEq (n m : R.Name.t) : bool :=
     match R.Name.compare n m with Eq => true | _ => false end.
@@ -249,5 +250,36 @@ Module CFExamples.
     wOK (lift0 cq) (mkW [(wc (o 1 1), []); (wc (it 1 1 2 2), []);
                          (wo 2 2, [])]
        [(wc (it 1 1 2 2), wc (o 1 1)); (wo 2 2, wc (it 1 1 2 2))]) = false.
+  Proof. split; vm_compute; reflexivity. Qed.
+
+  (* (o) A name another ecosystem brings into the core, Orig 7.  The lift
+     carries it, and (1,1)'s edge into it, as it carries any name it does
+     not recognise; name 1 stays recognised.  Both sides take
+     {(1,1), (Orig 7, 3)}, the codec maps each to the other, and (1,1)
+     alone is a resolution on neither side. *)
+  Definition q7 : C.Package.t := (R.Name.Orig 7, 3).
+  Definition co := mkCore [o 1 1; q7] [(o 1 1, (R.Name.Orig 7, cvs [3]))]
+    (o 1 1).
+  Definition yo := mkW [(wo 1 1, []); (wc q7, [])] [(wc q7, wo 1 1)].
+  Example o_lift : sameW (lift0 co)
+    (W.MkInst (W.PackageSet.ofList [wo 1 1; wc q7]) WF.SupportRel.empty
+       (WF.ParameterisedDependencyRel.ofList
+          [(wo 1 1, (inr (R.Name.Orig 7),
+                     (W.VSet.ofList [S.VW.Carried 3], WF.FSet.empty)))])
+       WF.AdditionalDependencyRel.empty (S.granW g0) (wo 1 1)) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example o_agree : agree (lift0 co) co [o 1 1; q7] yo = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example o_codec :
+    C.PackageSet.equal (S.encodeW (lift0 co) yo)
+      (C.PackageSet.ofList [o 1 1; q7]) &&
+    WF.FeaturedSet.equal
+      (fst (S.decodeW (lift0 co) (C.PackageSet.ofList [o 1 1; q7]))) (fst yo)
+    && W.ParentRel.equal
+      (snd (S.decodeW (lift0 co) (C.PackageSet.ofList [o 1 1; q7]))) (snd yo)
+    = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example o_alone : coreOK co [o 1 1] = false /\
+    wOK (lift0 co) (mkW [(wo 1 1, [])] []) = false.
   Proof. split; vm_compute; reflexivity. Qed.
 End CFExamples.
