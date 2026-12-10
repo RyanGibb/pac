@@ -192,6 +192,7 @@ module Make (Place_encoding : Place_encoding.S) = struct
 
   let versions st (n : PName.t) : PVersion.t list =
     match n with
+    | Reduction.Name.Orig _ -> []
     | Reduction.Name.Root _ ->
         [ Reduction.Version.Occupant NpmPlacement.Occupant.Proj ]
     | Reduction.Name.Location (l, a) | Reduction.Name.Walk (l, a) -> (

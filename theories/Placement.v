@@ -846,19 +846,27 @@ Module Placement (N V : UsualOrderedType).
 
     Module Name.
       (* Root keeps the root's name, so that the core determines the
-         source's root. *)
+         source's root.  Orig is a name the reduction never produces:
+         another ecosystem's name, entering the core. *)
       Inductive name : Type :=
+      | Orig (n : N.t)
       | Root (a : N.t)
       | Location (l : Location.t) (a : N.t)
       | Walk (l : Location.t) (a : N.t).
       Definition t := name.
 
       Definition rank (x : t) : nat :=
-        match x with Root _ => 0 | Location _ _ => 1 | Walk _ _ => 2 end.
+        match x with
+        | Orig _ => 0
+        | Root _ => 1
+        | Location _ _ => 2
+        | Walk _ _ => 3
+        end.
 
       Definition compare (x y : t) : comparison :=
         match Nat.compare (rank x) (rank y) with
         | Eq => match x, y with
+                | Orig n1, Orig n2 => N.compare n1 n2
                 | Root a1, Root a2 => N.compare a1 a2
                 | Location l1 a1, Location l2 a2 =>
                     LocationName.compare (l1, a1) (l2, a2)
@@ -954,6 +962,7 @@ Module Placement (N V : UsualOrderedType).
 
     Definition InRange (I : Inst) (depth : nat) (n : Name.t) : Prop :=
       match n with
+      | Name.Orig _ => False
       | Name.Root a => a = fst (inst_root I)
       | Name.Location l a | Name.Walk l a =>
           length l <= depth /\ LocationPath I (a :: l)
@@ -1006,7 +1015,11 @@ Module Placement (N V : UsualOrderedType).
       { intro l; rewrite !List.Forall_forall.
         setoid_rewrite SOnn.elements_in; reflexivity. }
       rewrite List.in_flat_map.
-      destruct n as [r | l a | l a]; cbn beta iota; split.
+      destruct n as [n0 | r | l a | l a]; cbn beta iota; split.
+      1: intros [H | [l' [_ H]]]; [discriminate H |];
+        apply List.in_flat_map in H; destruct H as [a' [_ H]];
+        destruct H as [H | [H | []]]; discriminate H.
+      1: intros [].
       1: intros [H | [l' [_ H]]]; [injection H as ->; reflexivity |];
         apply List.in_flat_map in H; destruct H as [a' [_ H]];
         destruct H as [H | [H | []]]; discriminate H.
@@ -1059,6 +1072,7 @@ Module Placement (N V : UsualOrderedType).
     Definition versions (I : Inst) (depth : nat) (n : Name.t) :
         Reduced.VSet.t :=
       match n with
+      | Name.Orig _ => Reduced.VSet.empty
       | Name.Root _ =>
           Reduced.VSet.singleton (Version.Occupant (snd (inst_root I)))
       | Name.Location l a =>
@@ -1282,7 +1296,7 @@ Module Placement (N V : UsualOrderedType).
       intros S l a v; unfold placementResolution.
       apply (SOpl.mem_filterMap_inv tryOccupant embedOccupant).
       - intros [l' [a' v']]; reflexivity.
-      - intros [[| l1 a1 | l1 a1] [v1 | l2 v2 |]] o H; try discriminate H.
+      - intros [[| | l1 a1 | l1 a1] [v1 | l2 v2 |]] o H; try discriminate H.
         injection H as <-; reflexivity.
     Qed.
 
@@ -1435,6 +1449,7 @@ Module Placement (N V : UsualOrderedType).
 
     Definition value (I : Inst) (L : LayoutRel.t) (n : Name.t) : Version.t :=
       match n with
+      | Name.Orig _ => Version.Bot
       | Name.Root _ => Version.Occupant (snd (inst_root I))
       | Name.Location l a =>
           match VSet.choose (occupants L l a) with
@@ -1536,7 +1551,8 @@ Module Placement (N V : UsualOrderedType).
         cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros [n w] Hq; apply mem_coreResolution in Hq; destruct Hq as [Hn ->].
         apply mem_reduceReal; split; [exact Hn |].
-        destruct n as [| l a | l a]; cbn [value].
+        destruct n as [| | l a | l a]; cbn [value].
+        + destruct Hn.
         + apply Reduced.VSet.singleton_spec; reflexivity.
         + apply mem_versions_location.
           destruct (VSet.choose (occupants L l a)) as [v |] eqn:Hc;
@@ -1555,7 +1571,8 @@ Module Placement (N V : UsualOrderedType).
       - intros [n w] Hq n' vs Hh; apply mem_coreResolution in Hq.
         destruct Hq as [Hn ->]; apply mem_reduceDeps in Hh.
         destruct Hh as [_ Hh].
-        destruct n as [| l a | l a]; cbn [value dependees] in Hh.
+        destruct n as [| | l a | l a]; cbn [value dependees] in Hh.
+        + destruct Hn.
         + apply (holds_met I depth L nil (inst_root I));
             [cbn [length]; lia | constructor | exact Hroot | exact Hh].
         + destruct (VSet.choose (occupants L l a)) as [v |] eqn:Hc;
@@ -1656,7 +1673,8 @@ Module Placement (N V : UsualOrderedType).
     Proof.
       intros I depth [m w] n vs Hq Hh.
       apply mem_reduceReal in Hq; destruct Hq as [Hm Hw].
-      destruct m as [| l a | l a].
+      destruct m as [| | l a | l a].
+      - destruct Hm.
       - destruct w; cbn [dependees] in Hh;
           try destruct (Reduced.DependeeSet.empty_spec Hh).
         apply (edgeAtoms_inRange I depth nil (inst_root I) n vs);
@@ -1870,6 +1888,32 @@ Module Placement (N V : UsualOrderedType).
       Proof.
         intros I depth l a w H; rewrite (dependees_reduceDeps I depth _ H).
         reflexivity.
+      Qed.
+
+      Theorem versions_lookupOrig : forall I depth n,
+          Reduced.versions (reduceReal I depth) (Name.Orig n) =
+          Reduced.VSet.empty.
+      Proof.
+        intros I depth n; apply Reduced.VSet.ext; intro w.
+        rewrite Reduced.mem_versions, mem_reduceReal; split;
+          [intros [[] _] | intro H; destruct (Reduced.VSet.empty_spec H)].
+      Qed.
+
+      Theorem dependees_lookupOrig : forall I depth n w,
+          Reduced.dependees (reduceDeps I depth) (Name.Orig n, w) =
+          Reduced.DependeeSet.empty.
+      Proof.
+        intros I depth n w; apply Reduced.dependees_empty_iff; intros h H.
+        apply mem_reduceDeps, proj1, mem_reduceReal in H.
+        destruct H as [[] _].
+      Qed.
+
+      Theorem reduceDeps_not_orig : forall I depth q n vs,
+          ~ Reduced.DependencyRel.In (q, (Name.Orig n, vs))
+              (reduceDeps I depth).
+      Proof.
+        intros I depth q n vs H; apply mem_reduceDeps in H.
+        exact (dependees_inRange I depth q _ vs (proj1 H) (proj2 H)).
       Qed.
     End Locality.
 
@@ -2242,7 +2286,7 @@ Module Placement (N V : UsualOrderedType).
       Proof.
         intros I depth; apply PackageSet.ext; intros [a v].
         unfold liftReal; rewrite SOtp.mem_filterMap; split.
-        - intros [[[| [| b l] a' | l a'] [v' | l' u |]] [Hq E]];
+        - intros [[[| | [| b l] a' | l a'] [v' | l' u |]] [Hq E]];
             try discriminate E.
           injection E as -> ->; apply mem_location_reduceReal; exact Hq.
         - intro H; exists (Name.Location nil a, Version.Occupant v).
@@ -2268,8 +2312,8 @@ Module Placement (N V : UsualOrderedType).
         split.
         - intros [[[qn qv] [hn ws]] [He Hf]].
           apply mem_reduceDeps in He; destruct He as [Hq Hh].
-          destruct qn as [| [| b l0] a | l0 a]; destruct qv as [v | l1 u |];
-            destruct hn as [| l2 a2 | l n'];
+          destruct qn as [| | [| b l0] a | l0 a];
+            destruct qv as [v | l1 u |]; destruct hn as [| | l2 a2 | l n'];
             unfold tryInvAtom in Hf; cbn beta iota in Hf;
             try discriminate Hf.
           + apply mem_reduceReal in Hq; destruct Hq as [_ Hq].

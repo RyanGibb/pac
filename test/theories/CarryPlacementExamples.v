@@ -275,4 +275,30 @@ Module PlcExamples.
   Proof. reflexivity. Qed.
   Example j_core_2 : coreOK coreJ [rJ; occ [] 1 10; occ [] 2 20] = false.
   Proof. reflexivity. Qed.
+
+  (* (o) (b), with the root also needing another ecosystem's name 7 at
+     7.  Not recognised: (Orig 7, 7) is carried at the top like (1,10),
+     and both sides have exactly the resolution with the two. *)
+  Definition o7 : C.Package.t := (Name.Orig 7, Version.Occupant 7).
+  Definition coreO := mkCore [root0; occ [] 1 10; o7]
+    [(root0, (Name.Location [] 1, cvs [Version.Occupant 10]));
+     (root0, (Name.Orig 7, cvs [Version.Occupant 7]))] root0.
+  Definition liftO := Lift.lift 1 coreO.
+  Example o_recog : Lift.recogb ((0, 0), 1) coreO = false.
+  Proof. reflexivity. Qed.
+  Example o_carried :
+    Wide.PackageSet.mem o7 (Wide.inst_real (fst liftO)) = true.
+  Proof. reflexivity. Qed.
+  Example o_W : wOK liftO (top [occ [] 1 10; o7]) = true.
+  Proof. reflexivity. Qed.
+  Example o_W_no7 : wOK liftO (top [occ [] 1 10]) = false.
+  Proof. reflexivity. Qed.
+  Example o_enc :
+    sameC (encW liftO (top [occ [] 1 10; o7])) [root0; occ [] 1 10; o7]
+    = true.
+  Proof. reflexivity. Qed.
+  Example o_core : coreOK coreO [root0; occ [] 1 10; o7] = true.
+  Proof. reflexivity. Qed.
+  Example o_core_no7 : coreOK coreO [root0; occ [] 1 10] = false.
+  Proof. reflexivity. Qed.
 End PlcExamples.

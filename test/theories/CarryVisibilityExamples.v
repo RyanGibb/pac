@@ -173,6 +173,27 @@ Module VisExamples.
   Proof. vm_compute; reflexivity. Qed.
   Example tR_dec : decOK (lift tR) tR [occ 0 r0 5; occ 1 r0 0] = true.
   Proof. vm_compute; reflexivity. Qed.
+
+  (* (x) (a)'s core, with the root also needing another ecosystem's name
+     7 at 1 or 2.  It fails the image test, so everything is carried, the
+     Orig name among the rest. *)
+  Definition x7 (v : nat) : C.Package.t := (Name.Orig 7, v).
+  Definition xCore :=
+    C.MkInst (C.PackageSet.add (x7 1) (C.PackageSet.add (x7 2)
+                (C.inst_real aCore)))
+      (C.DependencyRel.add (occ 0 r0 0, (Name.Orig 7, cvs [1; 2]))
+         (C.inst_deps aCore))
+      (C.inst_root aCore).
+  Example x_image : Lift.imageb r0 xCore = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example x_carried :
+    Wide.PackageSet.mem (fromCore (x7 1)) (Wide.inst_real (lift xCore))
+    = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example x_core : coreOK xCore aEnc = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example x_dec : decOK (lift xCore) xCore (x7 1 :: aEnc) = true.
+  Proof. vm_compute; reflexivity. Qed.
 End VisExamples.
 
 (* The pair px and py: the root (0,0) needs 1 at 0

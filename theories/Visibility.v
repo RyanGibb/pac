@@ -390,9 +390,12 @@ Module Visibility (N V : UsualOrderedType).
     Module OccurrenceNameFacts := UOTCompareFacts OccurrenceName.
     Module IntermediateNameFacts := UOTCompareFacts IntermediateName.
     Module AgreementNameFacts := UOTCompareFacts AgreementName.
+    Module NFacts := UOTCompareFacts N.
     #[local] Hint Rewrite OccurrenceNameFacts.compare_eq_iff
       IntermediateNameFacts.compare_eq_iff
-      AgreementNameFacts.compare_eq_iff : cmp_vis.
+      AgreementNameFacts.compare_eq_iff NFacts.compare_eq_iff : cmp_vis.
+    #[local] Hint Extern 1 => cmp_by NFacts.compare_antisym : cmp_vis.
+    #[local] Hint Extern 1 => cmp_by NFacts.compare_lt_trans : cmp_vis.
     #[local] Hint Extern 1 =>
       cmp_by OccurrenceNameFacts.compare_antisym : cmp_vis.
     #[local] Hint Extern 1 =>
@@ -406,8 +409,11 @@ Module Visibility (N V : UsualOrderedType).
     #[local] Hint Extern 1 =>
       cmp_by AgreementNameFacts.compare_lt_trans : cmp_vis.
 
+    (* Orig is a name the reduction never produces: another ecosystem's
+       name, entering the core. *)
     Module Name.
       Inductive name : Type :=
+      | Orig (n : N.t)
       | Occurrence (n : N.t) (q : Package.t)
       | Intermediate (n : N.t) (v : V.t) (m : N.t) (q : Package.t)
       | Agreement (n : N.t) (v : V.t) (m : N.t).
@@ -415,15 +421,17 @@ Module Visibility (N V : UsualOrderedType).
 
       Definition rank (x : t) : nat :=
         match x with
-        | Occurrence _ _ => 0
-        | Intermediate _ _ _ _ => 1
-        | Agreement _ _ _ => 2
+        | Orig _ => 0
+        | Occurrence _ _ => 1
+        | Intermediate _ _ _ _ => 2
+        | Agreement _ _ _ => 3
         end.
 
       Definition compare (x y : t) : comparison :=
         match Nat.compare (rank x) (rank y) with
         | Eq =>
             match x, y with
+            | Orig n1, Orig n2 => N.compare n1 n2
             | Occurrence n1 q1, Occurrence n2 q2 =>
                 OccurrenceName.compare (n1, q1) (n2, q2)
             | Intermediate n1 v1 m1 q1, Intermediate n2 v2 m2 q2 =>
@@ -1663,6 +1671,26 @@ Module Visibility (N V : UsualOrderedType).
         intros [o us] H; apply mem_reduceDeps in H; inversion H.
       Qed.
 
+      Theorem versions_lookupOrig : forall I n,
+          Reduced.versions (reduceReal I) (Name.Orig n) = Reduced.VSet.empty.
+      Proof.
+        intros I n; apply Reduced.VSet.ext; intro y.
+        rewrite Reduced.mem_versions, mem_reduceReal; split; intro H;
+          [inversion H | destruct (Reduced.VSet.empty_spec H)].
+      Qed.
+
+      Theorem dependees_lookupOrig : forall I n y,
+          Reduced.dependees (reduceDeps I) (Name.Orig n, y) =
+          Reduced.DependeeSet.empty.
+      Proof.
+        intros I n y; apply Reduced.dependees_empty_iff; intros [m vs] H.
+        apply mem_reduceDeps in H; inversion H.
+      Qed.
+
+      Theorem reduceDeps_not_orig : forall I q n vs,
+          ~ Reduced.DependencyRel.In (q, (Name.Orig n, vs)) (reduceDeps I).
+      Proof. intros I q n vs H; apply mem_reduceDeps in H; inversion H. Qed.
+
     End Locality.
 
     Module Lifting.
@@ -1995,7 +2023,8 @@ Module Visibility (N V : UsualOrderedType).
         intros R' C n v m vs; unfold mergedDeps.
         rewrite SOtpd.mem_filterMap; split.
         - intros [[x u] [Hx Hf]]; cbn beta iota in Hf.
-          destruct x as [n' q | n' v' m' q | n' v' m']; try discriminate Hf.
+          destruct x as [n0 | n' q | n' v' m' q | n' v' m'];
+            try discriminate Hf.
           destruct (carriesb C (n', v') m') eqn:Hc; [discriminate Hf |].
           injection Hf as E1 E2 E3 E4; subst.
           split; [exists u; exact Hx | auto].
@@ -2012,7 +2041,7 @@ Module Visibility (N V : UsualOrderedType).
         rewrite Reduced.PackageSet.exists_spec', PackageSet.exists_spec'.
         split.
         - intros [[x w] [Hx Hb]]; cbn beta iota in Hb.
-          destruct x as [n q | | ]; try discriminate Hb.
+          destruct x as [| n q | | ]; try discriminate Hb.
           apply Bool.negb_true_iff, PackageEqb.eqb_false_iff in Hb.
           apply mem_reduceReal in Hx; inversion Hx as [n1 v1 q1 HR Hq | |];
             subst.
@@ -2038,7 +2067,7 @@ Module Visibility (N V : UsualOrderedType).
         intros I; apply PackageSet.ext; intros [n v].
         unfold liftReal; rewrite SOtp.mem_filterMap; split.
         - intros [[x w] [Hx Hf]]; cbn beta iota in Hf.
-          destruct x as [n' q | | ]; try discriminate Hf.
+          destruct x as [| n' q | | ]; try discriminate Hf.
           injection Hf as E1 E2; subst.
           exact (proj1 (occurrence_mem_reduceReal I _ _ _ Hx)).
         - intro HR; exists (Name.Occurrence n (inst_root I), v);
