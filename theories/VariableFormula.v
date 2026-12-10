@@ -6,7 +6,7 @@ Create HintDb cmp_varf.
 Create Rewrite HintDb cmp_varf.
 
 Module VariableFormula (N V : UsualOrderedType)
-    (X : FiniteUsualOrderedType) (Y : UsualOrderedType).
+    (X : FiniteUsualOrderedType) (Y : InhabitedUsualOrderedType).
   Module Source := Core N V.
   Module Package := Source.Package.
   Module PackageSet := Source.PackageSet.
@@ -425,14 +425,14 @@ Module VariableFormula (N V : UsualOrderedType)
           end)
         S.
 
-    Definition assignment (y0 : Y.t) (Y_x : X.t -> YSet.t)
+    Definition assignment (Y_x : X.t -> YSet.t)
         (S : Reduced.PackageSet.t) (x : X.t) : Y.t :=
       match YSet.min_elt (assignCand S x) with
       | Some y => y
       | None =>
           match YSet.min_elt (Y_x x) with
           | Some y => y
-          | None => y0
+          | None => Y.y0
           end
       end.
 
@@ -452,12 +452,12 @@ Module VariableFormula (N V : UsualOrderedType)
           [reflexivity | contradiction NE; reflexivity].
     Qed.
 
-    Lemma assignment_at : forall y0 Y_x S x y,
+    Lemma assignment_at : forall Y_x S x y,
         Reduced.VersionUnique S ->
         Reduced.PackageSet.In (Name.Orig (inr x), Version.Orig (inr y)) S ->
-        assignment y0 Y_x S x = y.
+        assignment Y_x S x = y.
     Proof.
-      intros y0 Y_x S x y Huniq Hin; unfold assignment.
+      intros Y_x S x y Huniq Hin; unfold assignment.
       destruct (YSet.min_elt (assignCand S x)) as [y' |] eqn:E.
       - apply YSet.min_elt_spec1, mem_assignCand in E.
         assert (Ey' := Huniq _ _ _ E Hin); injection Ey' as ->; reflexivity.
@@ -556,15 +556,15 @@ Module VariableFormula (N V : UsualOrderedType)
     Qed.
 
     Theorem variable_formula_soundness :
-      forall (y0 : Y.t) I,
+      forall I,
         (forall x, exists y, YSet.In y (inst_dom I x)) ->
         forall (S : Reduced.PackageSet.t),
           Reduced.IsResolution (reduce I) S ->
           IsResolution I (variableFormulaResolution S)
-            (assignment y0 (inst_dom I) S).
+            (assignment (inst_dom I) S).
     Proof.
-      intros y0 [R D Y_x r] Hne S Hres; cbn [inst_dom] in *.
-      set (sigma := assignment y0 Y_x S).
+      intros [R D Y_x r] Hne S Hres; cbn [inst_dom] in *.
+      set (sigma := assignment Y_x S).
       assert (Hres' := Hres); destruct Hres' as [Hsub Hroot Hdep Huniq].
       unfold reduce in Hsub, Hroot, Hdep;
         cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root]
@@ -605,7 +605,7 @@ Module VariableFormula (N V : UsualOrderedType)
             [discriminate E |].
           injection E as <- ->.
           assert (Hs : sigma x = y)
-            by exact (assignment_at y0 Y_x S x y Huniq Hu).
+            by exact (assignment_at Y_x S x y Huniq Hu).
           rewrite Hs; split.
           + intros ->; exact Hu.
           + intro Hw; assert (E := Huniq _ _ _ Hu Hw).
@@ -680,12 +680,12 @@ Module VariableFormula (N V : UsualOrderedType)
         exists (inr (sigma x)); apply mem_liftModel_inr; reflexivity.
     Qed.
 
-    Theorem variable_formula_retraction : forall y0 I S sigma,
+    Theorem variable_formula_retraction : forall I S sigma,
         variableFormulaResolution (coreResolution I S sigma) = S /\
         forall x,
-          assignment y0 (inst_dom I) (coreResolution I S sigma) x = sigma x.
+          assignment (inst_dom I) (coreResolution I S sigma) x = sigma x.
     Proof.
-      intros y0 I S sigma; split.
+      intros I S sigma; split.
       { apply PackageSet.ext; intros [m v].
         rewrite mem_variableFormulaResolution; unfold embedPkg, coreResolution.
         rewrite <- FormulaCalculus.Reduction.mem_packageFormulaResolution,
@@ -1091,19 +1091,19 @@ Module VariableFormula (N V : UsualOrderedType)
         intros a b E; hnf in E; subst; reflexivity.
       Qed.
 
-      Definition cands (ys : YSet.t) (y0 : Y.t) : list (CmpOp * Y.t) :=
+      Definition cands (ys : YSet.t) : list (CmpOp * Y.t) :=
         List.flat_map (fun y => List.map (fun omega => (omega, y))
             (OpEq :: OpNe :: OpLe :: OpLt :: OpGe :: OpGt :: nil))
-          (YSet.elements ys ++ y0 :: nil).
+          (YSet.elements ys ++ Y.y0 :: nil).
 
-      Definition findCmp (ys ts : YSet.t) (y0 : Y.t) : option (CmpOp * Y.t) :=
+      Definition findCmp (ys ts : YSet.t) : option (CmpOp * Y.t) :=
         List.find (fun c => YSet.equal (cmpSet ys (fst c) (snd c)) ts)
-          (cands ys y0).
+          (cands ys).
 
-      Lemma in_cands : forall ys y0 omega y,
-          YSet.In y ys \/ y = y0 -> List.In (omega, y) (cands ys y0).
+      Lemma in_cands : forall ys omega y,
+          YSet.In y ys \/ y = Y.y0 -> List.In (omega, y) (cands ys).
       Proof.
-        intros ys y0 omega y Hy; unfold cands; apply List.in_flat_map.
+        intros ys omega y Hy; unfold cands; apply List.in_flat_map.
         exists y; split.
         - apply List.in_app_iff; destruct Hy as [Hy | ->];
             [left; apply SOyl.elements_in; exact Hy | right; left; reflexivity].
@@ -1129,29 +1129,29 @@ Module VariableFormula (N V : UsualOrderedType)
         - contradiction H2; reflexivity.
       Qed.
 
-      Lemma empty_rep : forall ys y0, exists c, List.In c (cands ys y0) /\
+      Lemma empty_rep : forall ys, exists c, List.In c (cands ys) /\
           forall d, ~ YSet.In d (cmpSet ys (fst c) (snd c)).
       Proof.
-        intros ys y0; destruct (YSet.min_elt ys) as [m |] eqn:Em.
+        intros ys; destruct (YSet.min_elt ys) as [m |] eqn:Em.
         - exists (OpLt, m); split; [apply in_cands; left;
                                     exact (YSet.min_elt_spec1 Em) |].
           intros d Hd; apply mem_cmpSet in Hd; destruct Hd as [Hd Ho].
           apply (YSet.min_elt_spec2 Em Hd); apply YFacts.Facts.compare_lt_iff.
           cbn [fst snd opEvalY cmpOpEvalBy] in Ho; revert Ho.
           destruct (Y.compare d m); intro Ho; congruence.
-        - exists (OpEq, y0); split; [apply in_cands; right; reflexivity |].
+        - exists (OpEq, Y.y0); split; [apply in_cands; right; reflexivity |].
           intros d Hd; apply mem_cmpSet in Hd.
           exact (YSet.min_elt_spec3 Em (proj1 Hd)).
       Qed.
 
-      Lemma rep : forall ys y0 omega y, exists c, List.In c (cands ys y0) /\
+      Lemma rep : forall ys omega y, exists c, List.In c (cands ys) /\
           cmpSet ys (fst c) (snd c) = cmpSet ys omega y.
       Proof.
-        intros ys y0 omega y.
+        intros ys omega y.
         assert (Hempty : (forall d, ~ YSet.In d (cmpSet ys omega y)) ->
-                  exists c, List.In c (cands ys y0) /\
+                  exists c, List.In c (cands ys) /\
                     cmpSet ys (fst c) (snd c) = cmpSet ys omega y).
-        { intro H0; destruct (empty_rep ys y0) as [c [Hc H1]].
+        { intro H0; destruct (empty_rep ys) as [c [Hc H1]].
           exists c; split; [exact Hc |]; apply YSet.ext; intro d; split;
             intro Hd; [destruct (H1 d Hd) | destruct (H0 d Hd)]. }
         destruct (YSet.mem y ys) eqn:Hy.
@@ -1231,45 +1231,44 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
 
       (* A variable atom is read back as one atom x omega y, with y in Y_x or
-         y0, when one has its values, so that the normal form reduces as
+         Y.y0, when one has its values, so that the normal form reduces as
          the instance does. *)
-      Fixpoint decodeFormula (Y_x : X.t -> YSet.t) (y0 : Y.t) (m : N.t)
+      Fixpoint decodeFormula (Y_x : X.t -> YSet.t) (m : N.t)
           (chi : FormulaCalculus.Formula) : Formula :=
         match chi with
         | FormulaCalculus.FAtom (inl n) ws => FAtom n (decodeVS ws)
         | FormulaCalculus.FAtom (inr x) ws =>
-            match findCmp (Y_x x) (YSet.inter (decodeYS ws) (Y_x x)) y0
-            with
+            match findCmp (Y_x x) (YSet.inter (decodeYS ws) (Y_x x)) with
             | Some (omega, y) => FVarCmp x omega y
             | None =>
                 valuesFormula m x
                   (YSet.elements (YSet.inter (decodeYS ws) (Y_x x)))
             end
         | FormulaCalculus.FConj a b =>
-            FConj (decodeFormula Y_x y0 m a) (decodeFormula Y_x y0 m b)
+            FConj (decodeFormula Y_x m a) (decodeFormula Y_x m b)
         | FormulaCalculus.FDisj a b =>
-            FDisj (decodeFormula Y_x y0 m a) (decodeFormula Y_x y0 m b)
-        | FormulaCalculus.FNeg a => FNeg (decodeFormula Y_x y0 m a)
+            FDisj (decodeFormula Y_x m a) (decodeFormula Y_x m b)
+        | FormulaCalculus.FNeg a => FNeg (decodeFormula Y_x m a)
         end.
 
       Module SOal :=
         SetOps FormulaCalculus.DependencyElt DependencyElt
         FormulaCalculus.DependencyRel DependencyRel.
-      Definition liftAtoms (Y_x : X.t -> YSet.t) (y0 : Y.t)
+      Definition liftAtoms (Y_x : X.t -> YSet.t)
           (R' : Reduced.PackageSet.t) (D' : Reduced.DependencyRel.t) :
           DependencyRel.t :=
         SOal.filterMap (fun '(q, chi) =>
             match q with
-            | (inl m, inl v) => Some ((m, v), decodeFormula Y_x y0 m chi)
+            | (inl m, inl v) => Some ((m, v), decodeFormula Y_x m chi)
             | _ => None
             end) (FCLifting.liftAtoms R' D').
 
       (* Y_x is an input: the one I' encodes equals it only pointwise. *)
-      Definition lift (Y_x : X.t -> YSet.t) (y0 : Y.t) (r : Package.t)
+      Definition lift (Y_x : X.t -> YSet.t) (r : Package.t)
           (I' : Reduced.Inst) : Inst :=
         {| inst_real := liftReal (Reduced.inst_real I')
          ; inst_deps :=
-             liftAtoms Y_x y0 (Reduced.inst_real I') (Reduced.inst_deps I')
+             liftAtoms Y_x (Reduced.inst_real I') (Reduced.inst_deps I')
          ; inst_dom := Y_x
          ; inst_root := r |}.
 
@@ -1278,12 +1277,12 @@ Module VariableFormula (N V : UsualOrderedType)
       Module SOfd :=
         SetOps FormulaCalculus.PackageFormulaOT DependencyElt
         FormulaCalculus.PackageFormulaSet DependencyRel.
-      Definition normalForm (I : Inst) (y0 : Y.t) : Inst :=
+      Definition normalForm (I : Inst) : Inst :=
         {| inst_real := inst_real I
          ; inst_deps :=
              SOdd.unionMap (fun '(p, psi) =>
                SOfd.map
-                 (fun chi => (p, decodeFormula (inst_dom I) y0 (fst p) chi))
+                 (fun chi => (p, decodeFormula (inst_dom I) (fst p) chi))
                  (FCLifting.atoms
                     (liftOracle (inst_dom I) (Source.versions (inst_real I)))
                     (liftFormula (inst_dom I) psi))) (inst_deps I)
@@ -1345,12 +1344,12 @@ Module VariableFormula (N V : UsualOrderedType)
             * intros [<- | H]; [left; reflexivity | right; exact H].
       Qed.
 
-      Lemma sat_decodeFormula : forall Y_x y0 S sigma m chi,
+      Lemma sat_decodeFormula : forall Y_x S sigma m chi,
           (forall x, YSet.In (sigma x) (Y_x x)) ->
-          Satisfies S sigma (decodeFormula Y_x y0 m chi) <->
+          Satisfies S sigma (decodeFormula Y_x m chi) <->
           FormulaCalculus.Satisfies (liftModel S sigma) chi.
       Proof.
-        intros Y_x y0 S sigma m chi Hs;
+        intros Y_x S sigma m chi Hs;
           induction chi as [n ws | chiL IHL chiR IHR | chiL IHL chiR IHR
                            | chi' IH].
         - destruct n as [n | x]; cbn [decodeFormula].
@@ -1362,7 +1361,7 @@ Module VariableFormula (N V : UsualOrderedType)
               destruct HS as [v [-> HS]]; exists v; split; [| exact HS].
               apply mem_decodeVS; exact Hw.
           + destruct (findCmp (Y_x x)
-                        (YSet.inter (decodeYS ws) (Y_x x)) y0)
+                        (YSet.inter (decodeYS ws) (Y_x x)))
               as [[omega y] |] eqn:Ef.
             * apply List.find_some in Ef; destruct Ef as [_ Ef].
               cbn [fst snd] in Ef; apply YSet.equal_spec in Ef.
@@ -1410,11 +1409,11 @@ Module VariableFormula (N V : UsualOrderedType)
           apply Reduction.mem_liftReal; left; exists m, v; auto.
       Qed.
 
-      Theorem liftAtoms_reduceDeps : forall I y0,
-          liftAtoms (inst_dom I) y0 (reduceReal I) (reduceDeps I) =
-          inst_deps (normalForm I y0).
+      Theorem liftAtoms_reduceDeps : forall I,
+          liftAtoms (inst_dom I) (reduceReal I) (reduceDeps I) =
+          inst_deps (normalForm I).
       Proof.
-        intros [R D Y_x r] y0; apply DependencyRel.ext; intros [[m v] phi].
+        intros [R D Y_x r]; apply DependencyRel.ext; intros [[m v] phi].
         assert (Ea := fun psi => proj1 (FCLifting.atoms_ext _ _ psi
                                           (versions_liftReal Y_x R))).
         unfold liftAtoms, normalForm, reduceReal, reduceDeps;
@@ -1448,10 +1447,10 @@ Module VariableFormula (N V : UsualOrderedType)
             exists a; split; [rewrite Ea; exact Ha | reflexivity].
       Qed.
 
-      Theorem variable_formula_lift_round_trip : forall I y0,
-          lift (inst_dom I) y0 (inst_root I) (reduce I) = normalForm I y0.
+      Theorem variable_formula_lift_round_trip : forall I,
+          lift (inst_dom I) (inst_root I) (reduce I) = normalForm I.
       Proof.
-        intros I y0; unfold lift, reduce.
+        intros I; unfold lift, reduce.
         cbn [Reduced.inst_real Reduced.inst_deps].
         rewrite liftReal_reduceReal, liftAtoms_reduceDeps.
         destruct I; reflexivity.
@@ -1480,17 +1479,17 @@ Module VariableFormula (N V : UsualOrderedType)
           exists (inr (sigma x)); intro w; apply mem_liftModel_inr.
       Qed.
 
-      Theorem variable_formula_lift_resolutions : forall I y0 S sigma,
-          IsResolution (normalForm I y0) S sigma <-> IsResolution I S sigma.
+      Theorem variable_formula_lift_resolutions : forall I S sigma,
+          IsResolution (normalForm I) S sigma <-> IsResolution I S sigma.
       Proof.
-        intros [R D Y_x r] y0 S sigma; unfold normalForm;
+        intros [R D Y_x r] S sigma; unfold normalForm;
           cbn [inst_real inst_deps inst_dom inst_root].
         split; intros [Hsub Hroot Hclo Huniq Hs]; constructor;
           cbn [inst_real inst_deps inst_dom inst_root] in *; try assumption.
         - intros p Hp psi Hd.
           apply (proj2 (satisfies_iff_atoms Y_x R S sigma psi Hsub Hs)).
           intros chi Hchi.
-          apply (sat_decodeFormula Y_x y0 S sigma (fst p) chi Hs).
+          apply (sat_decodeFormula Y_x S sigma (fst p) chi Hs).
           apply (Hclo p Hp), SOdd.mem_unionMap.
           exists (p, psi); split; [exact Hd | cbn beta iota].
           apply SOfd.mem_map; exists chi; auto.
@@ -1498,7 +1497,7 @@ Module VariableFormula (N V : UsualOrderedType)
           destruct Hphi as [[q psi] [Hd Hphi]]; cbn beta iota in Hphi.
           apply SOfd.mem_map in Hphi; destruct Hphi as [chi [Hchi E]].
           injection E as -> ->.
-          apply (sat_decodeFormula Y_x y0 S sigma (fst q) chi Hs).
+          apply (sat_decodeFormula Y_x S sigma (fst q) chi Hs).
           exact (proj1 (satisfies_iff_atoms Y_x R S sigma psi Hsub Hs)
                    (Hclo q Hp psi Hd) chi Hchi).
       Qed.
@@ -1556,20 +1555,20 @@ Module VariableFormula (N V : UsualOrderedType)
           rewrite opEvalY_negOp, Ho' in Ho; discriminate Ho.
       Qed.
 
-      Lemma findCmp_some : forall ys ts y0 c,
-          findCmp ys ts y0 = Some c -> cmpSet ys (fst c) (snd c) = ts.
+      Lemma findCmp_some : forall ys ts c,
+          findCmp ys ts = Some c -> cmpSet ys (fst c) (snd c) = ts.
       Proof.
-        intros ys ts y0 c H; apply List.find_some in H; destruct H as [_ H].
+        intros ys ts c H; apply List.find_some in H; destruct H as [_ H].
         apply YSet.equal_spec in H; exact (YSet.ext _ _ H).
       Qed.
 
-      Lemma findCmp_rep : forall ys y0 omega y,
-          exists c, findCmp ys (cmpSet ys omega y) y0 = Some c.
+      Lemma findCmp_rep : forall ys omega y,
+          exists c, findCmp ys (cmpSet ys omega y) = Some c.
       Proof.
-        intros ys y0 omega y;
-          destruct (findCmp ys (cmpSet ys omega y) y0) as [c |] eqn:Ef;
+        intros ys omega y;
+          destruct (findCmp ys (cmpSet ys omega y)) as [c |] eqn:Ef;
           [exists c; reflexivity |].
-        exfalso; destruct (rep ys y0 omega y) as [c [Hc Ec]].
+        exfalso; destruct (rep ys omega y) as [c [Hc Ec]].
         assert (H := List.find_none _ _ Ef c Hc); cbn beta in H.
         rewrite Ec in H.
         assert (Ht : YSet.equal (cmpSet ys omega y) (cmpSet ys omega y) = true)
@@ -1577,10 +1576,10 @@ Module VariableFormula (N V : UsualOrderedType)
         congruence.
       Qed.
 
-      Lemma liftFormula_decodeFormula : forall Y_x y0 m chi, GoodF Y_x chi ->
-          liftFormula Y_x (decodeFormula Y_x y0 m chi) = chi.
+      Lemma liftFormula_decodeFormula : forall Y_x m chi, GoodF Y_x chi ->
+          liftFormula Y_x (decodeFormula Y_x m chi) = chi.
       Proof.
-        intros Y_x y0 m chi;
+        intros Y_x m chi;
           induction chi as [n ws | a IHa b IHb | a IHa b IHb | a IHa]; intro Hg.
         - destruct n as [n | x]; cbn [decodeFormula GoodF] in *.
           + cbn [liftFormula]; f_equal; apply FormulaCalculus.VSet.ext; intro w.
@@ -1589,7 +1588,7 @@ Module VariableFormula (N V : UsualOrderedType)
             * intro Hw; destruct (Hg w Hw) as [v ->]; exists v; split;
                 [apply mem_decodeVS; exact Hw | reflexivity].
           + destruct Hg as [omega [y ->]]; rewrite inter_cmp.
-            destruct (findCmp_rep (Y_x x) y0 omega y) as [[omega' y'] Ef].
+            destruct (findCmp_rep (Y_x x) omega y) as [[omega' y'] Ef].
             rewrite Ef.
             apply findCmp_some in Ef; cbn [fst snd liftFormula] in *.
             rewrite !cmpVersionSet_cmpSet, Ef; reflexivity.
@@ -1664,10 +1663,10 @@ Module VariableFormula (N V : UsualOrderedType)
         - exact (proj1 (IHa Hg) chi Hchi).
       Qed.
 
-      Theorem variable_formula_lift_idempotent : forall I y0,
-          normalForm (normalForm I y0) y0 = normalForm I y0.
+      Theorem variable_formula_lift_idempotent : forall I,
+          normalForm (normalForm I) = normalForm I.
       Proof.
-        intros [R D Y_x r] y0; unfold normalForm;
+        intros [R D Y_x r]; unfold normalForm;
           cbn [inst_real inst_deps inst_dom inst_root]; f_equal.
         set (D' := SOdd.unionMap _ D).
         assert (Hfix : forall p phi, DependencyRel.In (p, phi) D' ->
@@ -1675,7 +1674,7 @@ Module VariableFormula (N V : UsualOrderedType)
                     FCLifting.atoms (liftOracle Y_x (Source.versions R))
                       (liftFormula Y_x phi) =
                     FormulaCalculus.PackageFormulaSet.singleton b /\
-                    decodeFormula Y_x y0 (fst p) b = phi).
+                    decodeFormula Y_x (fst p) b = phi).
         { intros p phi H; subst D'; apply SOdd.mem_unionMap in H.
           destruct H as [[p1 psi] [_ H]]; cbn beta iota in H.
           apply SOfd.mem_map in H; destruct H as [chi [Hchi E]].
@@ -1704,50 +1703,48 @@ Module VariableFormula (N V : UsualOrderedType)
   End Reduction.
 
   Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
-    Definition Inst := (Inst * Y.t)%type.
+    Definition Inst := Inst.
     Definition Resolution := (PackageSet.t * (X.t -> Y.t))%type.
     Definition IsResolution (I : Inst) (S : Resolution) :=
-      IsResolution (fst I) (fst S) (snd S).
+      IsResolution I (fst S) (snd S).
     Definition SoundnessHyp (I : Inst) :=
-      forall x, exists y, YSet.In y (inst_dom (fst I) x).
+      forall x, exists y, YSet.In y (inst_dom I x).
     Definition CompletenessHyp (_ : Inst) := True.
-    Definition reduce (I : Inst) := Reduction.reduce (fst I).
+    Definition reduce (I : Inst) := Reduction.reduce I.
     Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
         Resolution :=
       (Reduction.variableFormulaResolution S,
-       Reduction.assignment (snd I) (inst_dom (fst I)) S).
+       Reduction.assignment (inst_dom I) S).
     Definition encode (I : Inst) (S : Resolution) :=
-      Reduction.coreResolution (fst I) (fst S) (snd S).
+      Reduction.coreResolution I (fst S) (snd S).
     Definition soundness I S (H : SoundnessHyp I) :=
-      Reduction.variable_formula_soundness (snd I) (fst I) H S.
+      Reduction.variable_formula_soundness I H S.
     Definition completeness I S (_ : CompletenessHyp I) :=
-      Reduction.variable_formula_completeness (fst I) (fst S) (snd S).
+      Reduction.variable_formula_completeness I (fst S) (snd S).
   End AsReduction.
 
   Module AsLift
       <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
     Module L := Reduction.Lifting.
-    Definition LiftInput := ((X.t -> YSet.t) * Y.t * Package.t)%type.
+    Definition LiftInput := ((X.t -> YSet.t) * Package.t)%type.
     Definition liftInput (I : AsReduction.Inst) : LiftInput :=
-      (inst_dom (fst I), snd I, inst_root (fst I)).
+      (inst_dom I, inst_root I).
     Definition RoundTripHyp (I : AsReduction.Inst) :=
-      forall x, exists y, YSet.In y (inst_dom (fst I) x).
+      forall x, exists y, YSet.In y (inst_dom I x).
     Definition ResolutionsHyp (_ : AsReduction.Inst)
         (_ : AsReduction.Resolution) := True.
     Definition lift (J : LiftInput) (I' : Reduction.Reduced.Inst) :
         AsReduction.Inst :=
-      let '(Y_x, y0, r) := J in (L.lift Y_x y0 r I', y0).
+      let '(Y_x, r) := J in L.lift Y_x r I'.
     Definition normalForm (I : AsReduction.Inst) : AsReduction.Inst :=
-      (L.normalForm (fst I) (snd I), snd I).
+      L.normalForm I.
     Definition lift_round_trip I (_ : RoundTripHyp I) :
         lift (liftInput I) (AsReduction.reduce I) = normalForm I :=
-      f_equal (fun J => (J, snd I))
-        (L.variable_formula_lift_round_trip (fst I) (snd I)).
+      L.variable_formula_lift_round_trip I.
     Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
-      L.variable_formula_lift_resolutions (fst I) (snd I) (fst S) (snd S).
+      L.variable_formula_lift_resolutions I (fst S) (snd S).
     Definition lift_idempotent I :
         normalForm (normalForm I) = normalForm I :=
-      f_equal (fun J => (J, snd I))
-        (L.variable_formula_lift_idempotent (fst I) (snd I)).
+      L.variable_formula_lift_idempotent I.
   End AsLift.
 End VariableFormula.

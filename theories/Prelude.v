@@ -8,6 +8,13 @@ Module Type FiniteUsualOrderedType.
   Axiom enum_complete : forall x : t, List.In x enum.
 End FiniteUsualOrderedType.
 
+(* Variable Formula's values are non-empty: y0 is the fixed value its
+   assignment and normal form fall back on. *)
+Module Type InhabitedUsualOrderedType.
+  Include UsualOrderedType.
+  Parameter y0 : t.
+End InhabitedUsualOrderedType.
+
 Definition lex (c d : comparison) : comparison :=
   match c with Eq => d | _ => c end.
 

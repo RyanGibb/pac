@@ -634,7 +634,13 @@ module Variable_formula = struct
     let enum = [ "os" ]
   end
 
-  module M = E.VariableFormula (S) (S) (X) (S)
+  module Y = struct
+    include S
+
+    let y0 = "linux"
+  end
+
+  module M = E.VariableFormula (S) (S) (X) (Y)
   module PF = M.FormulaCalculus
   module R = M.Reduction
   module L = R.Locality
@@ -719,7 +725,7 @@ module Variable_formula = struct
   let decode s =
     let s = R.Reduced.PackageSet.ofList s in
     pkgs (M.PackageSet.elements (R.variableFormulaResolution s));
-    Printf.printf "assignment: os = %s\n" (R.assignment "linux" yx s "os")
+    Printf.printf "assignment: os = %s\n" (R.assignment yx s "os")
 end
 
 module Virtual = struct
