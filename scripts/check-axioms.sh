@@ -903,17 +903,44 @@ expected=$(printf '%s\n' "$names" | grep -c .)
 
 # An installed copy under _opam is on coqtop's default load path and goes
 # stale; an absolute -R is what keeps this reading the build tree.
-out=$({ printf 'From PackageCalculus Require Import Smoke.\n'
-        printf 'From PackageCalculus Require'
-        printf ' %s' CarryConflictClass CarryConcurrent \
-          CarryConcurrentFeature CarryConflict CarryFeature \
-          CarryPackageFormula CarryPeerDependency CarryPlacement \
-          CarryVariableFormula CarryVirtual CarryVisibility \
-          CarryVersionFormula
-        printf '.\n'
-        printf '%s\n' "$names" | sed -e 's/^/Print Assumptions /' \
-                                      -e 's/$/./'; } \
-      | coqtop -q -R "$theories" PackageCalculus 2>&1)
+audit() {
+  { case "$2" in
+      Smoke) printf 'From PackageCalculus Require Import Smoke.\n' ;;
+      *) printf 'From PackageCalculus Require %s.\n' "$2" ;;
+    esac
+    sed -e 's/^/Print Assumptions /' -e 's/$/./' "$1"; } \
+  | coqtop -q -R "$theories" PackageCalculus > "$1.out" 2>&1
+}
+
+# Loading the libraries is most of the cost (Smoke alone is minutes), so
+# each name is audited in a coqtop that loads only its own module: a Carry
+# module's names together, Smoke's split into chunks, all run at once.
+# Joining the outputs in list order keeps one block per name in order,
+# which the failure report below relies on.
+jobs=${PAC_AXIOM_JOBS:-$(nproc 2>/dev/null || echo 1)}
+[ "$jobs" -le 16 ] || jobs=16
+work=$(mktemp -d)
+printf '%s\n' "$names" | awk -v jobs="$jobs" -v dir="$work" '
+  { m = $0; sub(/\..*/, "", m) }
+  m !~ /^Carry/ { m = "Smoke" }
+  m != last { k++; last = m; mod[k] = m; n[k] = 0 }
+  { line[k, ++n[k]] = $0 }
+  END {
+    for (i = 1; i <= k; i++) {
+      c = (mod[i] == "Smoke") ? jobs : 1
+      per = int((n[i] + c - 1) / c)
+      for (j = 1; j <= n[i]; j++) {
+        f = sprintf("%s/%03d.%03d.%s", dir, i, int((j - 1) / per), mod[i])
+        print line[i, j] > f
+      }
+    }
+  }'
+for c in "$work"/*.*.*; do audit "$c" "${c##*.}" & done
+wait
+out=$(for c in "$work"/*.*.*; do
+        case "$c" in *.out) ;; *) cat "$c.out" ;; esac
+      done)
+rm -rf "$work"
 
 if printf '%s\n' "$out" | grep -q 'Error'; then
   printf '%s\n' "$out" | grep -A3 'Error'
