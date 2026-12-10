@@ -2042,8 +2042,7 @@ Module CarryVirtual (N V : UsualOrderedType).
       - intros S' HS'; apply (liftX_complete _ _ (recN_good _)); exact HS'.
     Qed.
 
-    Theorem lift_round_trip : forall I,
-        Vt.Source.FunctionalInName (Vt.inst_deps I) ->
+    Theorem lift_round_trip : forall I, Vt.AsLift.RoundTripHyp I ->
         lift tt (reduce I) = embedW (Lifting.normalForm I).
     Proof.
       intros I _; unfold lift.
