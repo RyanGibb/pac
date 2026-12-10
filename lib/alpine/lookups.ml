@@ -38,6 +38,7 @@ module type S = sig
 
   val stats : archive -> stats
   val load_index : string -> archive
+  val root : archive -> string * string
   val no_such_package : archive -> Apk_parse.dep list -> string list
   val lone_provider : PackageFormula.coq_Formula -> (string * string) option
 
@@ -72,8 +73,7 @@ module type S = sig
 
   module FormulaLookups :
       module type of
-        Package_formula.Make (Reduction.NameOT) (Reduction.VersionOT)
-          (PackageFormula)
+        Package_formula.Make (Ot.Str) (Reduction.VersionOT) (PackageFormula)
           (PVersion)
           (struct
             let pp_name = pp_name
@@ -180,6 +180,7 @@ module Make () : S = struct
     n_dropped : int;
     (* the names only a stanza the parser dropped holds a provider of *)
     uninstallable : (string, unit) Hashtbl.t;
+    root : string * string;
   }
 
   let stats ar =
@@ -213,6 +214,7 @@ module Make () : S = struct
         n_iif = 0;
         n_dropped = !dropped;
         uninstallable;
+        root = ("", "");
       }
     in
     let iifs = ref [] in
@@ -257,19 +259,24 @@ module Make () : S = struct
             Tbl.push ar.iif_by_cond (fst a) { pkg = z; conds; designation = a }
         | None -> ())
       (List.rev !iifs);
-    ar
+    (* An atom never holds '@' (Apk_parse.parse_atom), so the root's name is
+       fresh for the request and every declaration once no P: line holds
+       it.  The root is no package of the index: stats leave it out. *)
+    let rec fresh n = if Hashtbl.mem ar.by_name n then fresh (n ^ "@") else n in
+    { ar with root = (fresh "@root", "0") }
 
+  let root ar = ar.root
   let versions_of ar n = Tbl.find_list ar.by_name n
   let providers_of ar n = Tbl.find_list ar.providers n
 
-  let empty_inst =
+  let empty_inst ar =
     {
       Alpine.inst_real = Alpine.PackageSet.empty;
       inst_deps = Alpine.DependencyRel.empty;
       inst_prov = Alpine.ProvidesRel.empty;
       inst_installIf = Alpine.InstallIfRuleRel.empty;
-      inst_world = Alpine.WorldSet.empty;
       inst_prio = Alpine.PriorityRel.empty;
+      inst_root = ar.root;
     }
 
   (* repoPreimage and provPreimage, built from the archive's tables rather
@@ -283,6 +290,7 @@ module Make () : S = struct
     let repo = ref [] and prov = ref [] in
     List.iter
       (fun n ->
+        if n = fst ar.root then repo := ar.root :: !repo;
         List.iter
           (fun (p : Apk_parse.pkg) ->
             repo := (p.Apk_parse.name, p.Apk_parse.version) :: !repo)
@@ -309,7 +317,7 @@ module Make () : S = struct
   let name_inst ar (n : string) : Alpine.coq_Inst =
     let repo, prov, prio = preimages_at ar [ n ] in
     {
-      empty_inst with
+      (empty_inst ar) with
       Alpine.inst_real = repo;
       inst_prov = prov;
       inst_prio = prio;
@@ -323,7 +331,7 @@ module Make () : S = struct
      (attachAt_subInst). *)
   let install_if_at ar ((n, v) : string * string) (own : Alpine.ProvidesRel.t) :
       iif_rule list =
-    let inst = { empty_inst with Alpine.inst_prov = own } in
+    let inst = { (empty_inst ar) with Alpine.inst_prov = own } in
     let at = Tbl.find_list ar.iif_by_cond in
     let cands =
       List.fold_left
@@ -334,14 +342,28 @@ module Make () : S = struct
     in
     List.filter (fun r -> Reduction.attachAt inst (n, v) r.designation) cands
 
+  (* the root is the one package the index does not hold *)
+  let meta_of ar (world : Apk_parse.dep list) (q : string * string) =
+    if q = ar.root then
+      Some
+        {
+          Apk_parse.name = fst q;
+          version = snd q;
+          depends = world;
+          provides = [];
+          install_if = [];
+          priority = None;
+        }
+    else Hashtbl.find_opt ar.meta q
+
   (* Locality.pkgSubInst.  Per install-if rule the package carries, the
      rule's declaring name and the names of the conditions it did not
-     designate are read too, and the world, which names the providers
-     without k: it lets be selected. *)
+     designate are read too, and the root's lines, which name the providers
+     without k: they let be selected. *)
   let pkg_inst ar (world : Apk_parse.dep list) ((n, v) : string * string) :
       Alpine.coq_Inst =
-    match Hashtbl.find_opt ar.meta (n, v) with
-    | None -> empty_inst
+    match meta_of ar world (n, v) with
+    | None -> empty_inst ar
     | Some m ->
         let own =
           Alpine.ProvidesRel.ofList
@@ -367,9 +389,12 @@ module Make () : S = struct
             rules
         in
         let repo, prov, prio = preimages_at ar ns in
+        (* apk also takes a k:-less one whose owner has a requirer
+           (solver.c:381) *)
         let deps =
           Alpine.DependencyRel.ofList
-            (List.map (fun d -> ((n, v), xdep d)) m.Apk_parse.depends)
+            (List.map (fun d -> ((n, v), xdep d)) m.Apk_parse.depends
+            @ List.map (fun d -> (ar.root, xdep d)) world)
         in
         {
           Alpine.inst_real = repo;
@@ -378,28 +403,9 @@ module Make () : S = struct
           inst_installIf =
             Alpine.InstallIfRuleRel.ofList
               (List.map (fun r -> (r.pkg, r.conds)) rules);
-          (* apk also takes a k:-less one whose owner has a requirer
-             (solver.c:381) *)
-          inst_world = Alpine.WorldSet.ofList (List.map xdep world);
           inst_prio = prio;
+          inst_root = ar.root;
         }
-
-  (* Locality.rootSubInst.  Every install-if rule is carried by a package, so
-     the root reads no part of the rule table.  The world is the query's
-     arguments alone: this resolves from an empty root rather than from an
-     existing /etc/apk/world. *)
-  let root_inst ar (world : Apk_parse.dep list) : Alpine.coq_Inst =
-    let repo, prov, prio =
-      preimages_at ar
-        (List.map (fun (d : Apk_parse.dep) -> d.Apk_parse.d_name) world)
-    in
-    {
-      empty_inst with
-      Alpine.inst_real = repo;
-      inst_prov = prov;
-      inst_world = Alpine.WorldSet.ofList (List.map xdep world);
-      inst_prio = prio;
-    }
 
   let no_such_package ar (world : Apk_parse.dep list) : string list =
     List.filter_map
@@ -436,10 +442,7 @@ module Make () : S = struct
       | PackageFormula.FNeg a ->
           Format.fprintf fmt "!%a" (pp_formula (depth - 1)) a
 
-  and pp_alp_name fmt (n : Reduction.Name.name) =
-    match n with
-    | Reduction.Name.Root -> Format.fprintf fmt "@root"
-    | Reduction.Name.Orig s -> Format.fprintf fmt "%s" s
+  and pp_alp_name fmt (n : string) = Format.fprintf fmt "%s" n
 
   (* The rank an unversioned-provider disjunction's branches are compared
      on.  The k: line where a provider carries one.  [rank_unranked] below
@@ -472,7 +475,7 @@ module Make () : S = struct
   let lone_provider (f : PackageFormula.coq_Formula) : (string * string) option
       =
     match f with
-    | PackageFormula.FAtom (Reduction.Name.Orig m, vs) -> (
+    | PackageFormula.FAtom (m, vs) -> (
         match PackageFormula.VSet.elements vs with
         | [ Reduction.Version.Orig w ] -> Some (m, w)
         | _ -> None)
@@ -528,8 +531,6 @@ module Make () : S = struct
 
     let pp fmt ({ v; _ } : t) =
       match v with
-      | PackageFormulaReduction.Version.Orig Reduction.Version.UnitV ->
-          Format.fprintf fmt "()"
       | PackageFormulaReduction.Version.Orig (Reduction.Version.Orig s) ->
           Format.fprintf fmt "%s" s
       | PackageFormulaReduction.Version.Orig
@@ -596,7 +597,7 @@ module Make () : S = struct
           v = tv;
         }
     (* a package claiming the name itself offers its own version there *)
-    | ( PackageFormulaReduction.Name.Orig (Reduction.Name.Orig n),
+    | ( PackageFormulaReduction.Name.Orig n,
         PackageFormulaReduction.Version.Orig (Reduction.Version.Orig w) ) ->
         {
           PVersion.pv = Some w;
@@ -617,8 +618,7 @@ module Make () : S = struct
           fs
 
   module FormulaLookups =
-    Package_formula.Make (Reduction.NameOT) (Reduction.VersionOT)
-      (PackageFormula)
+    Package_formula.Make (Ot.Str) (Reduction.VersionOT) (PackageFormula)
       (PVersion)
       (struct
         let pp_name = pp_name
@@ -630,15 +630,12 @@ module Make () : S = struct
      encoder reads this at the names a formula negates: a negated
      requirement's complement ranges over the versions offered at the name,
      provides included. *)
-  let oracle ar (tn : Reduction.Name.name) : PackageFormula.VSet.t =
-    match tn with
-    | Reduction.Name.Orig n -> Reduction.versions (name_inst ar n) n
-    | Reduction.Name.Root ->
-        PackageFormula.VSet.singleton Reduction.Version.UnitV
+  let oracle ar (n : string) : PackageFormula.VSet.t =
+    Reduction.versions (name_inst ar n) n
 
   let lookups ar : FormulaLookups.t =
     FormulaLookups.create
-      ~root:(Reduction.Name.Root, Reduction.Version.UnitV)
+      ~root:(Reduction.embedPkg ar.root)
       ~tag:(tag ar) ~oracle:(oracle ar) ()
 
   let dependees inst q =
@@ -646,22 +643,17 @@ module Make () : S = struct
 
   let touch ar world st ((tn, tv) : Reduced.Package.t) =
     match (tn, tv) with
-    | ( PackageFormulaReduction.Name.Orig Reduction.Name.Root,
-        PackageFormulaReduction.Version.Orig Reduction.Version.UnitV ) ->
-        (* Locality.dependees_lookupRoot *)
-        FormulaLookups.process st Reduction.rootPkg (fun () ->
-            dependees (root_inst ar world) Reduction.rootPkg)
-    | ( PackageFormulaReduction.Name.Orig (Reduction.Name.Orig n),
+    | ( PackageFormulaReduction.Name.Orig n,
         PackageFormulaReduction.Version.Orig (Reduction.Version.Orig v) ) ->
-        (* Locality.dependees_lookupOrig *)
-        let q = (Reduction.Name.Orig n, Reduction.Version.Orig v) in
+        (* Locality.dependees_lookupOrig, the root's included *)
+        let q = Reduction.embedPkg (n, v) in
         FormulaLookups.process st q (fun () ->
             dependees (pkg_inst ar world (n, v)) q)
-    | ( PackageFormulaReduction.Name.Orig (Reduction.Name.Orig m),
+    | ( PackageFormulaReduction.Name.Orig m,
         PackageFormulaReduction.Version.Orig (Reduction.Version.Prov (q0, pv)) )
       ->
         (* Locality.dependees_lookupProv: a provides reads no instance *)
-        let q = (Reduction.Name.Orig m, Reduction.Version.Prov (q0, pv)) in
-        FormulaLookups.process st q (fun () -> dependees empty_inst q)
+        let q = (m, Reduction.Version.Prov (q0, pv)) in
+        FormulaLookups.process st q (fun () -> dependees (empty_inst ar) q)
     | _ -> ()
 end

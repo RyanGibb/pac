@@ -71,7 +71,7 @@ the dependency has nothing to satisfy it:
 
   $ untimed ../../../bin/main.exe alpine --check PROVIDERS nokey
   unsatisfiable:
-  Because @root () -> nokey ∅ and root -> @root (), version solving failed.
+  Because @root 0 -> nokey ∅ and root -> @root 0, version solving failed.
   loaded: 14 names, 14 versions, 7 provides entries, 0 install_if rules
   [1]
 
@@ -125,8 +125,8 @@ while without it pv-user has nothing to satisfy pv-virt, as in apk:
 
   $ untimed ../../../bin/main.exe alpine --check BARE pv-user
   unsatisfiable:
-  Because @root () -> pv-user 1.0 and pv-user 1.0 -> pv-virt ∅, @root () is forbidden.
-  And because root -> @root (), version solving failed.
+  Because @root 0 -> pv-user 1.0 and pv-user 1.0 -> pv-virt ∅, @root 0 is forbidden.
+  And because root -> @root 0, version solving failed.
   loaded: 9 names, 9 versions, 4 provides entries, 1 install_if rules
   [1]
 
@@ -135,29 +135,29 @@ out of scope here because it depends on why a package is present:
 
   $ untimed ../../../bin/main.exe alpine --check BARE pv-both
   unsatisfiable:
-  Because @root () -> pv-both 1.0 and pv-both 1.0 -> pv-virt ∅, @root () is forbidden.
-  And because root -> @root (), version solving failed.
+  Because @root 0 -> pv-both 1.0 and pv-both 1.0 -> pv-virt ∅, @root 0 is forbidden.
+  And because root -> @root 0, version solving failed.
   loaded: 9 names, 9 versions, 4 provides entries, 1 install_if rules
   [1]
 
   $ untimed ../../../bin/main.exe alpine --check BARE pv-user pv-mid
   unsatisfiable:
-  Because @root () -> pv-user 1.0 and pv-user 1.0 -> pv-virt ∅, @root () is forbidden.
-  And because root -> @root (), version solving failed.
+  Because @root 0 -> pv-user 1.0 and pv-user 1.0 -> pv-virt ∅, @root 0 is forbidden.
+  And because root -> @root 0, version solving failed.
   loaded: 9 names, 9 versions, 4 provides entries, 1 install_if rules
   [1]
 
   $ untimed ../../../bin/main.exe alpine --check BARE al-user
   unsatisfiable:
-  Because @root () -> al-user 1.0 and al-user 1.0 -> al-virt ∅, @root () is forbidden.
-  And because root -> @root (), version solving failed.
+  Because @root 0 -> al-user 1.0 and al-user 1.0 -> al-virt ∅, @root 0 is forbidden.
+  And because root -> @root 0, version solving failed.
   loaded: 9 names, 9 versions, 4 provides entries, 1 install_if rules
   [1]
 
   $ untimed ../../../bin/main.exe alpine --check BARE ii-anchor ii-user
   unsatisfiable:
-  Because @root () -> ii-user 1.0 and ii-user 1.0 -> ii-virt ∅, @root () is forbidden.
-  And because root -> @root (), version solving failed.
+  Because @root 0 -> ii-user 1.0 and ii-user 1.0 -> ii-virt ∅, @root 0 is forbidden.
+  And because root -> @root 0, version solving failed.
   loaded: 9 names, 9 versions, 4 provides entries, 1 install_if rules
   [1]
 
@@ -254,8 +254,8 @@ so the order in which the two are decided cannot lose it:
   $ untimed ../../../bin/main.exe alpine --check NEGDEP negc negb=1.0
   unsatisfiable:
   Because negc 1.0 -> nega 1.0 and nega 1.0 -> negb ⊥, negc 1.0 requires negb ⊥.
-  And because @root () -> negb 1.0, negc 1.0 or @root () is forbidden.
-  And because @root () -> negc 1.0 and root -> @root (), version solving failed.
+  And because @root 0 -> negb 1.0, negc 1.0 or @root 0 is forbidden.
+  And because @root 0 -> negc 1.0 and root -> @root 0, version solving failed.
   loaded: 3 names, 4 versions, 0 provides entries, 0 install_if rules
   [1]
 
@@ -325,8 +325,8 @@ and not bv-ge's:
 
   $ untimed ../../../bin/main.exe alpine --check BAREVER bv-ge
   unsatisfiable:
-  Because @root () -> bv-ge 1.0 and bv-ge 1.0 -> bv-virt ∅, @root () is forbidden.
-  And because root -> @root (), version solving failed.
+  Because @root 0 -> bv-ge 1.0 and bv-ge 1.0 -> bv-virt ∅, @root 0 is forbidden.
+  And because root -> @root 0, version solving failed.
   loaded: 8 names, 8 versions, 1 provides entries, 3 install_if rules
   [1]
 
@@ -334,8 +334,8 @@ It falsifies the conflict !bv-virt<2:
 
   $ untimed ../../../bin/main.exe alpine --check BAREVER bv-no bv-prov
   unsatisfiable:
-  Because bv-no 1.0 -> bv-prov ⊥ and @root () -> bv-no 1.0, @root () requires bv-prov ⊥.
-  And because @root () -> bv-prov 1.0 and root -> @root (), version solving failed.
+  Because bv-no 1.0 -> bv-prov ⊥ and @root 0 -> bv-no 1.0, @root 0 requires bv-prov ⊥.
+  And because @root 0 -> bv-prov 1.0 and root -> @root 0, version solving failed.
   loaded: 8 names, 8 versions, 1 provides entries, 3 install_if rules
   [1]
 
@@ -375,8 +375,8 @@ bh-prov and bh-user:
 
   $ untimed ../../../bin/main.exe alpine --check BAREHASH bh-user
   unsatisfiable:
-  Because @root () -> bh-user 1.0 and bh-user 1.0 -> bh-virt ∅, @root () is forbidden.
-  And because root -> @root (), version solving failed.
+  Because @root 0 -> bh-user 1.0 and bh-user 1.0 -> bh-virt ∅, @root 0 is forbidden.
+  And because root -> @root 0, version solving failed.
   loaded: 2 names, 2 versions, 1 provides entries, 0 install_if rules
   [1]
 
@@ -386,14 +386,14 @@ the package uninstallable:
 
   $ untimed ../../../bin/main.exe alpine --check PARSE pr-bad
   unsatisfiable:
-  Because @root () -> pr-bad ∅ and root -> @root (), version solving failed.
+  Because @root 0 -> pr-bad ∅ and root -> @root 0, version solving failed.
   loaded: 6 names, 7 versions, 1 provides entries, 0 install_if rules
   parser dropped 4 declarations
   [1]
 
   $ untimed ../../../bin/main.exe alpine --check PARSE pr-badver
   unsatisfiable:
-  Because @root () -> pr-badver ∅ and root -> @root (), version solving failed.
+  Because @root 0 -> pr-badver ∅ and root -> @root 0, version solving failed.
   loaded: 6 names, 7 versions, 1 provides entries, 0 install_if rules
   parser dropped 4 declarations
   [1]
