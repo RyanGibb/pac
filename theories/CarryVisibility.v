@@ -1533,7 +1533,145 @@ Module CarryVisibility (N V : UsualOrderedType).
         [exact (liftImage_correct x I')
         | exact (conj (carry_sound I') (carry_complete I'))].
     Qed.
+
+    (* The recogniser, as conditions on I': the root is the Occurrence of
+       some x at x, and I' is the reduction of the image lift at x. *)
+    Lemma rootOfCore_spec : forall r' x,
+        rootOfCore r' = Some x <-> r' = embedRoot x.
+    Proof.
+      intros r' x; split.
+      - destruct r' as [[n q | n v m q | n v m] v']; cbn [rootOfCore];
+          try discriminate.
+        destruct (PackageEqb.eqb q (n, v')) eqn:E; [| discriminate].
+        intro H; injection H as <-.
+        apply PackageEqb.eqb_true_iff in E; subst q; reflexivity.
+      - intros ->; apply rootOfCore_embedRoot.
+    Qed.
+
+    Lemma imageb_spec : forall x I',
+        imageb x I' = true <-> reduce (Lifting.lift x I') = I'.
+    Proof.
+      intros x I'; split; [apply image_reduce |].
+      intro H; unfold imageb.
+      assert (Hx : inst_root (Lifting.lift x I') = x) by reflexivity.
+      set (L := Lifting.lift x I') in *; clearbody L; subst I'.
+      cbn [reduce C.inst_real C.inst_deps C.inst_root]; rewrite Hx.
+      rewrite (proj2 (C.PackageSet.equal_spec _ _) (fun _ => iff_refl _)),
+        (proj2 (C.DependencyRel.equal_spec _ _) (fun _ => iff_refl _)),
+        (proj2 (ceqb_iff _ _) eq_refl).
+      reflexivity.
+    Qed.
+
+    (* The lift's two branches: the image lift where I' is recognised, and
+       the carried core instance otherwise. *)
+    Theorem lift_spec : forall c I',
+        (exists x, C.inst_root I' = embedRoot x /\
+           reduce (Lifting.lift x I') = I' /\
+           lift c I' = embedW (Lifting.lift x I')) \/
+        ((forall x, C.inst_root I' = embedRoot x ->
+            reduce (Lifting.lift x I') <> I') /\
+         lift c I' = carryCore I').
+    Proof.
+      intros c I'; unfold lift.
+      destruct (rootOfCore (C.inst_root I')) as [x |] eqn:Er.
+      - apply rootOfCore_spec in Er; unfold liftImage.
+        destruct (imageb x I') eqn:Ei.
+        + left; exists x; split; [exact Er |].
+          split; [apply imageb_spec; exact Ei | reflexivity].
+        + right; split; [| reflexivity].
+          intros x' Ex' Hr; rewrite Er in Ex'.
+          assert (E : x = x').
+          { pose proof (f_equal rootOfCore Ex') as E.
+            rewrite !rootOfCore_embedRoot in E; injection E; auto. }
+          subst x'; apply imageb_spec in Hr; congruence.
+      - right; split; [| reflexivity].
+        intros x Ex; rewrite Ex, rootOfCore_embedRoot in Er; discriminate Er.
+    Qed.
+
+    (* The image lift's components by membership. *)
+    Lemma mem_liftReal : forall R' n v,
+        PackageSet.In (n, v) (Lifting.liftReal R') <->
+        exists q, C.PackageSet.In (Name.Occurrence n q, v) R'.
+    Proof.
+      intros R' n v; unfold Lifting.liftReal.
+      rewrite Lifting.SOtp.mem_filterMap; split.
+      - intros [[x w] [Hx Hf]]; cbn beta iota in Hf.
+        destruct x as [n' q | | ]; try discriminate Hf.
+        injection Hf as E1 E2; subst; exists q; exact Hx.
+      - intros [q Hq]; exists (Name.Occurrence n q, v).
+        split; [exact Hq | reflexivity].
+    Qed.
+
+    Lemma mem_carriedDeps : forall D' n v m vs,
+        Source.DependencyRel.In ((n, v), (m, vs)) (Lifting.carriedDeps D')
+        <-> exists q n' v' q' ws,
+          C.DependencyRel.In ((Name.Occurrence n q, v),
+            (Name.Intermediate n' v' m q', ws)) D' /\
+          vs = Lifting.decodeVS ws.
+    Proof.
+      intros D' n v m vs; unfold Lifting.carriedDeps.
+      rewrite Lifting.SOtdd.mem_filterMap; split.
+      - intros [[[x w] [y ws]] [He Hf]]; unfold Lifting.tryInvDep in Hf.
+        destruct x as [n1 q | | ]; destruct y as [ | n2 v2 m2 q2 | ];
+          cbn beta iota in Hf; try discriminate Hf.
+        injection Hf as E1 E2 E3 E4; subst.
+        exists q, n2, v2, q2, ws; split; [exact He | reflexivity].
+      - intros (q & n' & v' & q' & ws & He & ->).
+        exists ((Name.Occurrence n q, v), (Name.Intermediate n' v' m q', ws)).
+        split; [exact He | reflexivity].
+    Qed.
+
+    Lemma soleb_spec : forall r R',
+        Lifting.soleb r R' = true <->
+        forall n q v, C.PackageSet.In (Name.Occurrence n q, v) R' -> q = r.
+    Proof.
+      intros r R'; unfold Lifting.soleb.
+      rewrite Bool.negb_true_iff, <- Bool.not_true_iff_false,
+        C.PackageSet.exists_spec'; split.
+      - intros H n q v Hq; destruct (PackageEqb.eqb q r) eqn:E;
+          [apply PackageEqb.eqb_true_iff; exact E |].
+        exfalso; apply H; exists (Name.Occurrence n q, v); split;
+          [exact Hq |].
+        cbn beta iota; rewrite E; reflexivity.
+      - intros H [[x v] [Hq Hb]]; destruct x as [n q | | ];
+          cbn beta iota in Hb; try discriminate Hb.
+        rewrite (H n q v Hq), PackageEqb.eqb_refl in Hb; discriminate Hb.
+    Qed.
+
+    Lemma mem_liftPub : forall r R' D' n v m,
+        PublicDependencyRel.In ((n, v), m) (Lifting.liftPub r R' D') <->
+        exists q n' v' q' ws,
+          C.DependencyRel.In ((Name.Occurrence n q, v),
+            (Name.Intermediate n' v' m q', ws)) D' /\
+          (q <> (n, v) \/ (Lifting.soleb r R' = true /\ q = r)).
+    Proof.
+      intros r R' D' n v m; unfold Lifting.liftPub.
+      rewrite Lifting.SOtdu.mem_filterMap; split.
+      - intros [[[x w] [y ws]] [He Hf]]; unfold Lifting.tryInvPub in Hf.
+        destruct x as [n1 q | | ]; destruct y as [ | n2 v2 m2 q2 | ];
+          cbn beta iota in Hf; try discriminate Hf.
+        destruct (orb (negb (PackageEqb.eqb q (n1, w)))
+                    (andb (Lifting.soleb r R') (PackageEqb.eqb q r))) eqn:Hb;
+          [| discriminate Hf].
+        injection Hf as E1 E2 E3; subst.
+        exists q, n2, v2, q2, ws; split; [exact He |].
+        rewrite Bool.orb_true_iff, Bool.negb_true_iff,
+          PackageEqb.eqb_false_iff, Bool.andb_true_iff,
+          PackageEqb.eqb_true_iff in Hb.
+        exact Hb.
+      - intros (q & n' & v' & q' & ws & He & Hb).
+        exists ((Name.Occurrence n q, v), (Name.Intermediate n' v' m q', ws)).
+        split; [exact He |]; unfold Lifting.tryInvPub; cbn beta iota.
+        replace (orb (negb (PackageEqb.eqb q (n, v)))
+                   (andb (Lifting.soleb r R') (PackageEqb.eqb q r)))
+          with true; [reflexivity |].
+        symmetry; rewrite Bool.orb_true_iff, Bool.negb_true_iff,
+          PackageEqb.eqb_false_iff, Bool.andb_true_iff,
+          PackageEqb.eqb_true_iff.
+        exact Hb.
+    Qed.
   End Lift.
+
 End CarryVisibility.
 
 Module NatCarry := CarryVisibility Nat_as_OT Nat_as_OT.
@@ -1584,4 +1722,31 @@ Module Examples.
       [(occ 0 r0 5, (Name.Occurrence 1 r0, cvs [0]))] (occ 0 r0 5).
   Example tR_root : Lift.rootOfCore (C.inst_root tR) = None.
   Proof. reflexivity. Qed.
+
+  (* (k) of test/theories/CarryVisibilityExamples.v: the reduction of "the
+     root needs 1 at 0", with one more package at an Intermediate name no
+     dependency has.  Its image lift at the root makes that dependency
+     public, as the root is the only origin, and reduces without the extra
+     package; so all of kCore is carried, every dependency public. *)
+  Definition kI : Vis.Inst :=
+    mkVis [(0, 0); (1, 0)] [((0, 0), (1, vsl [0]))] [] r0.
+  Definition kCore : C.Inst :=
+    C.MkInst (C.PackageSet.add (xN, 0) (C.inst_real (reduce kI)))
+      (C.inst_deps (reduce kI)) (C.inst_root (reduce kI)).
+  Example k_image_pub :
+    Vis.PublicDependencyRel.mem ((0, 0), 1)
+      (Vis.inst_pub (Lifting.lift r0 kCore)) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example k_lift :
+    Wide.PackageSet.equal (Wide.inst_real (Lift.lift tt kCore))
+      (Wide.PackageSet.ofList (map fromCore
+         [occ 0 r0 0; occ 1 r0 0; itm 0 0 1 r0 0; agr 0 0 1 0; (xN, 0)])) &&
+    Wide.PublicDependencyRel.equal (Wide.inst_pub (Lift.lift tt kCore))
+      (Wide.PublicDependencyRel.ofList
+         [(fromCore (occ 0 r0 0), inr (Name.Intermediate 0 0 1 r0));
+          (fromCore (itm 0 0 1 r0 0), inr (Name.Occurrence 1 r0));
+          (fromCore (itm 0 0 1 r0 0), inr (Name.Agreement 0 0 1))]) &&
+    wpeqb (Wide.inst_root (Lift.lift tt kCore)) (fromCore (occ 0 r0 0))
+    = true.
+  Proof. vm_compute; reflexivity. Qed.
 End Examples.
