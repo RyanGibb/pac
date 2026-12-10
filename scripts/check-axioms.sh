@@ -655,6 +655,11 @@ CarryConcurrentFeature.NatCarry.Codec.decodeW_embedW
 CarryConcurrentFeature.NatCarry.Codec.codec_decode
 CarryConcurrentFeature.NatCarry.Codec.codec_encode
 CarryConcurrentFeature.EncodeAtI.encode_at_I_differs
+CarryConcurrentFeature.NatCarry.Lift.fromL_real_go
+CarryConcurrentFeature.NatCarry.Codec.granAt_embedW
+CarryConcurrentFeature.NatCarry.Codec.origAt_embedW
+CarryConcurrentFeature.NatCarry.Codec.mem_embedVSW_orig
+CarryConcurrentFeature.Examples.o_lift
 CarryConflict.NatCarry.Lift.lift
 CarryConflict.NatCarry.Lift.lift_round_trip
 CarryConflict.NatCarry.Lift.lift_correct
