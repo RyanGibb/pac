@@ -4037,17 +4037,48 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
 
     End RoundTrip.
 
-    Theorem lift_correct : forall g I',
+    Theorem lift_correct : forall g I', C.AsCalculus.FunctionalInName I' ->
         K.Sound (lift g I') I' /\ K.Complete (lift g I') I'.
-    Proof. intros g I'; split; [apply lift_sound | apply lift_complete]. Qed.
+    Proof. intros g I' _; split; [apply lift_sound | apply lift_complete]. Qed.
+
+    (* A carried edge into an original of m and one into a feature package
+       of m are two dependencies on m in W.  Merged, the lift is functional
+       in name, and correct with the codec read at the lift: encode and
+       decode's parents read each dependency's version and feature sets,
+       which merging changes. *)
+    Theorem merge_lift_functionalInName : forall g I',
+        Wide.Feature.Reduction.Lifting.ParameterisedFunctionalInName
+          (Wide.inst_depsF (Wide.Merge.merge (lift g I'))) /\
+        Wide.Feature.Reduction.Lifting.AdditionalFunctionalInName
+          (Wide.inst_depsA (Wide.Merge.merge (lift g I'))).
+    Proof. intros g I'; apply Wide.Merge.merge_functionalInName. Qed.
+
+    Theorem merge_lift_correct : forall g I',
+        C.AsCalculus.FunctionalInName I' ->
+        (forall x, W.IsResolution (Wide.Merge.merge (lift g I')) x ->
+           C.IsResolution I' (encodeW (lift g I') x)) /\
+        (forall S', C.IsResolution I' S' ->
+           W.IsResolution (Wide.Merge.merge (lift g I'))
+             (decodeW (lift g I') S')).
+    Proof.
+      intros g I' Hfn; destruct (lift_correct g I' Hfn) as [Hs Hc]; split.
+      - intros [S pi] Hx; apply Hs.
+        exact (proj1 (Wide.Merge.merge_resolution_iff (lift g I') S pi) Hx).
+      - intros S' HS'; pose proof (Hc S' HS') as H.
+        destruct (decodeW (lift g I') S') as [S pi].
+        exact (proj2 (Wide.Merge.merge_resolution_iff (lift g I') S pi) H).
+    Qed.
 
     Corollary embedW_correct : forall I, CF.AsLift.RoundTripHyp I ->
         K.Sound (embedW (CF.AsLift.normalForm I)) (reduce I) /\
         K.Complete (embedW (CF.AsLift.normalForm I)) (reduce I).
     Proof.
-      intros I H; rewrite <- (lift_round_trip I H); apply lift_correct.
+      intros I H; rewrite <- (lift_round_trip I H).
+      split; [apply lift_sound | apply lift_complete].
     Qed.
   End Lift.
+
+  Module Merged := K.Merged Lift.
 End CarryConcurrentFeature.
 
 Module NatCarry := CarryConcurrentFeature Nat_as_OT Nat_as_OT BoolOT

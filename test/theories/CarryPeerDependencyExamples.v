@@ -282,4 +282,44 @@ Module PDExamples.
     [(e (2, 1), e (1, 1)); (e (3, 2), e (1, 1));
      (S.fromCore (gr 9 9), e (1, 1))] = false.
   Proof. reflexivity. Qed.
+
+  (* (M) Two parents, (1,1) and (4,1), need 2 at {1} and 3, and (2,1)
+     peers on 3 at {1}.  Each parent also has an intermediate of 2 at 3,
+     which its dependency on 2 does not admit, with a peer edge on 3: at
+     {1} for (1,1) and at {1,2} for (4,1).  No parent takes 2 at 3, so
+     both are recognised, and (2,3) gets two peer dependencies on 3; the
+     core stays functional in name.  Merged, (2,3) has one, at {1}, and a
+     resolution still decodes to one of the merged lift. *)
+  Definition pdM := mkPD [(1, 1); (4, 1); (2, 1); (3, 1); (3, 2)]
+    [((1, 1), (2, vs [1])); ((1, 1), (3, vs [1; 2]));
+     ((4, 1), (2, vs [1])); ((4, 1), (3, vs [1; 2]))]
+    [((2, 1), (3, vs [1]))] (1, 1).
+  Definition coreM :=
+    let I' := R.reduce pdM in
+    C.MkInst
+      (C.PackageSet.add (it 1 1 2 3)
+         (C.PackageSet.add (it 4 1 2 3) (C.inst_real I')))
+      (C.DependencyRel.add (it 1 1 2 3, (R.Name.Intermediate 1 1 3, cvs [1]))
+         (C.DependencyRel.add
+            (it 4 1 2 3, (R.Name.Intermediate 4 1 3, cvs [1; 2]))
+            (C.inst_deps I')))
+      (C.inst_root I').
+  Example M_lift :
+    W.PeerDependencyRel.equal (W.inst_peers (lift coreM))
+      (W.PeerDependencyRel.ofList
+         [(e (2, 1), (inl 3, SC.recVS g (cvs [1])));
+          (e (2, 3), (inl 3, SC.recVS g (cvs [1])));
+          (e (2, 3), (inl 3, SC.recVS g (cvs [1; 2])))]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example M_merged :
+    W.PeerDependencyRel.equal (W.inst_peers (W.Merge.merge (lift coreM)))
+      (W.PeerDependencyRel.ofList
+         [(e (2, 1), (inl 3, SC.recVS g (cvs [1])));
+          (e (2, 3), (inl 3, SC.recVS g (cvs [1])))]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Definition resM := [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 1; gr 3 1].
+  Example M_core : coreOK coreM resM = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example M_dec : decOK (W.Merge.merge (lift coreM)) resM = true.
+  Proof. vm_compute; reflexivity. Qed.
 End PDExamples.

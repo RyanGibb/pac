@@ -2829,19 +2829,22 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       intros I U H; rewrite lift_reduce; exact (decodeW_embedW I U H).
     Qed.
 
-    Theorem lift_correct : forall c I',
+    Theorem lift_correct : forall c I', C.AsCalculus.FunctionalInName I' ->
         K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
     Proof.
-      intros c I'; split; [apply lift_sound | apply lift_complete].
+      intros c I' _; split; [apply lift_sound | apply lift_complete].
     Qed.
 
     Corollary embedW_correct : forall I,
         K.Sound (embedW (Lifting.normalForm I)) (reduce I) /\
         K.Complete (embedW (Lifting.normalForm I)) (reduce I).
     Proof.
-      intro I; rewrite <- lift_reduce; apply lift_correct.
+      intro I; rewrite <- lift_reduce.
+      split; [apply lift_sound | apply lift_complete].
     Qed.
   End Lift.
+
+  Module Merged := K.Merged Lift.
 End CarryPackageFormula.
 
 Module NatCarry := CarryPackageFormula Nat_as_OT Nat_as_OT.

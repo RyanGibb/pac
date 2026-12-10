@@ -185,4 +185,36 @@ Module FeExamples.
   Example featM_enc : encEq (Lift.lift tt featM) featMres featMcore
     = true.
   Proof. reflexivity. Qed.
+
+  (* (n) A core functional in name whose lift is not: the root needs 2 at
+     {1, 2} and feature package (2, 0) at {1}, two names in the core and
+     one in W.  Merged, one dependency needs 2 at {1} with feature 0, and
+     the codec carries the resolution over. *)
+  Definition featN := mkCore [o 1 1; o 2 1; o 2 2; fp 2 0 1]
+    [(o 1 1, (Name.Orig 2, cvs [1; 2]));
+     (o 1 1, (Name.FeaturePackage 2 0, cvs [1]));
+     (fp 2 0 1, (Name.Orig 2, cvs [1]))] (o 1 1).
+  Definition featNres : list (C.Package.t * list nat) :=
+    [(o 1 1, []); (o 2 1, [0])].
+  Definition featNcore := [o 1 1; o 2 1; fp 2 0 1].
+  Example featN_lift : sameW (Lift.lift tt featN)
+    (mkW [o 1 1; o 2 1; o 2 2] [(o 2 1, 0)]
+       [(o 1 1, (Name.Orig 2, (wvs [1; 2], wfs [])));
+        (o 1 1, (Name.Orig 2, (wvs [1], wfs [0])))] [] (o 1 1)) = true.
+  Proof. reflexivity. Qed.
+  Example featN_merged : sameW (Wide.Merge.merge (Lift.lift tt featN))
+    (mkW [o 1 1; o 2 1; o 2 2] [(o 2 1, 0)]
+       [(o 1 1, (Name.Orig 2, (wvs [1], wfs [0])))] [] (o 1 1)) = true.
+  Proof. reflexivity. Qed.
+  Example featN_core : coreOK featN featNcore = true.
+  Proof. reflexivity. Qed.
+  Example featN_w : wOK (Wide.Merge.merge (Lift.lift tt featN)) featNres
+    = true.
+  Proof. reflexivity. Qed.
+  Example featN_dec :
+    decEq (Wide.Merge.merge (Lift.lift tt featN)) featNcore featNres = true.
+  Proof. reflexivity. Qed.
+  Example featN_enc :
+    encEq (Wide.Merge.merge (Lift.lift tt featN)) featNres featNcore = true.
+  Proof. reflexivity. Qed.
 End FeExamples.

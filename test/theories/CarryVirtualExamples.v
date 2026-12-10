@@ -139,13 +139,17 @@ Module VExamples.
   Example d_dec : decOK dJ dRes = true.
   Proof. reflexivity. Qed.
 
-  (* (e) Before merging, name 1 is recognised, and the embedded normal
-     form has a resolution where the core has none.  After merging, the
-     lift has none either. *)
+  (* (e) Unmerged, name 1 is recognised and the lift is the embedded normal
+     form, which has a resolution where the core has none: the lift is
+     correct only on cores functional in name.  Merged first, the lift has
+     none either. *)
   Example e_rec : Lift.recN eCore 1 = true.
   Proof. reflexivity. Qed.
+  Example e_lift_nf : sameW (Lift.lift tt eCore)
+    (embedW (Lifting.normalForm BadSource.Ibad)) = true.
+  Proof. reflexivity. Qed.
   Example e_lift_all : sameW eJ (Lift.liftX (fun _ => false)
-                                   (Lift.mergeCore eCore)) = true.
+                                   (C.AsCalculus.merge eCore)) = true.
   Proof. reflexivity. Qed.
   Example e_w : wOK eJ [o 0 0; o 2 0] [(o 2 0, (Name.Orig 1, o 0 0))] =
     false.

@@ -1379,9 +1379,10 @@ Module CarryVariableFormula (N V : UsualOrderedType)
 
     (* Correct on every core instance, with no hypothesis. *)
     Theorem lift_correct : forall c I',
+        Reduced.AsCalculus.FunctionalInName I' ->
         K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
     Proof.
-      intros [Y_x y0] I'; unfold lift.
+      intros [Y_x y0] I' _; unfold lift.
       assert (Hc : K.Sound (carryAll (fillDom Y_x y0, y0) I') I' /\
                    K.Complete (carryAll (fillDom Y_x y0, y0) I') I')
         by (split; [apply carry_sound |
@@ -1398,6 +1399,8 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       rewrite <- Eq; exact (embedW_normalForm_correct J0 Hne).
     Qed.
   End Lift.
+
+  Module Merged := K.Merged Lift.
 End CarryVariableFormula.
 
 Module NatCarry :=

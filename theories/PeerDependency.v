@@ -1184,6 +1184,135 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
     End Lifting.
   End Reduction.
 
+  (* Merging dependencies and peer dependencies by the core's merge.  A
+     depender's parents pick one version of a name, so resolutions are
+     kept. *)
+  Module Merge.
+    Module SOpd := SetOps PeerDependencyElt Source.DependencyElt
+      PeerDependencyRel Source.DependencyRel.
+    Module SOdp := SetOps Source.DependencyElt PeerDependencyElt
+      Source.DependencyRel PeerDependencyRel.
+
+    Definition asDeps (Th : PeerDependencyRel.t) : Source.DependencyRel.t :=
+      SOpd.map (fun e => e) Th.
+
+    Definition mergePeers (Th : PeerDependencyRel.t) : PeerDependencyRel.t :=
+      SOdp.map (fun e => e) (Source.Merge.merge (asDeps Th)).
+
+    Lemma mem_asDeps : forall Th e,
+        Source.DependencyRel.In e (asDeps Th) <-> PeerDependencyRel.In e Th.
+    Proof.
+      intros Th e; unfold asDeps; rewrite SOpd.mem_map; split;
+        [intros [x [Hx ->]]; exact Hx | intro H; exists e; auto].
+    Qed.
+
+    Lemma mem_mergePeers : forall Th e,
+        PeerDependencyRel.In e (mergePeers Th) <->
+        Source.DependencyRel.In e (Source.Merge.merge (asDeps Th)).
+    Proof.
+      intros Th e; unfold mergePeers; rewrite SOdp.mem_map; split;
+        [intros [x [Hx ->]]; exact Hx | intro H; exists e; auto].
+    Qed.
+
+    Definition PeersFunctionalInName (Th : PeerDependencyRel.t) : Prop :=
+      forall p n vs vs', PeerDependencyRel.In (p, (n, vs)) Th ->
+        PeerDependencyRel.In (p, (n, vs')) Th -> vs = vs'.
+
+    Definition FunctionalInName (I : Inst) : Prop :=
+      Source.FunctionalInName (inst_deps I) /\
+      PeersFunctionalInName (inst_peers I).
+
+    Definition merge (I : Inst) : Inst :=
+      MkInst (inst_real I) (Source.Merge.merge (inst_deps I))
+        (mergePeers (inst_peers I)) (inst_gran I) (inst_root I).
+
+    Theorem merge_functionalInName : forall I, FunctionalInName (merge I).
+    Proof.
+      intro I; split; [apply Source.Merge.merge_functionalInName |].
+      intros p n vs vs' H H'; cbn [merge inst_peers] in H, H'.
+      apply mem_mergePeers in H, H'.
+      exact (Source.Merge.merge_functionalInName _ _ _ _ _ H H').
+    Qed.
+
+    (* Every version a parent picks for a name meets each of its
+       dependencies on it. *)
+    Lemma picked_mergedVS : forall R D g r S pi q n v,
+        Concurrent.IsResolution (Concurrent.MkInst R D g r) S pi ->
+        PackageSet.In q S -> ParentRel.In ((n, v), q) pi ->
+        (exists us, Source.DependencyRel.In (q, (n, us)) D) ->
+        VSet.In v (Source.Merge.mergedVS D q n).
+    Proof.
+      intros R D g r S pi q n v [_ _ Hpar Hpf _ _] Hq Hp Hex.
+      apply Source.Merge.mem_mergedVS; split; [exact Hex |].
+      intros us Hd; destruct (Hpar q Hq n us Hd) as [v' [Hv' [_ Hp']]].
+      rewrite (Hpf _ _ _ _ Hp Hp'); exact Hv'.
+    Qed.
+
+    Theorem concurrent_merge_resolution_iff : forall R D g r S pi,
+        Concurrent.IsResolution
+          (Concurrent.MkInst R (Source.Merge.merge D) g r) S pi <->
+        Concurrent.IsResolution (Concurrent.MkInst R D g r) S pi.
+    Proof.
+      intros R D g r S pi; split; intros Hres; pose proof Hres as Hres';
+        destruct Hres' as [Hsub Hroot Hpar Hpf Hgr Hps]; constructor;
+        cbn [Concurrent.inst_real Concurrent.inst_deps Concurrent.inst_gran
+             Concurrent.inst_root] in *; try assumption.
+      - intros p Hp n vs Hd.
+        destruct (Hpar p Hp n (Source.Merge.mergedVS D p n))
+          as [v [Hv HS]];
+          [apply Source.Merge.mem_merge; split; [exists vs; exact Hd |];
+           reflexivity |].
+        exists v; split; [| exact HS].
+        exact (proj2 (proj1 (Source.Merge.mem_mergedVS _ _ _ _) Hv) vs Hd).
+      - intros p Hp n vs Hd.
+        apply Source.Merge.mem_merge in Hd; destruct Hd as [[vs0 H0] ->].
+        destruct (Hpar p Hp n vs0 H0) as [v [Hv [HS Hpi]]].
+        exists v; split; [| split; [exact HS | exact Hpi]].
+        exact (picked_mergedVS R D g r S pi p n v Hres Hp Hpi
+                 (ex_intro _ vs0 H0)).
+    Qed.
+
+    Theorem merge_resolution_iff : forall I S pi,
+        IsResolution (merge I) S pi <-> IsResolution I S pi.
+    Proof.
+      intros [R D Th g r] S pi; unfold merge;
+        cbn [inst_real inst_deps inst_peers inst_gran inst_root].
+      split; intros [Hc Hsat];
+        cbn [inst_real inst_deps inst_peers inst_gran inst_root] in Hc, Hsat.
+      - pose proof (proj1 (concurrent_merge_resolution_iff R D g r S pi) Hc)
+          as Hc'.
+        constructor; [exact Hc' |]; cbn [inst_deps inst_peers].
+        intros p Hp n vs Ht q Hq us Hd v Hv Hpi.
+        destruct Hc as [_ _ _ _ _ Hps].
+        assert (Hm : VSet.In v
+                  (Source.Merge.mergedVS (asDeps Th) p n)).
+        { apply (Hsat p Hp n _ (proj2 (mem_mergePeers _ _)
+                   (proj2 (Source.Merge.mem_merge _ _ _ _)
+                      (conj (ex_intro _ vs (proj2 (mem_asDeps _ _) Ht))
+                         eq_refl)))
+                 q Hq (Source.Merge.mergedVS D q n)).
+          - apply Source.Merge.mem_merge; split; [exists us; exact Hd |].
+            reflexivity.
+          - exact (picked_mergedVS R D g r S pi q n v Hc' (proj2 (Hps _ _ Hq))
+                     Hpi (ex_intro _ us Hd)).
+          - exact Hpi. }
+        apply Source.Merge.mem_mergedVS in Hm.
+        exact (proj2 Hm vs (proj2 (mem_asDeps _ _) Ht)).
+      - pose proof (proj2 (concurrent_merge_resolution_iff R D g r S pi) Hc)
+          as Hc'.
+        constructor; [exact Hc' |]; cbn [inst_deps inst_peers].
+        intros p Hp n vs Ht q Hq us Hd v Hv Hpi.
+        apply mem_mergePeers, Source.Merge.mem_merge in Ht.
+        destruct Ht as [Hex ->].
+        apply Source.Merge.mem_merge in Hd; destruct Hd as [[us0 H0] ->].
+        apply Source.Merge.mem_mergedVS in Hv.
+        apply Source.Merge.mem_mergedVS; split.
+        + exact Hex.
+        + intros vs1 H1; apply mem_asDeps in H1.
+          exact (Hsat p Hp n vs1 H1 q Hq us0 H0 v (proj2 Hv us0 H0) Hpi).
+    Qed.
+  End Merge.
+
   Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
     Definition Inst := Inst.
     Definition Resolution := (PackageSet.t * ParentRel.t)%type.

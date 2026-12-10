@@ -4,6 +4,18 @@ Module Type Calculus.
   Parameter IsResolution : Inst -> Resolution -> Prop.
 End Calculus.
 
+(* The core, the target of every carrying lift.  A lift is correct on core
+   instances functional in name, and merging makes any instance so while
+   keeping its resolutions. *)
+Module Type CoreCalculus.
+  Include Calculus.
+  Parameter FunctionalInName : Inst -> Prop.
+  Parameter merge : Inst -> Inst.
+  Parameter merge_functionalInName : forall I, FunctionalInName (merge I).
+  Parameter merge_resolution_iff : forall I S,
+      IsResolution (merge I) S <-> IsResolution I S.
+End CoreCalculus.
+
 Module Type Reduction (Target : Calculus).
   Include Calculus.
 
@@ -49,7 +61,7 @@ Module Type CarryingCodec (Target : Calculus) (Source : Reduction Target).
   Parameter decodeW : W.Inst -> Target.Resolution -> W.Resolution.
 End CarryingCodec.
 
-Module Carrying (Target : Calculus) (Source : Reduction Target)
+Module Carrying (Target : CoreCalculus) (Source : Reduction Target)
     (L : IsLift Target Source) (K : CarryingCodec Target Source).
   Definition Sound (J : K.W.Inst) (I' : Target.Inst) : Prop :=
     forall S, K.W.IsResolution J S ->
@@ -62,9 +74,22 @@ Module Carrying (Target : Calculus) (Source : Reduction Target)
     Parameter lift : K.CarryInput -> Target.Inst -> K.W.Inst.
     Parameter lift_round_trip : forall I, L.RoundTripHyp I ->
         lift (K.carryInput I) (Source.reduce I) = K.embedW (L.normalForm I).
-    Parameter lift_correct : forall c I',
+    Parameter lift_correct : forall c I', Target.FunctionalInName I' ->
         Sound (lift c I') I' /\ Complete (lift c I') I'.
   End IsCarryingLift.
+
+  Module Merged (Lf : IsCarryingLift).
+    Theorem merge_lift_correct : forall c I',
+        Sound (Lf.lift c (Target.merge I')) I' /\
+        Complete (Lf.lift c (Target.merge I')) I'.
+    Proof.
+      intros c I'.
+      destruct (Lf.lift_correct c _ (Target.merge_functionalInName I'))
+        as [Hs Hc]; split.
+      - intros S HS; apply Target.merge_resolution_iff; exact (Hs S HS).
+      - intros S' HS'; apply Hc, Target.merge_resolution_iff; exact HS'.
+    Qed.
+  End Merged.
 End Carrying.
 
 (* The thesis's remark after Def. Lift: on reduce I, the reduction's own

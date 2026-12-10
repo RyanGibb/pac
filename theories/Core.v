@@ -176,12 +176,6 @@ Module Core (N V : UsualOrderedType).
           exists v, VSet.In v vs /\ PackageSet.In (n, v) S
     ; res_version_unique : VersionUnique S }.
 
-  Module AsCalculus <: Signatures.Calculus.
-    Definition Inst := Inst.
-    Definition Resolution := PackageSet.t.
-    Definition IsResolution := IsResolution.
-  End AsCalculus.
-
   Inductive Reached (dependees : Package.t -> DependeeSet.t) (Q : DependeeSet.t)
       (S : PackageSet.t) : Package.t -> Prop :=
   | reached_query : forall (n : N.t) (vs : VSet.t) (v : V.t),
@@ -1071,6 +1065,23 @@ Module Core (N V : UsualOrderedType).
       destruct H1 as [_ ->]; destruct H2 as [_ ->]; reflexivity.
     Qed.
 
+    Lemma merge_fin : forall D, FunctionalInName D -> merge D = D.
+    Proof.
+      intros D Hfn; apply DependencyRel.ext; intros [p [n vs]].
+      rewrite mem_merge; split.
+      - intros [[vs0 H0] ->].
+        replace (mergedVS D p n) with vs0; [exact H0 |].
+        apply VSet.ext; intro v; rewrite mem_mergedVS; split.
+        + intro Hv; split; [exists vs0; exact H0 |].
+          intros vs' H'; rewrite <- (Hfn _ _ _ _ H0 H'); exact Hv.
+        + intros [_ Hall]; exact (Hall _ H0).
+      - intro H; split; [exists vs; exact H |].
+        apply VSet.ext; intro v; rewrite mem_mergedVS; split.
+        + intro Hv; split; [exists vs; exact H |].
+          intros vs' H'; rewrite <- (Hfn _ _ _ _ H H'); exact Hv.
+        + intros [_ Hall]; exact (Hall _ H).
+    Qed.
+
     Theorem merge_resolution_iff : forall I S,
         IsResolution
           {| inst_real := inst_real I
@@ -1097,4 +1108,20 @@ Module Core (N V : UsualOrderedType).
         exact Hv'.
     Qed.
   End Merge.
+
+  Module AsCalculus <: Signatures.CoreCalculus.
+    Definition Inst := Inst.
+    Definition Resolution := PackageSet.t.
+    Definition IsResolution := IsResolution.
+    Definition FunctionalInName (I : Inst) : Prop :=
+      FunctionalInName (inst_deps I).
+    Definition merge (I : Inst) : Inst :=
+      MkInst (inst_real I) (Merge.merge (inst_deps I)) (inst_root I).
+    Definition merge_functionalInName (I : Inst) :
+        FunctionalInName (merge I) :=
+      Merge.merge_functionalInName (inst_deps I).
+    Definition merge_resolution_iff (I : Inst) (S : Resolution) :
+        IsResolution (merge I) S <-> IsResolution I S :=
+      Merge.merge_resolution_iff I S.
+  End AsCalculus.
 End Core.

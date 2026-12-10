@@ -1980,10 +1980,10 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
     End RoundTrip.
 
-    Theorem lift_correct : forall c I',
+    Theorem lift_correct : forall c I', C.AsCalculus.FunctionalInName I' ->
         K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
     Proof.
-      intros c [R' D' r']; split.
+      intros c [R' D' r'] _; split.
       - intros [S pi] H; exact (lift_sound R' D' r' S pi H).
       - intros S' H; exact (lift_complete R' D' r' S' H).
     Qed.
@@ -1998,7 +1998,10 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         K.Complete (embedW I) (CN.AsReduction.reduce I).
     Proof.
       intros I H; change (embedW I) with (embedW (CN.AsLift.normalForm I)).
-      rewrite <- (lift_round_trip I H); apply lift_correct.
+      rewrite <- (lift_round_trip I H).
+      destruct (CN.AsReduction.reduce I) as [R' D' r']; split.
+      - intros [S pi] H'; exact (lift_sound R' D' r' S pi H').
+      - intros S' H'; exact (lift_complete R' D' r' S' H').
     Qed.
 
     (* The lift creates no mixed package: every package it has, and every
@@ -2112,6 +2115,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
           apply C.VSet.is_empty_iff in Em; contradiction.
     Qed.
   End Lift.
+
+  Module Merged := K.Merged Lift.
 End CarryConcurrent.
 
 Module NatCarry := CarryConcurrent Nat_as_OT Nat_as_OT Nat_as_OT.

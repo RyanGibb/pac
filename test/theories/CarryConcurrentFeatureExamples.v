@@ -250,4 +250,32 @@ Module CFExamples.
                          (wo 2 2, [])]
        [(wc (it 1 1 2 2), wc (o 1 1)); (wo 2 2, wc (it 1 1 2 2))]) = false.
   Proof. split; vm_compute; reflexivity. Qed.
+
+  (* (m) A core functional in name whose lift is not: (1,1), carried, needs
+     2 at {1, 2} and feature true of 2 at {1}, two names in the core and
+     one in W.  Merged, one dependency needs 2 at {1} with feature true,
+     and a core resolution decodes, through the lift's codec, to one of the
+     merged lift. *)
+  Definition cm := mkCore [o 1 1; o 2 1; o 2 2; fp 2 true 1]
+    [(o 1 1, (R.Name.GranularOrig 2 0, cvs [1; 2]));
+     (o 1 1, (R.Name.GranularFeaturePackage 2 true 0, cvs [1]));
+     (fp 2 true 1, (R.Name.GranularOrig 2 0, cvs [1]))] (o 1 1).
+  Definition wvs (l : list nat) : W.VSet.t :=
+    W.VSet.ofList (map (fun u => inl (u, 0)) l).
+  Example m_lift : WF.ParameterisedDependencyRel.equal
+    (W.inst_depsF (lift0 cm))
+    (WF.ParameterisedDependencyRel.ofList
+       [(wc (o 1 1), (inl 2, (wvs [1; 2], WF.FSet.empty)));
+        (wc (o 1 1), (inl 2, (wvs [1], WF.FSet.ofList [true])))]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example m_merged : WF.ParameterisedDependencyRel.equal
+    (W.inst_depsF (W.Merge.merge (lift0 cm)))
+    (WF.ParameterisedDependencyRel.ofList
+       [(wc (o 1 1), (inl 2, (wvs [1], WF.FSet.ofList [true])))]) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example m_agree : agree (W.Merge.merge (lift0 cm)) cm
+    [o 1 1; o 2 1; fp 2 true 1]
+    (S.decodeW (lift0 cm) (C.PackageSet.ofList [o 1 1; o 2 1; fp 2 true 1]))
+    = true.
+  Proof. vm_compute; reflexivity. Qed.
 End CFExamples.

@@ -2195,10 +2195,10 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       if fixedb g I' (fst X) (snd X) then mixed g I' (fst X) (snd X)
       else carryAll I'.
 
-    Theorem lift_correct : forall g I',
+    Theorem lift_correct : forall g I', C.AsCalculus.FunctionalInName I' ->
         K.Sound (lift g I') I' /\ K.Complete (lift g I') I'.
     Proof.
-      intros g I'; unfold lift.
+      intros g I' _; unfold lift.
       destruct (fixedb _ _ _ _) eqn:E.
       - split; [apply mixed_sound | apply mixed_complete]; exact E.
       - split; [apply carryWith_sound | apply carryWith_complete];
@@ -2782,13 +2782,76 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       apply mixed_reduce.
     Qed.
 
+    (* From a core functional in name, the lifted dependencies are too: two
+       parents' intermediates of one child can still give it two peer
+       dependencies on one name. *)
+    Theorem lift_deps_functionalInName : forall g I',
+        C.AsCalculus.FunctionalInName I' ->
+        Wide.Source.FunctionalInName (Wide.inst_deps (lift g I')).
+    Proof.
+      intros g I' Hfn p nm vs vs' H H'.
+      apply mem_lift_deps in H, H'.
+      destruct H as [(a & b & m & ws & Hd & _ & -> & -> & ->) |
+                     (q & k & ws & Hd & _ & _ & -> & -> & ->)];
+        destruct H' as [(a' & b' & m' & ws' & Hd' & _ & E & E' & ->) |
+                        (q' & k' & ws' & Hd' & _ & _ & E & E' & ->)];
+        try discriminate E'.
+      - unfold origW in E; injection E; injection E'; intros; subst.
+        rewrite (Hfn _ _ _ _ Hd Hd'); reflexivity.
+      - apply rdP_inj in E; injection E' as ->; subst q'.
+        rewrite (Hfn _ _ _ _ Hd Hd'); reflexivity.
+    Qed.
+
+    Lemma codec_real_deps : forall J J',
+        Wide.inst_real J = Wide.inst_real J' ->
+        Wide.inst_deps J = Wide.inst_deps J' ->
+        (forall x, encodeW J x = encodeW J' x) /\
+        (forall S', decodeW J S' = decodeW J' S').
+    Proof.
+      intros [R D T gr r] [R' D' T' gr' r'] HR HD; cbn in HR, HD.
+      subst R' D'; split; reflexivity.
+    Qed.
+
+    Theorem merge_lift_functionalInName : forall g I',
+        Wide.Merge.FunctionalInName (Wide.Merge.merge (lift g I')).
+    Proof. intros g I'; apply Wide.Merge.merge_functionalInName. Qed.
+
+    (* Merged, the lift is correct with the same codec: the codec reads only
+       real packages and dependencies, and merging changes neither. *)
+    Theorem merge_lift_correct : forall g I',
+        C.AsCalculus.FunctionalInName I' ->
+        K.Sound (Wide.Merge.merge (lift g I')) I' /\
+        K.Complete (Wide.Merge.merge (lift g I')) I'.
+    Proof.
+      intros g I' Hfn.
+      assert (Hd : Wide.Source.Merge.merge (Wide.inst_deps (lift g I')) =
+                   Wide.inst_deps (lift g I'))
+        by exact (Wide.Source.Merge.merge_fin _
+                    (lift_deps_functionalInName g I' Hfn)).
+      destruct (codec_real_deps (Wide.Merge.merge (lift g I')) (lift g I')
+                  eq_refl Hd) as [He Hdc].
+      destruct (lift_correct g I' Hfn) as [Hs Hc]; split.
+      - intros [S pi] Hx; rewrite He; apply Hs.
+        exact (proj1 (Wide.Merge.merge_resolution_iff (lift g I') S pi) Hx).
+      - intros S' HS'; rewrite Hdc.
+        pose proof (Hc S' HS') as H.
+        destruct (decodeW (lift g I') S') as [S pi].
+        exact (proj2 (Wide.Merge.merge_resolution_iff (lift g I') S pi) H).
+    Qed.
+
     Corollary embedW_correct : forall I0,
         K.Sound (embedW (PD.AsLift.normalForm I0)) (reduce I0) /\
         K.Complete (embedW (PD.AsLift.normalForm I0)) (reduce I0).
     Proof.
-      intro I0; rewrite <- (lift_round_trip I0 Logic.I); apply lift_correct.
+      intro I0; rewrite <- (lift_round_trip I0 Logic.I); unfold lift.
+      destruct (fixedb _ _ _ _) eqn:E.
+      - split; [apply mixed_sound | apply mixed_complete]; exact E.
+      - split; [apply carryWith_sound | apply carryWith_complete];
+          apply carryAll_ok.
     Qed.
   End Lift.
+
+  Module Merged := K.Merged Lift.
 End CarryPeerDependency.
 
 Module NatCarry := CarryPeerDependency Nat_as_OT Nat_as_OT Nat_as_OT.

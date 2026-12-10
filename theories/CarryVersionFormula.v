@@ -371,10 +371,10 @@ Module CarryVersionFormula (N V : UsualOrderedType).
       - exact Huniq.
     Qed.
 
-    Theorem lift_correct : forall c I',
+    Theorem lift_correct : forall c I', C.AsCalculus.FunctionalInName I' ->
         K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
     Proof.
-      intros c I'; split; [apply lift_sound | apply lift_complete].
+      intros c I' _; split; [apply lift_sound | apply lift_complete].
     Qed.
 
     (* The reduction keeps the root as it is. *)
@@ -385,6 +385,8 @@ Module CarryVersionFormula (N V : UsualOrderedType).
       intros I _; exact (Lifting.version_formula_lift_round_trip I).
     Qed.
   End Lift.
+
+  Module Merged := K.Merged Lift.
 End CarryVersionFormula.
 
 Module NatCarry := CarryVersionFormula Nat_as_OT Nat_as_OT.

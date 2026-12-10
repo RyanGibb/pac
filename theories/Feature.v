@@ -1381,6 +1381,216 @@ Module Feature (N V F : UsualOrderedType).
     End Lifting.
   End Reduction.
 
+  (* Merging normalises an instance to one dependency per depender and
+     name: the version sets intersect and the feature sets unite.  One
+     version and one feature set of a name meet them all, so resolutions
+     are kept. *)
+  Module Merge.
+    (* Both dependency relations, keyed by a package or a package's
+       feature. *)
+    Module On (K : UsualOrderedType)
+        (E : UsualOrderedType with Definition t := (K.t * Dependee.t)%type)
+        (R : SetsOn E).
+      Module RS := SetSpecs E R.
+      Module SOv := SetOps E V R VSet.
+      Module SOf := SetOps E F R FSet.
+      Module SOe := SetOps E E R R.
+
+      Definition mergedVS (D : R.t) (k : K.t) (n : N.t) : VSet.t :=
+        VSet.filter (fun v => R.for_all (fun '(k', (m, (vs, _))) =>
+            if K.eq_dec k' k
+            then if N.eq_dec m n then VSet.mem v vs else true
+            else true) D)
+          (SOv.unionMap (fun '(k', (m, (vs, _))) =>
+             if K.eq_dec k' k
+             then if N.eq_dec m n then vs else VSet.empty
+             else VSet.empty) D).
+
+      Definition mergedFS (D : R.t) (k : K.t) (n : N.t) : FSet.t :=
+        SOf.unionMap (fun '(k', (m, (_, fs))) =>
+            if K.eq_dec k' k
+            then if N.eq_dec m n then fs else FSet.empty
+            else FSet.empty) D.
+
+      Definition merge (D : R.t) : R.t :=
+        SOe.map (fun '(k, (n, _)) => (k, (n, (mergedVS D k n, mergedFS D k n))))
+          D.
+
+      Lemma mem_mergedVS : forall D k n v,
+          VSet.In v (mergedVS D k n) <->
+          (exists vs fs, R.In (k, (n, (vs, fs))) D) /\
+          (forall vs fs, R.In (k, (n, (vs, fs))) D -> VSet.In v vs).
+      Proof.
+        intros D k n v; unfold mergedVS.
+        rewrite VSet.filter_spec', SOv.mem_unionMap, RS.for_all_spec'.
+        split.
+        - intros [[[k' [m [vs fs]]] [Hd Hv]] Hall]; cbn beta iota in Hv.
+          destruct (K.eq_dec k' k) as [-> | _];
+            [| destruct (VSet.empty_spec Hv)].
+          destruct (N.eq_dec m n) as [-> | _];
+            [| destruct (VSet.empty_spec Hv)].
+          split; [exists vs, fs; exact Hd |].
+          intros vs' fs' Hd'; specialize (Hall _ Hd'); cbn beta iota in Hall.
+          rewrite !dec_refl in Hall; apply VSet.mem_spec; exact Hall.
+        - intros [[vs [fs Hd]] Hall]; split.
+          + exists (k, (n, (vs, fs))); split; [exact Hd | cbn beta iota].
+            rewrite !dec_refl; exact (Hall _ _ Hd).
+          + intros [k' [m [vs' fs']]] Hd'; cbn beta iota.
+            destruct (K.eq_dec k' k) as [-> | _]; [| reflexivity].
+            destruct (N.eq_dec m n) as [-> | _]; [| reflexivity].
+            apply VSet.mem_spec; exact (Hall _ _ Hd').
+      Qed.
+
+      Lemma mem_mergedFS : forall D k n f,
+          FSet.In f (mergedFS D k n) <->
+          exists vs fs, R.In (k, (n, (vs, fs))) D /\ FSet.In f fs.
+      Proof.
+        intros D k n f; unfold mergedFS; rewrite SOf.mem_unionMap; split.
+        - intros [[k' [m [vs fs]]] [Hd Hf]]; cbn beta iota in Hf.
+          destruct (K.eq_dec k' k) as [-> | _];
+            [| destruct (FSet.empty_spec Hf)].
+          destruct (N.eq_dec m n) as [-> | _];
+            [| destruct (FSet.empty_spec Hf)].
+          exists vs, fs; split; assumption.
+        - intros [vs [fs [Hd Hf]]]; exists (k, (n, (vs, fs))).
+          split; [exact Hd | cbn beta iota].
+          rewrite !dec_refl; exact Hf.
+      Qed.
+
+      Lemma mem_merge : forall D k n vs fs,
+          R.In (k, (n, (vs, fs))) (merge D) <->
+          (exists vs0 fs0, R.In (k, (n, (vs0, fs0))) D) /\
+          vs = mergedVS D k n /\ fs = mergedFS D k n.
+      Proof.
+        intros D k n vs fs; unfold merge; rewrite SOe.mem_map; split.
+        - intros [[k' [m [vs0 fs0]]] [Hd E]]; cbn beta iota in E.
+          injection E; intros; subst.
+          split; [exists vs0, fs0; exact Hd | split; reflexivity].
+        - intros [[vs0 [fs0 Hd]] [-> ->]].
+          exists (k, (n, (vs0, fs0))); split; [exact Hd | reflexivity].
+      Qed.
+
+      Lemma merge_functional : forall D k n vs fs vs' fs',
+          R.In (k, (n, (vs, fs))) (merge D) ->
+          R.In (k, (n, (vs', fs'))) (merge D) -> vs = vs' /\ fs = fs'.
+      Proof.
+        intros D k n vs fs vs' fs' H H'.
+        apply mem_merge in H, H'.
+        destruct H as [_ [-> ->]], H' as [_ [-> ->]]; split; reflexivity.
+      Qed.
+
+      (* A depender's dependencies are met exactly when its merged ones
+         are, given that P with T picks one version and feature set of a
+         name. *)
+      Lemma closure_merge : forall D k (P : N.t -> V.t -> FSet.t -> Prop)
+          (T : N.t -> V.t -> Prop),
+          (forall n v v' fs fs', P n v fs -> T n v -> P n v' fs' -> T n v' ->
+             v = v' /\ fs = fs') ->
+          (forall n vs fs, R.In (k, (n, (vs, fs))) (merge D) ->
+             exists v, VSet.In v vs /\
+               (exists fs', FSet.Subset fs fs' /\ P n v fs') /\ T n v) <->
+          (forall n vs fs, R.In (k, (n, (vs, fs))) D ->
+             exists v, VSet.In v vs /\
+               (exists fs', FSet.Subset fs fs' /\ P n v fs') /\ T n v).
+      Proof.
+        intros D k P T Hu; split; intros H n vs fs Hd.
+        - assert (Hm : R.In (k, (n, (mergedVS D k n, mergedFS D k n)))
+                         (merge D))
+            by (apply mem_merge; split; [exists vs, fs; exact Hd |];
+                split; reflexivity).
+          destruct (H n _ _ Hm) as [v [Hv [[fs' [Hs HP]] HT]]].
+          exists v; split; [exact (proj2 (proj1 (mem_mergedVS _ _ _ _) Hv)
+                                     vs fs Hd) |].
+          split; [| exact HT]; exists fs'; split; [| exact HP].
+          intros f Hf; apply Hs, mem_mergedFS; exists vs, fs; auto.
+        - apply mem_merge in Hd; destruct Hd as [[vs0 [fs0 H0]] [-> ->]].
+          destruct (H n vs0 fs0 H0) as [v [_ [[fs' [_ HP]] HT]]].
+          exists v; split; [| split; [exists fs'; split; [| exact HP] |
+                                       exact HT]].
+          + apply mem_mergedVS; split; [exists vs0, fs0; exact H0 |].
+            intros vs1 fs1 H1.
+            destruct (H n vs1 fs1 H1) as [v1 [Hv1 [[fs1' [_ HP1]] HT1]]].
+            destruct (Hu _ _ _ _ _ HP1 HT1 HP HT) as [<- _]; exact Hv1.
+          + intros f Hf; apply mem_mergedFS in Hf.
+            destruct Hf as [vs1 [fs1 [H1 Hf1]]].
+            destruct (H n vs1 fs1 H1) as [v1 [_ [[fs1' [Hs1 HP1]] HT1]]].
+            destruct (Hu _ _ _ _ _ HP1 HT1 HP HT) as [_ <-].
+            exact (Hs1 f Hf1).
+      Qed.
+    End On.
+
+    Module Param :=
+      On Package ParameterisedDependencyElt ParameterisedDependencyRel.
+    Module Addl := On PackageF AdditionalDependencyElt AdditionalDependencyRel.
+
+    Definition merge (I : Inst) : Inst :=
+      MkInst (inst_real I) (inst_support I) (Param.merge (inst_depsF I))
+        (Addl.merge (inst_depsA I)) (inst_root I).
+
+    Theorem merge_functionalInName : forall I,
+        Reduction.Lifting.ParameterisedFunctionalInName
+          (inst_depsF (merge I)) /\
+        Reduction.Lifting.AdditionalFunctionalInName (inst_depsA (merge I)).
+    Proof.
+      intro I; split; intros k n vs fs vs' fs'.
+      - exact (Param.merge_functional (inst_depsF I) k n vs fs vs' fs').
+      - exact (Addl.merge_functional (inst_depsA I) k n vs fs vs' fs').
+    Qed.
+
+    (* Feature's closures, as closure_merge reads them. *)
+    Lemma closure_iff : forall (Q : N.t -> VSet.t -> FSet.t -> Prop)
+        (S : FeaturedSet.t),
+        (forall n vs fs, Q n vs fs ->
+           exists v, VSet.In v vs /\
+             exists fs', FSet.Subset fs fs' /\ FeaturedSet.In ((n, v), fs') S)
+        <->
+        (forall n vs fs, Q n vs fs ->
+           exists v, VSet.In v vs /\
+             (exists fs', FSet.Subset fs fs' /\
+                FeaturedSet.In ((n, v), fs') S) /\ True).
+    Proof.
+      intros Q S; split; intros H n vs fs Hq;
+        destruct (H n vs fs Hq) as [v [Hv Hf]]; exists v; split; auto.
+      exact (proj1 Hf).
+    Qed.
+
+    Theorem merge_resolution_iff : forall I S,
+        IsResolution (merge I) S <-> IsResolution I S.
+    Proof.
+      intros [R sup Df Da r] S; unfold merge;
+        cbn [inst_real inst_support inst_depsF inst_depsA inst_root].
+      split; intros [Hsub Hroot Hpar Hadd Hfu Hvu Hsup];
+        (assert (Hu : forall n v v' fs fs',
+                   FeaturedSet.In ((n, v), fs) S -> True ->
+                   FeaturedSet.In ((n, v'), fs') S -> True ->
+                   v = v' /\ fs = fs')
+           by (intros n v v' fs fs' H _ H' _;
+               exact (conj (Hvu _ _ _ _ _ H H') (Hfu _ _ _ _ _ H H'))));
+        constructor; cbn [inst_real inst_support inst_depsF inst_depsA
+                          inst_root]; try assumption.
+      - intros p fs_p Hp; apply closure_iff.
+        refine (proj1 (Param.closure_merge Df p
+                         (fun n v fs => FeaturedSet.In ((n, v), fs) S)
+                         (fun _ _ => True) Hu) _).
+        cbv beta; apply closure_iff; exact (Hpar p fs_p Hp).
+      - intros p fs_p Hp f Hf; apply closure_iff.
+        refine (proj1 (Addl.closure_merge Da (p, f)
+                         (fun n v fs => FeaturedSet.In ((n, v), fs) S)
+                         (fun _ _ => True) Hu) _).
+        cbv beta; apply closure_iff; exact (Hadd p fs_p Hp f Hf).
+      - intros p fs_p Hp; apply closure_iff.
+        refine (proj2 (Param.closure_merge Df p
+                         (fun n v fs => FeaturedSet.In ((n, v), fs) S)
+                         (fun _ _ => True) Hu) _).
+        cbv beta; apply closure_iff; exact (Hpar p fs_p Hp).
+      - intros p fs_p Hp f Hf; apply closure_iff.
+        refine (proj2 (Addl.closure_merge Da (p, f)
+                         (fun n v fs => FeaturedSet.In ((n, v), fs) S)
+                         (fun _ _ => True) Hu) _).
+        cbv beta; apply closure_iff; exact (Hadd p fs_p Hp f Hf).
+    Qed.
+  End Merge.
+
   Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
     Definition Inst := Inst.
     Definition Resolution := FeaturedSet.t.

@@ -2173,11 +2173,13 @@ Module CarryPlacement (N V : UsualOrderedType).
       destruct (recogb (r, d) I') eqn:Hr; [| apply carry_complete].
       apply recogb_spec in Hr; exact (recog_complete r d I' Hr).
     Qed.
-    Theorem lift_correct : forall c I',
+    Theorem lift_correct : forall c I', C.AsCalculus.FunctionalInName I' ->
         K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
-    Proof. intros c I'; exact (conj (lift_sound c I') (lift_complete c I')).
+    Proof. intros c I' _; exact (conj (lift_sound c I') (lift_complete c I')).
     Qed.
   End Lift.
+
+  Module Merged := K.Merged Lift.
 End CarryPlacement.
 
 Module NatCarry := CarryPlacement Nat_as_OT Nat_as_OT.

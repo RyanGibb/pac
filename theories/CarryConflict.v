@@ -761,10 +761,10 @@ Module CarryConflict (N V : UsualOrderedType).
         apply Hw, mem_toWVS; exact Hw'.
     Qed.
 
-    Theorem lift_correct : forall c I',
+    Theorem lift_correct : forall c I', C.AsCalculus.FunctionalInName I' ->
         K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
     Proof.
-      intros c I'; split; [apply lift_sound | apply lift_complete].
+      intros c I' _; split; [apply lift_sound | apply lift_complete].
     Qed.
 
     (* Round-Trip.  On a reduction output every name it pads is
@@ -957,6 +957,8 @@ Module CarryConflict (N V : UsualOrderedType).
       rewrite <- E; split; [apply lift_sound | apply lift_complete].
     Qed.
   End Lift.
+
+  Module Merged := K.Merged Lift.
 End CarryConflict.
 
 Module NatCarry := CarryConflict Nat_as_OT Nat_as_OT.
