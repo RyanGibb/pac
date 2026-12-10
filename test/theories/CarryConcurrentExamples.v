@@ -61,31 +61,31 @@ Module CoExamples.
   (* (a) Each side has a resolution per branch; the cross one is excluded
      on both. *)
   Example a_w_10 :
-    wOK (L A) [o 1 10 1; o 2 10 1] [(o 2 10 1, o 1 10 1)] = true.
+    wOK (L A) [o 1 10; o 2 10] [(o 2 10, o 1 10)] = true.
   Proof. reflexivity. Qed.
-  Example a_w_both : wOK (L A) [o 1 10 1; o 2 10 1; o 2 20 2]
-    [(o 2 10 1, o 1 10 1); (o 2 20 2, o 1 10 1)] = false.
+  Example a_w_both : wOK (L A) [o 1 10; o 2 10; o 2 20]
+    [(o 2 10, o 1 10); (o 2 20, o 1 10)] = false.
   Proof. reflexivity. Qed.
   Example a_core_10 : coreOK A [e 1 10; i 1 10 2 1; e 2 10] = true.
   Proof. reflexivity. Qed.
   Example a_core_cross : coreOK A [e 1 10; i 1 10 2 1; e 2 20] = false.
   Proof. reflexivity. Qed.
-  Example a_encode : encodeL (L A) [o 1 10 1; o 2 10 1]
-    [(o 2 10 1, o 1 10 1)] = C.PackageSet.elements
+  Example a_encode : encodeL (L A) [o 1 10; o 2 10]
+    [(o 2 10, o 1 10)] = C.PackageSet.elements
       (C.PackageSet.ofList [e 1 10; i 1 10 2 1; e 2 10]).
   Proof. reflexivity. Qed.
   Example a_decode : decodeOK (L A) [e 1 10; i 1 10 2 1; e 2 10]
-    [o 1 10 1; o 2 10 1] [(o 2 10 1, o 1 10 1)] = true.
+    [o 1 10; o 2 10] [(o 2 10, o 1 10)] = true.
   Proof. reflexivity. Qed.
 
   (* (b) Both sides have {(1,10), (2,20)}. *)
   Example b_core : coreOK B [e 1 10; e 2 20] = true.
   Proof. reflexivity. Qed.
-  Example b_w : wOK (L B) [o 1 10 1; o 2 20 2] [(o 2 20 2, o 1 10 1)]
+  Example b_w : wOK (L B) [o 1 10; o 2 20] [(o 2 20, o 1 10)]
     = true.
   Proof. reflexivity. Qed.
   Example b_decode : decodeOK (L B) [e 1 10; e 2 20]
-    [o 1 10 1; o 2 20 2] [(o 2 20 2, o 1 10 1)] = true.
+    [o 1 10; o 2 20] [(o 2 20, o 1 10)] = true.
   Proof. reflexivity. Qed.
 
   (* (c) An intermediate with an extra edge: the one at granularity 1
@@ -99,32 +99,32 @@ Module CoExamples.
      (i 1 10 2 1, (gn 2 1, orv [11]));
      (i 1 10 2 2, (gn 2 2, orv [20]))] (e 1 10).
   Example c_lift : sameW (L Cc)
-    (mkW [o 1 10 1; o 2 10 1; o 2 11 1; o 2 20 2]
-       [(o 1 10 1, (inl 2, ov [(11, 1); (20, 2)]))] (o 1 10 1)) = true.
+    (mkW [o 1 10; o 2 10; o 2 11; o 2 20]
+       [(o 1 10, (inl 2, ov [11; 20]))] (o 1 10)) = true.
   Proof. reflexivity. Qed.
   Example c_core_11 : coreOK Cc [e 1 10; i 1 10 2 1; e 2 11] = true.
   Proof. reflexivity. Qed.
   Example c_core_10 : coreOK Cc [e 1 10; i 1 10 2 1; e 2 10] = false.
   Proof. reflexivity. Qed.
   Example c_w_11 :
-    wOK (L Cc) [o 1 10 1; o 2 11 1] [(o 2 11 1, o 1 10 1)] = true.
+    wOK (L Cc) [o 1 10; o 2 11] [(o 2 11, o 1 10)] = true.
   Proof. reflexivity. Qed.
   Example c_w_10 :
-    wOK (L Cc) [o 1 10 1; o 2 10 1] [(o 2 10 1, o 1 10 1)] = false.
+    wOK (L Cc) [o 1 10; o 2 10] [(o 2 10, o 1 10)] = false.
   Proof. reflexivity. Qed.
-  Example c_encode : encodeL (L Cc) [o 1 10 1; o 2 11 1]
-    [(o 2 11 1, o 1 10 1)] = C.PackageSet.elements
+  Example c_encode : encodeL (L Cc) [o 1 10; o 2 11]
+    [(o 2 11, o 1 10)] = C.PackageSet.elements
       (C.PackageSet.ofList [e 1 10; i 1 10 2 1; e 2 11]).
   Proof. reflexivity. Qed.
 
   (* (d) The core has {(1,10), i2}; so does W, read back. *)
   Example d_core : coreOK Dd [e 1 10; i 1 10 2 2] = true.
   Proof. reflexivity. Qed.
-  Example d_w : wOK (L Dd) [o 1 10 1; cr (i 1 10 2 2)]
-    [(cr (i 1 10 2 2), o 1 10 1)] = true.
+  Example d_w : wOK (L Dd) [o 1 10; cr (i 1 10 2 2)]
+    [(cr (i 1 10 2 2), o 1 10)] = true.
   Proof. reflexivity. Qed.
   Example d_decode : decodeOK (L Dd) [e 1 10; i 1 10 2 2]
-    [o 1 10 1; cr (i 1 10 2 2)] [(cr (i 1 10 2 2), o 1 10 1)] = true.
+    [o 1 10; cr (i 1 10 2 2)] [(cr (i 1 10 2 2), o 1 10)] = true.
   Proof. reflexivity. Qed.
 
   (* (h) (1,10) needs name 2 at two granularities.  It fills two slots for
@@ -133,22 +133,63 @@ Module CoExamples.
   Definition H := mkCore [e 1 10; e 2 10; e 2 20]
     [(e 1 10, (gn 2 1, orv [10])); (e 1 10, (gn 2 2, orv [20]))] (e 1 10).
   Example h_lift : sameW (L H)
-    (mkW [o 1 10 1; cr (e 2 10); cr (e 2 20)]
-       [(o 1 10 1, (inr (gn 2 1), cv [Version.Orig 10]));
-        (o 1 10 1, (inr (gn 2 2), cv [Version.Orig 20]))] (o 1 10 1))
+    (mkW [o 1 10; cr (e 2 10); cr (e 2 20)]
+       [(o 1 10, (inr (gn 2 1), cv [Version.Orig 10]));
+        (o 1 10, (inr (gn 2 2), cv [Version.Orig 20]))] (o 1 10))
     = true.
   Proof. reflexivity. Qed.
   Example h_core : coreOK H [e 1 10; e 2 10; e 2 20] = true.
   Proof. reflexivity. Qed.
-  Example h_w : wOK (L H) [o 1 10 1; cr (e 2 10); cr (e 2 20)]
-    [(cr (e 2 10), o 1 10 1); (cr (e 2 20), o 1 10 1)] = true.
+  Example h_w : wOK (L H) [o 1 10; cr (e 2 10); cr (e 2 20)]
+    [(cr (e 2 10), o 1 10); (cr (e 2 20), o 1 10)] = true.
   Proof. reflexivity. Qed.
-  Example h_encode : encodeL (L H) [o 1 10 1; cr (e 2 10); cr (e 2 20)]
-    [(cr (e 2 10), o 1 10 1); (cr (e 2 20), o 1 10 1)] =
+  Example h_encode : encodeL (L H) [o 1 10; cr (e 2 10); cr (e 2 20)]
+    [(cr (e 2 10), o 1 10); (cr (e 2 20), o 1 10)] =
     C.PackageSet.elements (C.PackageSet.ofList [e 1 10; e 2 10; e 2 20]).
   Proof. reflexivity. Qed.
   Example h_decode : decodeOK (L H) [e 1 10; e 2 10; e 2 20]
-    [o 1 10 1; cr (e 2 10); cr (e 2 20)]
-    [(cr (e 2 10), o 1 10 1); (cr (e 2 20), o 1 10 1)] = true.
+    [o 1 10; cr (e 2 10); cr (e 2 20)]
+    [(cr (e 2 10), o 1 10); (cr (e 2 20), o 1 10)] = true.
+  Proof. reflexivity. Qed.
+
+  (* (g) A granular package off g: (2, 5) at 20, where g 20 = 2.  No
+     original package of W is at that granularity, so 2 is carried, as the
+     name (2, 5); 1 is still read as original.  Both sides have
+     {(1,10), (2,20)}. *)
+  Definition Gg := mkCore [e 1 10; (gn 2 5, Version.Orig 20)]
+    [(e 1 10, (gn 2 5, orv [20]))] (e 1 10).
+  Example g_lift : sameW (L Gg)
+    (mkW [o 1 10; cr (gn 2 5, Version.Orig 20)]
+       [(o 1 10, (inr (gn 2 5), cv [Version.Orig 20]))] (o 1 10)) = true.
+  Proof. reflexivity. Qed.
+  Example g_core : coreOK Gg [e 1 10; (gn 2 5, Version.Orig 20)] = true.
+  Proof. reflexivity. Qed.
+  Example g_w : wOK (L Gg) [o 1 10; cr (gn 2 5, Version.Orig 20)]
+    [(cr (gn 2 5, Version.Orig 20), o 1 10)] = true.
+  Proof. reflexivity. Qed.
+  Example g_decode : decodeOK (L Gg) [e 1 10; (gn 2 5, Version.Orig 20)]
+    [o 1 10; cr (gn 2 5, Version.Orig 20)]
+    [(cr (gn 2 5, Version.Orig 20), o 1 10)] = true.
+  Proof. reflexivity. Qed.
+
+  (* (o) Another ecosystem's 2, as Orig 2, beside this one's (2, 2): both
+     sides have {(1,10), (2,20), Orig 2 at 20}, and W keeps them apart. *)
+  Example o_core :
+    coreOK Oo [e 1 10; e 2 20; (Name.Orig 2, Version.Orig 20)] = true.
+  Proof. reflexivity. Qed.
+  Example o_w : wOK (L Oo)
+    [o 1 10; o 2 20; cr (Name.Orig 2, Version.Orig 20)]
+    [(o 2 20, o 1 10); (cr (Name.Orig 2, Version.Orig 20), o 1 10)] = true.
+  Proof. reflexivity. Qed.
+  Example o_encode : encodeL (L Oo)
+    [o 1 10; o 2 20; cr (Name.Orig 2, Version.Orig 20)]
+    [(o 2 20, o 1 10); (cr (Name.Orig 2, Version.Orig 20), o 1 10)] =
+    C.PackageSet.elements (C.PackageSet.ofList
+      [e 1 10; e 2 20; (Name.Orig 2, Version.Orig 20)]).
+  Proof. reflexivity. Qed.
+  Example o_decode : decodeOK (L Oo)
+    [e 1 10; e 2 20; (Name.Orig 2, Version.Orig 20)]
+    [o 1 10; o 2 20; cr (Name.Orig 2, Version.Orig 20)]
+    [(o 2 20, o 1 10); (cr (Name.Orig 2, Version.Orig 20), o 1 10)] = true.
   Proof. reflexivity. Qed.
 End CoExamples.
