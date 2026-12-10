@@ -2081,6 +2081,132 @@ Module CarryVirtual (N V : UsualOrderedType).
       rewrite (merge_fin _ (reduceDeps_fin I Hfn)).
       apply liftX_reduce; intros p n H; exact (recN_reduce I p n H).
     Qed.
+
+    Lemma goodX_orig_mono : forall (X Y : N.t -> bool) I' n,
+        (forall m, X m = true -> Y m = true) ->
+        (forall q ws,
+           C.DependencyRel.In (q, (Name.Orig n, ws)) (C.inst_deps I') ->
+           droppedX X (C.inst_deps I') q = false ->
+           ~ Prov (liftProv (C.inst_deps I')) n (origVS ws)) ->
+        forall q ws,
+          C.DependencyRel.In (q, (Name.Orig n, ws)) (C.inst_deps I') ->
+          droppedX Y (C.inst_deps I') q = false ->
+          ~ Prov (liftProv (C.inst_deps I')) n (origVS ws).
+    Proof.
+      intros X Y I' n Hxy H q ws He Hd; apply (H q ws He).
+      destruct q as [[a | p m] w]; [reflexivity |]; cbn [droppedX] in *.
+      destruct (X m) eqn:Ex; [| reflexivity].
+      rewrite (Hxy m Ex) in Hd; exact Hd.
+    Qed.
+
+    Theorem recN_greatest : forall I' n,
+        recN I' n = true <->
+        exists X : N.t -> bool, X n = true /\ GoodX X I' /\
+          forall m, X m = true ->
+            exists q p ws,
+              C.DependencyRel.In (q, (Name.Selector p m, ws))
+                (C.inst_deps I').
+    Proof.
+      intros I' n; split.
+      - intro Hn; exists (recN I'); split; [exact Hn |].
+        split; [apply recN_good |].
+        intros m Hm; unfold recN, recSet in Hm; cbv zeta in Hm.
+        apply NS.mem_spec, iter_sub, NS.filter_spec' in Hm.
+        apply mem_selNames; exact (proj1 Hm).
+      - intros (X & Hn & HG & Hsel).
+        assert (Hit : forall k Y, (forall m, X m = true -> NS.In m Y) ->
+                  forall m, X m = true ->
+                    NS.In m (iter (C.inst_deps I') k Y)).
+        { intro k; induction k as [| k IH]; intros Y HY m Hm; cbn [iter];
+            [exact (HY m Hm) |].
+          apply IH; [| exact Hm]; intros m' Hm'.
+          unfold step; apply NS.filter_spec'; split; [exact (HY m' Hm') |].
+          apply origOKb_iff.
+          destruct (HG m' Hm') as [_ [_ Ho]].
+          apply (goodX_orig_mono X _ I' m'); [| exact Ho].
+          intros m0 Hm0; cbv beta; apply NS.mem_spec, HY, Hm0. }
+        unfold recN, recSet; cbv zeta; apply NS.mem_spec, Hit; [| exact Hn].
+        intros m Hm; apply NS.filter_spec'; split.
+        + apply mem_selNames, Hsel, Hm.
+        + apply localb_iff; destruct (HG m Hm) as [H1 [H2 _]].
+          split; assumption.
+    Qed.
+
+    Lemma mem_lift_real : forall c I' q,
+        Wide.PackageSet.In q (Wide.inst_real (lift c I')) <->
+        C.PackageSet.In q (C.inst_real I') /\
+        ~ (exists p n w, q = (Name.Selector p n, w) /\
+             recN (mergeCore I') n = true /\
+             HasOwn (C.Merge.merge (C.inst_deps I')) p n).
+    Proof.
+      intros c I' q; unfold lift, liftX; cbn [Wide.inst_real].
+      change (C.inst_real (mergeCore I')) with (C.inst_real I').
+      change (C.inst_deps (mergeCore I')) with
+        (C.Merge.merge (C.inst_deps I')).
+      rewrite mem_liftRealX; apply and_iff_compat_l.
+      rewrite <- not_true_iff_false, droppedX_iff; reflexivity.
+    Qed.
+
+    Lemma mem_lift_deps : forall c I' q h ws,
+        Wide.Source.DependencyRel.In (q, (h, ws))
+          (Wide.inst_deps (lift c I')) <->
+        (exists p n ws0,
+           C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws0))
+             (C.Merge.merge (C.inst_deps I')) /\
+           recN (mergeCore I') n = true /\ q = embedPkgW p /\
+           h = Name.Orig n /\ ws = embedVSW (Lifting.liftVS ws0)) \/
+        (exists ws0,
+           C.DependencyRel.In (q, (h, ws0))
+             (C.Merge.merge (C.inst_deps I')) /\
+           ws = cvW ws0 /\
+           ~ (exists p n w, q = (Name.Selector p n, w) /\
+                recN (mergeCore I') n = true /\
+                HasOwn (C.Merge.merge (C.inst_deps I')) p n) /\
+           ~ (exists p n, h = Name.Selector p n /\
+                recN (mergeCore I') n = true)).
+    Proof.
+      intros c I' q h ws; unfold lift, liftX; cbn [Wide.inst_deps].
+      change (C.inst_deps (mergeCore I')) with
+        (C.Merge.merge (C.inst_deps I')).
+      pose proof (recN_good (mergeCore I')) as HG.
+      rewrite mem_liftDepsX; apply or_iff_compat_l; split.
+      - intros (ws0 & He & -> & Hd & Hown); exists ws0.
+        split; [exact He | split; [reflexivity |]].
+        split; [rewrite <- droppedX_iff, Hd; discriminate |].
+        intros (p & n & -> & Hr).
+        destruct (HG n Hr) as [H1 _].
+        destruct (H1 _ _ _ He) as [Eq _].
+        rewrite (Hown p n Eq eq_refl) in Hr; discriminate Hr.
+      - intros (ws0 & He & -> & Hd & Hs); exists ws0.
+        split; [exact He | split; [reflexivity |]].
+        split; [apply not_true_iff_false; rewrite droppedX_iff; exact Hd |].
+        intros p n _ Eh; destruct (recN (mergeCore I') n) eqn:Hr;
+          [| reflexivity].
+        exfalso; apply Hs; exists p, n; split; [exact Eh | exact Hr].
+    Qed.
+
+    Lemma mem_lift_prov : forall c I' q h v,
+        Wide.ProvidesRel.In (q, (h, v)) (Wide.inst_prov (lift c I')) <->
+        exists p n ws m u v0,
+          C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws))
+            (C.Merge.merge (C.inst_deps I')) /\
+          C.VSet.In (Version.Provider m u v0) ws /\
+          recN (mergeCore I') n = true /\
+          q = embedPkgW (m, u) /\ h = Name.Orig n /\ v = embedTop v0.
+    Proof.
+      intros c I' q h v; unfold lift, liftX; cbn [Wide.inst_prov].
+      change (C.inst_deps (mergeCore I')) with
+        (C.Merge.merge (C.inst_deps I')).
+      rewrite mem_embedProvW; split.
+      - intros (m & u & n & v0 & Hin & -> & -> & ->).
+        apply mem_liftProvX in Hin; destruct Hin as [Hr Hin].
+        apply mem_liftProv in Hin; destruct Hin as (p & ws & He & Hw).
+        exists p, n, ws, m, u, v0; auto 7.
+      - intros (p & n & ws & m & u & v0 & He & Hw & Hr & -> & -> & ->).
+        exists m, u, n, v0; split; [| auto].
+        apply mem_liftProvX; split; [exact Hr |].
+        apply mem_liftProv; exists p, ws; auto.
+    Qed.
   End Lift.
 End CarryVirtual.
 
