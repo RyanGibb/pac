@@ -623,6 +623,7 @@ CarryConcurrent.NatCarry.Lift.recInt_spec
 CarryConcurrent.NatCarry.Lift.embedW_correct
 CarryConcurrent.NatCarry.Codec.encodeW_embedW
 CarryConcurrent.NatCarry.Codec.decodeW_embedW
+CarryConcurrent.NatCarry.Lift.mem_lift_deps
 CarryConcurrentFeature.NatCarry.Lift.lift
 CarryConcurrentFeature.NatCarry.Lift.lift_round_trip
 CarryConcurrentFeature.NatCarry.Lift.lift_correct
@@ -647,6 +648,9 @@ CarryConflict.NatCarry.Lift.recog_reduce
 CarryConflict.NatCarry.Lift.embedW_correct
 CarryConflict.NatCarry.Codec.encodeW_embedW
 CarryConflict.NatCarry.Codec.decodeW_embedW
+CarryConflict.NatCarry.Lift.mem_lift_deps
+CarryConflict.NatCarry.Lift.mem_lift_conf
+CarryConflict.NatCarry.Lift.mem_normalForm_conf
 CarryFeature.NatCarry.Lift.lift
 CarryFeature.NatCarry.Lift.lift_round_trip
 CarryFeature.NatCarry.Lift.lift_correct
@@ -670,6 +674,7 @@ CarryPackageFormula.NatCarry.Lift.lift_decode_agrees
 CarryPackageFormula.NatCarry.Lift.embedW_correct
 CarryPackageFormula.NatCarry.Codec.encodeW_embedW
 CarryPackageFormula.NatCarry.Codec.decodeW_embedW
+CarryPackageFormula.NatCarry.Lift.mem_lift_deps
 CarryPeerDependency.NatCarry.Lift.lift
 CarryPeerDependency.NatCarry.Lift.lift_round_trip
 CarryPeerDependency.NatCarry.Lift.lift_correct

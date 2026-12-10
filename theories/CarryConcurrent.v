@@ -2033,6 +2033,84 @@ Module CarryConcurrent (N V G : UsualOrderedType).
             -- apply mem_carriedVS in Hy; destruct Hy as (y0 & -> & _).
                discriminate.
     Qed.
+
+    Lemma mem_lift_deps : forall x R' D' r' p a vs,
+        Wide.Source.DependencyRel.In (p, (a, vs))
+          (Wide.inst_deps (lift x (C.MkInst R' D' r'))) <->
+        exists q k ws, C.DependencyRel.In (q, (k, ws)) D' /\
+          (forall n v m, fst q = Name.Intermediate n v m ->
+             ~ RecIntP R' D' r' n v m) /\
+          p = readPkg R' D' q /\
+          ((exists m w, k = Name.Granular m w /\ RecNameP R' D' m /\
+              a = inl m /\ vs = origsAt w ws) \/
+           (exists m w, k = Name.Granular m w /\ ~ RecNameP R' D' m /\
+              a = inr k /\ vs = carriedVS ws) \/
+           (exists n v m, k = Name.Intermediate n v m /\
+              RecIntP R' D' r' n v m /\ a = inl m /\ vs = fanVS R' D' n v m) \/
+           (exists n v m, k = Name.Intermediate n v m /\
+              ~ RecIntP R' D' r' n v m /\ ws = C.VSet.empty /\
+              a = inl m /\ vs = Wide.VSet.empty) \/
+           (exists n v m, k = Name.Intermediate n v m /\
+              ~ RecIntP R' D' r' n v m /\ ws <> C.VSet.empty /\
+              a = inr k /\ vs = carriedVS ws)).
+    Proof.
+      intros x R' D' r' p a vs; unfold lift; cbn [C.inst_real C.inst_deps
+        C.inst_root].
+      change (liftAt R' D' r') with (Lft R' D' r'); rewrite mem_depsL.
+      split.
+      - intros (q & k & ws & He & B & E); exists q, k, ws.
+        split; [exact He |]; split.
+        { intros n v m Eq Hr.
+          assert (T : isRecInt R' D' r' q = true)
+            by (apply isRecInt_spec; destruct q as [k0 y]; cbn [fst] in Eq;
+                subst k0; exists n, v, m, y; auto).
+          congruence. }
+        injection E as -> Et; split; [reflexivity |].
+        destruct k as [m w | n v m]; cbn [tgtW] in Et.
+        + destruct (recName R' D' m) eqn:Rm; injection Et as -> ->.
+          * left; exists m, w; split; [reflexivity |].
+            split; [apply recName_spec; exact Rm | auto].
+          * right; left; exists m, w; split; [reflexivity |].
+            split; [intro H; apply recName_spec in H; congruence | auto].
+        + destruct (recInt R' D' r' n v m) eqn:Ri.
+          * injection Et as -> ->; right; right; left; exists n, v, m.
+            split; [reflexivity |].
+            split; [apply recInt_spec; exact Ri | auto].
+          * assert (Hn : ~ RecIntP R' D' r' n v m)
+              by (intro H; apply recInt_spec in H; congruence).
+            destruct (C.VSet.is_empty ws) eqn:Em; injection Et as -> ->.
+            -- apply C.VSet.is_empty_iff in Em.
+               right; right; right; left; exists n, v, m.
+               split; [reflexivity | split; [exact Hn | auto]].
+            -- right; right; right; right; exists n, v, m.
+               split; [reflexivity | split; [exact Hn |]].
+               split; [| auto].
+               intro E; apply C.VSet.is_empty_iff in E; congruence.
+      - intros (q & k & ws & He & Hi & -> & Hk); exists q, k, ws.
+        split; [exact He |]; split.
+        { destruct (isRecInt R' D' r' q) eqn:B; [| reflexivity].
+          apply isRecInt_spec in B; destruct B as (n & v & m & y & -> & Hr).
+          exfalso; exact (Hi n v m eq_refl Hr). }
+        f_equal.
+        destruct Hk as [(m & w & -> & Hm & -> & ->)
+                      | [(m & w & -> & Hm & -> & ->)
+                      | [(n & v & m & -> & Hr & -> & ->)
+                      | [(n & v & m & -> & Hr & -> & -> & ->)
+                      | (n & v & m & -> & Hr & Hne & -> & ->)]]]];
+          cbn [tgtW].
+        + rewrite (proj2 (recName_spec R' D' m) Hm); reflexivity.
+        + destruct (recName R' D' m) eqn:Rm; [| reflexivity].
+          apply recName_spec in Rm; contradiction.
+        + rewrite (proj2 (recInt_spec R' D' r' n v m) Hr); reflexivity.
+        + destruct (recInt R' D' r' n v m) eqn:Ri;
+            [apply recInt_spec in Ri; contradiction |].
+          rewrite (proj2 (C.VSet.is_empty_iff C.VSet.empty) eq_refl).
+          reflexivity.
+        + destruct (recInt R' D' r' n v m) eqn:Ri;
+            [apply recInt_spec in Ri; contradiction |].
+          destruct (C.VSet.is_empty ws) eqn:Em; [| reflexivity].
+          apply C.VSet.is_empty_iff in Em; contradiction.
+    Qed.
   End Lift.
 End CarryConcurrent.
 
