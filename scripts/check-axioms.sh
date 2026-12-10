@@ -505,16 +505,14 @@ Cargo.csHolds
 Cargo.rangeEval
 Cargo.rgHolds
 
+Alpine.Bridge.withRoot_iff
 Alpine.Reduction.Locality.dependees_lookupDisjunctCore
 Alpine.Reduction.Locality.dependees_lookupOrig
 Alpine.Reduction.Locality.dependees_lookupOrigCore
 Alpine.Reduction.Locality.dependees_lookupProv
 Alpine.Reduction.Locality.dependees_lookupProvCore
-Alpine.Reduction.Locality.dependees_lookupRoot
-Alpine.Reduction.Locality.dependees_lookupRootCore
 Alpine.Reduction.Locality.versions_lookupOrig
 Alpine.Reduction.Locality.versions_lookupOrigCore
-Alpine.Reduction.Locality.versions_lookupRootCore
 Alpine.Reduction.alpine_completeness
 Alpine.Reduction.alpine_core_completeness
 Alpine.Reduction.alpine_core_retraction
@@ -532,7 +530,6 @@ Alpine.Reduction.reduceDeps
 Alpine.Reduction.reduceReal
 Alpine.Reduction.req_coreResolution
 Alpine.Reduction.req_decode
-Alpine.Reduction.rootPkg
 Alpine.Reduction.versions
 
 Npm.Reduction.Locality.dependees_lookupDesc

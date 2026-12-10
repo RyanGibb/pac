@@ -24,7 +24,9 @@ module Make () = struct
       FormulaLookups.solve st ~check ~touch (Order.hooks order ar)
       |> Result.map (fun (s_pf, nodes) ->
           let pkgs =
-            Alpine.PackageSet.elements (Reduction.alpineResolution s_pf)
+            List.filter
+              (fun p -> p <> root ar)
+              (Alpine.PackageSet.elements (Reduction.alpineResolution s_pf))
           in
           {
             pkgs = List.sort compare pkgs;

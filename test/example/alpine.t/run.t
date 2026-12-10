@@ -5,8 +5,9 @@ lua5.4.
 
   $ . ../../frontends/untimed.sh
 
-@root () carries the world.  <lua5.2{5.2.4-r13} | lua5.4{5.4.7-r0} | lua{}>
-chooses among lua's providers, one version per alternative;
+The root, @root 0, carries the world.
+<lua5.2{5.2.4-r13} | lua5.4{5.4.7-r0} | lua{}> chooses among lua's
+providers, one version per alternative;
 <!lua5.4{5.4.7-r0} | lua5.4-stringy{0.5.1-r3}> is the install-if rule's
 formula, whose version 0, the negated atom's alternative, depends on
 lua5.4 at the complement {⊥}; and vim's version
@@ -26,7 +27,7 @@ only ⊥.
     -> lua5.4 {5.4.7-r0}
   <lua5.2{5.2.4-r13} | lua5.4{5.4.7-r0} | lua{}> 2
     -> lua {}
-  @root ()
+  @root 0
     -> gvim {9.1.1105-r0}
     -> lua-stdlib-debug {1.0.1-r1}
     -> lua-stringy {0.5.1-r3}

@@ -460,12 +460,15 @@ Module Alpine := Alpine Nat_as_OT Nat_as_OT NatApkVersionMatch.
 
 Definition alpI : Alpine.Inst :=
   {| Alpine.inst_real :=
-       Alpine.PackageSet.add (1, 10)
-         (Alpine.PackageSet.add (2, 20)
-           (Alpine.PackageSet.add (3, 30) Alpine.PackageSet.empty))
+       Alpine.PackageSet.add (0, 0)
+         (Alpine.PackageSet.add (1, 10)
+           (Alpine.PackageSet.add (2, 20)
+             (Alpine.PackageSet.add (3, 30) Alpine.PackageSet.empty)))
    ; Alpine.inst_deps :=
-       Alpine.DependencyRel.add ((1, 10), Alpine.DPos (2, Alpine.COp OpGe 20))
-         Alpine.DependencyRel.empty
+       Alpine.DependencyRel.add ((0, 0), Alpine.DPos (1, Alpine.CAny))
+         (Alpine.DependencyRel.add
+            ((1, 10), Alpine.DPos (2, Alpine.COp OpGe 20))
+            Alpine.DependencyRel.empty)
    ; Alpine.inst_prov :=
        Alpine.ProvidesRel.add ((3, 30), (4, Alpine.PVer 5))
          (Alpine.ProvidesRel.add ((2, 20), (6, Alpine.PBare))
@@ -477,9 +480,8 @@ Definition alpI : Alpine.Inst :=
                                   (Alpine.DNeg (5, Alpine.CAny))
                                    Alpine.ConditionSet.empty))
                                      Alpine.InstallIfRuleRel.empty
-   ; Alpine.inst_world :=
-     Alpine.WorldSet.add (Alpine.DPos (1, Alpine.CAny)) Alpine.WorldSet.empty
-   ; Alpine.inst_prio := Alpine.PriorityRel.empty |}.
+   ; Alpine.inst_prio := Alpine.PriorityRel.empty
+   ; Alpine.inst_root := (0, 0) |}.
 
 Example alpine_reduceReal_computes :
   Alpine.Reduction.PackageFormula.PackageSet.cardinal
@@ -488,7 +490,8 @@ Proof. reflexivity. Qed.
 
 Example alpine_root_dependees_computes :
   Alpine.Reduction.PackageFormulaSet.cardinal
-    (Alpine.Reduction.dependees alpI Alpine.Reduction.rootPkg) = 1.
+    (Alpine.Reduction.dependees alpI
+       (Alpine.Reduction.embedPkg (Alpine.inst_root alpI))) = 1.
 Proof. reflexivity. Qed.
 
 Example alpine_installif_attaches :

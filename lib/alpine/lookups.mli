@@ -37,6 +37,10 @@ module type S = sig
   val stats : archive -> stats
   val load_index : string -> archive
 
+  val root : archive -> string * string
+  (** the root, whose dependencies are the world: a package at a name no atom
+      and no package of the index uses *)
+
   val no_such_package : archive -> Apk_parse.dep list -> string list
   (** the world's names no package of the index is or provides, which apk
       reports as "no such package" before it solves: it has nothing to select
@@ -60,8 +64,8 @@ module type S = sig
       v : PackageFormulaReduction.Version.t;
     }
     (** [pv] is the version offered at the name being decided, absent for a
-        version that is not a provider candidate at a name (the root, and a
-        disjunction's positional [Idx]). *)
+        version that is not a provider candidate at a name (a disjunction's
+        positional [Idx]). *)
 
     val v : t -> PackageFormulaReduction.Version.t
     val bot : t
@@ -79,7 +83,7 @@ module type S = sig
 
   module FormulaLookups :
       module type of
-        Package_formula.Make (Reduction.NameOT) (Reduction.VersionOT)
+        Package_formula.Make (Pac_common.Ot.Str) (Reduction.VersionOT)
           (PackageFormula)
           (PVersion)
           (struct
