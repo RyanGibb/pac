@@ -92,6 +92,17 @@ let zero_install ar query st ~touch =
         (FormulaLookups.dependees st (tn, pv.PVersion.v))
     in
     match (tn, pv.PVersion.v) with
+    (* the root's dependencies are the query, in the order opam hands it
+       on *)
+    | PackageFormulaReduction.Name.Orig (Reduction.Name.Real n), _
+      when n = fst root ->
+        let rank m =
+          match spine_rank query_positions m with
+          | Some i -> i
+          | None -> max_int
+        in
+        List.filter walkable ds
+        |> List.stable_sort (fun a b -> compare (rank a) (rank b))
     | ( PackageFormulaReduction.Name.Orig (Reduction.Name.Real n),
         PackageFormulaReduction.Version.Orig (Reduction.Version.RV v) ) ->
         let tbl =
@@ -107,16 +118,6 @@ let zero_install ar query st ~touch =
           ds
         |> List.stable_sort (fun (i, _) (j, _) -> compare (i : int) j)
         |> List.map snd
-    (* the root's dependencies are the query, in the order opam hands it
-       on *)
-    | PackageFormulaReduction.Name.Orig Reduction.Name.Root, _ ->
-        let rank m =
-          match spine_rank query_positions m with
-          | Some i -> i
-          | None -> max_int
-        in
-        List.filter walkable ds
-        |> List.stable_sort (fun a b -> compare (rank a) (rank b))
     (* a disjunct package carries the alternative it was decided to, and
        there is no written order to restore *)
     | _ -> List.filter walkable ds
@@ -137,9 +138,10 @@ let zero_install ar query st ~touch =
         | Resolver.Decided v -> List.fold_left visit seen (requirements n v)
     in
     try
-      ignore
-        (visit NameSet.empty
-           (PackageFormulaReduction.Name.Orig Reduction.Name.Root));
+      let r =
+        PackageFormulaReduction.Name.Orig (Reduction.Name.Real (fst root))
+      in
+      ignore (visit NameSet.empty r);
       (* nothing on the walk is open: leave the solver's own choice,
          absence last *)
       FormulaLookups.defer_bot ~assigned open_names

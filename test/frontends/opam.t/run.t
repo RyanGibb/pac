@@ -155,7 +155,7 @@ class package is what the explanation names:
   unsatisfiable:
   Because cc-a 1 -> conflict-class:ccls cc-a and cc-b 1 ∪ 2 -> conflict-class:ccls cc-b, cc-a 1 or cc-b 1 ∪ 2 is forbidden.
   And because cc-both 1 -> cc-a 1 and cc-both 1 -> cc-b 1 ∪ 2, cc-both 1 is forbidden.
-  And because root () -> cc-both 1 and root -> root (), version solving failed.
+  And because (root) 0 -> cc-both 1 and root -> (root) 0, version solving failed.
   loaded: 3 names, 4 versions
   [1]
 
@@ -171,8 +171,8 @@ in which the two are decided cannot lose it:
   $ untimed ../../../bin/main.exe opam --check . cfl-c cfl-b.1
   unsatisfiable:
   Because cfl-c 1 -> cfl-a 1 and cfl-a 1 -> cfl-b ⊥, cfl-c 1 requires cfl-b ⊥.
-  And because root () -> cfl-b 1, cfl-c 1 or root () is forbidden.
-  And because root () -> cfl-c 1 and root -> root (), version solving failed.
+  And because (root) 0 -> cfl-b 1, (root) 0 or cfl-c 1 is forbidden.
+  And because (root) 0 -> cfl-c 1 and root -> (root) 0, version solving failed.
   loaded: 3 names, 4 versions
   [1]
 
@@ -187,7 +187,7 @@ the greatest version, and PubGrub decides the greatest:
   loaded: 3 names, 4 versions
 
 A request is a query -- a set of names, each with a set of acceptable
-versions -- realised as the dependencies of the synthetic root.  Naming
+versions -- realised as the dependencies of a root package.  Naming
 two packages asks for both, and each is solved against the same
 repository:
 

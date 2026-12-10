@@ -74,12 +74,25 @@ let one_per_version (vs : (string * Opam_parse.pkg_meta) list) =
          match compare_version v w with 0 -> String.compare v w | c -> c)
        vs)
 
+(* The request's package.  opam's name grammar refuses its name
+   (Opam_parse.name_ok), so no request names it, and [load_name] drops a
+   version whose declarations do, so no loaded package names it either. *)
+let root = ("(root)", "0")
+
+let names_root (m : Opam_parse.pkg_meta) =
+  let r = fst root in
+  Option.fold ~none:false
+    ~some:(fun f -> List.mem r (Opam_parse.off_names [] f))
+    m.depends
+  || List.exists (fun (c, _) -> c = r) m.conflicts
+  || List.exists (fun ((n, _), _) -> n = r) m.pindeps
+
 (* A name's versions are one directory listing (packages/<n>/<n>.<v>/opam),
    so a name is parsed whole the first time a sub-instance reads it, and a
    run touches only the names the solver asks about.  There is no cone
    pass, so each lookup's sub-instance must be complete when it answers.
    That holds by construction for every lookup but class_inst: versions
-   and root_inst read names load_name takes whole, pkg_inst reads (n, v)'s
+   reads names load_name takes whole, pkg_inst and root_inst one package's
    own declarations, and depexts_of the selected packages' own. *)
 let load_name ar (name : string) : (string * Opam_parse.pkg_meta) list =
   match Hashtbl.find_opt ar.pkgs name with
@@ -102,7 +115,8 @@ let load_name ar (name : string) : (string * Opam_parse.pkg_meta) list =
                 if Sys.file_exists opam then
                   try
                     let m = Opam_parse.parse_file ~reject ~name ~version opam in
-                    acc := (version, m) :: !acc
+                    if names_root m then reject ()
+                    else acc := (version, m) :: !acc
                   with Parsing.Parse_error | OpamLexer.Error _ | Failure _ ->
                     reject ())
             | _ -> ())
@@ -243,19 +257,17 @@ let repo_and_avail ar (ns : string list) =
   let repo = ref [] and avl = ref [] in
   List.iter
     (fun m ->
-      List.iter
-        (fun v ->
-          repo := (m, v) :: !repo;
-          let meta = meta_of ar m v in
-          if meta.Opam_parse.available <> Opam_parse.FT then
-            avl := ((m, v), xfilt meta.Opam_parse.available) :: !avl)
-        (versions_of ar m))
+      if m = fst root then repo := root :: !repo
+      else
+        List.iter
+          (fun v ->
+            repo := (m, v) :: !repo;
+            let meta = meta_of ar m v in
+            if meta.Opam_parse.available <> Opam_parse.FT then
+              avl := ((m, v), xfilt meta.Opam_parse.available) :: !avl)
+          (versions_of ar m))
     (List.sort_uniq String.compare ns);
   (pkgset_of !repo, !avl)
-
-(* an atom under a false guard, since the calculus spells no empty formula
-   otherwise *)
-let empty_formula = Opam.OFAtom ("", Opam.FlFalse, Opam.VFTop)
 
 let empty_inst =
   {
@@ -267,8 +279,7 @@ let empty_inst =
     inst_depexts = [];
     inst_pins = Opam.PackageSet.empty;
     inst_pind = [];
-    inst_query = empty_formula;
-    inst_inv = empty_formula;
+    inst_root = root;
   }
 
 (* Locality.declSubInst: (n, v)'s own declarations *)
@@ -301,19 +312,12 @@ let pkg_inst ar (p : string * string) : Opam.coq_Inst =
     inst_pind = pind_fibre;
   }
 
-(* Locality.rootSubInst: one atom per requested name, admitting the versions
-   its constraint admits.  The root's other conjunct, the switch invariant,
-   is empty: nothing is installed and nothing is pinned. *)
-let root_inst ar (query : (string * Opam_parse.vc) list) : Opam.coq_Inst =
-  let repo, avl = repo_and_avail ar (List.map fst query) in
-  let gamma =
-    match
-      List.map (fun (n, c) -> Opam.OFAtom (n, Opam.FlTrue, xvc c)) query
-    with
-    | [] -> empty_formula
-    | a :: rest -> List.fold_left (fun f b -> Opam.OFAnd (f, b)) a rest
-  in
-  { empty_inst with Opam.inst_real = repo; inst_av = avl; inst_query = gamma }
+(* Locality.declSubInst at the root: one dependency per requested name,
+   admitting the versions its constraint admits.  The switch invariant adds
+   none: nothing is installed and nothing is pinned. *)
+let root_inst (query : (string * Opam_parse.vc) list) : Opam.coq_Inst =
+  let dep (n, c) = (root, Opam.OFAtom (n, Opam.FlTrue, xvc c)) in
+  { empty_inst with Opam.inst_dep = List.map dep query }
 
 (* Locality.classSubInst: a class package's versions are every declarer of
    the class, which no one package's declarations name, so this is built
@@ -352,8 +356,6 @@ let depexts_of rho ar (reals : (string * string) list) : string list =
 
 let pp_name fmt (n : PackageFormulaReduction.Name.t) =
   match n with
-  | PackageFormulaReduction.Name.Orig Reduction.Name.Root ->
-      Format.fprintf fmt "root"
   | PackageFormulaReduction.Name.Orig (Reduction.Name.Real n) ->
       Format.fprintf fmt "%s" n
   | PackageFormulaReduction.Name.Orig (Reduction.Name.Class k) ->
@@ -387,8 +389,6 @@ module PVersion = struct
     match x.v with
     | PackageFormulaReduction.Version.Orig (Reduction.Version.RV v) ->
         Format.fprintf fmt "%s" v
-    | PackageFormulaReduction.Version.Orig Reduction.Version.UnitV ->
-        Format.fprintf fmt "()"
     | PackageFormulaReduction.Version.Orig (Reduction.Version.NV n) ->
         Format.fprintf fmt "%s" n
     | PackageFormulaReduction.Version.Idx i ->
@@ -409,7 +409,8 @@ let tag ar (tn : PackageFormulaReduction.Name.t)
     (tv : PackageFormulaReduction.Version.t) : PVersion.t =
   match (tn, tv) with
   | ( PackageFormulaReduction.Name.Orig (Reduction.Name.Real n),
-      PackageFormulaReduction.Version.Orig (Reduction.Version.RV v) ) ->
+      PackageFormulaReduction.Version.Orig (Reduction.Version.RV v) )
+    when (n, v) <> root ->
       { PVersion.avoid = avoided ar n v; v = tv }
   | _ -> { PVersion.avoid = false; v = tv }
 
@@ -419,12 +420,11 @@ let tag ar (tn : PackageFormulaReduction.Name.t)
 let oracle rho ar (tn : Reduction.Name.t) : PackageFormula.VSet.t =
   match tn with
   | Reduction.Name.Real m -> Reduction.versions rho (name_inst ar m) tn
-  | Reduction.Name.Root -> PackageFormula.VSet.singleton Reduction.Version.UnitV
   | Reduction.Name.Class k -> Reduction.versions rho (class_inst ar k) tn
 
 let lookups rho ar : FormulaLookups.t =
   FormulaLookups.create
-    ~root:(Reduction.Name.Root, Reduction.Version.UnitV)
+    ~root:(Reduction.Name.Real (fst root), Reduction.Version.RV (snd root))
     ~tag:(tag ar) ~oracle:(oracle rho ar)
     ~volatile:(function Reduction.Name.Class _ -> true | _ -> false)
     ()
@@ -440,14 +440,13 @@ let touch rho ar query st =
   in
   fun ((tn, tv) : Reduced.Package.t) ->
     match (tn, tv) with
-    | PackageFormulaReduction.Name.Orig Reduction.Name.Root, _ ->
-        FormulaLookups.process st Reduction.rootPkg (fun () ->
-            Reduction.PackageFormulaSet.elements
-              (Reduction.dependees rho (root_inst ar query) Reduction.rootPkg))
     | ( PackageFormulaReduction.Name.Orig (Reduction.Name.Real n),
         PackageFormulaReduction.Version.Orig (Reduction.Version.RV v) ) ->
         let q = (Reduction.Name.Real n, Reduction.Version.RV v) in
+        let inst =
+          if (n, v) = root then root_inst query else pkg_inst ar (n, v)
+        in
         FormulaLookups.process st q (fun () ->
             Reduction.PackageFormulaSet.elements
-              (Reduction.dependeesBy rho src_versions (pkg_inst ar (n, v)) q))
+              (Reduction.dependeesBy rho src_versions inst q))
     | _ -> ()

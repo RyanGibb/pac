@@ -55,6 +55,9 @@ type request = {
 val rho : request -> string -> string option
 val xvc : Opam_parse.vc -> Opam.coq_VFormula
 
+val root : string * string
+(** the request's package, named by no request or loaded declaration *)
+
 val depexts_of :
   (string -> string option) -> archive -> (string * string) list -> string list
 

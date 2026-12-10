@@ -420,6 +420,8 @@ MultiarchDebian.Reduction.reduceReal
 MultiarchDebian.Reduction.reduceRec
 MultiarchDebian.Reduction.versions
 
+Opam.Bridge.withRoot
+Opam.Bridge.withRoot_iff
 Opam.Reduction.Locality.clsVersions_reduceReal
 Opam.Reduction.Locality.declarers
 Opam.Reduction.Locality.dependeesBy_lookupOrig
@@ -427,14 +429,11 @@ Opam.Reduction.Locality.dependees_lookupClassCore
 Opam.Reduction.Locality.dependees_lookupDisjunctCore
 Opam.Reduction.Locality.dependees_lookupOrig
 Opam.Reduction.Locality.dependees_lookupOrigCore
-Opam.Reduction.Locality.dependees_lookupRoot
-Opam.Reduction.Locality.dependees_lookupRootCore
 Opam.Reduction.Locality.versions_class_mono
 Opam.Reduction.Locality.versions_lookupClass
 Opam.Reduction.Locality.versions_lookupClassCore
 Opam.Reduction.Locality.versions_lookupOrig
 Opam.Reduction.Locality.versions_lookupOrigCore
-Opam.Reduction.Locality.versions_lookupRootCore
 Opam.Reduction.clsForms
 Opam.Reduction.clsPkgs
 Opam.Reduction.clsSel
@@ -454,7 +453,6 @@ Opam.Reduction.opam_soundness
 Opam.Reduction.reduce
 Opam.Reduction.reduceDeps
 Opam.Reduction.reduceReal
-Opam.Reduction.rootPkg
 Opam.Reduction.srcVersions
 Opam.Reduction.versSetBy
 Opam.Reduction.versions

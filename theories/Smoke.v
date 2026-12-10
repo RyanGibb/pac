@@ -370,21 +370,22 @@ Module Opam :=
 
 Definition opRho : Opam.Valuation := fun _ => Some 1.
 Definition opRepo : Opam.PackageSet.t :=
-  Opam.PackageSet.add (1, 10)
-    (Opam.PackageSet.add (2, 20) Opam.PackageSet.empty).
+  Opam.PackageSet.add (0, 0) (Opam.PackageSet.add (1, 10)
+    (Opam.PackageSet.add (2, 20) Opam.PackageSet.empty)).
 
 Definition opInst : Opam.Inst :=
   Opam.MkInst opRepo
     (((1, 10),
-      Opam.OFAtom 2 (Opam.FlCmp OpEq false 1) (Opam.VFCmp OpGe 15)) :: nil)
+      Opam.OFAtom 2 (Opam.FlCmp OpEq false 1) (Opam.VFCmp OpGe 15))
+     :: ((0, 0), Opam.OFAtom 1 Opam.FlTrue Opam.VFTop)
+     :: ((0, 0), Opam.OFAtom 1 Opam.FlFalse Opam.VFTop) :: nil)
     nil
     Opam.ConflictClassRel.empty
     nil
     (((2, 20), (7, Opam.FlTrue)) :: nil)
     Opam.PackageSet.empty
     nil
-    (Opam.OFAtom 1 Opam.FlTrue Opam.VFTop)
-    (Opam.OFAtom 1 Opam.FlFalse Opam.VFTop).
+    (0, 0).
 
 Example opam_reduceReal_computes :
   Opam.Reduction.PackageFormula.PackageSet.cardinal

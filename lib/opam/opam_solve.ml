@@ -67,7 +67,9 @@ let solve ?(debug = false) ?(check = false) ?(order = `Tool)
             second of the two layers the reduction composes *)
         let reals =
           List.sort compare
-            (Opam.PackageSet.elements (Reduction.opamResolution s_pf))
+            (List.filter
+               (fun p -> p <> root)
+               (Opam.PackageSet.elements (Reduction.opamResolution s_pf)))
         in
         {
           reals;
