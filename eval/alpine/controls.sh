@@ -53,6 +53,17 @@ ctl() {  # <name> <expected> <row>...
 { st a 1-r0 D:v; st p 1-r0 p:v; } | ctl f9-virtnoprio INVALID/- 'a 1-r0' 'p 1-r0'
 { st a 1-r0 'D:v p'; st p 1-r0 p:v; } | ctl f11-virtnamed VALID/yes 'a 1-r0' 'p 1-r0'
 { st a 1-r0 D:v; st p 1-r0 p:v; } | GOAL='a p' ctl f12-virtquery VALID/yes 'a 1-r0' 'p 1-r0'
+# a package is exempt from its own conflict (apk_dep_is_provided)
+{ st a 1-r0 'D:!v' p:v; } | ctl f15-ownconflict VALID/yes 'a 1-r0'
+{ st a 1-r0 'D:!a'; } | ctl f16-ownname VALID/yes 'a 1-r0'
+# a bare provides conflicts with any other package of the name, real or
+# versioned, and only bare providers share it (assign_name)
+{ st a 1-r0 'D:v=1-r0 p'; st v 1-r0; st p 1-r0 p:v; } |
+  ctl f17-barereal INVALID/- 'a 1-r0' 'v 1-r0' 'p 1-r0'
+{ st a 1-r0 'D:w p'; st w 1-r0 p:v=1; st p 1-r0 p:v; } |
+  ctl f18-bareversioned INVALID/- 'a 1-r0' 'w 1-r0' 'p 1-r0'
+{ st a 1-r0 'D:p q'; st p 1-r0 p:v; st q 1-r0 p:v; } |
+  ctl f19-barebare VALID/yes 'a 1-r0' 'p 1-r0' 'q 1-r0'
 
 # a hard dependency that happens to carry i: is still hard
 { st a 1-r0 D:x; st x 1-r0 i:t; st t 1-r0; } | ctl f1-iifdep INVALID/- 'a 1-r0'

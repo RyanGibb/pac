@@ -358,8 +358,9 @@ module Make () : S = struct
 
   (* Locality.pkgSubInst.  Per install-if rule the package carries, the
      rule's declaring name and the names of the conditions it did not
-     designate are read too, and the root's lines, which name the providers
-     without k: they let be selected. *)
+     designate are read too, the names it provides bare (bareNames), and
+     the root's lines, which name the providers without k: they let be
+     selected. *)
   let pkg_inst ar (world : Apk_parse.dep list) ((n, v) : string * string) :
       Alpine.coq_Inst =
     match meta_of ar world (n, v) with
@@ -385,7 +386,13 @@ module Make () : S = struct
                    acc)
             (List.map
                (fun (d : Apk_parse.dep) -> d.Apk_parse.d_name)
-               m.Apk_parse.depends)
+               m.Apk_parse.depends
+            @ List.filter_map
+                (fun (pr : Apk_parse.prov) ->
+                  match pr.Apk_parse.p_ver with
+                  | None -> Some pr.Apk_parse.p_name
+                  | Some _ -> None)
+                m.Apk_parse.provides)
             rules
         in
         let repo, prov, prio = preimages_at ar ns in

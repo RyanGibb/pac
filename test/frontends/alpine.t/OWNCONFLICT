@@ -1,0 +1,16 @@
+P:solo
+V:1.0
+A:x86_64
+D:!mail
+p:mail
+
+P:reader
+V:1.0
+A:x86_64
+p:mail
+
+P:self
+V:1.0
+A:x86_64
+D:!self
+

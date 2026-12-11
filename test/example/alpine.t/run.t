@@ -11,12 +11,14 @@ providers, one version per alternative;
 <!lua5.4{5.4.7-r0} | lua5.4-stringy{0.5.1-r3}> is the install-if rule's
 formula, whose version 0, the negated atom's alternative, depends on
 lua5.4 at the complement {⊥}; and vim's version
-provided=9.1.1105-r0(gvim-9.1.1105-r0) is gvim's provides.  The core is 22
-packages and 14 edges; lua, which no package of its own provides, has
-only ⊥.
+provided=9.1.1105-r0(gvim-9.1.1105-r0) is gvim's provides.  A bare
+provides excludes every other package claiming its name, so lua5.2 and
+lua5.4 each depend on lua at the complement of its claimers, here {⊥}.
+The core is 22 packages and 16 edges; lua, which no package of its own
+provides, has only ⊥.
 
   $ untimed ../../../bin/main.exe alpine --check --core APKINDEX lua-stdlib-debug lua-stringy vim gvim
-  core: 22 packages, 14 edges
+  core: 22 packages, 16 edges
   <!lua5.4{5.4.7-r0} | lua5.4-stringy{0.5.1-r3}> 0
     -> lua5.4 {⊥}
   <!lua5.4{5.4.7-r0} | lua5.4-stringy{0.5.1-r3}> 1
@@ -43,8 +45,10 @@ only ⊥.
     -> <!lua5.4{5.4.7-r0} | lua5.4-stringy{0.5.1-r3}> {0, 1}
   lua-stringy ⊥
   lua5.2 5.2.4-r13
+    -> lua {⊥}
   lua5.2 ⊥
   lua5.4 5.4.7-r0
+    -> lua {⊥}
   lua5.4 ⊥
   lua5.4-stringy 0.5.1-r3
     -> lua5.4 {5.4.7-r0}
@@ -59,5 +63,5 @@ only ⊥.
     lua-stringy 0.5.1-r3
     lua5.4 5.4.7-r0
     lua5.4-stringy 0.5.1-r3
-  encoded solution: 9 core nodes (9 lookups)
+  encoded solution: 10 core nodes (10 lookups)
   loaded: 7 names, 7 versions, 3 provides entries, 1 install_if rules
