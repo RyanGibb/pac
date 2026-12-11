@@ -53,6 +53,9 @@ ctl() {  # <name> <expected> <row>...
 { st a 1-r0 D:v; st p 1-r0 p:v; } | ctl f9-virtnoprio INVALID/- 'a 1-r0' 'p 1-r0'
 { st a 1-r0 'D:v p'; st p 1-r0 p:v; } | ctl f11-virtnamed VALID/yes 'a 1-r0' 'p 1-r0'
 { st a 1-r0 D:v; st p 1-r0 p:v; } | GOAL='a p' ctl f12-virtquery VALID/yes 'a 1-r0' 'p 1-r0'
+# a package providing its own name at a version reaches the name twice,
+# which apk refuses; pac's answer is test/frontends/alpine.t's SELFV
+{ st a 1-r0 p:a=2; } | ctl f22-ownversioned INVALID/- 'a 1-r0'
 
 # a hard dependency that happens to carry i: is still hard
 { st a 1-r0 D:x; st x 1-r0 i:t; st t 1-r0; } | ctl f1-iifdep INVALID/- 'a 1-r0'

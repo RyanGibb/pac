@@ -39,6 +39,12 @@ let extended =
 let missing =
   { fig1 with packages = List.filter (( <> ) ("D", 2)) fig1.packages }
 
+let self =
+  {
+    Core.packages = [ ("A", 1); ("B", 1); ("B", 2) ];
+    edges = [ (("A", 1), ("B", [ 1; 2 ])); (("B", 2), ("B", [ 1 ])) ];
+  }
+
 (* the first open name in this list, so that D is reached while 3 is still
    one of its candidates *)
 let order = [ "D"; "E"; "C"; "B"; "A" ]
@@ -121,4 +127,5 @@ let () =
            ())
         extended
   | [| _; "missing" |] -> solve (Order.make ()) missing
-  | _ -> invalid_arg "calculus (extended | missing)"
+  | [| _; "self" |] -> solve (Order.make ()) self
+  | _ -> invalid_arg "calculus (extended | missing | self)"

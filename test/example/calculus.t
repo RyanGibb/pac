@@ -189,3 +189,43 @@ the explanation reads out that derivation.
   Because C 1 -> D 2 ∪ 3 and no versions of D match 2, C 1 requires D 3.
   And because B 1 -> D 1 ∪ 2 and A 1 -> B 1, A 1 or C 1 is forbidden.
   And because A 1 -> C 1 and root -> A 1, version solving failed.
+
+B 2 depending on B 1, another version of its own name, rules B 2 out
+alone, so PubGrub, having tried it first, takes B 1.  Were the dependency
+two terms on B, both satisfied by the one decision B 2, conflict
+resolution would backtrack to that decision's own level and never end.
+
+  $ timeout 60 ./calculus/calculus.exe self
+  core: 3 packages, 2 edges
+  A 1
+    -> B {1, 2}
+  B 1
+  B 2
+    -> B {1}
+  initial incompatibilities
+  	I1 = (terms: {Root *, not A 1}, cause: dependency root -> A 1)
+  unit propagation on: Root
+  new assignment on level 0: Derivation A 1 due to incompatibility I1
+  unit propagation on: A
+  deciding on A: 1
+  trying version 1
+  dependency incompatibilities
+  	I2 = (terms: {A 1, not B 1 ∪ 2}, cause: dependency A 1 -> B 1 ∪ 2)
+  assignment on level 1: Decision A 1
+  unit propagation on: A
+  new assignment on level 1: Derivation B 1 ∪ 2 due to incompatibility I2
+  unit propagation on: B
+  deciding on B: 1 ∪ 2
+  trying version 2
+  dependency incompatibilities
+  	I3 = (terms: {B 2}, cause: dependency B 2 -> B 1)
+  not adding decision due to conflict
+  unit propagation on: B
+  new assignment on level 1: Derivation not B 2 due to incompatibility I3
+  unit propagation on: B
+  deciding on B: 1
+  trying version 1
+  assignment on level 2: Decision B 1
+  unit propagation on: B
+  B 1
+  A 1

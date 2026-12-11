@@ -578,3 +578,12 @@ from one other name:
     dep 9
   encoded solution: 2 core nodes (2 lookups)
   loaded: 1 names, 2 versions
+
+selfdep 2 depends on selfdep 1, another version of its own name, so it is
+never installed, and selfdep 1 is:
+
+  $ untimed timeout 60 ../../../bin/main.exe opam --check . selfdep
+  packages (1):
+    selfdep 1
+  encoded solution: 2 core nodes (3 lookups)
+  loaded: 1 names, 2 versions

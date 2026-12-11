@@ -492,6 +492,18 @@ it in beside ru-lo:
   encoded solution: 5 core nodes (5 lookups)
   loaded: 10 names, 10 versions, 6 provides entries, 0 install_if rules
 
+selfv provides its own name at 2.0, which WfProvides assumes away and apk
+refuses to install (eval/alpine/controls.sh, f22-ownversioned).  Its
+provides entry and selfv 1.0 each depend on the other, two versions of one
+name, so there is no resolution:
+
+  $ untimed timeout 60 ../../../bin/main.exe alpine --check SELFV selfv
+  unsatisfiable:
+  Because selfv 1.0 -> selfv provided=2.0(selfv-1.0) and selfv provided=2.0(selfv-1.0) -> selfv 1.0, selfv 1.0 ∪ provided=2.0(selfv-1.0) is forbidden.
+  And because @root 0 -> selfv 1.0 ∪ provided=2.0(selfv-1.0) and root -> @root 0, version solving failed.
+  loaded: 1 names, 1 versions, 1 provides entries, 0 install_if rules
+  [1]
+
 An index that cannot be read is a read error, not a refused query:
 
   $ ../../../bin/main.exe alpine --check nope/APKINDEX ru-app
