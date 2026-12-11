@@ -64,6 +64,12 @@ ctl() {  # <name> <expected> <row>...
   ctl f18-bareversioned INVALID/- 'a 1-r0' 'w 1-r0' 'p 1-r0'
 { st a 1-r0 'D:p q'; st p 1-r0 p:v; st q 1-r0 p:v; } |
   ctl f19-barebare VALID/yes 'a 1-r0' 'p 1-r0' 'q 1-r0'
+# and per provides entry, so a package reaching one name twice conflicts
+# with itself
+{ st a 1-r0 'p:v=2 v=3'; } | ctl f20-twoversions INVALID/- 'a 1-r0'
+{ st a 1-r0 p:a; } | ctl f21-ownbare INVALID/- 'a 1-r0'
+{ st a 1-r0 p:a=2; } | ctl f22-ownversioned INVALID/- 'a 1-r0'
+{ st a 1-r0 'p:v v=1'; } | ctl f23-bareandversioned INVALID/- 'a 1-r0'
 
 # a hard dependency that happens to carry i: is still hard
 { st a 1-r0 D:x; st x 1-r0 i:t; st t 1-r0; } | ctl f1-iifdep INVALID/- 'a 1-r0'

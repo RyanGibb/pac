@@ -320,6 +320,30 @@ while two bare provides of bc may:
   encoded solution: 4 core nodes (4 lookups)
   loaded: 4 names, 4 versions, 3 provides entries, 0 install_if rules
 
+assign_name runs once per name a package reaches, its own and each provided
+one, so a package reaching a name twice conflicts with itself: twice
+provides sp at two versions, selfp provides its own name, and mixed
+provides mx both bare and versioned:
+
+  $ untimed ../../../bin/main.exe alpine --check SELFCLAIM twice
+  unsatisfiable:
+  Because twice 1.0 -> sp provided=3.0(twice-1.0) and twice 1.0 -> sp provided=2.0(twice-1.0), twice 1.0 is forbidden.
+  And because @root 0 -> twice 1.0 and root -> @root 0, version solving failed.
+  loaded: 3 names, 3 versions, 5 provides entries, 0 install_if rules
+  [1]
+  $ untimed ../../../bin/main.exe alpine --check SELFCLAIM selfp
+  unsatisfiable:
+  Because selfp 1.0 -> selfp ⊥ and <selfp{1}|selfp{1}> 0 ∪ 1 -> selfp 1.0, <selfp{1}|selfp{1}> 0 ∪ 1 is forbidden.
+  And because @root 0 -> <selfp{1}|selfp{1}> 0 ∪ 1 and root -> @root 0, version solving failed.
+  loaded: 3 names, 3 versions, 5 provides entries, 0 install_if rules
+  [1]
+  $ untimed ../../../bin/main.exe alpine --check SELFCLAIM mixed
+  unsatisfiable:
+  Because mixed 1.0 -> mx ⊥ and mixed 1.0 -> mx provided=1.0(mixed-1.0), mixed 1.0 is forbidden.
+  And because @root 0 -> mixed 1.0 and root -> @root 0, version solving failed.
+  loaded: 3 names, 3 versions, 5 provides entries, 0 install_if rules
+  [1]
+
 An install-if condition may be negated, i:ni-a !ni-b, and apk then fires
 the rule only while no package holds ni-b.  ni-z carries exactly that
 rule, ni-lt the constrained !ni-b<2, and ni-self the negation of a name
