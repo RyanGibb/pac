@@ -137,7 +137,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       VSet.In u (cands I (e_name e) (e_range e)).
 
   Definition EdgeOk (I : Inst) (L : Placement.LayoutRel.t)
-      (l : Placement.Location.t) (e : Edge)
+      (l : Placement.Path.t) (e : Edge)
       : Prop :=
     match Placement.walk L l (e_dir e) with
     | None => e_optional e = true
@@ -548,14 +548,14 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         split; [exact (keyRepo_sub I' I a o Ha Hx) | reflexivity].
       Qed.
 
-      Definition atomOf (l : Placement.Location.t) (e : Edge)
+      Definition atomOf (l : Placement.Path.t) (e : Edge)
           (vs : Placement.VSet.t)
           : Placement.Reduction.Reduced.Dependee.t :=
         (Placement.Reduction.ReducedN.Walk l (e_dir e),
          Placement.Reduction.optAccept (e_optional e)
            (Placement.land (e_peer e) l) vs).
 
-      Definition edgeAtom (I : Inst) (l : Placement.Location.t) (e : Edge)
+      Definition edgeAtom (I : Inst) (l : Placement.Path.t) (e : Edge)
           : Placement.Reduction.Reduced.Dependee.t :=
         atomOf l e (accepts I e).
 
@@ -564,7 +564,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         Placement.Reduction.Reduced.Dependee
         Placement.Reduction.Reduced.DependeeSet
           Placement.Reduction.Reduced.DependeeSet.
-      Definition occupantAtoms (I : Inst) (l : Placement.Location.t)
+      Definition occupantAtoms (I : Inst) (l : Placement.Path.t)
           (o : Occupant.t) : Placement.Reduction.Reduced.DependeeSet.t :=
         SOhh.ofList (List.map (edgeAtom I l) (edgesOf I o)).
 

@@ -13,11 +13,11 @@ Module Placement (N V : UsualOrderedType).
   Module VSet := Source.VSet.
 
   (* A location is stored deepest name first, so its parent is its tail. *)
-  Module Location := ListUOT N.
-  Module LayoutElt := PairUOT Location Package.
+  Module Path := ListUOT N.
+  Module LayoutElt := PairUOT Path Package.
   Module LayoutRel := FSetUOT LayoutElt.
 
-  Definition par (l : Location.t) : Location.t :=
+  Definition par (l : Path.t) : Path.t :=
     match l with nil => nil | _ :: l' => l' end.
 
   Record Inst : Type := MkInst
@@ -36,14 +36,14 @@ Module Placement (N V : UsualOrderedType).
     | true, true => inst_optPeers I
     end.
 
-  Definition land (peer : bool) (l : Location.t) : Location.t :=
+  Definition land (peer : bool) (l : Path.t) : Path.t :=
     if peer then par l else l.
 
   Module SOlp := SetOps LayoutElt Package LayoutRel PackageSet.
-  Definition occupants (L : LayoutRel.t) (l : Location.t) (a : N.t) : VSet.t :=
+  Definition occupants (L : LayoutRel.t) (l : Path.t) (a : N.t) : VSet.t :=
     Source.versions
       (SOlp.filterMap (fun '(l', p) =>
-           if Location.eq_dec l' l then Some p else None) L)
+           if Path.eq_dec l' l then Some p else None) L)
       a.
 
   Lemma mem_occupants : forall L l a v,
@@ -52,33 +52,33 @@ Module Placement (N V : UsualOrderedType).
     intros L l a v; unfold occupants.
     rewrite Source.mem_versions, SOlp.mem_filterMap; split.
     - intros [[l' p] [Hin H]]; cbn beta iota in H.
-      destruct (Location.eq_dec l' l) as [-> |]; [| discriminate H].
+      destruct (Path.eq_dec l' l) as [-> |]; [| discriminate H].
       injection H as ->; exact Hin.
     - intro H; exists (l, (a, v)); split; [exact H | cbn beta iota].
       apply dec_refl.
   Qed.
 
-  Fixpoint walk (L : LayoutRel.t) (l : Location.t) (a : N.t)
-      : option (Location.t * V.t) :=
+  Fixpoint walk (L : LayoutRel.t) (l : Path.t) (a : N.t)
+      : option (Path.t * V.t) :=
     match VSet.choose (occupants L l a) with
     | Some v => Some (l, v)
     | None => match l with nil => None | _ :: l' => walk L l' a end
     end.
 
-  Inductive Suffix (l' : Location.t) : Location.t -> Prop :=
+  Inductive Suffix (l' : Path.t) : Path.t -> Prop :=
   | SuffixRefl : Suffix l' l'
   | SuffixCons : forall b l, Suffix l' l -> Suffix l' (b :: l).
 
-  Definition Resolves (L : LayoutRel.t) (l la : Location.t) (n : N.t)
+  Definition Resolves (L : LayoutRel.t) (l la : Path.t) (n : N.t)
       (vs : VSet.t)
       : Prop :=
     exists l' u, walk L l n = Some (l', u) /\ Suffix l' la /\ VSet.In u vs.
 
-  Definition Meets (L : LayoutRel.t) (l la : Location.t) (n : N.t) (vs : VSet.t)
+  Definition Meets (L : LayoutRel.t) (l la : Path.t) (n : N.t) (vs : VSet.t)
       (optional : bool) : Prop :=
     Resolves L l la n vs \/ (optional = true /\ walk L l n = None).
 
-  Definition Holds (I : Inst) (L : LayoutRel.t) (l : Location.t)
+  Definition Holds (I : Inst) (L : LayoutRel.t) (l : Path.t)
       (p : Package.t) : Prop :=
     forall peer optional n vs,
       Source.DependencyRel.In (p, (n, vs)) (rel I peer optional) ->
@@ -212,7 +212,7 @@ Module Placement (N V : UsualOrderedType).
       rewrite (Hnone _ Hc); [reflexivity | exact (IH Hw)].
   Qed.
 
-  Definition Settled (I : Inst) (L : LayoutRel.t) (l : Location.t) : Prop :=
+  Definition Settled (I : Inst) (L : LayoutRel.t) (l : Path.t) : Prop :=
     forall b l' u, Suffix (b :: l') l -> LayoutRel.In (l', (b, u)) L ->
     Reaches I L (l', (b, u)).
 
@@ -315,7 +315,7 @@ Module Placement (N V : UsualOrderedType).
 
   Module SOdl :=
     SetOps Source.DependencyElt LayoutElt Source.DependencyRel LayoutRel.
-  Definition landings (I : Inst) (L : LayoutRel.t) (l : Location.t)
+  Definition landings (I : Inst) (L : LayoutRel.t) (l : Path.t)
       (p : Package.t)
       : LayoutRel.t :=
     SOdl.filterMap (fun '(q, (n, _)) =>
@@ -484,12 +484,12 @@ Module Placement (N V : UsualOrderedType).
      index built once looks each location up instead.  It keeps a location's
      every version, so it agrees with occupants on any layout, not only one
      with a version per location. *)
-  Module LocationName := PairUOT Location N.
+  Module LocationName := PairUOT Path N.
   Module LocationNameBackport := OrdersAlt.Backport_OT LocationName.
   Module LocationMap := FMapAVL.Make LocationNameBackport.
   Module LocationMapFacts := FMapFacts.WFacts_fun LocationMap.E LocationMap.
 
-  Definition occupantsIx (ix : LocationMap.t VSet.t) (l : Location.t) (a : N.t)
+  Definition occupantsIx (ix : LocationMap.t VSet.t) (l : Path.t) (a : N.t)
       : VSet.t :=
     match LocationMap.find (l, a) ix with
     | Some vs => vs
@@ -502,8 +502,8 @@ Module Placement (N V : UsualOrderedType).
         LocationMap.add (l, a) (VSet.add v (occupantsIx ix l a)) ix)
       L (LocationMap.empty VSet.t).
 
-  Fixpoint walkIx (ix : LocationMap.t VSet.t) (l : Location.t) (a : N.t)
-      : option (Location.t * V.t) :=
+  Fixpoint walkIx (ix : LocationMap.t VSet.t) (l : Path.t) (a : N.t)
+      : option (Path.t * V.t) :=
     match VSet.choose (occupantsIx ix l a) with
     | Some v => Some (l, v)
     | None => match l with nil => None | _ :: l' => walkIx ix l' a end
@@ -560,7 +560,7 @@ Module Placement (N V : UsualOrderedType).
      reads its edges' directories from dirs, which a driver supplies from
      its lookups; given they are the instance's, the two agree. *)
   Definition landingsBy (dirs : Package.t -> list N.t)
-      (ix : LocationMap.t VSet.t) (l : Location.t) (p : Package.t)
+      (ix : LocationMap.t VSet.t) (l : Path.t) (p : Package.t)
       : list LayoutElt.t :=
     List.fold_right (fun n acc =>
         match walkIx ix l n with
@@ -788,17 +788,17 @@ Module Placement (N V : UsualOrderedType).
   End ReachableBy.
 
   Module Reduction.
-    Module LocationFacts := UOTCompareFacts Location.
+    Module PathFacts := UOTCompareFacts Path.
 
     Module Shallow <: ComparableType.
-      Definition t := Location.t.
+      Definition t := Path.t.
       Definition compare (l1 l2 : t) : comparison :=
-        lex (Nat.compare (length l2) (length l1)) (Location.compare l1 l2).
+        lex (Nat.compare (length l2) (length l1)) (Path.compare l1 l2).
 
       Lemma compare_eq_iff : forall x y, compare x y = Eq <-> x = y.
       Proof.
         intros x y; unfold compare;
-          rewrite lex_eq_iff, LocationFacts.compare_eq_iff.
+          rewrite lex_eq_iff, PathFacts.compare_eq_iff.
         split; [tauto | intros ->; split;
                         [apply Nat.compare_eq_iff | ]; reflexivity].
       Qed.
@@ -807,18 +807,18 @@ Module Placement (N V : UsualOrderedType).
       Proof.
         intros x y; unfold compare.
         rewrite lex_opp, (Nat.compare_antisym (length y) (length x)).
-        f_equal; apply LocationFacts.compare_antisym.
+        f_equal; apply PathFacts.compare_antisym.
       Qed.
 
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof.
         intros x y z; unfold compare.
-        apply (@lex_lt_trans nat Location.t (fun n m => Nat.compare m n)
-                 Location.compare (length x) (length y) (length z) x y z).
+        apply (@lex_lt_trans nat Path.t (fun n m => Nat.compare m n)
+                 Path.compare (length x) (length y) (length z) x y z).
         - intros n m; rewrite Nat.compare_eq_iff; split; intro; congruence.
         - cbv beta; rewrite !Nat.compare_lt_iff; lia.
-        - apply LocationFacts.compare_lt_trans.
+        - apply PathFacts.compare_lt_trans.
       Qed.
     End Shallow.
     Module ShallowOT := UOTFromCompare Shallow.
@@ -851,8 +851,8 @@ Module Placement (N V : UsualOrderedType).
       Inductive name : Type :=
       | Orig (n : N.t)
       | Root (a : N.t)
-      | Location (l : Location.t) (a : N.t)
-      | Walk (l : Location.t) (a : N.t).
+      | Location (l : Path.t) (a : N.t)
+      | Walk (l : Path.t) (a : N.t).
       Definition t := name.
 
       Definition rank (x : t) : nat :=
@@ -891,7 +891,7 @@ Module Placement (N V : UsualOrderedType).
     Module ReducedV.
       Inductive version : Type :=
       | Occupant (v : V.t)
-      | Found (l : Location.t) (v : V.t)
+      | Found (l : Path.t) (v : V.t)
       | Bot.
       Definition t := version.
 
@@ -957,7 +957,7 @@ Module Placement (N V : UsualOrderedType).
       destruct peer, optional; cbn [rel] in Hn; tauto.
     Qed.
 
-    Definition LocationPath (I : Inst) (l : Location.t) : Prop :=
+    Definition LocationPath (I : Inst) (l : Path.t) : Prop :=
       List.Forall (fun b => NSet.In b (locationNames I)) l.
 
     Definition InRange (I : Inst) (depth : nat) (n : ReducedN.t) : Prop :=
@@ -972,7 +972,7 @@ Module Placement (N V : UsualOrderedType).
        bound are enumerated rather than characterised, and the reduction is
        its lookups aggregated over them (reduceReal, reduceDeps) rather than
        an inductive of reduced packages. *)
-    Fixpoint within (ns : list N.t) (depth : nat) : list Location.t :=
+    Fixpoint within (ns : list N.t) (depth : nat) : list Path.t :=
       nil :: match depth with
              | O => nil
              | S d' => List.flat_map (fun l => List.map (fun a => a :: l) ns)
@@ -1041,7 +1041,7 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Module SOvt := SetOps V ReducedV_OT VSet Reduced.VSet.
-    Fixpoint along (keep : Location.t -> bool) (l : Location.t) (vs : VSet.t)
+    Fixpoint along (keep : Path.t -> bool) (l : Path.t) (vs : VSet.t)
         : Reduced.VSet.t :=
       Reduced.VSet.union
         (if keep l then SOvt.map (ReducedV.Found l) vs else Reduced.VSet.empty)
@@ -1132,10 +1132,10 @@ Module Placement (N V : UsualOrderedType).
         apply SOvp.mem_map; exists v; split; [exact Hv | reflexivity].
     Qed.
 
-    Definition accept (l : Location.t) (vs : VSet.t) : Reduced.VSet.t :=
+    Definition accept (l : Path.t) (vs : VSet.t) : Reduced.VSet.t :=
       along (fun _ => true) l vs.
 
-    Definition optAccept (optional : bool) (la : Location.t) (vs : VSet.t)
+    Definition optAccept (optional : bool) (la : Path.t) (vs : VSet.t)
         : Reduced.VSet.t :=
       if optional then Reduced.VSet.add ReducedV.Bot (accept la vs) else
         accept la vs.
@@ -1159,7 +1159,7 @@ Module Placement (N V : UsualOrderedType).
       Reduced.DependeeSet.
     Definition atoms (optional : bool) (E : Source.DependencyRel.t)
         (p : Package.t)
-        (l la : Location.t) : Reduced.DependeeSet.t :=
+        (l la : Path.t) : Reduced.DependeeSet.t :=
       SOdh.filterMap (fun '(q, (n, vs)) =>
           if Package.eq_dec q p then Some
             (ReducedN.Walk l n, optAccept optional la vs)
@@ -1181,10 +1181,10 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Definition kindAtoms (I : Inst) (peer optional : bool) (p : Package.t)
-        (l : Location.t) : Reduced.DependeeSet.t :=
+        (l : Path.t) : Reduced.DependeeSet.t :=
       atoms optional (rel I peer optional) p l (land peer l).
 
-    Definition edgeAtoms (I : Inst) (p : Package.t) (l : Location.t)
+    Definition edgeAtoms (I : Inst) (p : Package.t) (l : Path.t)
         : Reduced.DependeeSet.t :=
       Reduced.DependeeSet.union
         (Reduced.DependeeSet.union (kindAtoms I false false p l)
@@ -1208,12 +1208,12 @@ Module Placement (N V : UsualOrderedType).
           exists n, vs; exact H.
     Qed.
 
-    Definition walkDeps (l : Location.t) (a : N.t) (v : ReducedV.t)
+    Definition walkDeps (l : Path.t) (a : N.t) (v : ReducedV.t)
         : Reduced.DependeeSet.t :=
       match v with
       | ReducedV.Occupant _ => Reduced.DependeeSet.empty
       | ReducedV.Found l' u =>
-          if Location.eq_dec l' l
+          if Path.eq_dec l' l
           then Reduced.DependeeSet.singleton
                  (ReducedN.Location l a,
                   Reduced.VSet.singleton (ReducedV.Occupant u))
@@ -1324,7 +1324,7 @@ Module Placement (N V : UsualOrderedType).
         exfalso; apply (Hc u), Hocc; reflexivity.
     Qed.
 
-    Definition walkOf (v : ReducedV.t) : option (Location.t * V.t) :=
+    Definition walkOf (v : ReducedV.t) : option (Path.t * V.t) :=
       match v with ReducedV.Found l u => Some (l, u) | _ => None end.
 
     Lemma walk_decode : forall I depth S,
@@ -1362,7 +1362,7 @@ Module Placement (N V : UsualOrderedType).
           apply Reduced.DependeeSet.singleton_spec; reflexivity.
         + apply (Hone _ _ _ _ Hw); cbn [walkDeps].
           apply Reduced.DependeeSet.add_spec; left; reflexivity.
-      - destruct (Location.eq_dec l' (b :: l)) as [-> | NE].
+      - destruct (Path.eq_dec l' (b :: l)) as [-> | NE].
         + rewrite (choose_decode S (b :: l) a (ReducedV.Occupant u) Huniq);
             [reflexivity |].
           apply (Hone _ _ _ _ Hw); cbn [walkDeps]; rewrite dec_refl.
@@ -1374,7 +1374,7 @@ Module Placement (N V : UsualOrderedType).
                          (Reduced.DependeeSet.singleton
                             (ReducedN.Walk l a,
                              Reduced.VSet.singleton (ReducedV.Found l' u))))
-            by (cbn [walkDeps]; destruct (Location.eq_dec l' (b :: l));
+            by (cbn [walkDeps]; destruct (Path.eq_dec l' (b :: l));
                 [contradiction | reflexivity]).
           rewrite (choose_decode S (b :: l) a ReducedV.Bot Huniq).
           * apply (IH (ReducedV.Found l' u)), (Hone _ _ _ _ Hw); rewrite Hd.
@@ -1610,7 +1610,7 @@ Module Placement (N V : UsualOrderedType).
                apply Hbot, Reduced.VSet.singleton_spec; reflexivity.
             -- destruct (walk L l a) as [[l' u] |] eqn:Hw;
                  cbn [walkDeps par] in Hh, Hup.
-               ++ destruct (Location.eq_dec l' (b :: l)) as [E | NE].
+               ++ destruct (Path.eq_dec l' (b :: l)) as [E | NE].
                   { apply walk_found in Hw; destruct Hw as [_ Hs].
                     apply suffix_length in Hs; subst l'.
                     cbn [length] in Hs; lia. }
@@ -1693,7 +1693,7 @@ Module Placement (N V : UsualOrderedType).
       - pose proof (walk_par_inRange I depth l a Hm) as Hup.
         destruct w as [v | l' u |]; cbn [dependees walkDeps] in Hh;
           [destruct (Reduced.DependeeSet.empty_spec Hh) | |].
-        + destruct (Location.eq_dec l' l).
+        + destruct (Path.eq_dec l' l).
           * apply Reduced.DependeeSet.singleton_spec in Hh;
               injection Hh as -> _.
             exact Hm.
@@ -1925,7 +1925,7 @@ Module Placement (N V : UsualOrderedType).
 
     Module Lifting.
       Module PackageEqb := UOTEqb Package.
-      Module LocationEqb := UOTEqb Location.
+      Module PathEqb := UOTEqb Path.
 
       Definition dependerb (I : Inst) (p : Package.t) : bool :=
         orb (PackageSet.mem p (inst_real I)) (PackageEqb.eqb p (inst_root I)).
@@ -2101,18 +2101,18 @@ Module Placement (N V : UsualOrderedType).
             | _ => None
             end) ws.
 
-      Definition foundAtb (l : Location.t) (ws : Reduced.VSet.t) : bool :=
+      Definition foundAtb (l : Path.t) (ws : Reduced.VSet.t) : bool :=
         Reduced.VSet.exists_ (fun w =>
             match w with
-            | ReducedV.Found l' _ => LocationEqb.eqb l' l
+            | ReducedV.Found l' _ => PathEqb.eqb l' l
             | _ => false
             end) ws.
 
-      Definition decodePeer (l : Location.t) (ws : Reduced.VSet.t) : bool :=
+      Definition decodePeer (l : Path.t) (ws : Reduced.VSet.t) : bool :=
         andb (negb (VSet.is_empty (decodeFound ws))) (negb (foundAtb l ws)).
 
       Definition decodeAtom (peer optional : bool) (p : Package.t)
-          (l : Location.t) (n : N.t) (ws : Reduced.VSet.t) :
+          (l : Path.t) (n : N.t) (ws : Reduced.VSet.t) :
           option Source.DependencyElt.t :=
         if andb (Bool.eqb (decodePeer l ws) peer)
              (Bool.eqb (Reduced.VSet.mem ReducedV.Bot ws) optional)
@@ -2217,12 +2217,12 @@ Module Placement (N V : UsualOrderedType).
         - intros [w [Hw Hb]]; apply mem_optAccept in Hw.
           destruct Hw as [[_ ->] | Hw]; [discriminate Hb |].
           apply mem_accept in Hw; destruct Hw as [l' [u [Hs [Hu ->]]]].
-          apply LocationEqb.eqb_true_iff in Hb; subst l'.
+          apply PathEqb.eqb_true_iff in Hb; subst l'.
           split; [exact Hs | exists u; exact Hu].
         - intros [Hs [u Hu]]; exists (ReducedV.Found l u); split.
           + apply mem_optAccept; right; apply mem_accept.
             exists l, u; auto.
-          + apply LocationEqb.eqb_refl.
+          + apply PathEqb.eqb_refl.
       Qed.
 
       Lemma decodePeer_location : forall a optional peer vs,

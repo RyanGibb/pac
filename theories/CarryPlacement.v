@@ -36,7 +36,7 @@ Module CarryPlacement (N V : UsualOrderedType).
 
     (* An instance of Placement, read in the wider names. *)
     Definition embedName (a : N.t) : ReducedN.t := ReducedN.Location [] a.
-    Definition embedLoc (l : P.Location.t) : Wide.Location.t :=
+    Definition embedLoc (l : P.Path.t) : Wide.Path.t :=
       List.map embedName l.
     Definition embedPkgW (p : P.Package.t) : Wide.Package.t :=
       (embedName (fst p), ReducedV.Occupant (snd p)).
@@ -134,7 +134,7 @@ Module CarryPlacement (N V : UsualOrderedType).
             (fun a => ReducedN.Location l a :: ReducedN.Walk l a :: nil) ns)
         (within ns d).
 
-    Fixpoint unembedLoc (wl : Wide.Location.t) : option P.Location.t :=
+    Fixpoint unembedLoc (wl : Wide.Path.t) : option P.Path.t :=
       match wl with
       | [] => Some []
       | n :: wl' =>
@@ -233,7 +233,7 @@ Module CarryPlacement (N V : UsualOrderedType).
         intros l' v Hs; apply H; apply P.SuffixCons; exact Hs.
     Qed.
 
-    Lemma reaches_agree : forall I L L' (G : P.Location.t -> Prop),
+    Lemma reaches_agree : forall I L L' (G : P.Path.t -> Prop),
         G [] ->
         (forall l a v, P.LayoutRel.In (l, (a, v)) L' -> G (a :: l)) ->
         (forall l n, G l -> (exists p, P.Edge I p n) ->
@@ -260,7 +260,7 @@ Module CarryPlacement (N V : UsualOrderedType).
           exists (a, v); exact He.
     Qed.
 
-    Lemma reachable_agree : forall I L L' (G : P.Location.t -> Prop),
+    Lemma reachable_agree : forall I L L' (G : P.Path.t -> Prop),
         G [] ->
         (forall l a v, P.LayoutRel.In (l, (a, v)) L' -> G (a :: l)) ->
         (forall l n, G l -> (exists p, P.Edge I p n) ->
