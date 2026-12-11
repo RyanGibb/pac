@@ -28,7 +28,6 @@ module type S = sig
   val xentry : Cargo_parse.fentry -> Cargo.FeatureEntry.t
   val slots_of : root:bool -> Cargo_parse.ver -> Cargo_parse.dep list
   val slot_data : Cargo_parse.dep -> Cargo.DependencyRecord.t
-  val site_key : Cargo_parse.dep -> Cargo.Site.t
 
   module PName : sig
     type t = Cargo.Reduction.ReducedN.t
@@ -140,30 +139,6 @@ module Make () = struct
     | Cargo_parse.FDepFeat (a, f) -> Cargo.FeatureEntry.EDepFeat (a, f)
     | Cargo_parse.FWeakFeat (a, f) -> Cargo.FeatureEntry.EWeakFeat (a, f)
 
-  (* One slot per site (SiteFunctional).  A manifest's tables are maps, so
-     two records collide only if an index entry repeats a site, which no
-     manifest can spell.  That unreachable case gets the requirements
-     conjoined and the features unioned. *)
-  let unify_site (ds : Cargo_parse.dep list) : Cargo_parse.dep =
-    let d0 = List.hd ds in
-    {
-      d0 with
-      Cargo_parse.d_req =
-        List.concat_map (fun (d : Cargo_parse.dep) -> d.Cargo_parse.d_req) ds;
-      d_feats =
-        List.sort_uniq String.compare
-          (List.concat_map
-             (fun (d : Cargo_parse.dep) -> d.Cargo_parse.d_feats)
-             ds);
-      d_optional =
-        List.for_all (fun (d : Cargo_parse.dep) -> d.Cargo_parse.d_optional) ds;
-      d_default =
-        List.exists (fun (d : Cargo_parse.dep) -> d.Cargo_parse.d_default) ds;
-    }
-
-  let site_of (d : Cargo_parse.dep) : string * Cargo_parse.kind * string =
-    (d.Cargo_parse.d_alias, d.Cargo_parse.d_kind, d.Cargo_parse.d_cfg)
-
   let group key merge (ds : Cargo_parse.dep list) : Cargo_parse.dep list =
     let tbl = Hashtbl.create 16 in
     let order = ref [] in
@@ -175,15 +150,15 @@ module Make () = struct
       ds;
     List.map (fun k -> merge (List.rev (Hashtbl.find tbl k))) (List.rev !order)
 
-  (* cargo resolves each declaration apart (resolve_features,
-     resolver/dep_cache.rs), so two sites of one alias may take two
-     versions.  Two active sites asking the same of the same crate see the
-     same candidates, and the second finds the first's version active with
-     nothing new to enable (activate, resolver/mod.rs).  So they get
-     one version, and are one slot here, at the first site.  A
+  (* cargo resolves each dependency record apart (resolve_features,
+     resolver/dep_cache.rs), so two records of one alias may take two
+     versions.  Two active records asking the same of the same crate see
+     the same candidates, and the second finds the first's version active
+     with nothing new to enable (activate, resolver/mod.rs).  So they get
+     one version, and are one slot here, at the first record.  A
      dev-dependency is active from the root alone. *)
   let same_ask ~root (d : Cargo_parse.dep) =
-    if d.Cargo_parse.d_kind = Cargo_parse.Dev && not root then `Site (site_of d)
+    if d.Cargo_parse.d_kind = Cargo_parse.Dev && not root then `Record d
     else
       `Ask
         ( d.Cargo_parse.d_alias,
@@ -194,8 +169,7 @@ module Make () = struct
           d.Cargo_parse.d_optional )
 
   let slots_of ~root (v : Cargo_parse.ver) : Cargo_parse.dep list =
-    group (same_ask ~root) List.hd
-      (group site_of unify_site v.Cargo_parse.v_deps)
+    group (same_ask ~root) List.hd v.Cargo_parse.v_deps
 
   let slot_data (d : Cargo_parse.dep) : Cargo.DependencyRecord.t =
     ( d.Cargo_parse.d_alias,
@@ -207,16 +181,13 @@ module Make () = struct
                 ( fset_of d.Cargo_parse.d_feats,
                   (d.Cargo_parse.d_cfg, "registry") ) ) ) ) ) ) )
 
-  let site_key (d : Cargo_parse.dep) : Cargo.Site.t =
-    (d.Cargo_parse.d_alias, (xkind d.Cargo_parse.d_kind, d.Cargo_parse.d_cfg))
-
-  let pp_site fmt ((a, (k, cfg)) : Cargo.Site.t) =
-    Format.fprintf fmt "%s%s%s" a
-      (match k with
+  let pp_alias fmt (d : Cargo.DependencyRecord.t) =
+    Format.fprintf fmt "%s%s%s" (Cargo.sAlias d)
+      (match Cargo.sKind d with
       | Cargo.Kind.KNormal -> ""
       | Cargo.Kind.KBuild -> "[build]"
       | Cargo.Kind.KDev -> "[dev]")
-      (if cfg = "" then "" else "[" ^ cfg ^ "]")
+      (if Cargo.sCfg d = "" then "" else "[" ^ Cargo.sCfg d ^ "]")
 
   let pp_req fmt (d : Cargo.DependencyRecord.t) =
     let op = function
@@ -250,10 +221,10 @@ module Make () = struct
       | Cargo.Reduction.ReducedN.CFeaturePackage (n, f, gr) ->
           Format.fprintf fmt "%s/%s@%s" n f gr
       | Cargo.Reduction.ReducedN.CSlot (n, gr, d) ->
-          Format.fprintf fmt "%s@%s->%a%a" n gr pp_site (Cargo.sSite d) pp_req d
+          Format.fprintf fmt "%s@%s->%a%a" n gr pp_alias d pp_req d
       | Cargo.Reduction.ReducedN.CDecision (n, gr, f, d, feat) ->
-          Format.fprintf fmt "<%s@%s/%s=>%a%a/%s>" n gr f pp_site
-            (Cargo.sSite d) pp_req d feat
+          Format.fprintf fmt "<%s@%s/%s=>%a%a/%s>" n gr f pp_alias d pp_req d
+            feat
       | Cargo.Reduction.ReducedN.CClass l -> Format.fprintf fmt "links:%s" l
   end
 

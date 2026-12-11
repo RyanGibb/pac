@@ -34,12 +34,14 @@ module Make (Encoding : Encoding.S) : sig
   val empty_inst : state -> Cargo.coq_Inst
   val dependees : state -> Reduced.Package.t -> Reduced.Dependee.t list
 
-  val site_data :
-    state -> string * string -> Cargo.Site.t -> Cargo.DependencyRecord.t option
-  (** [site_data st p k] is the dependency [p]'s fibre holds at site [k]. The
-      order replay reads raw manifest records, which slots_of has not merged, so
-      the name is taken from the fibre. None for a second site with the same ask
-      as one before it, which the slot rule merged into that one's slot. *)
+  val slot_of :
+    state ->
+    string * string ->
+    Cargo_parse.dep ->
+    Cargo.DependencyRecord.t option
+  (** [slot_of st p d] is the record of [p]'s slot for the manifest record [d].
+      None for a record with the same ask as one before it, which the slot rule
+      merged into that one's slot. *)
 
   val tag :
     state ->

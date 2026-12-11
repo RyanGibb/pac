@@ -31,7 +31,6 @@ module type S = sig
   val xentry : Cargo_parse.fentry -> Cargo.FeatureEntry.t
   val slots_of : root:bool -> Cargo_parse.ver -> Cargo_parse.dep list
   val slot_data : Cargo_parse.dep -> Cargo.DependencyRecord.t
-  val site_key : Cargo_parse.dep -> Cargo.Site.t
 
   module PName : sig
     type t = Cargo.Reduction.ReducedN.t

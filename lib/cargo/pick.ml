@@ -208,8 +208,8 @@ struct
     | None -> Pac_common.Order.greatest PVersion.compare cands
 
   (* Processing one of cargo's dependencies is, in the encoding, the slot,
-     then what the parent delivers to it at that site, then the granularity
-     class's crate, then the dependee's own features.  The deliveries go
+     then what the parent delivers to it, then the granularity class's
+     crate, then the dependee's own features.  The deliveries go
      before the crate so that its version is chosen seeing every feature
      asked of it, as cargo's candidate is activated with them. *)
   module Driver (S : sig
@@ -282,7 +282,7 @@ struct
       | _ -> Order.Skip
 
     let dep_step assigned (n, v) (d : Cargo_parse.dep) =
-      match L.site_data st (n, v) (site_key d) with
+      match L.slot_of st (n, v) d with
       | None -> Order.Skip
       | Some sd -> (
           let gr0 = L.granularity st v in
