@@ -193,7 +193,7 @@ Module Debian (N V : UsualOrderedType).
     Module ReducedV.
       Inductive version : Type :=
       | Orig (v : V.t)
-      | Atom (a : Atom.t)
+      | OfAtom (a : Atom.t)
       | Ref (m : N.t) (w : V.t)
       | RefReal (u : V.t)
       | Zero
@@ -204,12 +204,12 @@ Module Debian (N V : UsualOrderedType).
         match x, y with
         | Orig v1, Orig v2 => V.compare v1 v2
         | Orig _, _ => Lt
-        | Atom _, Orig _ => Gt
-        | Atom a1, Atom a2 => Atom.compare a1 a2
-        | Atom _, _ => Lt
+        | OfAtom _, Orig _ => Gt
+        | OfAtom a1, OfAtom a2 => Atom.compare a1 a2
+        | OfAtom _, _ => Lt
         | Ref m1 w1, Ref m2 w2 => ProviderVersion.compare (m1, w1) (m2, w2)
         | Ref _ _, Orig _ => Gt
-        | Ref _ _, Atom _ => Gt
+        | Ref _ _, OfAtom _ => Gt
         | Ref _ _, _ => Lt
         | RefReal w1, RefReal w2 => V.compare w1 w2
         | RefReal _, Zero => Lt
@@ -296,7 +296,7 @@ Module Debian (N V : UsualOrderedType).
 
     Module SOaw := SetOps Atom ReducedV_OT AtomSet Reduced.VSet.
     Definition versionsDisj (as_ : Clause.t) : Reduced.VSet.t :=
-      SOaw.map (fun a => ReducedV.Atom a) (clauseAtoms as_).
+      SOaw.map (fun a => ReducedV.OfAtom a) (clauseAtoms as_).
 
     Definition versionsSoft (as_ : Clause.t) : Reduced.VSet.t :=
       Reduced.VSet.add ReducedV.Zero (versionsDisj as_).
@@ -370,9 +370,9 @@ Module Debian (N V : UsualOrderedType).
                     then confEdges (inst_real I) (inst_prov I) (n, v) (snd e)
                     else Reduced.DependeeSet.empty)
                   (inst_conf I)))
-      | (ReducedN.Disjunct _, ReducedV.Atom a) =>
+      | (ReducedN.Disjunct _, ReducedV.OfAtom a) =>
           Reduced.DependeeSet.singleton (dependee (inst_real I) (inst_prov I) a)
-      | (ReducedN.Soft _, ReducedV.Atom a) =>
+      | (ReducedN.Soft _, ReducedV.OfAtom a) =>
           Reduced.DependeeSet.singleton (dependee (inst_real I) (inst_prov I) a)
       | (ReducedN.Selector _, ReducedV.Ref m w) =>
           Reduced.DependeeSet.singleton
@@ -392,7 +392,7 @@ Module Debian (N V : UsualOrderedType).
 
     Module SOap := SetOps Atom Reduced.Package AtomSet Reduced.PackageSet.
     Definition disjunctAtoms (as_ : Clause.t) : Reduced.PackageSet.t :=
-      SOap.map (fun a => (ReducedN.Disjunct as_, ReducedV.Atom a))
+      SOap.map (fun a => (ReducedN.Disjunct as_, ReducedV.OfAtom a))
         (clauseAtoms as_).
 
     Module SOcp :=
@@ -405,7 +405,7 @@ Module Debian (N V : UsualOrderedType).
         D.
 
     Definition softAtoms (as_ : Clause.t) : Reduced.PackageSet.t :=
-      SOap.map (fun a => (ReducedN.Soft as_, ReducedV.Atom a))
+      SOap.map (fun a => (ReducedN.Soft as_, ReducedV.OfAtom a))
         (clauseAtoms as_).
 
     Definition realSoft (Dopt : DependencyRel.t) : Reduced.PackageSet.t :=
@@ -619,7 +619,7 @@ Module Debian (N V : UsualOrderedType).
     Lemma mem_disjunctAtoms : forall as_ p,
         Reduced.PackageSet.In p (disjunctAtoms as_) <->
         exists a, AtomSet.In a (clauseAtoms as_) /\
-          p = (ReducedN.Disjunct as_, ReducedV.Atom a).
+          p = (ReducedN.Disjunct as_, ReducedV.OfAtom a).
     Proof.
       intros as_ p; unfold disjunctAtoms; rewrite SOap.mem_map; tauto.
     Qed.
@@ -629,7 +629,7 @@ Module Debian (N V : UsualOrderedType).
         exists p as_, DependencyRel.In (p, as_) D /\
           (2 <=? AtomSet.cardinal (clauseAtoms as_)) = true /\
           exists a, AtomSet.In a (clauseAtoms as_) /\
-            q = (ReducedN.Disjunct as_, ReducedV.Atom a).
+            q = (ReducedN.Disjunct as_, ReducedV.OfAtom a).
     Proof.
       intros D q; unfold realDisjunct; rewrite SOcp.mem_unionMap.
       split.
@@ -644,7 +644,7 @@ Module Debian (N V : UsualOrderedType).
     Lemma mem_versionsSoft : forall as_ v,
         Reduced.VSet.In v (versionsSoft as_) <->
         v = ReducedV.Zero \/
-        exists a, AtomSet.In a (clauseAtoms as_) /\ v = ReducedV.Atom a.
+        exists a, AtomSet.In a (clauseAtoms as_) /\ v = ReducedV.OfAtom a.
     Proof.
       intros as_ v; unfold versionsSoft, versionsDisj.
       rewrite SOvw.add_in, SOaw.mem_map; reflexivity.
@@ -653,7 +653,7 @@ Module Debian (N V : UsualOrderedType).
     Lemma mem_softAtoms : forall as_ p,
         Reduced.PackageSet.In p (softAtoms as_) <->
         exists a, AtomSet.In a (clauseAtoms as_) /\
-          p = (ReducedN.Soft as_, ReducedV.Atom a).
+          p = (ReducedN.Soft as_, ReducedV.OfAtom a).
     Proof.
       intros as_ p; unfold softAtoms; rewrite SOap.mem_map; tauto.
     Qed.
@@ -663,7 +663,7 @@ Module Debian (N V : UsualOrderedType).
         exists p as_, DependencyRel.In (p, as_) Dopt /\
           (q = (ReducedN.Soft as_, ReducedV.Zero) \/
            exists a, AtomSet.In a (clauseAtoms as_) /\
-             q = (ReducedN.Soft as_, ReducedV.Atom a)).
+             q = (ReducedN.Soft as_, ReducedV.OfAtom a)).
     Proof.
       intros Dopt q; unfold realSoft; rewrite SOcp.mem_unionMap.
       split.
@@ -861,13 +861,13 @@ Module Debian (N V : UsualOrderedType).
 
     Lemma dependees_disjunct_spec : forall I as_ a h,
         Reduced.DependeeSet.In h
-          (dependees I (ReducedN.Disjunct as_, ReducedV.Atom a)) <->
+          (dependees I (ReducedN.Disjunct as_, ReducedV.OfAtom a)) <->
         h = dependee (inst_real I) (inst_prov I) a.
     Proof. intros; apply SOde.singleton_in. Qed.
 
     Lemma dependees_soft_spec : forall I as_ a h,
         Reduced.DependeeSet.In h
-          (dependees I (ReducedN.Soft as_, ReducedV.Atom a)) <->
+          (dependees I (ReducedN.Soft as_, ReducedV.OfAtom a)) <->
         h = dependee (inst_real I) (inst_prov I) a.
     Proof. intros; apply SOde.singleton_in. Qed.
 
@@ -1028,10 +1028,10 @@ Module Debian (N V : UsualOrderedType).
           assert (Hedge2 : Reduced.DependeeSet.In
                              (dependee (inst_real I) (inst_prov I) a)
                              (dependees I
-                                (ReducedN.Disjunct as_, ReducedV.Atom a)))
+                                (ReducedN.Disjunct as_, ReducedV.OfAtom a)))
             by (apply dependees_disjunct_spec; reflexivity).
           destruct
-            (Hdependee (ReducedN.Disjunct as_, ReducedV.Atom a) a HvS Hedge2)
+            (Hdependee (ReducedN.Disjunct as_, ReducedV.OfAtom a) a HvS Hedge2)
             as [q [HqS HqM]].
           exists a; split; [apply mem_clauseAtoms; exact HaA |].
           exists q; split; assumption.
@@ -1122,7 +1122,7 @@ Module Debian (N V : UsualOrderedType).
     Definition cwSoft (Pi : ProvidesRel.t) (S : PackageSet.t) (as_ : Clause.t) :
         ReducedV.t :=
       match satClause Pi S as_ with
-      | Some a => ReducedV.Atom a
+      | Some a => ReducedV.OfAtom a
       | None => ReducedV.Zero
       end.
 
@@ -1135,7 +1135,7 @@ Module Debian (N V : UsualOrderedType).
                      (2 <=? AtomSet.cardinal (clauseAtoms (snd c)))
                 then match satClause (inst_prov I) S (snd c) with
                      | Some a => Some
-                       (ReducedN.Disjunct (snd c), ReducedV.Atom a)
+                       (ReducedN.Disjunct (snd c), ReducedV.OfAtom a)
                      | None => None
                      end
                 else None)
@@ -1248,7 +1248,7 @@ Module Debian (N V : UsualOrderedType).
         PackageSet.mem p S = true ->
         (2 <=? AtomSet.cardinal (clauseAtoms as_)) = true ->
         AtomSet.min_elt (satAtoms (inst_prov I) S as_) = Some a ->
-        CoreMem I S (ReducedN.Disjunct as_, ReducedV.Atom a)
+        CoreMem I S (ReducedN.Disjunct as_, ReducedV.OfAtom a)
     | CoreSoft : forall p as_, DependencyRel.In (p, as_) (inst_rec I) ->
         PackageSet.mem p S = true ->
         CoreMem I S (ReducedN.Soft as_, cwSoft (inst_prov I) S as_)
@@ -1430,7 +1430,7 @@ Module Debian (N V : UsualOrderedType).
                   exact (Hmin a Hsat). }
               assert (Hmin1 := AtomSet.min_elt_spec1 Hmin).
               apply mem_satAtoms in Hmin1; destruct Hmin1 as [Ha'A _].
-              exists (ReducedV.Atom a'); split.
+              exists (ReducedV.OfAtom a'); split.
               - unfold versionsDisj; apply SOaw.mem_map; exists a'; split;
                   [exact Ha'A | reflexivity].
               - apply mem_coreResolution; eapply CoreDisjunct;
@@ -1914,13 +1914,13 @@ Module Debian (N V : UsualOrderedType).
 
       Theorem dependees_lookupDisjunct :
         forall I (as_ : Clause.t) (n : N.t) (phi : VersionFormula.Formula),
-          dependees I (ReducedN.Disjunct as_, ReducedV.Atom (n, phi)) =
+          dependees I (ReducedN.Disjunct as_, ReducedV.OfAtom (n, phi)) =
           dependees
             (MkInst (PackageSetFibred.tailFibre (inst_real I) n)
               DependencyRel.empty DependencyRel.empty
                (ProvidesRelFibred.nodeFibre (inst_prov I) n) ConflictRel.empty
                  (inst_root I))
-            (ReducedN.Disjunct as_, ReducedV.Atom (n, phi)).
+            (ReducedN.Disjunct as_, ReducedV.OfAtom (n, phi)).
       Proof.
         intros I as_ n phi; cbn [dependees inst_real inst_prov].
         rewrite dependee_filter; reflexivity.
@@ -1932,13 +1932,13 @@ Module Debian (N V : UsualOrderedType).
 
       Theorem dependees_lookupSoft :
         forall I (as_ : Clause.t) (n : N.t) (phi : VersionFormula.Formula),
-          dependees I (ReducedN.Soft as_, ReducedV.Atom (n, phi)) =
+          dependees I (ReducedN.Soft as_, ReducedV.OfAtom (n, phi)) =
           dependees
             (MkInst (PackageSetFibred.tailFibre (inst_real I) n)
               DependencyRel.empty DependencyRel.empty
                (ProvidesRelFibred.nodeFibre (inst_prov I) n) ConflictRel.empty
                  (inst_root I))
-            (ReducedN.Soft as_, ReducedV.Atom (n, phi)).
+            (ReducedN.Soft as_, ReducedV.OfAtom (n, phi)).
       Proof.
         intros I as_ n phi; cbn [dependees inst_real inst_prov].
         rewrite dependee_filter; reflexivity.

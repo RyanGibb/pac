@@ -158,7 +158,7 @@ module Make (AP : Tables.ARCH) = struct
           s
     | ( ( MultiarchDebian.Debian.Reduction.ReducedN.Disjunct _
         | MultiarchDebian.Debian.Reduction.ReducedN.Soft _ ),
-        MultiarchDebian.Debian.Reduction.ReducedV.Atom a ) ->
+        MultiarchDebian.Debian.Reduction.ReducedV.OfAtom a ) ->
         let r, pi = sel_preimages sel_cache tables (fst a) in
         MultiarchDebian.Debian.Reduction.Reduced.DependeeSet.singleton
           (MultiarchDebian.Debian.Reduction.dependee r pi a)
@@ -298,7 +298,7 @@ module Make (AP : Tables.ARCH) = struct
          alternative, so a soft disjunct tries them all.  Absence greatest,
          so a name nothing requires is decided absent.  The escape's rank
          contradicts ReducedV_OT's safely: only one name's candidates are
-         compared, and ReducedV.Zero shares a name with ReducedV.Atom only
+         compared, and ReducedV.Zero shares a name with ReducedV.OfAtom only
          in the soft disjunct. *)
       let compare (a : t) (b : t) =
         let fallback () =
@@ -309,15 +309,15 @@ module Make (AP : Tables.ARCH) = struct
         | ( MultiarchDebian.Debian.Reduction.ReducedV.Orig x,
             MultiarchDebian.Debian.Reduction.ReducedV.Orig y ) ->
             Version.Debian.compare x y
-        | ( MultiarchDebian.Debian.Reduction.ReducedV.Atom _,
-            MultiarchDebian.Debian.Reduction.ReducedV.Atom _ ) ->
+        | ( MultiarchDebian.Debian.Reduction.ReducedV.OfAtom _,
+            MultiarchDebian.Debian.Reduction.ReducedV.OfAtom _ ) ->
             (* leftmost alternative first: lower position = greater version *)
             let c = Stdlib.compare b.pos a.pos in
             if c <> 0 then c else fallback ()
         | ( MultiarchDebian.Debian.Reduction.ReducedV.Zero,
-            MultiarchDebian.Debian.Reduction.ReducedV.Atom _ ) ->
+            MultiarchDebian.Debian.Reduction.ReducedV.OfAtom _ ) ->
             -1
-        | ( MultiarchDebian.Debian.Reduction.ReducedV.Atom _,
+        | ( MultiarchDebian.Debian.Reduction.ReducedV.OfAtom _,
             MultiarchDebian.Debian.Reduction.ReducedV.Zero ) ->
             1
         | ( ( MultiarchDebian.Debian.Reduction.ReducedV.RefReal _
@@ -345,7 +345,7 @@ module Make (AP : Tables.ARCH) = struct
             Format.fprintf fmt "%s" (at m v)
         | _, MultiarchDebian.Debian.Reduction.ReducedV.Orig v ->
             Format.fprintf fmt "%s" v
-        | _, MultiarchDebian.Debian.Reduction.ReducedV.Atom a ->
+        | _, MultiarchDebian.Debian.Reduction.ReducedV.OfAtom a ->
             Format.fprintf fmt "alt:%a" pp_atom a
         | _, MultiarchDebian.Debian.Reduction.ReducedV.Ref (m, w) ->
             Format.fprintf fmt "ref:%a=%s" pp_mname m (at m w)
@@ -366,7 +366,7 @@ module Make (AP : Tables.ARCH) = struct
       match (n', v) with
       | ( ( MultiarchDebian.Debian.Reduction.ReducedN.Disjunct aset
           | MultiarchDebian.Debian.Reduction.ReducedN.Soft aset ),
-          MultiarchDebian.Debian.Reduction.ReducedV.Atom a ) ->
+          MultiarchDebian.Debian.Reduction.ReducedV.OfAtom a ) ->
           { PVersion.pos = atom_pos aset a; v; tgt = None; name = n' }
       | MultiarchDebian.Debian.Reduction.ReducedN.Selector a, _ ->
           { PVersion.pos = 0; v; tgt = Some (fst a); name = n' }

@@ -663,7 +663,7 @@ module Make (S : SEARCH) = struct
         ver m w
     | ( ( MultiarchDebian.Debian.Reduction.ReducedN.Disjunct _
         | MultiarchDebian.Debian.Reduction.ReducedN.Soft _ ),
-        MultiarchDebian.Debian.Reduction.ReducedV.Atom a ) ->
+        MultiarchDebian.Debian.Reduction.ReducedV.OfAtom a ) ->
         of_atom a
     | _ -> []
 end

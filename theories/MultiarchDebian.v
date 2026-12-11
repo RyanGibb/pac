@@ -2156,7 +2156,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
                (phi : Debian.VersionFormula.Formula),
           dependees I
             (Debian.Reduction.ReducedN.Disjunct (reduceClause alpha as_),
-             Debian.Reduction.ReducedV.Atom ((m, y), phi)) =
+             Debian.Reduction.ReducedV.OfAtom ((m, y), phi)) =
           let R'' := realPreimage (inst_real I) (NSet.singleton m) in
           let Pi'' := provPreimage (inst_prov I) (NSet.singleton m) in
           let qs := PackageSet.union R'' (provOwners Pi'') in
@@ -2166,7 +2166,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
                (reduceProv R'' Pi'' (clsPreimage (inst_cls I) qs))
                Debian.ConflictRel.empty (embedPkg (inst_root I)))
             (Debian.Reduction.ReducedN.Disjunct (reduceClause alpha as_),
-             Debian.Reduction.ReducedV.Atom ((m, y), phi)).
+             Debian.Reduction.ReducedV.OfAtom ((m, y), phi)).
       Proof.
         intros I alpha as_ m y phi; cbv zeta.
         fold (provClsPreimage (inst_cls I)
@@ -2196,7 +2196,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
                (phi : Debian.VersionFormula.Formula),
           dependees I
             (Debian.Reduction.ReducedN.Soft (reduceClause alpha as_),
-             Debian.Reduction.ReducedV.Atom ((m, y), phi)) =
+             Debian.Reduction.ReducedV.OfAtom ((m, y), phi)) =
           let R'' := realPreimage (inst_real I) (NSet.singleton m) in
           let Pi'' := provPreimage (inst_prov I) (NSet.singleton m) in
           let qs := PackageSet.union R'' (provOwners Pi'') in
@@ -2206,7 +2206,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
                (reduceProv R'' Pi'' (clsPreimage (inst_cls I) qs))
                Debian.ConflictRel.empty (embedPkg (inst_root I)))
             (Debian.Reduction.ReducedN.Soft (reduceClause alpha as_),
-             Debian.Reduction.ReducedV.Atom ((m, y), phi)).
+             Debian.Reduction.ReducedV.OfAtom ((m, y), phi)).
       Proof.
         intros I alpha as_ m y phi; cbv zeta.
         fold (provClsPreimage (inst_cls I)

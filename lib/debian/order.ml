@@ -100,14 +100,14 @@ module Make (S : Apt_reject.SEARCH) = struct
       match (n, pv.PVersion.v) with
       | ( ( MultiarchDebian.Debian.Reduction.ReducedN.Disjunct _
           | MultiarchDebian.Debian.Reduction.ReducedN.Soft _ ),
-          MultiarchDebian.Debian.Reduction.ReducedV.Atom a ) ->
+          MultiarchDebian.Debian.Reduction.ReducedV.OfAtom a ) ->
           [ alt_name a ]
       | _ -> []
 
     let forced_to st n (pv : PVersion.t) =
       match (n, pv.PVersion.v) with
       | ( MultiarchDebian.Debian.Reduction.ReducedN.Disjunct _,
-          MultiarchDebian.Debian.Reduction.ReducedV.Atom a ) ->
+          MultiarchDebian.Debian.Reduction.ReducedV.OfAtom a ) ->
           Some (alt_name a)
       | ( MultiarchDebian.Debian.Reduction.ReducedN.Selector a,
           MultiarchDebian.Debian.Reduction.ReducedV.RefReal _ )
@@ -143,7 +143,7 @@ module Make (S : Apt_reject.SEARCH) = struct
       match (n, pv.PVersion.v) with
       | ( ( MultiarchDebian.Debian.Reduction.ReducedN.Disjunct _
           | MultiarchDebian.Debian.Reduction.ReducedN.Soft _ ),
-          MultiarchDebian.Debian.Reduction.ReducedV.Atom a ) -> (
+          MultiarchDebian.Debian.Reduction.ReducedV.OfAtom a ) -> (
           match alt_name a with
           | MultiarchDebian.Debian.Reduction.ReducedN.Orig _ as on -> (
               match
@@ -184,7 +184,7 @@ module Make (S : Apt_reject.SEARCH) = struct
     keep
       (fun (pv : PVersion.t) ->
         match (n, pv.PVersion.v) with
-        | _, MultiarchDebian.Debian.Reduction.ReducedV.Atom a ->
+        | _, MultiarchDebian.Debian.Reduction.ReducedV.OfAtom a ->
             solutions st (Some assigned) a > 0
         | ( MultiarchDebian.Debian.Reduction.ReducedN.Selector a,
             MultiarchDebian.Debian.Reduction.ReducedV.RefReal w ) ->
