@@ -61,12 +61,12 @@ val root : string * string
 val depexts_of :
   (string -> string option) -> archive -> (string * string) list -> string list
 
-val pp_name : Format.formatter -> PackageFormulaReduction.Name.t -> unit
+val pp_name : Format.formatter -> PackageFormulaReduction.ReducedN.t -> unit
 
 module PVersion : sig
-  type t = { avoid : bool; v : PackageFormulaReduction.Version.t }
+  type t = { avoid : bool; v : PackageFormulaReduction.ReducedV.t }
 
-  val v : t -> PackageFormulaReduction.Version.t
+  val v : t -> PackageFormulaReduction.ReducedV.t
   val bot : t
   val compare : t -> t -> int
   val pp : Format.formatter -> t -> unit
@@ -74,7 +74,7 @@ end
 
 module FormulaLookups :
     module type of
-      Package_formula.Make (Reduction.NameOT) (Reduction.VersionOT)
+      Package_formula.Make (Reduction.ReducedN_OT) (Reduction.ReducedV_OT)
         (PackageFormula)
         (PVersion)
         (struct

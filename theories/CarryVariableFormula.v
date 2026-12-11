@@ -390,7 +390,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
 
   Module Codec <: Signatures.CarryingCodec Reduced.AsCalculus AsReduction.
     Module Wide :=
-      VariableFormula FC.Reduction.NameOT FC.Reduction.VersionOT X Y.
+      VariableFormula FC.Reduction.ReducedN_OT FC.Reduction.ReducedV_OT X Y.
     Module W := Wide.AsReduction.
 
     (* What the reduction erases: the value sets.  The root is read off the
@@ -429,13 +429,13 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         | intro H; exists y; split; [apply mem_toWY; exact H | reflexivity]].
     Qed.
 
-    Module SOvw := SetOps V FC.Reduction.VersionOT VSet Wide.VSet.
+    Module SOvw := SetOps V FC.Reduction.ReducedV_OT VSet Wide.VSet.
     Definition embVS (vs : VSet.t) : Wide.VSet.t :=
-      SOvw.map (fun v => Version.Orig (inl v)) vs.
+      SOvw.map (fun v => ReducedV.Orig (inl v)) vs.
 
     Fixpoint embF (psi : Formula) : Wide.Formula :=
       match psi with
-      | FAtom n vs => Wide.FAtom (Name.Orig (inl n)) (embVS vs)
+      | FAtom n vs => Wide.FAtom (ReducedN.Orig (inl n)) (embVS vs)
       | FConj a b => Wide.FConj (embF a) (embF b)
       | FDisj a b => Wide.FDisj (embF a) (embF b)
       | FNeg a => Wide.FNeg (embF a)
@@ -461,16 +461,16 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     (* Everything but an original package is synthetic. *)
     Definition synth (q : Reduced.Package.t) : bool :=
       match q with
-      | (Name.Orig (inl _), Version.Orig (inl _)) => false
+      | (ReducedN.Orig (inl _), ReducedV.Orig (inl _)) => false
       | _ => true
       end.
 
-    Definition nameEqb (a b : Name.t) : bool :=
-      match Name.compare a b with Eq => true | _ => false end.
+    Definition nameEqb (a b : ReducedN.t) : bool :=
+      match ReducedN.compare a b with Eq => true | _ => false end.
 
     (* A core name J carries rather than recognises: J has a synthetic
        package of that name. *)
-    Definition carried (J : Wide.Inst) (n : Name.t) : bool :=
+    Definition carried (J : Wide.Inst) (n : ReducedN.t) : bool :=
       Wide.PackageSet.exists_ (fun q => nameEqb (fst q) n && synth q)
         (Wide.inst_real J).
 
@@ -483,22 +483,24 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         PackageSet.t :=
       SOwp.filterMap (recogPkg J) S.
 
-    Definition origV (w : Version.t) : bool :=
-      match w with Version.Orig (inl _) => true | _ => false end.
+    Definition origV (w : ReducedV.t) : bool :=
+      match w with ReducedV.Orig (inl _) => true | _ => false end.
 
-    Module SOwv := SetOps FC.Reduction.VersionOT V Wide.VSet VSet.
+    Module SOwv := SetOps FC.Reduction.ReducedV_OT V Wide.VSet VSet.
     Definition unembVS (ws : Wide.VSet.t) : VSet.t :=
       SOwv.filterMap (fun w =>
-          match w with Version.Orig (inl v) => Some v | _ => None end) ws.
+          match w with ReducedV.Orig (inl v) => Some v | _ => None end) ws.
 
     Fixpoint unembF (J : Wide.Inst) (psi : Wide.Formula) : option Formula :=
       match psi with
-      | Wide.FAtom (Name.Orig (inl n)) ws =>
-          if negb (carried J (Name.Orig (inl n))) && Wide.VSet.for_all origV ws
+      | Wide.FAtom (ReducedN.Orig (inl n)) ws =>
+          if negb (carried J (ReducedN.Orig (inl n)))
+            && Wide.VSet.for_all origV ws
           then Some (FAtom n (unembVS ws)) else None
       | Wide.FAtom _ _ => None
       | Wide.FVarCmp x o y =>
-          if carried J (Name.Orig (inr x)) then None else Some (FVarCmp x o y)
+          if carried J (ReducedN.Orig (inr x)) then None
+            else Some (FVarCmp x o y)
       | Wide.FConj a b =>
           match unembF J a, unembF J b with
           | Some a', Some b' => Some (FConj a' b')
@@ -527,7 +529,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Definition assignPkgsR (J : Wide.Inst) (sigma : X.t -> Y.t) :
         FC.PackageSet.t :=
       List.fold_right (fun x acc =>
-          if carried J (Name.Orig (inr x)) then acc
+          if carried J (ReducedN.Orig (inr x)) then acc
           else FC.PackageSet.add (inr x, inr (sigma x)) acc)
         FC.PackageSet.empty X.enum.
 
@@ -611,7 +613,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       - intros [w [Hw E]]; apply SOvw.mem_map in Hw.
         destruct Hw as [v' [Hv ->]].
         injection E as <-; exact Hv.
-      - intro Hv; exists (Version.Orig (inl v)); split; [| reflexivity].
+      - intro Hv; exists (ReducedV.Orig (inl v)); split; [| reflexivity].
         apply SOvw.mem_map; exists v; auto.
     Qed.
 
@@ -750,7 +752,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
           destruct Hw as [v [Hv ->]]; apply SOpw.mem_map in Hm.
           destruct Hm as [[n' v'] [Hp E]]; injection E as <- <-.
           exists v; auto.
-        + intros [v [Hv Hm]]; exists (Version.Orig (inl v)); split;
+        + intros [v [Hv Hm]]; exists (ReducedV.Orig (inl v)); split;
             [apply SOvw.mem_map; exists v; auto |].
           apply SOpw.mem_map; exists (n, v); auto.
       - rewrite IHa, IHb; reflexivity.
@@ -790,8 +792,8 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         apply (Hclo (embedPkg p)); [apply HS; exact Hp |].
         apply SOdw.mem_map; exists (p, psi); auto.
       - intros n v v' Hv Hv'.
-        assert (E := Huniq (Name.Orig (inl n)) (Version.Orig (inl v))
-                       (Version.Orig (inl v'))
+        assert (E := Huniq (ReducedN.Orig (inl n)) (ReducedV.Orig (inl v))
+                       (ReducedV.Orig (inl v'))
                        (proj2 (HS (n, v)) Hv) (proj2 (HS (n, v')) Hv')).
         injection E as E; exact E.
       - intro x; apply mem_toWY, Hs.
@@ -897,15 +899,15 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       Reduced.DependencyRel.equal (Reduced.inst_deps A) (Reduced.inst_deps B) &&
       pkgEqb (Reduced.inst_root A) (Reduced.inst_root B).
 
-    Module SOvc := SetOps FC.Reduction.VersionOT FC.Reduction.VersionOT
+    Module SOvc := SetOps FC.Reduction.ReducedV_OT FC.Reduction.ReducedV_OT
       Reduced.VSet Wide.VSet.
     Definition toWV (ws : Reduced.VSet.t) : Wide.VSet.t :=
       SOvc.map (fun w => w) ws.
 
-    Module NS := FSetUOT FC.Reduction.NameOT.
-    Module SOpn := SetOps Reduced.Package FC.Reduction.NameOT
+    Module NS := FSetUOT FC.Reduction.ReducedN_OT.
+    Module SOpn := SetOps Reduced.Package FC.Reduction.ReducedN_OT
       Reduced.PackageSet NS.
-    Module SOdn := SetOps Reduced.DependencyElt FC.Reduction.NameOT
+    Module SOdn := SetOps Reduced.DependencyElt FC.Reduction.ReducedN_OT
       Reduced.DependencyRel NS.
 
     (* Every name the core instance mentions, and every variable. *)
@@ -913,17 +915,19 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       NS.union (SOpn.map fst (Reduced.inst_real I'))
         (NS.union (SOdn.map (fun e => fst (fst e)) (Reduced.inst_deps I'))
           (NS.union (SOdn.map (fun e => fst (snd e)) (Reduced.inst_deps I'))
-             (NS.ofList (List.map (fun x => Name.Orig (inr x)) X.enum)))).
+             (NS.ofList (List.map (fun x => ReducedN.Orig (inr x)) X.enum)))).
 
     (* A name with no package (n, Bot) gets one that no resolution can
        choose, so that W carries the name. *)
     Definition markerNames (I' : Reduced.Inst) : NS.t :=
       NS.filter (fun n =>
-          negb (Reduced.PackageSet.mem (n, Version.Bot) (Reduced.inst_real I')))
+          negb (Reduced.PackageSet.mem (n, ReducedV.Bot)
+                (Reduced.inst_real I')))
         (allNames I').
 
-    Module SOnw := SetOps FC.Reduction.NameOT Wide.Package NS Wide.PackageSet.
-    Module SOnd := SetOps FC.Reduction.NameOT Wide.DependencyElt NS
+    Module SOnw :=
+      SetOps FC.Reduction.ReducedN_OT Wide.Package NS Wide.PackageSet.
+    Module SOnd := SetOps FC.Reduction.ReducedN_OT Wide.DependencyElt NS
       Wide.DependencyRel.
     Module SOdd' := SetOps Reduced.DependencyElt Wide.DependencyElt
       Reduced.DependencyRel Wide.DependencyRel.
@@ -932,14 +936,14 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         W.Inst :=
       Wide.MkInst
         (Wide.PackageSet.union (SOcw.map fromCore (Reduced.inst_real I'))
-           (SOnw.map (fun n => (n, Version.Bot)) (markerNames I')))
+           (SOnw.map (fun n => (n, ReducedV.Bot)) (markerNames I')))
         (Wide.DependencyRel.union
            (SOdd'.map (fun e =>
                (fromCore (fst e),
                 Wide.FAtom (fst (snd e)) (toWV (snd (snd e)))))
               (Reduced.inst_deps I'))
            (SOnd.map
-              (fun n => ((n, Version.Bot), Wide.FAtom n Wide.VSet.empty))
+              (fun n => ((n, ReducedV.Bot), Wide.FAtom n Wide.VSet.empty))
               (markerNames I')))
         (fun z => toWY (Y_x z)) (fromCore (Reduced.inst_root I')).
 
@@ -1005,7 +1009,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Lemma nameEqb_refl : forall n, nameEqb n n = true.
     Proof.
       intro n; unfold nameEqb.
-      rewrite (proj2 (Name.compare_eq_iff n n) eq_refl); reflexivity.
+      rewrite (proj2 (ReducedN.compare_eq_iff n n) eq_refl); reflexivity.
     Qed.
 
     Lemma mem_toWV : forall ws w,
@@ -1030,19 +1034,19 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Qed.
 
     Lemma allNames_var : forall I' x,
-        NS.In (Name.Orig (inr x)) (allNames I').
+        NS.In (ReducedN.Orig (inr x)) (allNames I').
     Proof.
       intros I' x; unfold allNames; rewrite !NS.union_spec; right; right; right.
       apply NS.mem_ofList, List.in_map_iff; exists x; split;
         [reflexivity | apply X.enum_complete].
     Qed.
 
-    Lemma synth_bot : forall n, synth (n, Version.Bot) = true.
+    Lemma synth_bot : forall n, synth (n, ReducedV.Bot) = true.
     Proof. intros [[n | x] | chis]; reflexivity. Qed.
 
     Lemma mem_markerNames : forall I' n, NS.In n (markerNames I') <->
         NS.In n (allNames I') /\
-        ~ Reduced.PackageSet.In (n, Version.Bot) (Reduced.inst_real I').
+        ~ Reduced.PackageSet.In (n, ReducedV.Bot) (Reduced.inst_real I').
     Proof.
       intros I' n; unfold markerNames; rewrite NS.filter_spec'.
       rewrite Bool.negb_true_iff, <- Bool.not_true_iff_false,
@@ -1056,7 +1060,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
                        (Reduced.inst_deps I')) \/
         (exists q ws, Reduced.DependencyRel.In (q, (n, ws))
                         (Reduced.inst_deps I')) \/
-        (exists x, n = Name.Orig (inr x)).
+        (exists x, n = ReducedN.Orig (inr x)).
     Proof.
       intros I' n; unfold allNames.
       rewrite !NS.union_spec, SOpn.mem_map, !SOdn.mem_map, NS.mem_ofList,
@@ -1084,7 +1088,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       Lemma mem_carry_real : forall q,
           Wide.PackageSet.In q (Wide.inst_real J) <->
           Reduced.PackageSet.In q (Reduced.inst_real I') \/
-          exists n, NS.In n (markerNames I') /\ q = (n, Version.Bot).
+          exists n, NS.In n (markerNames I') /\ q = (n, ReducedV.Bot).
       Proof.
         intro q; subst J; cbn [carryAll fst Wide.inst_real].
         rewrite Wide.PackageSet.union_spec, SOcw.mem_map, SOnw.mem_map.
@@ -1100,7 +1104,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
           (exists n ws, Reduced.DependencyRel.In (q, (n, ws))
                           (Reduced.inst_deps I') /\
                         psi = Wide.FAtom n (toWV ws)) \/
-          exists n, NS.In n (markerNames I') /\ q = (n, Version.Bot) /\
+          exists n, NS.In n (markerNames I') /\ q = (n, ReducedV.Bot) /\
                     psi = Wide.FAtom n Wide.VSet.empty.
       Proof.
         intros q psi; subst J; cbn [carryAll fst Wide.inst_deps].
@@ -1117,9 +1121,9 @@ Module CarryVariableFormula (N V : UsualOrderedType)
           carried J n = true.
       Proof.
         intros n Hn; unfold carried; apply Wide.PackageSet.exists_spec'.
-        exists (n, Version.Bot); split.
+        exists (n, ReducedV.Bot); split.
         - apply mem_carry_real.
-          destruct (Reduced.PackageSet.mem (n, Version.Bot)
+          destruct (Reduced.PackageSet.mem (n, ReducedV.Bot)
                       (Reduced.inst_real I')) eqn:Eb.
           + left; apply Reduced.PackageSet.mem_spec; exact Eb.
           + right; exists n; split; [| reflexivity].
@@ -1216,10 +1220,10 @@ Module CarryVariableFormula (N V : UsualOrderedType)
 
       Lemma markers_unchosen : forall S sigma n,
           Wide.IsResolution J S sigma -> NS.In n (markerNames I') ->
-          ~ Wide.PackageSet.In (n, Version.Bot) S.
+          ~ Wide.PackageSet.In (n, ReducedV.Bot) S.
       Proof.
         intros S sigma n [_ _ Hclo _ _] Hn H.
-        assert (Hd : Wide.DependencyRel.In ((n, Version.Bot),
+        assert (Hd : Wide.DependencyRel.In ((n, ReducedV.Bot),
                        Wide.FAtom n Wide.VSet.empty) (Wide.inst_deps J))
           by (apply mem_carry_deps; right; exists n; auto).
         destruct (Hclo _ H _ Hd) as [w [Hw _]].
@@ -1408,7 +1412,7 @@ Module Examples.
   Import NatCarry VF VF.Reduction Codec Lift.
 
   Definition o (n v : nat) : Reduced.Package.t :=
-    (Name.Orig (inl n), Version.Orig (inl v)).
+    (ReducedN.Orig (inl n), ReducedV.Orig (inl v)).
   Definition dom (_ : bool) : YSet.t := YSet.ofList [1; 2].
   Definition x0 (r : Package.t) : AsLift.LiftInput := (dom, r).
   Definition c0 : CarryInput := dom.
@@ -1434,8 +1438,8 @@ Module Examples.
   Definition Cb : Reduced.Inst :=
     Reduced.MkInst (Reduced.PackageSet.ofList [o 1 10; o 2 20])
       (Reduced.DependencyRel.singleton
-         (o 1 10, (Name.Orig (inl 2),
-                   Reduced.VSet.singleton (Version.Orig (inl 20)))))
+         (o 1 10, (ReducedN.Orig (inl 2),
+                   Reduced.VSet.singleton (ReducedV.Orig (inl 20)))))
       (o 1 10).
   Example b_carried :
     instEqb (AsReduction.reduce (AsLift.lift (x0 (1, 10)) Cb)) Cb = false.

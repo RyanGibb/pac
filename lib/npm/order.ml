@@ -39,7 +39,7 @@ struct
 
   let decided (assigned : assigned) n =
     match assigned n with
-    | Resolver.Decided (Npm.Version.Orig u) -> Some u
+    | Resolver.Decided (Npm.ReducedV.Orig u) -> Some u
     | _ -> None
 
   (* a package's edges in the order npm meets them, by name in its
@@ -77,7 +77,7 @@ struct
         (L.peer_dependencies st q)
     and hold key =
       if not (Hashtbl.mem held key) then (
-        let u = decided assigned (Npm.Name.Intermediate (k, v, key)) in
+        let u = decided assigned (Npm.ReducedN.Intermediate (k, v, key)) in
         Hashtbl.replace held key u;
         if root then Option.iter (fun u -> peers_of (snd key, u)) u)
     in
@@ -100,7 +100,9 @@ struct
           (fun (d : Npm.coq_Dependency) ->
             let okey = (d.Npm.d_dir, d.Npm.d_name) in
             let w =
-              match decided assigned (Npm.Name.Intermediate (key, u, okey)) with
+              match
+                decided assigned (Npm.ReducedN.Intermediate (key, u, okey))
+              with
               | Some w -> Some w
               | None -> Pick.pick_in st d.Npm.d_name d.Npm.d_range
             in
@@ -149,7 +151,7 @@ struct
   let replace st ~assigned k v (m : string * string) cands c =
     let t = snd m in
     let holds rg = function
-      | Npm.Version.Orig u -> Npm.rgHolds rg u
+      | Npm.ReducedV.Orig u -> Npm.rgHolds rg u
       | _ -> false
     in
     let takes_over into x =
@@ -162,8 +164,8 @@ struct
         if holds rg c then c
         else
           match Pick.pick_in st t rg with
-          | Some u when takes_over into (Npm.Version.Orig u) ->
-              Npm.Version.Orig u
+          | Some u when takes_over into (Npm.ReducedV.Orig u) ->
+              Npm.ReducedV.Orig u
           | _ -> c
       in
       (rg :: into, c)
@@ -342,11 +344,11 @@ struct
 
   let dir_of (n : PName.t) =
     match n with
-    | Npm.Name.Intermediate (_, _, m) -> fst m
-    | Npm.Name.Granular (k, _) -> fst k
-    | Npm.Name.Sight (_, _, a)
-    | Npm.Name.Link (_, _, _, _, a)
-    | Npm.Name.Desc (a, _, _) ->
+    | Npm.ReducedN.Intermediate (_, _, m) -> fst m
+    | Npm.ReducedN.Granular (k, _) -> fst k
+    | Npm.ReducedN.Sight (_, _, a)
+    | Npm.ReducedN.Link (_, _, _, _, a)
+    | Npm.ReducedN.Desc (a, _, _) ->
         a
 
   let is_open (assigned : assigned) n =
@@ -389,12 +391,12 @@ struct
         | n :: _ -> (
             match (n, assigned n, open_link o ~assigned n) with
             | _, _, Some l -> Some (l, x)
-            | ( Npm.Name.Intermediate (_, _, m),
-                Resolver.Decided (Npm.Version.Orig u),
+            | ( Npm.ReducedN.Intermediate (_, _, m),
+                Resolver.Decided (Npm.ReducedV.Orig u),
                 None ) ->
                 settle o x m u;
                 Hashtbl.replace x.seen (fst m) ();
-                Hashtbl.replace o.made n (Npm.Version.Orig u);
+                Hashtbl.replace o.made n (Npm.ReducedV.Orig u);
                 advance o ~assigned
             | _, Resolver.Decided _, None ->
                 Hashtbl.replace x.seen (dir_of n) ();
@@ -415,18 +417,18 @@ struct
     | _ -> ()
 
   let is_granular (n, _) =
-    match n with Npm.Name.Granular _ -> true | _ -> false
+    match n with Npm.ReducedN.Granular _ -> true | _ -> false
 
-  let is_link (n, _) = match n with Npm.Name.Link _ -> true | _ -> false
+  let is_link (n, _) = match n with Npm.ReducedN.Link _ -> true | _ -> false
 
   (* A link whose value is already settled, which the replay has no
      directory for: it reads its holder's sight, or its holder's copy is
      decided, or it has no holder, offering the copy itself or nothing. *)
   let eager o ~assigned (n, _) =
     match n with
-    | Npm.Name.Link (k, v, _, _, a) -> (
+    | Npm.ReducedN.Link (k, v, _, _, a) -> (
         match L.holder o.st (k, v) a with
-        | None | Some (Npm.Name.Sight _) -> true
+        | None | Some (Npm.ReducedN.Sight _) -> true
         | Some h -> (
             match assigned h with Resolver.Decided _ -> true | _ -> false))
     | _ -> false
@@ -465,7 +467,7 @@ struct
   let reused at (m : string * string) cands =
     let found c =
       match (at, c) with
-      | Some x, Npm.Version.Orig u -> (
+      | Some x, Npm.ReducedV.Orig u -> (
           match resolve x (fst m) with
           | Some y -> y.key = m && y.ver = u
           | None -> false)
@@ -493,20 +495,20 @@ struct
      does. *)
   let choose_link o ~assigned n (k, v) a cands =
     let st = o.st in
-    let origs = List.filter (fun c -> c <> Npm.Version.Bot) cands in
-    let bot = List.mem Npm.Version.Bot cands in
-    let fallback () = if bot then Npm.Version.Bot else List.hd cands in
+    let origs = List.filter (fun c -> c <> Npm.ReducedV.Bot) cands in
+    let bot = List.mem Npm.ReducedV.Bot cands in
+    let fallback () = if bot then Npm.ReducedV.Bot else List.hd cands in
     match L.holder st (k, v) a with
     | None -> fallback ()
     | Some h -> (
         match (h, assigned h) with
         | _, Resolver.Decided x -> if List.mem x cands then x else fallback ()
-        | Npm.Name.Sight _, Resolver.Entailed r -> (
+        | Npm.ReducedN.Sight _, Resolver.Entailed r -> (
             match List.filter (fun x -> Resolver.Ranges.contains x r) origs with
             | x :: _ -> x
             | [] -> fallback ())
-        | Npm.Name.Sight _, Resolver.Unselected -> fallback ()
-        | Npm.Name.Intermediate (_, _, m), sel -> (
+        | Npm.ReducedN.Sight _, Resolver.Unselected -> fallback ()
+        | Npm.ReducedN.Intermediate (_, _, m), sel -> (
             let inside = List.filter (within assigned h) origs in
             let others =
               List.filter (fun l -> PName.compare l n <> 0) (L.links_into st h)
@@ -517,7 +519,7 @@ struct
                 inside
             in
             match (sel, inside) with
-            | Resolver.Unselected, _ when bot -> Npm.Version.Bot
+            | Resolver.Unselected, _ when bot -> Npm.ReducedV.Bot
             | _, [] -> fallback ()
             | _ ->
                 fill o ~assigned n k v m
@@ -529,19 +531,20 @@ struct
      links agree on, and Bot only when they agree on none. *)
   let choose o ~assigned (n : PName.t) (cands : PVersion.t list) : PVersion.t =
     match n with
-    | Npm.Name.Granular _ | Npm.Name.Desc _ -> greatest cands
-    | Npm.Name.Intermediate (k, v, m) ->
+    | Npm.ReducedN.Granular _ | Npm.ReducedN.Desc _ -> greatest cands
+    | Npm.ReducedN.Intermediate (k, v, m) ->
         let c = fill o ~assigned n k v m cands in
         o.decided <- (n, c) :: o.decided;
         c
-    | Npm.Name.Link (k, v, _, _, a) -> choose_link o ~assigned n (k, v) a cands
-    | Npm.Name.Sight _ -> (
-        if L.links_into o.st n = [] && List.mem Npm.Version.Free cands then
-          Npm.Version.Free
+    | Npm.ReducedN.Link (k, v, _, _, a) ->
+        choose_link o ~assigned n (k, v) a cands
+    | Npm.ReducedN.Sight _ -> (
+        if L.links_into o.st n = [] && List.mem Npm.ReducedV.Free cands then
+          Npm.ReducedV.Free
         else
           match List.filter is_orig cands with
           | [] ->
-              if List.mem Npm.Version.Bot cands then Npm.Version.Bot
+              if List.mem Npm.ReducedV.Bot cands then Npm.ReducedV.Bot
               else List.hd cands
           | l -> greatest l)
 

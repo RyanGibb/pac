@@ -10,7 +10,7 @@ module Make
     val pk : t
   end) :
     Order.DRIVER
-      with type name = Encoding.Cargo.Reduction.Name.t
+      with type name = Encoding.Cargo.Reduction.ReducedN.t
        and type version = Encoding.PVersion.t
        and type selection = Encoding.Resolver.selection
 end

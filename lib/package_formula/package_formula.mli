@@ -6,7 +6,7 @@ module Make
         (P : sig
           type t
 
-          val v : t -> PF.Reduction.Version.t
+          val v : t -> PF.Reduction.ReducedV.t
 
           val bot : t
           (** the absent version, tagged: [tag] must give it at every name *)
@@ -15,10 +15,10 @@ module Make
           val pp : Format.formatter -> t -> unit
         end)
         (_ : sig
-          val pp_name : Format.formatter -> PF.Reduction.Name.t -> unit
+          val pp_name : Format.formatter -> PF.Reduction.ReducedN.t -> unit
         end) : sig
   module Name : sig
-    type t = PF.Reduction.Name.t
+    type t = PF.Reduction.ReducedN.t
 
     val compare : t -> t -> int
     val pp : Format.formatter -> t -> unit
@@ -30,7 +30,7 @@ module Make
 
   val create :
     root:N.t * V.t ->
-    tag:(PF.Reduction.Name.t -> PF.Reduction.Version.t -> P.t) ->
+    tag:(PF.Reduction.ReducedN.t -> PF.Reduction.ReducedV.t -> P.t) ->
     oracle:(N.t -> PF.VSet.t) ->
     ?volatile:(N.t -> bool) ->
     unit ->
@@ -53,15 +53,15 @@ module Make
   val dependencies :
     t ->
     touch:(PF.Reduction.Reduced.Package.t -> unit) ->
-    PF.Reduction.Name.t ->
+    PF.Reduction.ReducedN.t ->
     P.t ->
-    (PF.Reduction.Name.t * Resolver.Ranges.t) list
+    (PF.Reduction.ReducedN.t * Resolver.Ranges.t) list
 
   val defer_bot :
-    ?last:(PF.Reduction.Name.t -> bool) ->
-    assigned:(PF.Reduction.Name.t -> Resolver.selection) ->
-    (PF.Reduction.Name.t * int) list ->
-    PF.Reduction.Name.t
+    ?last:(PF.Reduction.ReducedN.t -> bool) ->
+    assigned:(PF.Reduction.ReducedN.t -> Resolver.selection) ->
+    (PF.Reduction.ReducedN.t * int) list ->
+    PF.Reduction.ReducedN.t
 
   val core : t -> touch:(PF.Reduction.Reduced.Package.t -> unit) -> unit
 

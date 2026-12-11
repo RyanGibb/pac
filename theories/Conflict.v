@@ -36,7 +36,7 @@ Module Conflict (N V : UsualOrderedType).
     #[local] Hint Extern 1 => cmp_by VFacts.compare_antisym : cmp_conf.
     #[local] Hint Extern 1 => cmp_by VFacts.compare_lt_trans : cmp_conf.
 
-    Module Version.
+    Module ReducedV.
       Inductive version : Type :=
       | Orig (v : V.t)
       | Bot.
@@ -63,22 +63,22 @@ Module Conflict (N V : UsualOrderedType).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_conf. Qed.
-    End Version.
+    End ReducedV.
 
-    Module VersionOT := UOTFromCompare Version.
-    Module Reduced := Core N VersionOT.
+    Module ReducedV_OT := UOTFromCompare ReducedV.
+    Module Reduced := Core N ReducedV_OT.
     Module NSet := Source.NSet.
 
     Definition embedPkg (p : Package.t) : Reduced.Package.t :=
-        (fst p, Version.Orig (snd p)).
+        (fst p, ReducedV.Orig (snd p)).
 
     Module SOpt := SetOps Package Reduced.Package PackageSet Reduced.PackageSet.
     Definition embedSet (S : PackageSet.t) : Reduced.PackageSet.t :=
         SOpt.map embedPkg S.
 
-    Module SOvt := SetOps V VersionOT VSet Reduced.VSet.
+    Module SOvt := SetOps V ReducedV_OT VSet Reduced.VSet.
     Definition embedVS (vs : VSet.t) : Reduced.VSet.t :=
-        SOvt.map Version.Orig vs.
+        SOvt.map ReducedV.Orig vs.
 
     Module SOpn := SetOps Package N PackageSet NSet.
     Module SOdn := SetOps Source.DependencyElt N Source.DependencyRel NSet.
@@ -90,7 +90,7 @@ Module Conflict (N V : UsualOrderedType).
 
     Module SOnt := SetOps N Reduced.Package NSet Reduced.PackageSet.
     Definition absentPkgs (ns : NSet.t) : Reduced.PackageSet.t :=
-      SOnt.map (fun n => (n, Version.Bot)) ns.
+      SOnt.map (fun n => (n, ReducedV.Bot)) ns.
 
     Definition reduceReal (I : Inst) : Reduced.PackageSet.t :=
       Reduced.PackageSet.union (embedSet (inst_real I))
@@ -118,14 +118,14 @@ Module Conflict (N V : UsualOrderedType).
 
     Lemma mem_absentPkgs : forall ns (p : Reduced.Package.t),
         Reduced.PackageSet.In p (absentPkgs ns) <->
-        exists n, NSet.In n ns /\ p = (n, Version.Bot).
+        exists n, NSet.In n ns /\ p = (n, ReducedV.Bot).
     Proof. intros ns p; unfold absentPkgs; apply SOnt.mem_map. Qed.
 
     Lemma mem_reduceReal :
       forall I (q : Reduced.Package.t),
         Reduced.PackageSet.In q (reduceReal I) <->
         (exists p, PackageSet.In p (inst_real I) /\ q = embedPkg p) \/
-        (exists n, NSet.In n (instNames I) /\ q = (n, Version.Bot)).
+        (exists n, NSet.In n (instNames I) /\ q = (n, ReducedV.Bot)).
     Proof.
       intros; unfold reduceReal, embedSet.
       rewrite Reduced.PackageSet.union_spec, SOpt.mem_map, mem_absentPkgs;
@@ -141,7 +141,7 @@ Module Conflict (N V : UsualOrderedType).
 
     Definition complementVS (R : PackageSet.t) (n : N.t) (vs : VSet.t) :
         Reduced.VSet.t :=
-      Reduced.VSet.add Version.Bot
+      Reduced.VSet.add ReducedV.Bot
         (embedVS (VSet.diff (Source.versions R n) vs)).
 
     Module SOctd :=
@@ -155,11 +155,11 @@ Module Conflict (N V : UsualOrderedType).
       Reduced.DependencyRel.union (origEdges (inst_deps I))
         (conflictEdges (inst_real I) (inst_conf I)).
 
-    Lemma mem_complementVS : forall R n vs (v : Version.t),
+    Lemma mem_complementVS : forall R n vs (v : ReducedV.t),
         Reduced.VSet.In v (complementVS R n vs) <->
-        v = Version.Bot \/
+        v = ReducedV.Bot \/
         exists u, PackageSet.In (n, u) R /\ ~ VSet.In u vs /\ v =
-          Version.Orig u.
+          ReducedV.Orig u.
     Proof.
       intros R n vs v; unfold complementVS.
       rewrite SOvt.add_in; unfold embedVS; rewrite SOvt.mem_map.
@@ -219,8 +219,8 @@ Module Conflict (N V : UsualOrderedType).
 
     Definition tryInvPkg (p : Reduced.Package.t) : option Package.t :=
       match p with
-      | (n, Version.Orig v) => Some (n, v)
-      | (_, Version.Bot) => None
+      | (n, ReducedV.Orig v) => Some (n, v)
+      | (_, ReducedV.Bot) => None
       end.
 
     Lemma tryInvPkg_embed : forall p, tryInvPkg (embedPkg p) = Some p.
@@ -285,7 +285,7 @@ Module Conflict (N V : UsualOrderedType).
           exists v; split;
             [exact Hv | apply mem_conflictResolution; exact Hv'S].
         + intros n v v' Hv Hv'; apply mem_conflictResolution in Hv, Hv'.
-          assert (E : Version.Orig v = Version.Orig v')
+          assert (E : ReducedV.Orig v = ReducedV.Orig v')
             by (apply (Huniq n); assumption).
           injection E as E; exact E.
       - intros p Hp n vs Hg [u [Hu HuS]].
@@ -297,7 +297,7 @@ Module Conflict (N V : UsualOrderedType).
           by (apply mem_reduceDeps; right; exists p, n, vs;
               split; [exact Hg | reflexivity]).
         destruct (Hdep _ Hp _ _ Hd) as [w [Hw HwS]].
-        assert (E : w = Version.Orig u) by (apply (Huniq n); assumption).
+        assert (E : w = ReducedV.Orig u) by (apply (Huniq n); assumption).
         subst w; apply mem_complementVS in Hw.
         destruct Hw as [Hw | [u' [_ [Hnv E]]]]; [discriminate Hw |].
         injection E as <-; exact (Hnv Hu).
@@ -313,7 +313,7 @@ Module Conflict (N V : UsualOrderedType).
         Reduced.PackageSet.In q (coreResolution I S) <->
         (exists p, PackageSet.In p S /\ q = embedPkg p) \/
         (exists n, NSet.In n (instNames I) /\
-           (forall u, ~ PackageSet.In (n, u) S) /\ q = (n, Version.Bot)).
+           (forall u, ~ PackageSet.In (n, u) S) /\ q = (n, ReducedV.Bot)).
     Proof.
       intros I S q; unfold coreResolution, embedSet.
       rewrite Reduced.PackageSet.union_spec, SOpt.mem_map, mem_absentPkgs.
@@ -357,20 +357,20 @@ Module Conflict (N V : UsualOrderedType).
         + assert (HpS : PackageSet.In p S)
             by (apply (embed_mem_coreResolution_inv I S p); exact Hq).
           destruct (Hdep p HpS m0 vs HD) as [v [Hv HvS]].
-          exists (Version.Orig v); split.
+          exists (ReducedV.Orig v); split.
           * unfold embedVS; apply SOvt.mem_map; exists v; auto.
           * apply mem_coreResolution; left; exists (m0, v); auto.
         + assert (HpS : PackageSet.In p S)
             by (apply (embed_mem_coreResolution_inv I S p); exact Hq).
           destruct (Source.hasNameb S n) eqn:E.
           * apply Source.hasNameb_true in E; destruct E as [u Hu].
-            exists (Version.Orig u); split.
+            exists (ReducedV.Orig u); split.
             -- apply mem_complementVS; right; exists u.
                split; [apply Hsub; exact Hu | split; [| reflexivity]].
                intro Huv; apply (Havoid p HpS n vs HG); exists u; auto.
             -- apply mem_coreResolution; left; exists (n, u); auto.
           * rewrite <- Bool.not_true_iff_false, Source.hasNameb_true in E.
-            exists Version.Bot;
+            exists ReducedV.Bot;
               split; [apply mem_complementVS; left; reflexivity |].
             apply mem_coreResolution; right; exists n.
             split; [| split; [| reflexivity]].
@@ -450,8 +450,8 @@ Module Conflict (N V : UsualOrderedType).
       Qed.
 
       Lemma versions_reduceReal_bot : forall I (n : N.t),
-          Reduced.VSet.add Version.Bot (Reduced.versions (reduceReal I) n) =
-          Reduced.VSet.add Version.Bot
+          Reduced.VSet.add ReducedV.Bot (Reduced.versions (reduceReal I) n) =
+          Reduced.VSet.add ReducedV.Bot
             (embedVS (Source.versions (inst_real I) n)).
       Proof.
         intros I n; apply Reduced.VSet.ext; intro w.
@@ -477,7 +477,7 @@ Module Conflict (N V : UsualOrderedType).
             Reduced.DependencyRel.In (p, (n, vs)) (reduceDeps I)) \/
           n = m ->
           Reduced.versions (reduceReal I) n =
-          Reduced.VSet.add Version.Bot
+          Reduced.VSet.add ReducedV.Bot
             (Reduced.versions (reduceReal (nameSubInst I n)) n).
       Proof.
         intros I m u n Hr Hreach.
@@ -535,7 +535,7 @@ Module Conflict (N V : UsualOrderedType).
       Qed.
 
       Theorem dependees_lookupAbsent : forall I (n : N.t),
-          Reduced.dependees (reduceDeps I) (n, Version.Bot) =
+          Reduced.dependees (reduceDeps I) (n, ReducedV.Bot) =
           Reduced.DependeeSet.empty.
       Proof.
         intros I n; apply Reduced.dependees_empty_iff; intros [m vs'] H.
@@ -546,19 +546,19 @@ Module Conflict (N V : UsualOrderedType).
     End Locality.
 
     Module Lifting.
-      Module SOvv := SetOps VersionOT V Reduced.VSet VSet.
+      Module SOvv := SetOps ReducedV_OT V Reduced.VSet VSet.
       Definition decodeVS (ws : Reduced.VSet.t) : VSet.t :=
         SOvv.filterMap (fun w => match w with
-                                 | Version.Orig v => Some v
-                                 | Version.Bot => None
+                                 | ReducedV.Orig v => Some v
+                                 | ReducedV.Bot => None
                                  end) ws.
 
       Lemma mem_decodeVS : forall ws (v : V.t),
-          VSet.In v (decodeVS ws) <-> Reduced.VSet.In (Version.Orig v) ws.
+          VSet.In v (decodeVS ws) <-> Reduced.VSet.In (ReducedV.Orig v) ws.
       Proof.
         intros ws v; unfold decodeVS; rewrite SOvv.mem_filterMap; split.
         - intros [[u | ] [Hw E]]; [injection E as ->; exact Hw | discriminate].
-        - intro H; exists (Version.Orig v); split; [exact H | reflexivity].
+        - intro H; exists (ReducedV.Orig v); split; [exact H | reflexivity].
       Qed.
 
       Definition liftReal (R' : Reduced.PackageSet.t) : PackageSet.t :=
@@ -567,8 +567,8 @@ Module Conflict (N V : UsualOrderedType).
       Definition tryInvDep (e : Reduced.DependencyElt.t) :
           option Source.DependencyElt.t :=
         match e with
-        | ((n, Version.Orig v), (m, ws)) =>
-            if Reduced.VSet.mem Version.Bot ws then None
+        | ((n, ReducedV.Orig v), (m, ws)) =>
+            if Reduced.VSet.mem ReducedV.Bot ws then None
             else Some ((n, v), (m, decodeVS ws))
         | _ => None
         end.
@@ -576,8 +576,8 @@ Module Conflict (N V : UsualOrderedType).
       Definition tryInvConf (R : PackageSet.t) (e : Reduced.DependencyElt.t) :
           option ConflictElt.t :=
         match e with
-        | ((n, Version.Orig v), (m, ws)) =>
-            if Reduced.VSet.mem Version.Bot ws
+        | ((n, ReducedV.Orig v), (m, ws)) =>
+            if Reduced.VSet.mem ReducedV.Bot ws
             then Some ((n, v), (m, VSet.diff (Source.versions R m)
                                      (decodeVS ws)))
             else None
@@ -638,7 +638,7 @@ Module Conflict (N V : UsualOrderedType).
       Qed.
 
       Lemma bot_embedVS : forall vs,
-          Reduced.VSet.mem Version.Bot (embedVS vs) = false.
+          Reduced.VSet.mem ReducedV.Bot (embedVS vs) = false.
       Proof.
         intro vs; apply Bool.not_true_iff_false.
         rewrite Reduced.VSet.mem_spec; unfold embedVS; rewrite SOvt.mem_map.
@@ -646,7 +646,7 @@ Module Conflict (N V : UsualOrderedType).
       Qed.
 
       Lemma bot_complementVS : forall R n vs,
-          Reduced.VSet.mem Version.Bot (complementVS R n vs) = true.
+          Reduced.VSet.mem ReducedV.Bot (complementVS R n vs) = true.
       Proof.
         intros R n vs; apply Reduced.VSet.mem_spec, mem_complementVS; left;
           reflexivity.

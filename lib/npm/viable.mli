@@ -3,7 +3,7 @@ module Make
     (L : module type of Lookup.Make (Encoding)) : sig
   open Encoding
 
-  val is_orig : Npm.Version.version -> bool
+  val is_orig : Npm.ReducedV.version -> bool
   val within : (PName.t -> Resolver.selection) -> PName.t -> PVersion.t -> bool
 
   val viable :

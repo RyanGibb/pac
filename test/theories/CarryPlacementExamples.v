@@ -20,23 +20,23 @@ Module PlcExamples.
     forallb (fun p => forallb (fun q =>
         negb (nameEq (fst p) (fst q)) || verEq (snd p) (snd q)) Sl) Sl.
 
-  Fixpoint locEq (l l' : list Name.t) : bool :=
+  Fixpoint locEq (l l' : list ReducedN.t) : bool :=
     match l, l' with
     | [], [] => true
     | a :: t, b :: t' => nameEq a b && locEq t t'
     | _, _ => false
     end.
-  Fixpoint suffixb (l' l : list Name.t) : bool :=
+  Fixpoint suffixb (l' l : list ReducedN.t) : bool :=
     locEq l' l || match l with [] => false | _ :: t => suffixb l' t end.
 
-  Definition meetsb (L : Wide.LayoutRel.t) (l la : list Name.t)
-      (n : Name.t) (vs : Wide.VSet.t) (optional : bool) : bool :=
+  Definition meetsb (L : Wide.LayoutRel.t) (l la : list ReducedN.t)
+      (n : ReducedN.t) (vs : Wide.VSet.t) (optional : bool) : bool :=
     match Wide.walk L l n with
     | Some (l', u) => suffixb l' la && Wide.VSet.mem u vs
     | None => optional
     end.
 
-  Definition holdsb (J : Wide.Inst) (L : Wide.LayoutRel.t) (l : list Name.t)
+  Definition holdsb (J : Wide.Inst) (L : Wide.LayoutRel.t) (l : list ReducedN.t)
       (p : C.Package.t) : bool :=
     forallb (fun '(peer, optional) =>
       forallb (fun '((q, (n, vs))) =>
@@ -46,7 +46,7 @@ Module PlcExamples.
 
   (* A layout of the lift, as a W resolution with its depth. *)
   Definition wOK (J : W.Inst)
-      (Ll : list (list Name.t * C.Package.t)) : bool :=
+      (Ll : list (list ReducedN.t * C.Package.t)) : bool :=
     let L := Wide.LayoutRel.ofList Ll in
     forallb (fun '((l, p)) =>
         Wide.PackageSet.mem p (Wide.inst_real (fst J)) &&
@@ -68,7 +68,7 @@ Module PlcExamples.
   (* A core resolution carried as it stands, with root r: its packages
      not under r's name at the top. *)
   Definition topAt (r : C.Package.t) (Sl : list C.Package.t) :=
-    map (fun q => (@nil Name.t, q))
+    map (fun q => (@nil ReducedN.t, q))
       (filter (fun q => negb (nameEq (fst q) (fst r))) Sl).
   Definition top := topAt root0.
   Definition encW (J : W.Inst) Ll :=
@@ -99,7 +99,7 @@ Module PlcExamples.
      (Location nil 1, Bot), which has an edge no layout meets.  Both sides
      have exactly the resolution with (1,10). *)
   Definition coreB := mkCore [root0; occ [] 1 10]
-    [(root0, (Name.Location [] 1, cvs [Version.Occupant 10]))] root0.
+    [(root0, (ReducedN.Location [] 1, cvs [ReducedV.Occupant 10]))] root0.
   Definition liftB := Lift.lift 1 coreB.
   Example b_recog : Lift.recogb ((0, 0), 1) coreB = false.
   Proof. reflexivity. Qed.
@@ -111,7 +111,7 @@ Module PlcExamples.
   Example b_W_empty : wOK liftB [] = false.
   Proof. reflexivity. Qed.
   Example b_W_marker :
-    wOK liftB ((@nil Name.t, Lift.marker 1) :: top [occ [] 1 10]) = false.
+    wOK liftB ((@nil ReducedN.t, Lift.marker 1) :: top [occ [] 1 10]) = false.
   Proof. reflexivity. Qed.
   Example b_core : coreOK coreB [root0; occ [] 1 10] = true.
   Proof. reflexivity. Qed.
@@ -128,9 +128,9 @@ Module PlcExamples.
      those packages at the top. *)
   Definition coreC := C.MkInst (C.inst_real coreA)
     (C.DependencyRel.add
-       (occ [] 1 10, (Name.Walk [1] 2, cvs [Version.Found [1] 20]))
+       (occ [] 1 10, (ReducedN.Walk [1] 2, cvs [ReducedV.Found [1] 20]))
        (C.DependencyRel.remove
-          (occ [] 1 10, (Name.Walk [1] 2, cvs [Version.Found [] 20]))
+          (occ [] 1 10, (ReducedN.Walk [1] 2, cvs [ReducedV.Found [] 20]))
           (C.inst_deps coreA)))
     (C.inst_root coreA).
   Definition liftC := Lift.lift 2 coreC.
@@ -153,7 +153,7 @@ Module PlcExamples.
      drops it. *)
   Definition coreE := C.MkInst (C.PackageSet.add (occ [7] 7 7)
                                   (C.inst_real coreA))
-    (C.DependencyRel.add (occ [7] 7 7, (Name.Location [] 1, cvs []))
+    (C.DependencyRel.add (occ [7] 7 7, (ReducedN.Location [] 1, cvs []))
        (C.inst_deps coreA))
     (C.inst_root coreA).
   Definition liftE := Lift.lift 2 coreE.
@@ -210,8 +210,8 @@ Module PlcExamples.
      carried like any package, and its edge is a peer edge.  The only
      resolution on either side has all three. *)
   Definition coreH := mkCore [root0; occ [] 1 10; occ [] 2 20]
-    [(occ [] 1 10, (Name.Root 0, cvs [Version.Occupant 0]));
-     (root0, (Name.Location [] 2, cvs [Version.Occupant 20]))]
+    [(occ [] 1 10, (ReducedN.Root 0, cvs [ReducedV.Occupant 0]));
+     (root0, (ReducedN.Location [] 2, cvs [ReducedV.Occupant 20]))]
     (occ [] 1 10).
   Definition liftH := Lift.lift 1 coreH.
   Definition rH := occ [] 1 10.
@@ -237,9 +237,9 @@ Module PlcExamples.
   (* (i) (b) with the root at (Root 0, 5) and nothing of the reduction's
      shape: carried, rooted at (Root 0, 5), which encodeW reads as
      itself. *)
-  Definition r5 : C.Package.t := (Name.Root 0, Version.Occupant 5).
+  Definition r5 : C.Package.t := (ReducedN.Root 0, ReducedV.Occupant 5).
   Definition coreI := mkCore [r5; occ [] 1 10]
-    [(r5, (Name.Location [] 1, cvs [Version.Occupant 10]))] r5.
+    [(r5, (ReducedN.Location [] 1, cvs [ReducedV.Occupant 10]))] r5.
   Definition liftI := Lift.lift 1 coreI.
   Example i_recog : Lift.recogb ((0, 0), 1) coreI = false.
   Proof. reflexivity. Qed.
@@ -259,10 +259,10 @@ Module PlcExamples.
      edge into the root's name that rejects its version, from a package
      no resolution can then hold. *)
   Definition rJ : C.Package.t :=
-    (Name.Walk [] 3, Version.Found [] 4).
+    (ReducedN.Walk [] 3, ReducedV.Found [] 4).
   Definition coreJ := mkCore [rJ; occ [] 1 10; occ [] 2 20]
-    [(rJ, (Name.Location [] 1, cvs [Version.Occupant 10]));
-     (occ [] 2 20, (Name.Walk [] 3, cvs [Version.Bot]))] rJ.
+    [(rJ, (ReducedN.Location [] 1, cvs [ReducedV.Occupant 10]));
+     (occ [] 2 20, (ReducedN.Walk [] 3, cvs [ReducedV.Bot]))] rJ.
   Definition liftJ := Lift.lift 1 coreJ.
   Example j_W : wOK liftJ (topAt rJ [occ [] 1 10]) = true.
   Proof. reflexivity. Qed.
@@ -279,10 +279,10 @@ Module PlcExamples.
   (* (o) (b), with the root also needing another ecosystem's name 7 at
      7.  Not recognised: (Orig 7, 7) is carried at the top like (1,10),
      and both sides have exactly the resolution with the two. *)
-  Definition o7 : C.Package.t := (Name.Orig 7, Version.Occupant 7).
+  Definition o7 : C.Package.t := (ReducedN.Orig 7, ReducedV.Occupant 7).
   Definition coreO := mkCore [root0; occ [] 1 10; o7]
-    [(root0, (Name.Location [] 1, cvs [Version.Occupant 10]));
-     (root0, (Name.Orig 7, cvs [Version.Occupant 7]))] root0.
+    [(root0, (ReducedN.Location [] 1, cvs [ReducedV.Occupant 10]));
+     (root0, (ReducedN.Orig 7, cvs [ReducedV.Occupant 7]))] root0.
   Definition liftO := Lift.lift 1 coreO.
   Example o_recog : Lift.recogb ((0, 0), 1) coreO = false.
   Proof. reflexivity. Qed.

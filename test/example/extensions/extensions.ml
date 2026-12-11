@@ -121,19 +121,19 @@ module Conflict_class = struct
   module R = M.Reduction
   module L = R.Locality
 
-  type name = R.Name.t
-  type version = R.Version.t
+  type name = R.ReducedN.t
+  type version = R.ReducedV.t
 
-  let compare_name = R.NameOT.compare
-  let compare_version = R.VersionOT.compare
+  let compare_name = R.ReducedN_OT.compare
+  let compare_version = R.ReducedV_OT.compare
 
   let pp_name f = function
-    | R.Name.Orig n -> str f n
-    | R.Name.Class k -> Format.fprintf f "<%s>" k
+    | R.ReducedN.Orig n -> str f n
+    | R.ReducedN.Class k -> Format.fprintf f "<%s>" k
 
   let pp_version f = function
-    | R.Version.Orig v -> str f v
-    | R.Version.Name n -> str f n
+    | R.ReducedV.Orig v -> str f v
+    | R.ReducedV.OfName n -> str f n
 
   let vs l = M.VSet.ofList l
 
@@ -157,16 +157,17 @@ module Conflict_class = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig m -> R.Reduced.versions (R.reduceReal (L.nameSubInst i m)) n
-      | R.Name.Class k ->
+      | R.ReducedN.Orig m ->
+          R.Reduced.versions (R.reduceReal (L.nameSubInst i m)) n
+      | R.ReducedN.Class k ->
           R.Reduced.versions (R.reduceReal (L.classSubInst i k)) n)
 
   let dependees = function
-    | (R.Name.Orig n, R.Version.Orig v) as p ->
+    | (R.ReducedN.Orig n, R.ReducedV.Orig v) as p ->
         edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
           (R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (n, v))) p)
-    | R.Name.Class _, _ -> []
-    | R.Name.Orig _, R.Version.Name _ -> unasked ()
+    | R.ReducedN.Class _, _ -> []
+    | R.ReducedN.Orig _, R.ReducedV.OfName _ -> unasked ()
 
   let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
@@ -186,15 +187,15 @@ module Conflict = struct
   module L = R.Locality
 
   type name = string
-  type version = R.Version.t
+  type version = R.ReducedV.t
 
   let compare_name = S.compare
-  let compare_version = R.VersionOT.compare
+  let compare_version = R.ReducedV_OT.compare
   let pp_name = str
 
   let pp_version f = function
-    | R.Version.Orig v -> str f v
-    | R.Version.Bot -> str f "⊥"
+    | R.ReducedV.Orig v -> str f v
+    | R.ReducedV.Bot -> str f "⊥"
 
   let r = M.PackageSet.ofList [ ("A", "1"); ("B", "1"); ("B", "2") ]
   let d = M.Source.DependencyRel.empty
@@ -207,14 +208,14 @@ module Conflict = struct
 
   let versions n =
     R.Reduced.VSet.elements
-      (R.Reduced.VSet.add R.Version.Bot
+      (R.Reduced.VSet.add R.ReducedV.Bot
          (R.embedVS (M.Source.versions (L.PackageSetFibred.tailFibre r n) n)))
 
   let dependees = function
-    | (n, R.Version.Orig v) as p ->
+    | (n, R.ReducedV.Orig v) as p ->
         edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
           (R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (n, v))) p)
-    | _, R.Version.Bot -> []
+    | _, R.ReducedV.Bot -> []
 
   let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
@@ -233,18 +234,18 @@ module Concurrent = struct
   module R = M.Reduction
   module L = R.Locality
 
-  type name = R.Name.t
-  type version = R.Version.t
+  type name = R.ReducedN.t
+  type version = R.ReducedV.t
 
-  let compare_name = R.NameOT.compare
-  let compare_version = R.VersionOT.compare
+  let compare_name = R.ReducedN_OT.compare
+  let compare_version = R.ReducedV_OT.compare
 
   let pp_name f = function
-    | R.Name.Orig n -> str f n
-    | R.Name.Granular (n, w) -> Format.fprintf f "<%s,%s>" n w
-    | R.Name.Intermediate (n, v, m) -> Format.fprintf f "<%s,%s,%s>" n v m
+    | R.ReducedN.Orig n -> str f n
+    | R.ReducedN.Granular (n, w) -> Format.fprintf f "<%s,%s>" n w
+    | R.ReducedN.Intermediate (n, v, m) -> Format.fprintf f "<%s,%s,%s>" n v m
 
-  let pp_version f = function R.Version.Orig v | R.Version.Gran v -> str f v
+  let pp_version f = function R.ReducedV.Orig v | R.ReducedV.Gran v -> str f v
   let g v = List.hd (String.split_on_char '.' v)
   let vs l = M.VSet.ofList l
 
@@ -282,22 +283,22 @@ module Concurrent = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig _ -> R.Reduced.VSet.empty
-      | R.Name.Granular (m, w) ->
+      | R.ReducedN.Orig _ -> R.Reduced.VSet.empty
+      | R.ReducedN.Granular (m, w) ->
           R.Reduced.versions (R.reduceReal (L.granularSubInst i m w)) n
-      | R.Name.Intermediate (m, v, o) ->
+      | R.ReducedN.Intermediate (m, v, o) ->
           R.Reduced.versions (R.reduceReal (L.intermediateSubInst i m v o)) n)
 
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
-      | R.Name.Orig _, _ -> R.Reduced.DependeeSet.empty
-      | R.Name.Granular (n, _), R.Version.Orig v ->
+      | R.ReducedN.Orig _, _ -> R.Reduced.DependeeSet.empty
+      | R.ReducedN.Granular (n, _), R.ReducedV.Orig v ->
           R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (n, v))) p
-      | R.Name.Intermediate (n, v, m), R.Version.Gran _ ->
+      | R.ReducedN.Intermediate (n, v, m), R.ReducedV.Gran _ ->
           R.Reduced.dependees (R.reduceDeps (L.intermediateSubInst i n v m)) p
-      | R.Name.Granular _, R.Version.Gran _
-      | R.Name.Intermediate _, R.Version.Orig _ ->
+      | R.ReducedN.Granular _, R.ReducedV.Gran _
+      | R.ReducedN.Intermediate _, R.ReducedV.Orig _ ->
           R.Reduced.DependeeSet.empty)
 
   let real = R.Reduced.PackageSet.elements (R.reduceReal i)
@@ -318,11 +319,11 @@ module Peer = struct
   module L = R.Locality
   module CR = M.Concurrent.Reduction
 
-  type name = R.Name.t
-  type version = R.Version.t
+  type name = R.ReducedN.t
+  type version = R.ReducedV.t
 
-  let compare_name = CR.NameOT.compare
-  let compare_version = CR.VersionOT.compare
+  let compare_name = CR.ReducedN_OT.compare
+  let compare_version = CR.ReducedV_OT.compare
   let pp_name = Concurrent.pp_name
   let pp_version = Concurrent.pp_version
   let g v = v
@@ -352,10 +353,10 @@ module Peer = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig _ -> R.Reduced.VSet.empty
-      | R.Name.Granular (m, w) ->
+      | R.ReducedN.Orig _ -> R.Reduced.VSet.empty
+      | R.ReducedN.Granular (m, w) ->
           R.Reduced.versions (R.reduceReal (L.granularSubInst i m w)) n
-      | R.Name.Intermediate (m, v, o) ->
+      | R.ReducedN.Intermediate (m, v, o) ->
           R.Reduced.versions
             (R.reduceReal (L.intermediateSubInst i (m, v) o))
             n)
@@ -363,15 +364,16 @@ module Peer = struct
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
-      | R.Name.Orig _, _ -> R.Reduced.DependeeSet.empty
-      | R.Name.Granular (n, _), R.Version.Orig v ->
+      | R.ReducedN.Orig _, _ -> R.Reduced.DependeeSet.empty
+      | R.ReducedN.Granular (n, _), R.ReducedV.Orig v ->
           R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (n, v))) p
-      | R.Name.Intermediate (n, v, o), R.Version.Orig u ->
+      | R.ReducedN.Intermediate (n, v, o), R.ReducedV.Orig u ->
           R.Reduced.dependees
             (R.reduceDeps (L.intermediatePkgSubInst i (n, v) (o, u)))
             p
-      | R.Name.Intermediate _, R.Version.Gran _ -> R.Reduced.DependeeSet.empty
-      | R.Name.Granular _, R.Version.Gran _ -> unasked ())
+      | R.ReducedN.Intermediate _, R.ReducedV.Gran _ ->
+          R.Reduced.DependeeSet.empty
+      | R.ReducedN.Granular _, R.ReducedV.Gran _ -> unasked ())
 
   let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
@@ -390,18 +392,18 @@ module Visibility = struct
   module R = M.Reduction
   module L = R.Locality
 
-  type name = R.Name.t
+  type name = R.ReducedN.t
   type version = string
 
-  let compare_name = R.NameOT.compare
+  let compare_name = R.ReducedN_OT.compare
   let compare_version = S.compare
 
   let pp_name f = function
-    | R.Name.Orig n -> str f n
-    | R.Name.Occurrence (n, (m, u)) -> Format.fprintf f "<%s,(%s,%s)>" n m u
-    | R.Name.Intermediate (n, v, m, (o, u)) ->
+    | R.ReducedN.Orig n -> str f n
+    | R.ReducedN.Occurrence (n, (m, u)) -> Format.fprintf f "<%s,(%s,%s)>" n m u
+    | R.ReducedN.Intermediate (n, v, m, (o, u)) ->
         Format.fprintf f "<%s,%s,%s,(%s,%s)>" n v m o u
-    | R.Name.Agreement (n, v, m) -> Format.fprintf f "<%s,%s,%s>" n v m
+    | R.ReducedN.Agreement (n, v, m) -> Format.fprintf f "<%s,%s,%s>" n v m
 
   let pp_version = str
   let vs l = M.VSet.ofList l
@@ -439,25 +441,26 @@ module Visibility = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig _ -> R.Reduced.VSet.empty
-      | R.Name.Occurrence (m, _) -> R.embedVS (M.Source.versions r m)
-      | R.Name.Intermediate (m, v, o, _) -> R.embedVS (L.depRange d (m, v) o)
-      | R.Name.Agreement (m, v, o) ->
+      | R.ReducedN.Orig _ -> R.Reduced.VSet.empty
+      | R.ReducedN.Occurrence (m, _) -> R.embedVS (M.Source.versions r m)
+      | R.ReducedN.Intermediate (m, v, o, _) ->
+          R.embedVS (L.depRange d (m, v) o)
+      | R.ReducedN.Agreement (m, v, o) ->
           R.Reduced.versions (R.reduceReal (L.agreementSubInst i m v o)) n)
 
   let dependees ((n, v) as p) =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match n with
-      | R.Name.Orig _ -> R.Reduced.DependeeSet.empty
-      | R.Name.Occurrence (m, q) ->
+      | R.ReducedN.Orig _ -> R.Reduced.DependeeSet.empty
+      | R.ReducedN.Occurrence (m, q) ->
           R.Reduced.dependees
             (R.reduceDeps (L.occurrencePkgSubInst i (m, v) q))
             p
-      | R.Name.Intermediate (m, u, _, q) ->
+      | R.ReducedN.Intermediate (m, u, _, q) ->
           R.Reduced.dependees
             (R.reduceDeps (L.intermediatePkgSubInst i (m, u) q))
             p
-      | R.Name.Agreement _ -> R.Reduced.DependeeSet.empty)
+      | R.ReducedN.Agreement _ -> R.Reduced.DependeeSet.empty)
 
   let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
@@ -476,15 +479,15 @@ module Features = struct
   module R = M.Reduction
   module L = R.Locality
 
-  type name = R.Name.t
+  type name = R.ReducedN.t
   type version = string
 
-  let compare_name = R.NameOT.compare
+  let compare_name = R.ReducedN_OT.compare
   let compare_version = S.compare
 
   let pp_name f = function
-    | R.Name.Orig n -> str f n
-    | R.Name.FeaturePackage (n, x) -> Format.fprintf f "<%s,%s>" n x
+    | R.ReducedN.Orig n -> str f n
+    | R.ReducedN.FeaturePackage (n, x) -> Format.fprintf f "<%s,%s>" n x
 
   let pp_version = str
   let dep n v fs = (n, (M.VSet.ofList v, M.FSet.ofList fs))
@@ -525,16 +528,17 @@ module Features = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig m -> R.Reduced.versions (R.reduceReal (L.nameSubInst i m)) n
-      | R.Name.FeaturePackage (m, x) ->
+      | R.ReducedN.Orig m ->
+          R.Reduced.versions (R.reduceReal (L.nameSubInst i m)) n
+      | R.ReducedN.FeaturePackage (m, x) ->
           R.Reduced.versions (R.reduceReal (L.featureNameSubInst i m x)) n)
 
   let dependees ((n, v) as p) =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match n with
-      | R.Name.Orig m ->
+      | R.ReducedN.Orig m ->
           R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (m, v))) p
-      | R.Name.FeaturePackage (m, x) ->
+      | R.ReducedN.FeaturePackage (m, x) ->
           R.Reduced.dependees (R.reduceDeps (L.featurePkgSubInst i (m, v) x)) p)
 
   let real = R.Reduced.PackageSet.elements (R.reduceReal i)
@@ -559,11 +563,11 @@ module Package_formula = struct
   module R = M.Reduction
   module L = R.Locality
 
-  type name = R.Name.t
-  type version = R.Version.t
+  type name = R.ReducedN.t
+  type version = R.ReducedV.t
 
-  let compare_name = R.NameOT.compare
-  let compare_version = R.VersionOT.compare
+  let compare_name = R.ReducedN_OT.compare
+  let compare_version = R.ReducedV_OT.compare
 
   let rec form = function
     | M.FAtom (n, vs) -> Printf.sprintf "(%s,%s)" n (set (M.VSet.elements vs))
@@ -572,13 +576,13 @@ module Package_formula = struct
     | M.FNeg a -> "¬" ^ form a
 
   let pp_name f = function
-    | R.Name.Orig n -> str f n
-    | R.Name.Disjunct fs -> str f (spine form fs)
+    | R.ReducedN.Orig n -> str f n
+    | R.ReducedN.Disjunct fs -> str f (spine form fs)
 
   let pp_version f = function
-    | R.Version.Orig v -> str f v
-    | R.Version.Idx i -> Format.pp_print_int f (Pac_common.Ot.nat_int i)
-    | R.Version.Bot -> str f "⊥"
+    | R.ReducedV.Orig v -> str f v
+    | R.ReducedV.Idx i -> Format.pp_print_int f (Pac_common.Ot.nat_int i)
+    | R.ReducedV.Bot -> str f "⊥"
 
   let dep n vs = M.FAtom (n, M.VSet.ofList vs)
   let r = M.PackageSet.ofList [ ("A", "1"); ("B", "1"); ("B", "2"); ("C", "1") ]
@@ -598,22 +602,23 @@ module Package_formula = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig m ->
-          R.Reduced.VSet.add R.Version.Bot
+      | R.ReducedN.Orig m ->
+          R.Reduced.VSet.add R.ReducedV.Bot
             (R.embedVS (M.Source.versions (L.PackageSetFibred.tailFibre r m) m))
-      | R.Name.Disjunct fs -> R.idxSet (Pac_common.Ot.int_nat (List.length fs)))
+      | R.ReducedN.Disjunct fs ->
+          R.idxSet (Pac_common.Ot.int_nat (List.length fs)))
 
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
-      | R.Name.Orig m, R.Version.Orig v ->
+      | R.ReducedN.Orig m, R.ReducedV.Orig v ->
           R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (m, v))) p
-      | R.Name.Orig _, R.Version.Bot -> R.Reduced.DependeeSet.empty
-      | R.Name.Disjunct fs, i -> (
+      | R.ReducedN.Orig _, R.ReducedV.Bot -> R.Reduced.DependeeSet.empty
+      | R.ReducedN.Disjunct fs, i -> (
           match L.disjAlt fs i with
           | Some g -> R.Reduced.dependees (R.encode (M.Source.versions r) p g) p
           | None -> R.Reduced.DependeeSet.empty)
-      | R.Name.Orig _, R.Version.Idx _ -> unasked ())
+      | R.ReducedN.Orig _, R.ReducedV.Idx _ -> unasked ())
 
   let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
@@ -645,11 +650,11 @@ module Variable_formula = struct
   module R = M.Reduction
   module L = R.Locality
 
-  type name = R.Name.t
-  type version = R.Version.t
+  type name = R.ReducedN.t
+  type version = R.ReducedV.t
 
-  let compare_name = PF.Reduction.NameOT.compare
-  let compare_version = PF.Reduction.VersionOT.compare
+  let compare_name = PF.Reduction.ReducedN_OT.compare
+  let compare_version = PF.Reduction.ReducedV_OT.compare
   let nx = function E.Inl n -> n | E.Inr x -> "<" ^ x ^ ">"
   let vy = function E.Inl s | E.Inr s -> s
 
@@ -662,13 +667,13 @@ module Variable_formula = struct
     | PF.FNeg a -> "¬" ^ form a
 
   let pp_name f = function
-    | R.Name.Orig n -> str f (nx n)
-    | R.Name.Disjunct fs -> str f (spine form fs)
+    | R.ReducedN.Orig n -> str f (nx n)
+    | R.ReducedN.Disjunct fs -> str f (spine form fs)
 
   let pp_version f = function
-    | R.Version.Orig v -> str f (vy v)
-    | R.Version.Idx i -> Format.pp_print_int f (Pac_common.Ot.nat_int i)
-    | R.Version.Bot -> str f "⊥"
+    | R.ReducedV.Orig v -> str f (vy v)
+    | R.ReducedV.Idx i -> Format.pp_print_int f (Pac_common.Ot.nat_int i)
+    | R.ReducedV.Bot -> str f "⊥"
 
   let yx x = M.YSet.ofList (if x = "os" then [ "linux"; "macos" ] else [])
   let r = M.PackageSet.ofList [ ("A", "1"); ("B", "1") ]
@@ -690,22 +695,23 @@ module Variable_formula = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig (E.Inl m) ->
-          R.Reduced.VSet.add R.Version.Bot
+      | R.ReducedN.Orig (E.Inl m) ->
+          R.Reduced.VSet.add R.ReducedV.Bot
             (R.embedVS (M.Source.versions (L.PackageSetFibred.tailFibre r m) m))
-      | R.Name.Orig (E.Inr x) ->
+      | R.ReducedN.Orig (E.Inr x) ->
           R.Reduced.versions (R.reduceReal (L.varSubInst i x)) n
-      | R.Name.Disjunct fs ->
+      | R.ReducedN.Disjunct fs ->
           PF.Reduction.idxSet (Pac_common.Ot.int_nat (List.length fs)))
 
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
-      | R.Name.Orig (E.Inl m), R.Version.Orig (E.Inl v) ->
+      | R.ReducedN.Orig (E.Inl m), R.ReducedV.Orig (E.Inl v) ->
           R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (m, v))) p
-      | R.Name.Orig (E.Inl _), R.Version.Bot | R.Name.Orig (E.Inr _), _ ->
+      | R.ReducedN.Orig (E.Inl _), R.ReducedV.Bot | R.ReducedN.Orig (E.Inr _), _
+        ->
           R.Reduced.DependeeSet.empty
-      | R.Name.Disjunct fs, i -> (
+      | R.ReducedN.Disjunct fs, i -> (
           match PF.Reduction.Locality.disjAlt fs i with
           | Some g ->
               R.Reduced.dependees
@@ -714,7 +720,7 @@ module Variable_formula = struct
                    p g)
                 p
           | None -> R.Reduced.DependeeSet.empty)
-      | R.Name.Orig (E.Inl _), _ -> unasked ())
+      | R.ReducedN.Orig (E.Inl _), _ -> unasked ())
 
   let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
@@ -733,21 +739,21 @@ module Virtual = struct
   module R = M.Reduction
   module L = R.Locality
 
-  type name = R.Name.t
-  type version = R.Version.t
+  type name = R.ReducedN.t
+  type version = R.ReducedV.t
 
-  let compare_name = R.NameOT.compare
-  let compare_version = R.VersionOT.compare
+  let compare_name = R.ReducedN_OT.compare
+  let compare_version = R.ReducedV_OT.compare
 
   let pp_name f = function
-    | R.Name.Orig n -> str f n
-    | R.Name.Selector ((n, v), m) -> Format.fprintf f "<(%s,%s),%s>" n v m
+    | R.ReducedN.Orig n -> str f n
+    | R.ReducedN.Selector ((n, v), m) -> Format.fprintf f "<(%s,%s),%s>" n v m
 
   let pp_version f = function
-    | R.Version.Orig v -> str f v
-    | R.Version.Provider (m, w, M.VTVal v) ->
+    | R.ReducedV.Orig v -> str f v
+    | R.ReducedV.Provider (m, w, M.VTVal v) ->
         Format.fprintf f "<%s,%s,%s>" m w v
-    | R.Version.Provider (m, w, M.VTTop) -> Format.fprintf f "<%s,%s,⊤>" m w
+    | R.ReducedV.Provider (m, w, M.VTTop) -> Format.fprintf f "<%s,%s,⊤>" m w
 
   let vs l = M.VSet.ofList l
 
@@ -775,18 +781,19 @@ module Virtual = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig m -> R.Reduced.versions (R.reduceReal (L.nameSubInst i m)) n
-      | R.Name.Selector (q, m) ->
+      | R.ReducedN.Orig m ->
+          R.Reduced.versions (R.reduceReal (L.nameSubInst i m)) n
+      | R.ReducedN.Selector (q, m) ->
           R.Reduced.versions (R.reduceReal (L.selectorSubInst i q m)) n)
 
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
-      | R.Name.Orig n, R.Version.Orig v ->
+      | R.ReducedN.Orig n, R.ReducedV.Orig v ->
           R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (n, v))) p
-      | R.Name.Selector (q, m), _ ->
+      | R.ReducedN.Selector (q, m), _ ->
           R.Reduced.dependees (R.reduceDeps (L.selectorPkgSubInst i q m)) p
-      | R.Name.Orig _, R.Version.Provider _ -> unasked ())
+      | R.ReducedN.Orig _, R.ReducedV.Provider _ -> unasked ())
 
   let real = R.Reduced.PackageSet.elements (R.reduceReal i)
 
@@ -810,21 +817,21 @@ module Concurrent_features = struct
   module R = M.Reduction
   module L = R.Locality
 
-  type name = R.Name.t
+  type name = R.ReducedN.t
   type version = string
 
-  let compare_name = R.NameOT.compare
+  let compare_name = R.ReducedN_OT.compare
   let compare_version = S.compare
 
   let pp_name f = function
-    | R.Name.Orig n -> str f n
-    | R.Name.GranularOrig (n, w) -> Format.fprintf f "<%s,%s>" n w
-    | R.Name.GranularFeaturePackage (n, x, w) ->
+    | R.ReducedN.Orig n -> str f n
+    | R.ReducedN.GranularOrig (n, w) -> Format.fprintf f "<%s,%s>" n w
+    | R.ReducedN.GranularFeaturePackage (n, x, w) ->
         Format.fprintf f "<<%s,%s>,%s>" n x w
-    | R.Name.Intermediate (n, v, m) -> Format.fprintf f "<%s,%s,%s>" n v m
-    | R.Name.IntermediateF (n, v, m, x) ->
+    | R.ReducedN.Intermediate (n, v, m) -> Format.fprintf f "<%s,%s,%s>" n v m
+    | R.ReducedN.IntermediateF (n, v, m, x) ->
         Format.fprintf f "<%s,%s,%s,%s>" n v m x
-    | R.Name.IntermediateA (n, v, x, m, y) ->
+    | R.ReducedN.IntermediateA (n, v, x, m, y) ->
         Format.fprintf f "<%s,%s,%s,%s,%s>" n v x m y
 
   let pp_version = str
@@ -886,18 +893,18 @@ module Concurrent_features = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig _ -> R.Reduced.VSet.empty
-      | R.Name.GranularOrig (m, w) ->
+      | R.ReducedN.Orig _ -> R.Reduced.VSet.empty
+      | R.ReducedN.GranularOrig (m, w) ->
           R.Reduced.versions (R.reduceReal (L.nameSubInst i m w)) n
-      | R.Name.GranularFeaturePackage (m, x, w) ->
+      | R.ReducedN.GranularFeaturePackage (m, x, w) ->
           R.Reduced.versions (R.reduceReal (L.featureNameSubInst i m x w)) n
-      | R.Name.Intermediate (m, u, o) ->
+      | R.ReducedN.Intermediate (m, u, o) ->
           R.Reduced.versions (R.reduceReal (L.intermediateSubInst i (m, u) o)) n
-      | R.Name.IntermediateF (m, u, o, _) ->
+      | R.ReducedN.IntermediateF (m, u, o, _) ->
           R.Reduced.versions
             (R.reduceReal (L.intermediateFSubInst i (m, u) o))
             n
-      | R.Name.IntermediateA (m, u, x, o, _) ->
+      | R.ReducedN.IntermediateA (m, u, x, o, _) ->
           R.Reduced.versions
             (R.reduceReal (L.intermediateASubInst i (m, u) x o))
             n)
@@ -905,20 +912,20 @@ module Concurrent_features = struct
   let dependees ((n, v) as p) =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match n with
-      | R.Name.Orig _ -> R.Reduced.DependeeSet.empty
-      | R.Name.GranularOrig (m, _) ->
+      | R.ReducedN.Orig _ -> R.Reduced.DependeeSet.empty
+      | R.ReducedN.GranularOrig (m, _) ->
           R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (m, v))) p
-      | R.Name.GranularFeaturePackage (m, x, _) ->
+      | R.ReducedN.GranularFeaturePackage (m, x, _) ->
           R.Reduced.dependees (R.reduceDeps (L.featurePkgSubInst i (m, v) x)) p
-      | R.Name.Intermediate (m, u, o) ->
+      | R.ReducedN.Intermediate (m, u, o) ->
           R.Reduced.dependees
             (R.reduceDeps (L.intermediateSubInst i (m, u) o))
             p
-      | R.Name.IntermediateF (m, u, o, _) ->
+      | R.ReducedN.IntermediateF (m, u, o, _) ->
           R.Reduced.dependees
             (R.reduceDeps (L.intermediateFSubInst i (m, u) o))
             p
-      | R.Name.IntermediateA (m, u, x, o, _) ->
+      | R.ReducedN.IntermediateA (m, u, x, o, _) ->
           R.Reduced.dependees
             (R.reduceDeps (L.intermediateASubInst i (m, u) x o))
             p)
@@ -944,25 +951,25 @@ module Placement = struct
   module R = M.Reduction
   module L = R.Locality
 
-  type name = R.Name.t
-  type version = R.Version.t
+  type name = R.ReducedN.t
+  type version = R.ReducedV.t
 
-  let compare_name = R.NameOT.compare
-  let compare_version = R.VersionOT.compare
+  let compare_name = R.ReducedN_OT.compare
+  let compare_version = R.ReducedV_OT.compare
 
   (* a path is stored deepest name first *)
   let path = function [] -> "ε" | l -> String.concat "/" (List.rev l)
 
   let pp_name f = function
-    | R.Name.Orig n -> str f n
-    | R.Name.Root _ -> str f "<ε>"
-    | R.Name.Location (l, a) -> Format.fprintf f "<%s,%s>" (path l) a
-    | R.Name.Walk (l, a) -> Format.fprintf f "<%s⇑%s>" (path l) a
+    | R.ReducedN.Orig n -> str f n
+    | R.ReducedN.Root _ -> str f "<ε>"
+    | R.ReducedN.Location (l, a) -> Format.fprintf f "<%s,%s>" (path l) a
+    | R.ReducedN.Walk (l, a) -> Format.fprintf f "<%s⇑%s>" (path l) a
 
   let pp_version f = function
-    | R.Version.Occupant v -> str f v
-    | R.Version.Found (l, v) -> Format.fprintf f "(%s,%s)" (path l) v
-    | R.Version.Bot -> str f "⊥"
+    | R.ReducedV.Occupant v -> str f v
+    | R.ReducedV.Found (l, v) -> Format.fprintf f "(%s,%s)" (path l) v
+    | R.ReducedV.Bot -> str f "⊥"
 
   let vs l = M.VSet.ofList l
   let d = Pac_common.Ot.int_nat 2
@@ -992,21 +999,22 @@ module Placement = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig _ -> R.Reduced.VSet.empty
-      | R.Name.Root _ ->
-          R.Reduced.VSet.singleton (R.Version.Occupant (snd i.M.inst_root))
-      | R.Name.Location (_, a) | R.Name.Walk (_, a) ->
+      | R.ReducedN.Orig _ -> R.Reduced.VSet.empty
+      | R.ReducedN.Root _ ->
+          R.Reduced.VSet.singleton (R.ReducedV.Occupant (snd i.M.inst_root))
+      | R.ReducedN.Location (_, a) | R.ReducedN.Walk (_, a) ->
           R.versions (L.nameSubInst i a) d n)
 
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
-      | R.Name.Orig _, _ -> R.Reduced.DependeeSet.empty
-      | R.Name.Root _, _ -> R.dependees (L.occupantSubInst i i.M.inst_root) p
-      | R.Name.Location (_, a), R.Version.Occupant v ->
+      | R.ReducedN.Orig _, _ -> R.Reduced.DependeeSet.empty
+      | R.ReducedN.Root _, _ ->
+          R.dependees (L.occupantSubInst i i.M.inst_root) p
+      | R.ReducedN.Location (_, a), R.ReducedV.Occupant v ->
           R.dependees (L.occupantSubInst i (a, v)) p
-      | R.Name.Location _, _ -> R.Reduced.DependeeSet.empty
-      | R.Name.Walk (l, a), w -> R.walkDeps l a w)
+      | R.ReducedN.Location _, _ -> R.Reduced.DependeeSet.empty
+      | R.ReducedN.Walk (l, a), w -> R.walkDeps l a w)
 
   let real = R.Reduced.PackageSet.elements (R.reduceReal i d)
 
@@ -1034,27 +1042,27 @@ module Npm_placement = struct
   module R = M.Placement.Reduction
   module L = M.Reduction.Locality
 
-  type name = R.Name.t
-  type version = R.Version.t
+  type name = R.ReducedN.t
+  type version = R.ReducedV.t
 
-  let compare_name = R.NameOT.compare
-  let compare_version = R.VersionOT.compare
+  let compare_name = R.ReducedN_OT.compare
+  let compare_version = R.ReducedV_OT.compare
   let path = function [] -> "ε" | l -> String.concat "/" (List.rev l)
 
   let pp_name f = function
-    | R.Name.Orig n -> str f n
-    | R.Name.Root _ -> str f "<ε>"
-    | R.Name.Location (l, a) -> Format.fprintf f "<%s,%s>" (path l) a
-    | R.Name.Walk (l, a) -> Format.fprintf f "<%s⇑%s>" (path l) a
+    | R.ReducedN.Orig n -> str f n
+    | R.ReducedN.Root _ -> str f "<ε>"
+    | R.ReducedN.Location (l, a) -> Format.fprintf f "<%s,%s>" (path l) a
+    | R.ReducedN.Walk (l, a) -> Format.fprintf f "<%s⇑%s>" (path l) a
 
   let occ = function
     | M.Occupant.Proj -> "R"
     | M.Occupant.Reg (m, v) -> m ^ "@" ^ v
 
   let pp_version f = function
-    | R.Version.Occupant x -> str f (occ x)
-    | R.Version.Found (l, x) -> Format.fprintf f "(%s,%s)" (path l) (occ x)
-    | R.Version.Bot -> str f "⊥"
+    | R.ReducedV.Occupant x -> str f (occ x)
+    | R.ReducedV.Found (l, x) -> Format.fprintf f "(%s,%s)" (path l) (occ x)
+    | R.ReducedV.Bot -> str f "⊥"
 
   let d = Pac_common.Ot.int_nat 1
   let eq v = [ [ M.COp (E.OpEq, v) ] ]
@@ -1133,22 +1141,22 @@ module Npm_placement = struct
   let versions n =
     R.Reduced.VSet.elements
       (match n with
-      | R.Name.Orig _ -> R.Reduced.VSet.empty
-      | R.Name.Root _ ->
-          R.Reduced.VSet.singleton (R.Version.Occupant M.Occupant.Proj)
-      | R.Name.Location (_, a) | R.Name.Walk (_, a) ->
+      | R.ReducedN.Orig _ -> R.Reduced.VSet.empty
+      | R.ReducedN.Root _ ->
+          R.Reduced.VSet.singleton (R.ReducedV.Occupant M.Occupant.Proj)
+      | R.ReducedN.Location (_, a) | R.ReducedN.Walk (_, a) ->
           R.versions (L.nameInst (key_inst a)) d n)
 
   let dependees p =
     edges R.Reduced.VSet.elements Fun.id
       (match p with
-      | R.Name.Root _, R.Version.Occupant x -> atoms [] x
-      | R.Name.Location (l, a), R.Version.Occupant x -> atoms (a :: l) x
-      | R.Name.Location _, _ -> []
-      | R.Name.Walk (l, a), w ->
+      | R.ReducedN.Root _, R.ReducedV.Occupant x -> atoms [] x
+      | R.ReducedN.Location (l, a), R.ReducedV.Occupant x -> atoms (a :: l) x
+      | R.ReducedN.Location _, _ -> []
+      | R.ReducedN.Walk (l, a), w ->
           R.Reduced.DependeeSet.elements (R.walkDeps l a w)
-      | R.Name.Orig _, _ -> []
-      | R.Name.Root _, _ -> unasked ())
+      | R.ReducedN.Orig _, _ -> []
+      | R.ReducedN.Root _, _ -> unasked ())
 
   let real = R.Reduced.PackageSet.elements (M.Reduction.reduceReal i d)
 

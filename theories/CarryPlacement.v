@@ -16,7 +16,7 @@ Module CarryPlacement (N V : UsualOrderedType).
   Module C := P.Reduction.Reduced.
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus P.AsReduction.
-    Module Wide := Placement NameOT VersionOT.
+    Module Wide := Placement ReducedN_OT ReducedV_OT.
     Module W := Wide.AsReduction.
     Module NEqb := UOTEqb N.
     Module PEqb := UOTEqb P.Package.
@@ -35,17 +35,17 @@ Module CarryPlacement (N V : UsualOrderedType).
     Proof. reflexivity. Qed.
 
     (* An instance of Placement, read in the wider names. *)
-    Definition embedName (a : N.t) : Name.t := Name.Location [] a.
+    Definition embedName (a : N.t) : ReducedN.t := ReducedN.Location [] a.
     Definition embedLoc (l : P.Location.t) : Wide.Location.t :=
       List.map embedName l.
     Definition embedPkgW (p : P.Package.t) : Wide.Package.t :=
-      (embedName (fst p), Version.Occupant (snd p)).
+      (embedName (fst p), ReducedV.Occupant (snd p)).
     Definition rootW (p : P.Package.t) : Wide.Package.t :=
-      (Name.Root (fst p), Version.Occupant (snd p)).
+      (ReducedN.Root (fst p), ReducedV.Occupant (snd p)).
 
-    Module SOv := SetOps V VersionOT P.VSet Wide.VSet.
+    Module SOv := SetOps V ReducedV_OT P.VSet Wide.VSet.
     Definition embedVS (vs : P.VSet.t) : Wide.VSet.t :=
-      SOv.map Version.Occupant vs.
+      SOv.map ReducedV.Occupant vs.
 
     Module SOp := SetOps P.Package Wide.Package P.PackageSet Wide.PackageSet.
     Module SOd := SetOps P.Source.DependencyElt Wide.Source.DependencyElt
@@ -79,21 +79,22 @@ Module CarryPlacement (N V : UsualOrderedType).
     (* The names J recognises: a name a is recognised when J mentions
        (Location nil a) and has no top-level package at a that is not an
        occupant; such a package marks a as carried. *)
-    Definition locName (n : Name.t) : option N.t :=
-      match n with Name.Location [] a => Some a | _ => None end.
+    Definition locName (n : ReducedN.t) : option N.t :=
+      match n with ReducedN.Location [] a => Some a | _ => None end.
 
-    Definition isRoot (n : Name.t) : bool :=
-      match n with Name.Root _ => true | _ => false end.
+    Definition isRoot (n : ReducedN.t) : bool :=
+      match n with ReducedN.Root _ => true | _ => false end.
 
-    Definition nameOf (n : Name.t) : N.t :=
+    Definition nameOf (n : ReducedN.t) : N.t :=
       match n with
-      | Name.Orig a | Name.Root a | Name.Location _ a | Name.Walk _ a => a
+      | ReducedN.Orig a | ReducedN.Root a | ReducedN.Location _ a
+        | ReducedN.Walk _ a => a
       end.
 
     Definition markb (a : N.t) (q : Wide.Package.t) : bool :=
       match q with
-      | (Name.Location [] _, Version.Occupant _) => false
-      | (Name.Location [] b, _) => NEqb.eqb a b
+      | (ReducedN.Location [] _, ReducedV.Occupant _) => false
+      | (ReducedN.Location [] b, _) => NEqb.eqb a b
       | _ => false
       end.
 
@@ -113,23 +114,24 @@ Module CarryPlacement (N V : UsualOrderedType).
        InRange give them.  A Root name is among them when it is J's root's
        name; otherwise J's root is carried, and Root is a name like any
        other. *)
-    Definition gridb (J : Wide.Inst) (d : nat) (n : Name.t) : bool :=
+    Definition gridb (J : Wide.Inst) (d : nat) (n : ReducedN.t) : bool :=
       match n with
-      | Name.Orig _ => false
-      | Name.Root a =>
+      | ReducedN.Orig _ => false
+      | ReducedN.Root a =>
           match fst (Wide.inst_root J) with
-          | Name.Root b => NEqb.eqb a b
+          | ReducedN.Root b => NEqb.eqb a b
           | _ => false
           end
-      | Name.Location l a | Name.Walk l a =>
+      | ReducedN.Location l a | ReducedN.Walk l a =>
           Nat.leb (length l) d &&
           forallb (fun b => NSet.mem b (namesW J)) (a :: l)
       end.
 
-    Definition gridNames (J : Wide.Inst) (d : nat) : list Name.t :=
+    Definition gridNames (J : Wide.Inst) (d : nat) : list ReducedN.t :=
       let ns := NSet.elements (namesW J) in
       List.flat_map (fun l =>
-          List.flat_map (fun a => Name.Location l a :: Name.Walk l a :: nil) ns)
+          List.flat_map
+            (fun a => ReducedN.Location l a :: ReducedN.Walk l a :: nil) ns)
         (within ns d).
 
     Fixpoint unembedLoc (wl : Wide.Location.t) : option P.Location.t :=
@@ -146,25 +148,25 @@ Module CarryPlacement (N V : UsualOrderedType).
     Definition unembedLayout (L : Wide.LayoutRel.t) : P.LayoutRel.t :=
       SOu.filterMap (fun '(wl, (n, w)) =>
           match unembedLoc wl, locName n, w with
-          | Some l, Some a, Version.Occupant v => Some (l, (a, v))
+          | Some l, Some a, ReducedV.Occupant v => Some (l, (a, v))
           | _, _, _ => None
           end) L.
 
     (* The reduction's value on the grid's location names. *)
-    Definition valueW (J : Wide.Inst) (L0 : P.LayoutRel.t) (n : Name.t) :
-        Version.t :=
+    Definition valueW (J : Wide.Inst) (L0 : P.LayoutRel.t) (n : ReducedN.t) :
+        ReducedV.t :=
       match n with
-      | Name.Orig _ => Version.Bot
-      | Name.Root _ => snd (Wide.inst_root J)
-      | Name.Location l a =>
+      | ReducedN.Orig _ => ReducedV.Bot
+      | ReducedN.Root _ => snd (Wide.inst_root J)
+      | ReducedN.Location l a =>
           match P.VSet.choose (P.occupants L0 l a) with
-          | Some v => Version.Occupant v
-          | None => Version.Bot
+          | Some v => ReducedV.Occupant v
+          | None => ReducedV.Bot
           end
-      | Name.Walk l a =>
+      | ReducedN.Walk l a =>
           match P.walk L0 l a with
-          | Some (l', u) => Version.Found l' u
-          | None => Version.Bot
+          | Some (l', u) => ReducedV.Found l' u
+          | None => ReducedV.Bot
           end
       end.
 
@@ -191,8 +193,9 @@ Module CarryPlacement (N V : UsualOrderedType).
         P.LayoutRel.t :=
       SOg.filterMap (fun q =>
           match q with
-          | (Name.Location l a, Version.Occupant v) =>
-              if gridb J d (Name.Location l a) then Some (l, (a, v)) else None
+          | (ReducedN.Location l a, ReducedV.Occupant v) =>
+              if gridb J d (ReducedN.Location l a) then Some (l, (a, v))
+                else None
           | _ => None
           end) S'.
 
@@ -554,7 +557,7 @@ Module CarryPlacement (N V : UsualOrderedType).
     Qed.
 
     Lemma mem_embedVS : forall vs u,
-        Wide.VSet.In (Version.Occupant u) (embedVS vs) <-> P.VSet.In u vs.
+        Wide.VSet.In (ReducedV.Occupant u) (embedVS vs) <-> P.VSet.In u vs.
     Proof.
       intros vs u; unfold embedVS; rewrite SOv.mem_map; split.
       - intros [u' [Hu E]]; injection E as ->; exact Hu.
@@ -568,7 +571,7 @@ Module CarryPlacement (N V : UsualOrderedType).
     Lemma occupants_embed : forall X l a w,
         Wide.VSet.In w
           (Wide.occupants (embedLayout X) (embedLoc l) (embedName a)) <->
-        exists v, w = Version.Occupant v /\ P.LayoutRel.In (l, (a, v)) X.
+        exists v, w = ReducedV.Occupant v /\ P.LayoutRel.In (l, (a, v)) X.
     Proof.
       intros X l a w; rewrite Wide.mem_occupants, mem_embedLayout; split.
       - intros [l' [[a' v'] [E H]]]; unfold embedPkgW in E.
@@ -582,7 +585,7 @@ Module CarryPlacement (N V : UsualOrderedType).
     Lemma walk_embed : forall X l a, Unique X ->
         Wide.walk (embedLayout X) (embedLoc l) (embedName a) =
         match P.walk X l a with
-        | Some (l', u) => Some (embedLoc l', Version.Occupant u)
+        | Some (l', u) => Some (embedLoc l', ReducedV.Occupant u)
         | None => None
         end.
     Proof.
@@ -591,7 +594,7 @@ Module CarryPlacement (N V : UsualOrderedType).
                  Wide.VSet.choose (Wide.occupants (embedLayout X)
                                   (List.map embedName l0) (embedName a)) =
                  match P.VSet.choose (P.occupants X l0 a) with
-                 | Some v => Some (Version.Occupant v)
+                 | Some v => Some (ReducedV.Occupant v)
                  | None => None
                  end).
       { intro l0; destruct (P.VSet.choose (P.occupants X l0 a)) as [v |] eqn:Hp.
@@ -602,7 +605,7 @@ Module CarryPlacement (N V : UsualOrderedType).
             destruct Hw as [v' [-> Hv']]; rewrite (Hu _ _ _ _ Hv' Hp).
             reflexivity.
           + apply Wide.VSet.choose_spec2 in Hw; exfalso.
-            apply (Hw (Version.Occupant v)), (occupants_embed X l0 a).
+            apply (Hw (ReducedV.Occupant v)), (occupants_embed X l0 a).
             exists v; split; [reflexivity | exact Hp].
         - apply P.VSet.choose_spec2 in Hp.
           destruct (Wide.VSet.choose _) as [w |] eqn:Hw; [| reflexivity].
@@ -655,7 +658,8 @@ Module CarryPlacement (N V : UsualOrderedType).
         split; [reflexivity | split];
           [apply suffix_embed; exact Hs | apply mem_embedVS; exact Hv].
       - intros [[l' [u [E [Hs Hv]]]] | [_ E]]; [| discriminate E].
-        injection E as <- <-; left; exists (embedLoc l0), (Version.Occupant u0).
+        injection E as <- <-; left; exists (embedLoc l0),
+          (ReducedV.Occupant u0).
         split; [reflexivity | split];
           [apply suffix_embed; exact Hs | apply mem_embedVS; exact Hv].
       - intros [[l' [u [E _]]] | [Ho _]]; [discriminate E |].
@@ -723,11 +727,12 @@ Module CarryPlacement (N V : UsualOrderedType).
           rewrite (Hu _ _ _ _ Hin Hin'); reflexivity.
         + intros b' wl q H; apply mem_embedLayout in H.
           destruct H as [[| b l] [p [E Hin]]];
-            [change (embedLoc []) with (@nil Name.t) in E; discriminate E |].
+            [change (embedLoc []) with (@nil ReducedN.t) in E;
+             discriminate E |].
           change (embedLoc (b :: l)) with (embedName b :: embedLoc l) in E.
           injection E as -> -> ->.
           destruct (Htree _ _ _ Hin) as [u Hu'].
-          exists (Version.Occupant u); apply mem_embedLayout.
+          exists (ReducedV.Occupant u); apply mem_embedLayout.
           exists l, (b, u); auto.
         + change (Wide.Holds (embedInstW I) (embedLayout X) (embedLoc [])
                     (rootW (P.inst_root I))).
@@ -865,7 +870,7 @@ Module CarryPlacement (N V : UsualOrderedType).
 
     Lemma gridb_top : forall I d a v,
         P.PackageSet.In (a, v) (P.inst_real I) ->
-        gridb (embedInstW I) d (Name.Location [] a) = true.
+        gridb (embedInstW I) d (ReducedN.Location [] a) = true.
     Proof.
       intros I d a v H; apply gridb_embed; cbn [InRange]; split;
         [cbn [length]; lia |].
@@ -874,7 +879,7 @@ Module CarryPlacement (N V : UsualOrderedType).
 
     Lemma gridNames_embed : forall I d,
         rangeNames I d =
-        Name.Root (fst (P.inst_root I)) :: gridNames (embedInstW I) d.
+        ReducedN.Root (fst (P.inst_root I)) :: gridNames (embedInstW I) d.
     Proof.
       intros I d; unfold gridNames, rangeNames; rewrite namesW_embed.
       reflexivity.
@@ -939,16 +944,17 @@ Module CarryPlacement (N V : UsualOrderedType).
 
     Lemma mem_gridOccupants : forall J d S' l a v,
         P.LayoutRel.In (l, (a, v)) (gridOccupants J d S') <->
-        C.PackageSet.In (Name.Location l a, Version.Occupant v) S' /\
-        gridb J d (Name.Location l a) = true.
+        C.PackageSet.In (ReducedN.Location l a, ReducedV.Occupant v) S' /\
+        gridb J d (ReducedN.Location l a) = true.
     Proof.
       intros J d S' l a v; unfold gridOccupants; rewrite SOg.mem_filterMap.
       split.
       - intros [[[| | l' a' | l' a'] [v' | l'' u |]] [Hq E]];
           cbn beta iota in E; try discriminate E.
-        destruct (gridb J d (Name.Location l' a')) eqn:Hg; [| discriminate E].
+        destruct (gridb J d (ReducedN.Location l' a')) eqn:Hg;
+          [| discriminate E].
         injection E as -> -> ->; split; [exact Hq | exact Hg].
-      - intros [Hq Hg]; exists (Name.Location l a, Version.Occupant v).
+      - intros [Hq Hg]; exists (ReducedN.Location l a, ReducedV.Occupant v).
         split; [exact Hq |]; cbn beta iota; rewrite Hg; reflexivity.
     Qed.
 
@@ -983,13 +989,13 @@ Module CarryPlacement (N V : UsualOrderedType).
         clear l p H; intros o0 H.
         induction H as [n l' u He Hw | l a v n l' u Hr IH He Hw].
         + apply (Wide.ReachesRoot (embedInstW I) (embedLayout X) (embedName n)
-                   (embedLoc l') (Version.Occupant u)).
+                   (embedLoc l') (ReducedV.Occupant u)).
           * apply edge_embed_root; exists n; split; [reflexivity | exact He].
           * pose proof (walk_embed X [] n Hu) as H0; rewrite Hw in H0.
             exact H0.
         + apply (Wide.ReachesStep (embedInstW I) (embedLayout X) (embedLoc l)
-                   (embedName a) (Version.Occupant v) (embedName n)
-                   (embedLoc l') (Version.Occupant u) IH).
+                   (embedName a) (ReducedV.Occupant v) (embedName n)
+                   (embedLoc l') (ReducedV.Occupant u) IH).
           * change (Wide.Edge (embedInstW I) (embedPkgW (a, v)) (embedName n)).
             apply edge_embed; exists n; split; [reflexivity | exact He].
           * pose proof (walk_embed X (a :: l) n Hu) as H0; rewrite Hw in H0.
@@ -1024,7 +1030,8 @@ Module CarryPlacement (N V : UsualOrderedType).
       destruct HS as [Hsub _ _ Hvu].
       change (C.PackageSet.Subset S' (reduceReal I d)) in Hsub.
       assert (Hocc : forall l a v,
-                 C.PackageSet.In (Name.Location l a, Version.Occupant v) S' ->
+                 C.PackageSet.In (ReducedN.Location l a, ReducedV.Occupant v)
+                   S' ->
                  P.PackageSet.In (a, v) (P.inst_real I) /\ length l < d).
       { intros l a v H; apply Hsub, mem_reduceReal, proj2 in H.
         apply mem_versions_location in H.
@@ -1131,13 +1138,13 @@ Module CarryPlacement (N V : UsualOrderedType).
        of lift_0 uses, that reduction (Recog); it then returns the
        embedding of lift_0.  Otherwise it carries everything at the
        top. *)
-    Definition SameOn (R' : C.PackageSet.t) (n : Name.t) (ws ws' : C.VSet.t)
+    Definition SameOn (R' : C.PackageSet.t) (n : ReducedN.t) (ws ws' : C.VSet.t)
         : Prop :=
       forall w, C.PackageSet.In (n, w) R' ->
         C.VSet.In w ws <-> C.VSet.In w ws'.
 
     Definition rho (x : P.AsLift.LiftInput) : C.Package.t :=
-      (Name.Root (fst (fst x)), Version.Occupant (snd (fst x))).
+      (ReducedN.Root (fst (fst x)), ReducedV.Occupant (snd (fst x))).
 
     Definition Recog (x : P.AsLift.LiftInput) (I' : C.Inst) : Prop :=
       let K := Lifting.lift (fst x) I' in
@@ -1156,14 +1163,15 @@ Module CarryPlacement (N V : UsualOrderedType).
            SameOn (C.inst_real R) n ws ws').
 
     (* By compare: the eq_dec of a pair of these does not reduce. *)
-    Definition nameEqb (n m : Name.t) : bool :=
-      match Name.compare n m with Eq => true | _ => false end.
-    Definition versionEqb (v w : Version.t) : bool :=
-      match Version.compare v w with Eq => true | _ => false end.
+    Definition nameEqb (n m : ReducedN.t) : bool :=
+      match ReducedN.compare n m with Eq => true | _ => false end.
+    Definition versionEqb (v w : ReducedV.t) : bool :=
+      match ReducedV.compare v w with Eq => true | _ => false end.
     Definition pkgEqb (p q : C.Package.t) : bool :=
       nameEqb (fst p) (fst q) && versionEqb (snd p) (snd q).
 
-    Definition sameOnb (R' : C.PackageSet.t) (n : Name.t) (ws ws' : C.VSet.t)
+    Definition sameOnb (R' : C.PackageSet.t) (n : ReducedN.t)
+      (ws ws' : C.VSet.t)
         : bool :=
       forallb (fun q => negb (nameEqb (fst q) n) ||
           Bool.eqb (C.VSet.mem (snd q) ws) (C.VSet.mem (snd q) ws'))
@@ -1199,13 +1207,13 @@ Module CarryPlacement (N V : UsualOrderedType).
        package under r's name: an edge into that name is met by r alone, so
        it is dropped when it accepts r's version and is otherwise one no
        layout meets, an edge to a Root name with no version. *)
-    Module SOvw := SetOps VersionOT VersionOT C.VSet Wide.VSet.
+    Module SOvw := SetOps ReducedV_OT ReducedV_OT C.VSet Wide.VSet.
     Definition vsW (ws : C.VSet.t) : Wide.VSet.t := SOvw.map (fun w => w) ws.
 
     Definition unsatW (q : Wide.Package.t) : Wide.Source.DependencyElt.t :=
-      (q, (Name.Root (nameOf (fst q)), Wide.VSet.empty)).
+      (q, (ReducedN.Root (nameOf (fst q)), Wide.VSet.empty)).
 
-    Definition atRoot (r : C.Package.t) (n : Name.t) : bool :=
+    Definition atRoot (r : C.Package.t) (n : ReducedN.t) : bool :=
       nameEqb n (fst r).
 
     Definition carryEdge (r : C.Package.t) (e : C.DependencyElt.t) :
@@ -1242,7 +1250,7 @@ Module CarryPlacement (N V : UsualOrderedType).
       Wide.Source.DependencyRel.
 
     Definition marker (a : N.t) : Wide.Package.t :=
-      (Name.Location [] a, Version.Bot).
+      (ReducedN.Location [] a, ReducedV.Bot).
 
     Definition markNames (I' : C.Inst) : NSet.t :=
       NSet.union (SOcn.filterMap (fun q => locName (fst q)) (C.inst_real I'))
@@ -1275,7 +1283,7 @@ Module CarryPlacement (N V : UsualOrderedType).
        rho. *)
     Definition unrho (q : C.Package.t) : option P.Package.t :=
       match q with
-      | (Name.Root a, Version.Occupant v) => Some (a, v)
+      | (ReducedN.Root a, ReducedV.Occupant v) => Some (a, v)
       | _ => None
       end.
 
@@ -1290,14 +1298,14 @@ Module CarryPlacement (N V : UsualOrderedType).
     (* Proofs.  The recogniser decides Recog. *)
     Lemma nameEqb_iff : forall n m, nameEqb n m = true <-> n = m.
     Proof.
-      intros n m; unfold nameEqb; rewrite <- Name.compare_eq_iff.
-      destruct (Name.compare n m); split; congruence.
+      intros n m; unfold nameEqb; rewrite <- ReducedN.compare_eq_iff.
+      destruct (ReducedN.compare n m); split; congruence.
     Qed.
 
     Lemma versionEqb_iff : forall v w, versionEqb v w = true <-> v = w.
     Proof.
-      intros v w; unfold versionEqb; rewrite <- Version.compare_eq_iff.
-      destruct (Version.compare v w); split; congruence.
+      intros v w; unfold versionEqb; rewrite <- ReducedV.compare_eq_iff.
+      destruct (ReducedV.compare v w); split; congruence.
     Qed.
 
     Lemma pkgEqb_iff : forall p q, pkgEqb p q = true <-> p = q.
@@ -1556,7 +1564,7 @@ Module CarryPlacement (N V : UsualOrderedType).
     Proof. intro r; apply atRoot_true; reflexivity. Qed.
 
     Lemma locName_some : forall n a,
-        locName n = Some a -> n = Name.Location [] a.
+        locName n = Some a -> n = ReducedN.Location [] a.
     Proof.
       intros [n0 | r | [| b l] a' | l a'] a E; cbn [locName] in E;
         try discriminate E.
@@ -1574,7 +1582,7 @@ Module CarryPlacement (N V : UsualOrderedType).
         exists n ws, C.DependencyRel.In (q, (n, ws)) D' /\
           atRoot r (fst q) = false /\
           ((atRoot r n = true /\ C.VSet.mem (snd r) ws = false /\
-            h = (Name.Root (nameOf (fst q)), Wide.VSet.empty)) \/
+            h = (ReducedN.Root (nameOf (fst q)), Wide.VSet.empty)) \/
            (atRoot r n = false /\ h = (n, vsW ws))).
     Proof.
       intros r D' q h; unfold carryPeers; rewrite SOdw.mem_filterMap; split.
@@ -1599,10 +1607,10 @@ Module CarryPlacement (N V : UsualOrderedType).
         q = r /\
         ((exists n ws, C.DependencyRel.In (r, (n, ws)) D' /\
             ((atRoot r n = true /\ C.VSet.mem (snd r) ws = false /\
-              h = (Name.Root (nameOf (fst r)), Wide.VSet.empty)) \/
+              h = (ReducedN.Root (nameOf (fst r)), Wide.VSet.empty)) \/
              (atRoot r n = false /\ h = (n, vsW ws)))) \/
          (C.PackageSet.mem r R' = false /\
-          h = (Name.Root (nameOf (fst r)), Wide.VSet.empty))).
+          h = (ReducedN.Root (nameOf (fst r)), Wide.VSet.empty))).
     Proof.
       intros r R' D' q h H; unfold carryRoot in H.
       apply Wide.Source.DependencyRel.union_spec in H; destruct H as [H | H].
@@ -1703,7 +1711,7 @@ Module CarryPlacement (N V : UsualOrderedType).
     Qed.
 
     Lemma marker_carried : forall x I' a, NSet.In a (markNames I') ->
-        atRoot (C.inst_root I') (Name.Location [] a) = false ->
+        atRoot (C.inst_root I') (ReducedN.Location [] a) = false ->
         carriedb (fst (carryAll x I')) a = true.
     Proof.
       intros x I' a Ha Hn; unfold carriedb; apply Wide.PackageSet.exists_spec'.
@@ -1734,7 +1742,7 @@ Module CarryPlacement (N V : UsualOrderedType).
       rewrite NSet.filter_spec' in H; destruct H as [H Hc].
       apply negb_true_iff in Hc.
       enough (Ha : NSet.In a (markNames I') /\
-                   atRoot (C.inst_root I') (Name.Location [] a) = false)
+                   atRoot (C.inst_root I') (ReducedN.Location [] a) = false)
         by (rewrite (marker_carried x I' a (proj1 Ha) (proj2 Ha)) in Hc;
             discriminate Hc).
       rewrite NSet.union_spec, SOwn.mem_filterMap, SOwd.mem_filterMap in H.
@@ -1789,9 +1797,9 @@ Module CarryPlacement (N V : UsualOrderedType).
         [| exact (gridb_carry_named _ _ _ _ Hn)].
       destruct q as [[n0 | b | l a | l a] w]; try discriminate Hn.
       cbn [fst] in Hq |- *.
-      destruct (gridb (fst (carryAll x I')) d (Name.Root b)) eqn:Hg;
+      destruct (gridb (fst (carryAll x I')) d (ReducedN.Root b)) eqn:Hg;
         [exfalso | reflexivity].
-      assert (Hr : fst (C.inst_root I') = Name.Root b).
+      assert (Hr : fst (C.inst_root I') = ReducedN.Root b).
       { revert Hg; cbn [gridb].
         change (fst (Wide.inst_root (fst (carryAll x I'))))
           with (fst (C.inst_root I')).
@@ -2077,7 +2085,7 @@ Module CarryPlacement (N V : UsualOrderedType).
        instance, read in W by embedInstW; carried, it is carryAll. *)
     Lemma mem_liftReal_any : forall R' a v,
         P.PackageSet.In (a, v) (Lifting.liftReal R') <->
-        C.PackageSet.In (Name.Location [] a, Version.Occupant v) R'.
+        C.PackageSet.In (ReducedN.Location [] a, ReducedV.Occupant v) R'.
     Proof.
       intros R' a v; unfold Lifting.liftReal.
       rewrite Lifting.SOtp.mem_filterMap.
@@ -2085,19 +2093,20 @@ Module CarryPlacement (N V : UsualOrderedType).
       - intros [[[n0 | b | [| c l] a' | l a'] [v' | l' u |]] [Hq E]];
           try discriminate E.
         injection E as -> ->; exact Hq.
-      - intro H; exists (Name.Location [] a, Version.Occupant v).
+      - intro H; exists (ReducedN.Location [] a, ReducedV.Occupant v).
         split; [exact H | reflexivity].
     Qed.
 
     Lemma mem_liftRel_any : forall x R' D' peer optional p n vs,
         P.Source.DependencyRel.In (p, (n, vs))
           (Lifting.liftRel x R' D' peer optional) <->
-        exists q l ws, C.DependencyRel.In (q, (Name.Walk l n, ws)) D' /\
-          (q = (Name.Location [] (fst p), Version.Occupant (snd p)) \/
-           (fst p = x /\ (exists b, q = (Name.Root b, Version.Occupant (snd p)))
+        exists q l ws, C.DependencyRel.In (q, (ReducedN.Walk l n, ws)) D' /\
+          (q = (ReducedN.Location [] (fst p), ReducedV.Occupant (snd p)) \/
+           (fst p = x /\
+            (exists b, q = (ReducedN.Root b, ReducedV.Occupant (snd p)))
             /\ ~ P.PackageSet.In p (Lifting.liftReal R'))) /\
           Lifting.decodePeer l ws = peer /\
-          C.VSet.mem Version.Bot ws = optional /\
+          C.VSet.mem ReducedV.Bot ws = optional /\
           vs = Lifting.decodeFound ws.
     Proof.
       intros x R' D' peer optional p n vs; unfold Lifting.liftRel.
@@ -2110,17 +2119,17 @@ Module CarryPlacement (N V : UsualOrderedType).
             [discriminate E |].
           apply Lifting.decodeAtom_some in E; destruct E as [E1 [E2 E3]].
           injection E3 as -> -> ->.
-          exists (Name.Root b, Version.Occupant v), l2, ws.
+          exists (ReducedN.Root b, ReducedV.Occupant v), l2, ws.
           split; [exact Hd |].
           split; [right; split; [reflexivity | split; [exists b; reflexivity |]]
                  | auto].
           intro H; apply P.PackageSet.mem_spec in H; congruence.
         + apply Lifting.decodeAtom_some in E; destruct E as [E1 [E2 E3]].
           injection E3 as -> -> ->.
-          exists (Name.Location [] a, Version.Occupant v), l2, ws.
+          exists (ReducedN.Location [] a, ReducedV.Occupant v), l2, ws.
           split; [exact Hd | split; [left; reflexivity | auto]].
       - intros [q [l [ws [Hd [Hq [E1 [E2 ->]]]]]]].
-        exists (q, (Name.Walk l n, ws)); split; [exact Hd |].
+        exists (q, (ReducedN.Walk l n, ws)); split; [exact Hd |].
         destruct p as [a v]; cbn [fst snd] in Hq.
         destruct Hq as [-> | [Ex [[b ->] Hn]]].
         + cbn [Lifting.tryInvAtom]; apply Lifting.decodeAtom_some; auto.
@@ -2135,10 +2144,10 @@ Module CarryPlacement (N V : UsualOrderedType).
         q = r /\
         ((exists n ws, C.DependencyRel.In (r, (n, ws)) D' /\
             ((atRoot r n = true /\ C.VSet.mem (snd r) ws = false /\
-              h = (Name.Root (nameOf (fst r)), Wide.VSet.empty)) \/
+              h = (ReducedN.Root (nameOf (fst r)), Wide.VSet.empty)) \/
              (atRoot r n = false /\ h = (n, vsW ws)))) \/
          (C.PackageSet.mem r R' = false /\
-          h = (Name.Root (nameOf (fst r)), Wide.VSet.empty))).
+          h = (ReducedN.Root (nameOf (fst r)), Wide.VSet.empty))).
     Proof.
       intros r R' D' q h; split; [apply mem_carryRoot |].
       intros [-> [[n [ws [Hd [[Hn [Hm ->]] | [Hn ->]]]]] | [Hm ->]]].
@@ -2149,8 +2158,9 @@ Module CarryPlacement (N V : UsualOrderedType).
 
     Lemma mem_markNames : forall I' a,
         NSet.In a (markNames I') <->
-        (exists w, C.PackageSet.In (Name.Location [] a, w) (C.inst_real I')) \/
-        (exists q ws, C.DependencyRel.In (q, (Name.Location [] a, ws))
+        (exists w, C.PackageSet.In (ReducedN.Location [] a, w)
+         (C.inst_real I')) \/
+        (exists q ws, C.DependencyRel.In (q, (ReducedN.Location [] a, ws))
                         (C.inst_deps I')).
     Proof.
       intros I' a; unfold markNames.
@@ -2161,8 +2171,8 @@ Module CarryPlacement (N V : UsualOrderedType).
           rewrite E in *;
           [left; exists w; exact Hq | right; exists q, ws; exact Hd].
       - intros [[w Hq] | [q [ws Hd]]];
-          [left; exists (Name.Location [] a, w)
-          | right; exists (q, (Name.Location [] a, ws))];
+          [left; exists (ReducedN.Location [] a, w)
+          | right; exists (q, (ReducedN.Location [] a, ws))];
           split; solve [assumption | reflexivity].
     Qed.
 
@@ -2197,15 +2207,15 @@ Module NatCarry := CarryPlacement Nat_as_OT Nat_as_OT.
 Module Examples.
   Import NatCarry P.Reduction Codec.
 
-  Definition root0 : C.Package.t := (Name.Root 0, Version.Occupant 0).
+  Definition root0 : C.Package.t := (ReducedN.Root 0, ReducedV.Occupant 0).
   Definition occ (l : list nat) (a v : nat) : C.Package.t :=
-    (Name.Location l a, Version.Occupant v).
+    (ReducedN.Location l a, ReducedV.Occupant v).
 
   (* Membership booleans, as in CarryConflictClassExamples.v. *)
-  Definition nameEq (n m : Name.t) : bool :=
-    match Name.compare n m with Eq => true | _ => false end.
-  Definition verEq (v w : Version.t) : bool :=
-    match Version.compare v w with Eq => true | _ => false end.
+  Definition nameEq (n m : ReducedN.t) : bool :=
+    match ReducedN.compare n m with Eq => true | _ => false end.
+  Definition verEq (v w : ReducedV.t) : bool :=
+    match ReducedV.compare v w with Eq => true | _ => false end.
   Definition pkgEq (p q : C.Package.t) : bool :=
     nameEq (fst p) (fst q) && verEq (snd p) (snd q).
 
@@ -2218,7 +2228,7 @@ Module Examples.
     pkgEq (Wide.inst_root J) (Wide.inst_root K).
 
   Definition vs (l : list nat) := P.VSet.ofList l.
-  Definition cvs (l : list Version.t) := C.VSet.ofList l.
+  Definition cvs (l : list ReducedV.t) := C.VSet.ofList l.
   Definition dep (p : nat * nat) (n : nat) (l : list nat) := (p, (n, vs l)).
 
   Definition mkPlc Rl D Pe OD OP r : P.Inst :=

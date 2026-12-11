@@ -15,8 +15,8 @@ struct
     match l with
     | [] -> None
     | a :: t -> (
-        match decided assigned (Reduction.Name.Location (t, a)) with
-        | Some (Reduction.Version.Occupant x) -> Some x
+        match decided assigned (Reduction.ReducedN.Location (t, a)) with
+        | Some (Reduction.ReducedV.Occupant x) -> Some x
         | _ -> None)
 
   (* where the walk from l for a lands, reading an undecided location as
@@ -24,8 +24,8 @@ struct
   let visible ~assigned l a =
     List.find_map
       (fun l' ->
-        match decided assigned (Reduction.Name.Location (l', a)) with
-        | Some (Reduction.Version.Occupant x) -> Some (l', x)
+        match decided assigned (Reduction.ReducedN.Location (l', a)) with
+        | Some (Reduction.ReducedV.Occupant x) -> Some (l', x)
         | _ -> None)
       (ups l)
 
@@ -88,9 +88,9 @@ struct
             let x =
               match
                 Option.bind at (fun l ->
-                    decided assigned (Reduction.Name.Walk (l, key ed)))
+                    decided assigned (Reduction.ReducedN.Walk (l, key ed)))
               with
-              | Some (Reduction.Version.Found (_, x)) -> Some x
+              | Some (Reduction.ReducedV.Found (_, x)) -> Some x
               | _ ->
                   if ed.L.accepts = [] then None
                   else Some (pick (L.archive st) ed.L.accepts)
@@ -131,11 +131,11 @@ struct
   let choose_walk st ~assigned l a cands =
     let keep =
       match visible ~assigned l a with
-      | Some (l', x) when mem (Reduction.Version.Found (l', x)) cands ->
-          Some (Reduction.Version.Found (l', x))
+      | Some (l', x) when mem (Reduction.ReducedV.Found (l', x)) cands ->
+          Some (Reduction.ReducedV.Found (l', x))
       | Some _ -> None
       | None ->
-          if mem Reduction.Version.Bot cands then Some Reduction.Version.Bot
+          if mem Reduction.ReducedV.Bot cands then Some Reduction.ReducedV.Bot
           else None
     in
     match keep with
@@ -144,7 +144,8 @@ struct
         let offered =
           List.sort_uniq occ_compare
             (List.filter_map
-               (function Reduction.Version.Found (_, x) -> Some x | _ -> None)
+               (function
+                 | Reduction.ReducedV.Found (_, x) -> Some x | _ -> None)
                cands)
         in
         let offered =
@@ -173,7 +174,9 @@ struct
             let rec climb best = function
               | [] -> best
               | lv :: rest -> (
-                  match decided assigned (Reduction.Name.Location (lv, a)) with
+                  match
+                    decided assigned (Reduction.ReducedN.Location (lv, a))
+                  with
                   | Some _ -> best
                   | None -> (
                       let peers, dep =
@@ -193,19 +196,19 @@ struct
                             best
                         | _ ->
                             let best =
-                              if mem (Reduction.Version.Found (lv, u)) cands
+                              if mem (Reduction.ReducedV.Found (lv, u)) cands
                               then Some lv
                               else best
                             in
                             climb best rest))
             in
             match climb None (ups l) with
-            | Some lv -> Reduction.Version.Found (lv, u)
+            | Some lv -> Reduction.ReducedV.Found (lv, u)
             | None -> Pac_common.Order.greatest PVersion.compare cands))
 
   let choose st ~assigned (n : PName.t) (cands : PVersion.t list) : PVersion.t =
     match n with
-    | Reduction.Name.Walk (l, a) -> choose_walk st ~assigned l a cands
+    | Reduction.ReducedN.Walk (l, a) -> choose_walk st ~assigned l a cands
     | _ -> Pac_common.Order.greatest PVersion.compare cands
 
   (* npm's queue (#buildDepStep): the depender shallowest in node_modules,
@@ -214,9 +217,9 @@ struct
   let name_rank tbl (n : PName.t) =
     Pac_common.Tbl.memo tbl n (fun () ->
         match n with
-        | Reduction.Name.Walk (l, a) | Reduction.Name.Location (l, a) ->
+        | Reduction.ReducedN.Walk (l, a) | Reduction.ReducedN.Location (l, a) ->
             (List.length l, lock_path l, a)
-        | Reduction.Name.Root _ | Reduction.Name.Orig _ -> (-1, "", ""))
+        | Reduction.ReducedN.Root _ | Reduction.ReducedN.Orig _ -> (-1, "", ""))
 
   let before tbl n m =
     let d, p, a = name_rank tbl n and d', p', a' = name_rank tbl m in
@@ -249,7 +252,7 @@ struct
           | Some l ->
               List.filter
                 (function
-                  | Reduction.Name.Walk (l', _), _ -> l' = l | _ -> false)
+                  | Reduction.ReducedN.Walk (l', _), _ -> l' = l | _ -> false)
                 open_names
           | None -> []
         in
@@ -257,7 +260,7 @@ struct
         | Some n -> n
         | None -> (
             match least tbl open_names with
-            | Some (Reduction.Name.Walk (l, _) as n) ->
+            | Some (Reduction.ReducedN.Walk (l, _) as n) ->
                 current := Some l;
                 n
             | Some n -> n

@@ -16,13 +16,13 @@ Module CFExamples.
   Module WF := W.Feature.
 
   Definition g0 (_ : nat) : nat := 0.
-  Definition o (n v : nat) : C.Package.t := (R.Name.GranularOrig n 0, v).
+  Definition o (n v : nat) : C.Package.t := (R.ReducedN.GranularOrig n 0, v).
   Definition fp (n : nat) (f : bool) (v : nat) : C.Package.t :=
-    (R.Name.GranularFeaturePackage n f 0, v).
+    (R.ReducedN.GranularFeaturePackage n f 0, v).
   Definition it (n v m u : nat) : C.Package.t :=
-    (R.Name.Intermediate n v m, u).
+    (R.ReducedN.Intermediate n v m, u).
   Definition itF (n v m : nat) (f : bool) (u : nat) : C.Package.t :=
-    (R.Name.IntermediateF n v m f, u).
+    (R.ReducedN.IntermediateF n v m f, u).
   Definition cvs (l : list nat) : C.VSet.t := C.VSet.ofList l.
   Definition vs (l : list nat) : CF.VSet.t := CF.VSet.ofList l.
   Definition fs (l : list bool) : Ft.FSet.t := Ft.FSet.ofList l.
@@ -30,8 +30,8 @@ Module CFExamples.
   Definition wc (q : C.Package.t) : W.Package.t :=
     (S.NW.Carried (fst q), S.VW.Carried (snd q)).
 
-  Definition nameEq (n m : R.Name.t) : bool :=
-    match R.Name.compare n m with Eq => true | _ => false end.
+  Definition nameEq (n m : R.ReducedN.t) : bool :=
+    match R.ReducedN.compare n m with Eq => true | _ => false end.
 
   Definition coreOK (I' : C.Inst) (Sl : list C.Package.t) : bool :=
     let SS := C.PackageSet.ofList Sl in
@@ -151,7 +151,7 @@ Module CFExamples.
      name 2 stays recognised.  {(1,1), (2,1)} is a resolution on both
      sides, and (1,1) alone on neither. *)
   Definition cb' := mkCore [o 1 1; o 2 1]
-    [(o 1 1, (R.Name.GranularOrig 2 0, cvs [1]))] (o 1 1).
+    [(o 1 1, (R.ReducedN.GranularOrig 2 0, cvs [1]))] (o 1 1).
   Example b'_agree : agree (lift0 cb') cb' [o 1 1; o 2 1]
     (mkW [(wc (o 1 1), []); (wo 2 1, [])] [(wo 2 1, wc (o 1 1))]) = true.
   Proof. vm_compute; reflexivity. Qed.
@@ -164,8 +164,8 @@ Module CFExamples.
      intermediate stays a package, the edges stay dependencies, and both
      sides take (2,2). *)
   Definition cc := mkCore [o 1 1; it 1 1 2 2; o 2 1; o 2 2]
-    [(o 1 1, (R.Name.Intermediate 1 1 2, cvs [1; 2]));
-     (it 1 1 2 2, (R.Name.GranularOrig 2 0, cvs [2]))] (o 1 1).
+    [(o 1 1, (R.ReducedN.Intermediate 1 1 2, cvs [1; 2]));
+     (it 1 1 2 2, (R.ReducedN.GranularOrig 2 0, cvs [2]))] (o 1 1).
   Example c_lift :
     W.PackageSet.mem (wc (it 1 1 2 2)) (W.inst_real (lift0 cc)) &&
     W.PackageSet.mem (wo 1 1) (W.inst_real (lift0 cc)) = true.
@@ -209,14 +209,14 @@ Module CFExamples.
      sides take both. *)
   Definition g1 (v : nat) : nat := v.
   Definition ce := mkCore
-    [(R.Name.GranularOrig 5 7, 1); (R.Name.GranularOrig 2 1, 1);
-     (R.Name.GranularOrig 2 2, 2)]
-    [((R.Name.GranularOrig 5 7, 1), (R.Name.GranularOrig 2 1, cvs [1]));
-     ((R.Name.GranularOrig 5 7, 1), (R.Name.GranularOrig 2 2, cvs [2]))]
-    (R.Name.GranularOrig 5 7, 1).
-  Definition q5 : C.Package.t := (R.Name.GranularOrig 5 7, 1).
-  Definition q21 : C.Package.t := (R.Name.GranularOrig 2 1, 1).
-  Definition q22 : C.Package.t := (R.Name.GranularOrig 2 2, 2).
+    [(R.ReducedN.GranularOrig 5 7, 1); (R.ReducedN.GranularOrig 2 1, 1);
+     (R.ReducedN.GranularOrig 2 2, 2)]
+    [((R.ReducedN.GranularOrig 5 7, 1), (R.ReducedN.GranularOrig 2 1, cvs [1]));
+     ((R.ReducedN.GranularOrig 5 7, 1), (R.ReducedN.GranularOrig 2 2, cvs [2]))]
+    (R.ReducedN.GranularOrig 5 7, 1).
+  Definition q5 : C.Package.t := (R.ReducedN.GranularOrig 5 7, 1).
+  Definition q21 : C.Package.t := (R.ReducedN.GranularOrig 2 1, 1).
+  Definition q22 : C.Package.t := (R.ReducedN.GranularOrig 2 2, 2).
   Example e_agree : agree (L.lift g1 ce) ce [q5; q21; q22]
     (mkW [(wc q5, []); (wc q21, []); (wc q22, [])]
        [(wc q21, wc q5); (wc q22, wc q5)]) = true.
@@ -229,7 +229,7 @@ Module CFExamples.
      (4,1) that needs 9, so the core has no resolution.  Name 1 is
      carried, with the added edge, so W decides the dead branch itself: p
      has its resolution on both sides, q none on either. *)
-  Definition dir := (o 1 1, (R.Name.GranularOrig 4 0, cvs [1])).
+  Definition dir := (o 1 1, (R.ReducedN.GranularOrig 4 0, cvs [1])).
   Definition Jpq (dead : nat * nat) := mkCF [(1, 1); (2, 1); (2, 2); (4, 1)]
     [] [((1, 1), (2, (vs [1; 2], fs []))); ((2, 1), (4, (vs [1], fs [])));
         (dead, (9, (vs [1], fs [])))] [] g0 (1, 1).
@@ -258,9 +258,9 @@ Module CFExamples.
      and a core resolution decodes, through the lift's codec, to one of the
      merged lift. *)
   Definition cm := mkCore [o 1 1; o 2 1; o 2 2; fp 2 true 1]
-    [(o 1 1, (R.Name.GranularOrig 2 0, cvs [1; 2]));
-     (o 1 1, (R.Name.GranularFeaturePackage 2 true 0, cvs [1]));
-     (fp 2 true 1, (R.Name.GranularOrig 2 0, cvs [1]))] (o 1 1).
+    [(o 1 1, (R.ReducedN.GranularOrig 2 0, cvs [1; 2]));
+     (o 1 1, (R.ReducedN.GranularFeaturePackage 2 true 0, cvs [1]));
+     (fp 2 true 1, (R.ReducedN.GranularOrig 2 0, cvs [1]))] (o 1 1).
   Definition wvs (l : list nat) : W.VSet.t :=
     W.VSet.ofList (map (fun u => S.VW.Orig u) l).
   Example m_lift : WF.ParameterisedDependencyRel.equal
@@ -287,19 +287,19 @@ Module CFExamples.
      intermediate (1,1,2) at 1; the merged one is not, so its encode does
      not.  No chosen package needs that intermediate. *)
   Definition itA (n v : nat) (f : bool) (m : nat) (f' : bool) (u : nat) :
-      C.Package.t := (R.Name.IntermediateA n v f m f', u).
+      C.Package.t := (R.ReducedN.IntermediateA n v f m f', u).
   Definition cu := mkCore
     [o 0 1; o 1 1; fp 1 true 1; o 2 1; o 2 2; fp 2 true 1; it 1 1 2 1;
      it 1 1 2 2; itA 1 1 true 2 true 1]
-    [(fp 1 true 1, (R.Name.GranularOrig 1 0, cvs [1]));
-     (fp 1 true 1, (R.Name.Intermediate 1 1 2, cvs [1; 2]));
-     (fp 1 true 1, (R.Name.IntermediateA 1 1 true 2 true, cvs [1]));
-     (it 1 1 2 1, (R.Name.GranularOrig 2 0, cvs [1]));
-     (it 1 1 2 2, (R.Name.GranularOrig 2 0, cvs [2]));
+    [(fp 1 true 1, (R.ReducedN.GranularOrig 1 0, cvs [1]));
+     (fp 1 true 1, (R.ReducedN.Intermediate 1 1 2, cvs [1; 2]));
+     (fp 1 true 1, (R.ReducedN.IntermediateA 1 1 true 2 true, cvs [1]));
+     (it 1 1 2 1, (R.ReducedN.GranularOrig 2 0, cvs [1]));
+     (it 1 1 2 2, (R.ReducedN.GranularOrig 2 0, cvs [2]));
      (itA 1 1 true 2 true 1,
-      (R.Name.GranularFeaturePackage 2 true 0, cvs [1]));
-     (itA 1 1 true 2 true 1, (R.Name.Intermediate 1 1 2, cvs [1]));
-     (fp 2 true 1, (R.Name.GranularOrig 2 0, cvs [1]))] (o 0 1).
+      (R.ReducedN.GranularFeaturePackage 2 true 0, cvs [1]));
+     (itA 1 1 true 2 true 1, (R.ReducedN.Intermediate 1 1 2, cvs [1]));
+     (fp 2 true 1, (R.ReducedN.GranularOrig 2 0, cvs [1]))] (o 0 1).
   Definition yu := mkW [(wo 0 1, []); (wo 1 1, []); (wo 2 1, [])]
     [(wo 2 1, wo 1 1)].
   Example u_merged : WF.AdditionalDependencyRel.equal
@@ -323,14 +323,14 @@ Module CFExamples.
      not recognise; name 1 stays recognised.  Both sides take
      {(1,1), (Orig 7, 3)}, the codec maps each to the other, and (1,1)
      alone is a resolution on neither side. *)
-  Definition q7 : C.Package.t := (R.Name.Orig 7, 3).
-  Definition co := mkCore [o 1 1; q7] [(o 1 1, (R.Name.Orig 7, cvs [3]))]
+  Definition q7 : C.Package.t := (R.ReducedN.Orig 7, 3).
+  Definition co := mkCore [o 1 1; q7] [(o 1 1, (R.ReducedN.Orig 7, cvs [3]))]
     (o 1 1).
   Definition yo := mkW [(wo 1 1, []); (wc q7, [])] [(wc q7, wo 1 1)].
   Example o_lift : sameW (lift0 co)
     (W.MkInst (W.PackageSet.ofList [wo 1 1; wc q7]) WF.SupportRel.empty
        (WF.ParameterisedDependencyRel.ofList
-          [(wo 1 1, (S.NW.Carried (R.Name.Orig 7),
+          [(wo 1 1, (S.NW.Carried (R.ReducedN.Orig 7),
                      (W.VSet.ofList [S.VW.Carried 3], WF.FSet.empty)))])
        WF.AdditionalDependencyRel.empty (S.granW g0) (wo 1 1)) = true.
   Proof. vm_compute; reflexivity. Qed.

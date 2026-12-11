@@ -7,10 +7,10 @@ Import ListNotations.
 Module CoExamples.
   Import NatCarry CN.Reduction Codec Examples.
 
-  Definition nameEq (n m : Name.t) : bool :=
-    match Name.compare n m with Eq => true | _ => false end.
-  Definition verEq (v w : Version.t) : bool :=
-    match Version.compare v w with Eq => true | _ => false end.
+  Definition nameEq (n m : ReducedN.t) : bool :=
+    match ReducedN.compare n m with Eq => true | _ => false end.
+  Definition verEq (v w : ReducedV.t) : bool :=
+    match ReducedV.compare v w with Eq => true | _ => false end.
 
   Definition coreOK (I' : C.Inst) (Sl : list C.Package.t) : bool :=
     let SS := C.PackageSet.ofList Sl in
@@ -94,7 +94,7 @@ Module CoExamples.
      {(1,10), i1, (2,11)}, not {(1,10), i1, (2,10)}; W the same. *)
   Definition Cc := mkCore
     [e 1 10; i 1 10 2 1; i 1 10 2 2; e 2 10; e 2 11; e 2 20]
-    [(e 1 10, (Name.Intermediate 1 10 2, grv [1; 2]));
+    [(e 1 10, (ReducedN.Intermediate 1 10 2, grv [1; 2]));
      (i 1 10 2 1, (gn 2 1, orv [10; 11]));
      (i 1 10 2 1, (gn 2 1, orv [11]));
      (i 1 10 2 2, (gn 2 2, orv [20]))] (e 1 10).
@@ -134,8 +134,8 @@ Module CoExamples.
     [(e 1 10, (gn 2 1, orv [10])); (e 1 10, (gn 2 2, orv [20]))] (e 1 10).
   Example h_lift : sameW (L H)
     (mkW [o 1 10; cr (e 2 10); cr (e 2 20)]
-       [(o 1 10, (NW.Carried (gn 2 1), cv [Version.Orig 10]));
-        (o 1 10, (NW.Carried (gn 2 2), cv [Version.Orig 20]))] (o 1 10))
+       [(o 1 10, (NW.Carried (gn 2 1), cv [ReducedV.Orig 10]));
+        (o 1 10, (NW.Carried (gn 2 2), cv [ReducedV.Orig 20]))] (o 1 10))
     = true.
   Proof. reflexivity. Qed.
   Example h_core : coreOK H [e 1 10; e 2 10; e 2 20] = true.
@@ -156,40 +156,41 @@ Module CoExamples.
      original package of W is at that granularity, so 2 is carried, as the
      name (2, 5); 1 is still read as original.  Both sides have
      {(1,10), (2,20)}. *)
-  Definition Gg := mkCore [e 1 10; (gn 2 5, Version.Orig 20)]
+  Definition Gg := mkCore [e 1 10; (gn 2 5, ReducedV.Orig 20)]
     [(e 1 10, (gn 2 5, orv [20]))] (e 1 10).
   Example g_lift : sameW (L Gg)
-    (mkW [o 1 10; cr (gn 2 5, Version.Orig 20)]
-       [(o 1 10, (NW.Carried (gn 2 5), cv [Version.Orig 20]))] (o 1 10)) = true.
+    (mkW [o 1 10; cr (gn 2 5, ReducedV.Orig 20)]
+       [(o 1 10, (NW.Carried (gn 2 5), cv [ReducedV.Orig 20]))] (o 1 10)) =
+         true.
   Proof. reflexivity. Qed.
-  Example g_core : coreOK Gg [e 1 10; (gn 2 5, Version.Orig 20)] = true.
+  Example g_core : coreOK Gg [e 1 10; (gn 2 5, ReducedV.Orig 20)] = true.
   Proof. reflexivity. Qed.
-  Example g_w : wOK (L Gg) [o 1 10; cr (gn 2 5, Version.Orig 20)]
-    [(cr (gn 2 5, Version.Orig 20), o 1 10)] = true.
+  Example g_w : wOK (L Gg) [o 1 10; cr (gn 2 5, ReducedV.Orig 20)]
+    [(cr (gn 2 5, ReducedV.Orig 20), o 1 10)] = true.
   Proof. reflexivity. Qed.
-  Example g_decode : decodeOK (L Gg) [e 1 10; (gn 2 5, Version.Orig 20)]
-    [o 1 10; cr (gn 2 5, Version.Orig 20)]
-    [(cr (gn 2 5, Version.Orig 20), o 1 10)] = true.
+  Example g_decode : decodeOK (L Gg) [e 1 10; (gn 2 5, ReducedV.Orig 20)]
+    [o 1 10; cr (gn 2 5, ReducedV.Orig 20)]
+    [(cr (gn 2 5, ReducedV.Orig 20), o 1 10)] = true.
   Proof. reflexivity. Qed.
 
   (* (o) Another ecosystem's 2, as Orig 2, beside this one's (2, 2): both
      sides have {(1,10), (2,20), Orig 2 at 20}, and W keeps them apart. *)
   Example o_core :
-    coreOK Oo [e 1 10; e 2 20; (Name.Orig 2, Version.Orig 20)] = true.
+    coreOK Oo [e 1 10; e 2 20; (ReducedN.Orig 2, ReducedV.Orig 20)] = true.
   Proof. reflexivity. Qed.
   Example o_w : wOK (L Oo)
-    [o 1 10; o 2 20; cr (Name.Orig 2, Version.Orig 20)]
-    [(o 2 20, o 1 10); (cr (Name.Orig 2, Version.Orig 20), o 1 10)] = true.
+    [o 1 10; o 2 20; cr (ReducedN.Orig 2, ReducedV.Orig 20)]
+    [(o 2 20, o 1 10); (cr (ReducedN.Orig 2, ReducedV.Orig 20), o 1 10)] = true.
   Proof. reflexivity. Qed.
   Example o_encode : encodeL (L Oo)
-    [o 1 10; o 2 20; cr (Name.Orig 2, Version.Orig 20)]
-    [(o 2 20, o 1 10); (cr (Name.Orig 2, Version.Orig 20), o 1 10)] =
+    [o 1 10; o 2 20; cr (ReducedN.Orig 2, ReducedV.Orig 20)]
+    [(o 2 20, o 1 10); (cr (ReducedN.Orig 2, ReducedV.Orig 20), o 1 10)] =
     C.PackageSet.elements (C.PackageSet.ofList
-      [e 1 10; e 2 20; (Name.Orig 2, Version.Orig 20)]).
+      [e 1 10; e 2 20; (ReducedN.Orig 2, ReducedV.Orig 20)]).
   Proof. reflexivity. Qed.
   Example o_decode : decodeOK (L Oo)
-    [e 1 10; e 2 20; (Name.Orig 2, Version.Orig 20)]
-    [o 1 10; o 2 20; cr (Name.Orig 2, Version.Orig 20)]
-    [(o 2 20, o 1 10); (cr (Name.Orig 2, Version.Orig 20), o 1 10)] = true.
+    [e 1 10; e 2 20; (ReducedN.Orig 2, ReducedV.Orig 20)]
+    [o 1 10; o 2 20; cr (ReducedN.Orig 2, ReducedV.Orig 20)]
+    [(o 2 20, o 1 10); (cr (ReducedN.Orig 2, ReducedV.Orig 20), o 1 10)] = true.
   Proof. reflexivity. Qed.
 End CoExamples.

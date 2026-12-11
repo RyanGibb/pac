@@ -51,7 +51,7 @@ module Make () = struct
      dependency, so the same node is asked for over and over.  A run over a
      name whose versions grow could take in one listed later, so there the
      versions are handed over as points. *)
-  let dependencies st cache n (u : Npm.Version.version) =
+  let dependencies st cache n (u : Npm.ReducedV.version) =
     Pac_common.Tbl.memo cache (n, u) (fun () ->
         List.map
           (fun ((m, vs) : Reduced.Dependee.t) ->
@@ -158,7 +158,7 @@ module Make () = struct
   let check_answer st root_n (root : string * string) sol =
     let versions m = Reduced.VSet.ofList (Lookup.versions st m) in
     let dependees p = Reduced.DependeeSet.ofList (Lookup.dependees st p) in
-    let q = Reduced.rootQuery (root_n, Npm.Version.Orig (snd root)) in
+    let q = Reduced.rootQuery (root_n, Npm.ReducedV.Orig (snd root)) in
     match
       Reduced.check versions dependees q (Reduced.PackageSet.ofList sol)
     with
@@ -176,7 +176,7 @@ module Make () = struct
     let h = Order.hooks order st in
     (* dependencies' memo, whose size is the lookup count the answer reports *)
     let asked = Hashtbl.create 65536 in
-    let root_n = Npm.Name.Granular ((fst root, fst root), snd root) in
+    let root_n = Npm.ReducedN.Granular ((fst root, fst root), snd root) in
     (* where a name's versions are fixed, a depender's block of versions may
        run up to the next listed one, as [runs] does for a dependee's, so
        ranges stay few *)
@@ -185,7 +185,7 @@ module Make () = struct
       Resolver.solve ?next:h.Pac_common.Order.next
         ?choose:h.Pac_common.Order.choose ~dense ~vers:(Lookup.versions st)
         ~deps:(dependencies st asked)
-        [ (root_n, Resolver.Ranges.of_list [ Npm.Version.Orig (snd root) ]) ]
+        [ (root_n, Resolver.Ranges.of_list [ Npm.ReducedV.Orig (snd root) ]) ]
     in
     h.Pac_common.Order.finish ();
     let r =

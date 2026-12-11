@@ -17,7 +17,7 @@ Module CarryConflict (N V : UsualOrderedType).
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus Cf.AsReduction.
     Import Cf.Reduction.
-    Module Wide := Conflict N Cf.Reduction.VersionOT.
+    Module Wide := Conflict N Cf.Reduction.ReducedV_OT.
     Module W := Wide.AsReduction.
 
     (* The lift takes only what the reduction erases, here nothing: the
@@ -36,10 +36,10 @@ Module CarryConflict (N V : UsualOrderedType).
 
     (* An instance of Conflict, read with every version original. *)
     Definition embedPkgW (p : Cf.Package.t) : Wide.Package.t :=
-      (fst p, Version.Orig (snd p)).
+      (fst p, ReducedV.Orig (snd p)).
 
     Module SOp := SetOps Cf.Package Wide.Package Cf.PackageSet Wide.PackageSet.
-    Module SOv := SetOps V VersionOT Cf.VSet Wide.VSet.
+    Module SOv := SetOps V ReducedV_OT Cf.VSet Wide.VSet.
     Module SOd := SetOps Cf.Source.DependencyElt Wide.Source.DependencyElt
       Cf.Source.DependencyRel Wide.Source.DependencyRel.
     Module SOg := SetOps Cf.ConflictElt Wide.ConflictElt Cf.ConflictRel
@@ -48,10 +48,10 @@ Module CarryConflict (N V : UsualOrderedType).
     Definition embedW (I : Cf.Inst) : Wide.Inst :=
       Wide.MkInst (SOp.map embedPkgW (Cf.inst_real I))
         (SOd.map (fun '(p, (n, vs)) =>
-                    (embedPkgW p, (n, SOv.map Version.Orig vs)))
+                    (embedPkgW p, (n, SOv.map ReducedV.Orig vs)))
            (Cf.inst_deps I))
         (SOg.map (fun '(p, (n, vs)) =>
-                    (embedPkgW p, (n, SOv.map Version.Orig vs)))
+                    (embedPkgW p, (n, SOv.map ReducedV.Orig vs)))
            (Cf.inst_conf I))
         (embedPkgW (Cf.inst_root I)).
 
@@ -59,17 +59,17 @@ Module CarryConflict (N V : UsualOrderedType).
        package, an edge's source, or a version an edge admits. *)
     Definition botAt (n : N.t) (p : Wide.Package.t) : bool :=
       match p with
-      | (m, Version.Bot) => if N.eq_dec m n then true else false
+      | (m, ReducedV.Bot) => if N.eq_dec m n then true else false
       | _ => false
       end.
 
     Definition botEdge (n : N.t) (p : Wide.Package.t) (m : N.t)
         (vs : Wide.VSet.t) : bool :=
       botAt n p ||
-      (if N.eq_dec m n then true else false) && Wide.VSet.mem Version.Bot vs.
+      (if N.eq_dec m n then true else false) && Wide.VSet.mem ReducedV.Bot vs.
 
     Definition carried (J : Wide.Inst) (n : N.t) : bool :=
-      Wide.PackageSet.mem (n, Version.Bot) (Wide.inst_real J) ||
+      Wide.PackageSet.mem (n, ReducedV.Bot) (Wide.inst_real J) ||
       Wide.Source.DependencyRel.exists_ (fun '(p, (m, vs)) => botEdge n p m vs)
         (Wide.inst_deps J) ||
       Wide.ConflictRel.exists_ (fun '(p, (m, vs)) => botEdge n p m vs)
@@ -86,7 +86,7 @@ Module CarryConflict (N V : UsualOrderedType).
       C.PackageSet.union (SOe.map toCore S)
         (SOn.filterMap (fun n =>
             if carried J n || Wide.Source.hasNameb S n then None
-            else Some (n, Version.Bot))
+            else Some (n, ReducedV.Bot))
           (Wide.Reduction.instNames J)).
 
     Module SOd' := SetOps C.Package Wide.Package C.PackageSet Wide.PackageSet.
@@ -97,7 +97,7 @@ Module CarryConflict (N V : UsualOrderedType).
         Wide.PackageSet.t :=
       SOd'.filterMap (fun q =>
           match q with
-          | (n, Version.Bot) =>
+          | (n, ReducedV.Bot) =>
               if carried J n then Some (fromCore q) else None
           | _ => Some (fromCore q)
           end) S'.
@@ -112,8 +112,8 @@ Module CarryConflict (N V : UsualOrderedType).
     Proof.
       intros I n; unfold carried, embedW;
         cbn [Wide.inst_real Wide.inst_deps Wide.inst_conf].
-      assert (Hvs : forall vs, Wide.VSet.mem Version.Bot
-                      (SOv.map Version.Orig vs) = false).
+      assert (Hvs : forall vs, Wide.VSet.mem ReducedV.Bot
+                      (SOv.map ReducedV.Orig vs) = false).
       { intro vs; apply not_true_iff_false; rewrite Wide.VSet.mem_spec,
           SOv.mem_map; intros [v [_ E]]; discriminate E. }
       assert (Hp : forall p, botAt n (embedPkgW p) = false)
@@ -147,11 +147,11 @@ Module CarryConflict (N V : UsualOrderedType).
         injection E as _ -> _; right; left; exists q, us; exact Hq.
       - apply SOg.mem_map in H; destruct H as [[q [m us]] [Hq E]].
         injection E as _ -> _; right; right; exists q, us; exact Hq.
-      - left; exists (Version.Orig u); apply SOp.mem_map.
+      - left; exists (ReducedV.Orig u); apply SOp.mem_map.
         exists (n, u); split; [exact Hu | reflexivity].
-      - right; left; exists (embedPkgW p), (SOv.map Version.Orig vs).
+      - right; left; exists (embedPkgW p), (SOv.map ReducedV.Orig vs).
         apply SOd.mem_map; exists (p, (n, vs)); split; [exact H | reflexivity].
-      - right; right; exists (embedPkgW p), (SOv.map Version.Orig vs).
+      - right; right; exists (embedPkgW p), (SOv.map ReducedV.Orig vs).
         apply SOg.mem_map; exists (p, (n, vs)); split; [exact H | reflexivity].
     Qed.
 
@@ -162,7 +162,7 @@ Module CarryConflict (N V : UsualOrderedType).
       intros I n.
       pose proof (proj1 (Lifting.conflict_reduce_lift_reduce I)) as E.
       assert (H : forall J, NSet.In n (instNames J) <->
-                    C.PackageSet.In (n, Version.Bot) (reduceReal J)).
+                    C.PackageSet.In (n, ReducedV.Bot) (reduceReal J)).
       { intro J; rewrite mem_reduceReal; split.
         - intro H; right; exists n; auto.
         - intros [[[n' v'] [_ Ep]] | [m [Hm Ep]]];
@@ -181,7 +181,7 @@ Module CarryConflict (N V : UsualOrderedType).
       assert (Habs : forall n, Wide.Source.hasNameb (SOp.map embedPkgW S) n =
                        false <-> forall u, ~ Cf.PackageSet.In (n, u) S).
       { intro n; rewrite Wide.Source.hasNameb_false; split.
-        - intros H u Hu; apply (H (Version.Orig u)), SOp.mem_map.
+        - intros H u Hu; apply (H (ReducedV.Orig u)), SOp.mem_map.
           exists (n, u); split; [exact Hu | reflexivity].
         - intros H w Hw; apply SOp.mem_map in Hw.
           destruct Hw as [[m u] [Hu E]]; injection E as -> _.
@@ -222,7 +222,7 @@ Module CarryConflict (N V : UsualOrderedType).
 
     Lemma mem_embedSet : forall T n w,
         Wide.PackageSet.In (n, w) (SOp.map embedPkgW T) <->
-        exists v, w = Version.Orig v /\ Cf.PackageSet.In (n, v) T.
+        exists v, w = ReducedV.Orig v /\ Cf.PackageSet.In (n, v) T.
     Proof.
       intros T n w; rewrite SOp.mem_map; split.
       - intros [[m v] [Hp E]]; injection E as -> ->; exists v; auto.
@@ -240,7 +240,7 @@ Module CarryConflict (N V : UsualOrderedType).
        and is not the root, as at every name the reduction pads.  Any other
        name is carried as it is. *)
     Definition recog (I' : C.Inst) (n : N.t) : bool :=
-      C.PackageSet.mem (n, Version.Bot) (C.inst_real I') &&
+      C.PackageSet.mem (n, ReducedV.Bot) (C.inst_real I') &&
       negb (C.DependencyRel.exists_ (fun '(q, _) => botAt n q)
               (C.inst_deps I')) &&
       negb (botAt n (C.inst_root I')).
@@ -248,20 +248,20 @@ Module CarryConflict (N V : UsualOrderedType).
     Definition keepPkg (I' : C.Inst) (q : C.Package.t) :
         option Wide.Package.t :=
       match q with
-      | (n, Version.Bot) => if recog I' n then None else Some (fromCore q)
+      | (n, ReducedV.Bot) => if recog I' n then None else Some (fromCore q)
       | _ => Some (fromCore q)
       end.
 
     Definition liftReal (I' : C.Inst) : Wide.PackageSet.t :=
       SOd'.filterMap (keepPkg I') (C.inst_real I').
 
-    Module SOvw := SetOps VersionOT VersionOT C.VSet Wide.VSet.
+    Module SOvw := SetOps ReducedV_OT ReducedV_OT C.VSet Wide.VSet.
     Definition toWVS (ws : C.VSet.t) : Wide.VSet.t := SOvw.map (fun w => w) ws.
 
     (* An edge that admits ⊥ at a recognised name is the reduction's
        conflict edge: the name is absent, or at an admitted version. *)
     Definition isConfE (I' : C.Inst) (m : N.t) (ws : C.VSet.t) : bool :=
-      recog I' m && C.VSet.mem Version.Bot ws.
+      recog I' m && C.VSet.mem ReducedV.Bot ws.
 
     Module SOcd := SetOps C.DependencyElt Wide.Source.DependencyElt
       C.DependencyRel Wide.Source.DependencyRel.
@@ -287,8 +287,8 @@ Module CarryConflict (N V : UsualOrderedType).
        no resolution can contain its source. *)
     Definition marker (I' : C.Inst) (n : N.t) :
         option Wide.Source.DependencyElt.t :=
-      if C.PackageSet.mem (n, Version.Bot) (C.inst_real I') then None
-      else Some ((n, Version.Bot), (n, Wide.VSet.empty)).
+      if C.PackageSet.mem (n, ReducedV.Bot) (C.inst_real I') then None
+      else Some ((n, ReducedV.Bot), (n, Wide.VSet.empty)).
 
     Module SOpm := SetOps C.Package Wide.Source.DependencyElt C.PackageSet
       Wide.Source.DependencyRel.
@@ -311,7 +311,7 @@ Module CarryConflict (N V : UsualOrderedType).
     Lemma fromCore_id : forall q : C.Package.t, fromCore q = q.
     Proof. intros [n w]; reflexivity. Qed.
 
-    Lemma botAt_true : forall n p, botAt n p = true <-> p = (n, Version.Bot).
+    Lemma botAt_true : forall n p, botAt n p = true <-> p = (n, ReducedV.Bot).
     Proof.
       intros n [m [v | ]]; unfold botAt; cbv beta iota;
         [split; intro H; discriminate H |].
@@ -320,7 +320,7 @@ Module CarryConflict (N V : UsualOrderedType).
     Qed.
 
     Lemma botEdge_true : forall n p m vs, botEdge n p m vs = true <->
-        p = (n, Version.Bot) \/ (m = n /\ Wide.VSet.In Version.Bot vs).
+        p = (n, ReducedV.Bot) \/ (m = n /\ Wide.VSet.In ReducedV.Bot vs).
     Proof.
       intros n p m vs; unfold botEdge.
       rewrite orb_true_iff, andb_true_iff, botAt_true, Wide.VSet.mem_spec.
@@ -332,12 +332,13 @@ Module CarryConflict (N V : UsualOrderedType).
     Qed.
 
     Lemma carried_true : forall J n, carried J n = true <->
-        Wide.PackageSet.In (n, Version.Bot) (Wide.inst_real J) \/
+        Wide.PackageSet.In (n, ReducedV.Bot) (Wide.inst_real J) \/
         (exists p m vs,
            Wide.Source.DependencyRel.In (p, (m, vs)) (Wide.inst_deps J) /\
-           (p = (n, Version.Bot) \/ (m = n /\ Wide.VSet.In Version.Bot vs))) \/
+           (p = (n, ReducedV.Bot) \/
+            (m = n /\ Wide.VSet.In ReducedV.Bot vs))) \/
         (exists p m vs, Wide.ConflictRel.In (p, (m, vs)) (Wide.inst_conf J) /\
-           (p = (n, Version.Bot) \/ (m = n /\ Wide.VSet.In Version.Bot vs))).
+           (p = (n, ReducedV.Bot) \/ (m = n /\ Wide.VSet.In ReducedV.Bot vs))).
     Proof.
       intros J n; unfold carried.
       rewrite !orb_true_iff, Wide.PackageSet.mem_spec,
@@ -353,17 +354,17 @@ Module CarryConflict (N V : UsualOrderedType).
     Qed.
 
     Lemma recog_spec : forall I' n, recog I' n = true <->
-        C.PackageSet.In (n, Version.Bot) (C.inst_real I') /\
-        (forall h, ~ C.DependencyRel.In ((n, Version.Bot), h)
+        C.PackageSet.In (n, ReducedV.Bot) (C.inst_real I') /\
+        (forall h, ~ C.DependencyRel.In ((n, ReducedV.Bot), h)
                        (C.inst_deps I')) /\
-        C.inst_root I' <> (n, Version.Bot).
+        C.inst_root I' <> (n, ReducedV.Bot).
     Proof.
       intros I' n; unfold recog.
       rewrite !andb_true_iff, !negb_true_iff, C.PackageSet.mem_spec,
         <- !not_true_iff_false, C.DependencyRel.exists_spec', botAt_true.
       split.
       - intros [[HR Hd] Hr]; split; [exact HR | split; [| exact Hr]].
-        intros h Hh; apply Hd; exists ((n, Version.Bot), h); split;
+        intros h Hh; apply Hd; exists ((n, ReducedV.Bot), h); split;
           [exact Hh | apply botAt_true; reflexivity].
       - intros [HR [Hd Hr]]; split; [split; [exact HR |] | exact Hr].
         intros [[q h] [Hq Hb]]; cbv beta iota in Hb.
@@ -371,7 +372,7 @@ Module CarryConflict (N V : UsualOrderedType).
     Qed.
 
     Lemma isConfE_true : forall I' m ws, isConfE I' m ws = true <->
-        recog I' m = true /\ C.VSet.In Version.Bot ws.
+        recog I' m = true /\ C.VSet.In ReducedV.Bot ws.
     Proof.
       intros; unfold isConfE; rewrite andb_true_iff, C.VSet.mem_spec;
         reflexivity.
@@ -380,7 +381,7 @@ Module CarryConflict (N V : UsualOrderedType).
     Lemma mem_liftReal : forall I' (p : Wide.Package.t),
         Wide.PackageSet.In p (liftReal I') <->
         C.PackageSet.In p (C.inst_real I') /\
-        (forall n, p = (n, Version.Bot) -> recog I' n = false).
+        (forall n, p = (n, ReducedV.Bot) -> recog I' n = false).
     Proof.
       intros I' p; unfold liftReal; rewrite SOd'.mem_filterMap; split.
       - intros [[n [v | ]] [Hq Hf]]; unfold keepPkg, fromCore in Hf;
@@ -397,7 +398,7 @@ Module CarryConflict (N V : UsualOrderedType).
     Lemma mem_decodeW : forall J S' (p : Wide.Package.t),
         Wide.PackageSet.In p (decodeW J S') <->
         C.PackageSet.In p S' /\
-        (forall n, p = (n, Version.Bot) -> carried J n = true).
+        (forall n, p = (n, ReducedV.Bot) -> carried J n = true).
     Proof.
       intros J S' p; unfold decodeW; rewrite SOd'.mem_filterMap; split.
       - intros [[n [v | ]] [Hq Hf]]; unfold fromCore in Hf;
@@ -414,7 +415,7 @@ Module CarryConflict (N V : UsualOrderedType).
     Lemma mem_encodeW : forall J S (q : C.Package.t),
         C.PackageSet.In q (encodeW J S) <->
         Wide.PackageSet.In q S \/
-        (exists n, q = (n, Version.Bot) /\
+        (exists n, q = (n, ReducedV.Bot) /\
            Wide.Reduction.NSet.In n (Wide.Reduction.instNames J) /\
            carried J n = false /\ (forall w, ~ Wide.PackageSet.In (n, w) S)).
     Proof.
@@ -475,18 +476,18 @@ Module CarryConflict (N V : UsualOrderedType).
 
     Lemma mem_markers : forall I' e,
         Wide.Source.DependencyRel.In e (markers I') <->
-        exists n, e = ((n, Version.Bot), (n, Wide.VSet.empty)) /\
-          ~ C.PackageSet.In (n, Version.Bot) (C.inst_real I') /\
+        exists n, e = ((n, ReducedV.Bot), (n, Wide.VSet.empty)) /\
+          ~ C.PackageSet.In (n, ReducedV.Bot) (C.inst_real I') /\
           ((exists w, C.PackageSet.In (n, w) (C.inst_real I')) \/
            (exists q ws, C.DependencyRel.In (q, (n, ws)) (C.inst_deps I'))).
     Proof.
       intros I' e; unfold markers; rewrite Wide.Source.DependencyRel.union_spec,
         SOpm.mem_filterMap, SOcd.mem_filterMap.
       assert (Hm : forall n, marker I' n = Some e <->
-                e = ((n, Version.Bot), (n, Wide.VSet.empty)) /\
-                ~ C.PackageSet.In (n, Version.Bot) (C.inst_real I')).
+                e = ((n, ReducedV.Bot), (n, Wide.VSet.empty)) /\
+                ~ C.PackageSet.In (n, ReducedV.Bot) (C.inst_real I')).
       { intro n; unfold marker.
-        destruct (C.PackageSet.mem (n, Version.Bot) (C.inst_real I')) eqn:E.
+        destruct (C.PackageSet.mem (n, ReducedV.Bot) (C.inst_real I')) eqn:E.
         - apply C.PackageSet.mem_spec in E; split;
             [intro H; discriminate H | intros [_ H]; contradiction].
         - split; [intro H; injection H as <-; split; [reflexivity |]
@@ -508,10 +509,10 @@ Module CarryConflict (N V : UsualOrderedType).
         Wide.Source.DependencyRel.In (p, (m, ws'))
           (Wide.inst_deps (lift x I')) <->
         (exists ws, C.DependencyRel.In (p, (m, ws)) (C.inst_deps I') /\
-           ~ (recog I' m = true /\ C.VSet.In Version.Bot ws) /\
+           ~ (recog I' m = true /\ C.VSet.In ReducedV.Bot ws) /\
            ws' = toWVS ws) \/
-        (p = (m, Version.Bot) /\ ws' = Wide.VSet.empty /\
-         ~ C.PackageSet.In (m, Version.Bot) (C.inst_real I') /\
+        (p = (m, ReducedV.Bot) /\ ws' = Wide.VSet.empty /\
+         ~ C.PackageSet.In (m, ReducedV.Bot) (C.inst_real I') /\
          ((exists w, C.PackageSet.In (m, w) (C.inst_real I')) \/
           (exists q ws, C.DependencyRel.In (q, (m, ws)) (C.inst_deps I')))).
     Proof.
@@ -533,9 +534,9 @@ Module CarryConflict (N V : UsualOrderedType).
     Lemma mem_lift_conf : forall x I' p m ws',
         Wide.ConflictRel.In (p, (m, ws')) (Wide.inst_conf (lift x I')) <->
         exists ws, C.DependencyRel.In (p, (m, ws)) (C.inst_deps I') /\
-          recog I' m = true /\ C.VSet.In Version.Bot ws /\
+          recog I' m = true /\ C.VSet.In ReducedV.Bot ws /\
           (forall w, Wide.VSet.In w ws' <->
-             C.PackageSet.In (m, w) (C.inst_real I') /\ w <> Version.Bot /\
+             C.PackageSet.In (m, w) (C.inst_real I') /\ w <> ReducedV.Bot /\
              ~ C.VSet.In w ws).
     Proof.
       intros x I' p m ws'; cbn [lift Wide.inst_conf]; unfold liftConf.
@@ -544,7 +545,7 @@ Module CarryConflict (N V : UsualOrderedType).
                 (Wide.VSet.In w (Wide.VSet.diff
                    (Wide.Source.versions (liftReal I') m) (toWVS ws)) <->
                  C.PackageSet.In (m, w) (C.inst_real I') /\
-                 w <> Version.Bot /\ ~ C.VSet.In w ws)).
+                 w <> ReducedV.Bot /\ ~ C.VSet.In w ws)).
       { intros ws w Hr.
         rewrite Wide.VSet.diff_spec, Wide.Source.mem_versions, mem_liftReal,
           mem_toWVS.
@@ -612,16 +613,16 @@ Module CarryConflict (N V : UsualOrderedType).
     Qed.
 
     Lemma carried_notrecog : forall x I' n, recog I' n = false ->
-        C.PackageSet.In (n, Version.Bot) (C.inst_real I') \/
+        C.PackageSet.In (n, ReducedV.Bot) (C.inst_real I') \/
         Wide.Reduction.NSet.In n (Wide.Reduction.instNames (lift x I')) ->
         carried (lift x I') n = true.
     Proof.
       intros x I' n Hr Hn; apply carried_true;
         cbn [lift Wide.inst_real Wide.inst_deps Wide.inst_conf].
-      destruct (C.PackageSet.mem (n, Version.Bot) (C.inst_real I')) eqn:E.
+      destruct (C.PackageSet.mem (n, ReducedV.Bot) (C.inst_real I')) eqn:E.
       - apply C.PackageSet.mem_spec in E; left; apply mem_liftReal.
         split; [exact E | intros n' E'; injection E' as <-; exact Hr].
-      - assert (HnR : ~ C.PackageSet.In (n, Version.Bot) (C.inst_real I'))
+      - assert (HnR : ~ C.PackageSet.In (n, ReducedV.Bot) (C.inst_real I'))
           by (intro H; apply C.PackageSet.mem_spec in H; congruence).
         destruct Hn as [Hn | Hn]; [contradiction |].
         assert (Hu : (exists w, C.PackageSet.In (n, w) (C.inst_real I')) \/
@@ -640,7 +641,7 @@ Module CarryConflict (N V : UsualOrderedType).
               injection Ek as _ <- _; exact Hk.
           - unfold liftConf in Hc; apply mem_tryConfs in Hc.
             destruct Hc as [ws [He _]]; right; exists p, ws; exact He. }
-        right; left; exists (n, Version.Bot), n, Wide.VSet.empty.
+        right; left; exists (n, ReducedV.Bot), n, Wide.VSet.empty.
         split; [| left; reflexivity].
         unfold liftDeps; apply Wide.Source.DependencyRel.union_spec; right.
         apply mem_markers; exists n; auto.
@@ -685,7 +686,7 @@ Module CarryConflict (N V : UsualOrderedType).
                   apply Wide.VSet.diff_spec; split;
                     [apply Wide.Source.mem_versions; exact (Hsub _ Hw) |].
                   intro H; apply Wide.VSet.mem_spec in H; congruence.
-            -- exists Version.Bot; split; [exact HwB |].
+            -- exists ReducedV.Bot; split; [exact HwB |].
                apply mem_encodeW; right; exists m; split; [reflexivity |].
                split.
                ++ apply Wide.Reduction.mem_instNames; right; right.
@@ -713,7 +714,7 @@ Module CarryConflict (N V : UsualOrderedType).
     Proof.
       intros x I' S' [Hsub' Hroot' Hdep' Huniq'].
       assert (Hcar : forall n,
-                C.PackageSet.In (n, Version.Bot) (C.inst_real I') ->
+                C.PackageSet.In (n, ReducedV.Bot) (C.inst_real I') ->
                 carried (lift x I') n = true <-> recog I' n = false).
       { intros n HR; split.
         - intro Hc; destruct (recog I' n) eqn:Hr; [| reflexivity].
@@ -722,7 +723,7 @@ Module CarryConflict (N V : UsualOrderedType).
       assert (HT : forall p,
                 Wide.PackageSet.In p (decodeW (lift x I') S') <->
                 C.PackageSet.In p S' /\
-                (forall n, p = (n, Version.Bot) -> recog I' n = false)).
+                (forall n, p = (n, ReducedV.Bot) -> recog I' n = false)).
       { intro p; rewrite mem_decodeW; split; intros [Hp H];
           split; try exact Hp; intros n E; subst p;
           apply (Hcar n (Hsub' _ Hp)); apply H; reflexivity. }
@@ -808,7 +809,7 @@ Module CarryConflict (N V : UsualOrderedType).
     Qed.
 
     Lemma toWVS_embedVS : forall vs,
-        toWVS (embedVS vs) = SOv.map Version.Orig vs.
+        toWVS (embedVS vs) = SOv.map ReducedV.Orig vs.
     Proof.
       intro vs; apply Wide.VSet.ext; intro w.
       rewrite mem_toWVS; unfold embedVS; rewrite SOvt.mem_map, SOv.mem_map.
@@ -818,7 +819,7 @@ Module CarryConflict (N V : UsualOrderedType).
     Lemma conf_set : forall I m vs,
         Wide.VSet.diff (Wide.Source.versions (liftReal (reduce I)) m)
           (toWVS (complementVS (Cf.inst_real I) m vs)) =
-        SOv.map Version.Orig
+        SOv.map ReducedV.Orig
           (Cf.VSet.inter vs (Cf.Source.versions (Cf.inst_real I) m)).
     Proof.
       intros I m vs; apply Wide.VSet.ext; intro w.
@@ -854,7 +855,7 @@ Module CarryConflict (N V : UsualOrderedType).
           unfold embedVS in H; apply SOvt.mem_map in H.
           destruct H as [v [_ E]]; discriminate E.
         + intros [p1 [vs1 [_ [_ E]]]].
-          exfalso; assert (H : C.VSet.In Version.Bot (embedVS vs))
+          exfalso; assert (H : C.VSet.In ReducedV.Bot (embedVS vs))
             by (rewrite E; apply mem_complementVS; left; reflexivity).
           unfold embedVS in H; apply SOvt.mem_map in H.
           destruct H as [v [_ E']]; discriminate E'.
@@ -969,13 +970,13 @@ Module NatCarry := CarryConflict Nat_as_OT Nat_as_OT.
 Module Examples.
   Import NatCarry Cf.Reduction Codec.
 
-  Definition o (n v : nat) : C.Package.t := (n, Version.Orig v).
-  Definition b (n : nat) : C.Package.t := (n, Version.Bot).
-  Definition O := Version.Orig.
-  Definition B := Version.Bot.
+  Definition o (n v : nat) : C.Package.t := (n, ReducedV.Orig v).
+  Definition b (n : nat) : C.Package.t := (n, ReducedV.Bot).
+  Definition O := ReducedV.Orig.
+  Definition B := ReducedV.Bot.
 
-  Definition verEq (v w : Version.t) : bool :=
-    match Version.compare v w with Eq => true | _ => false end.
+  Definition verEq (v w : ReducedV.t) : bool :=
+    match ReducedV.compare v w with Eq => true | _ => false end.
 
   Definition sameW (I J : Wide.Inst) : bool :=
     Wide.PackageSet.equal (Wide.inst_real I) (Wide.inst_real J) &&
@@ -994,8 +995,8 @@ Module Examples.
       (Wide.Source.DependencyRel.ofList Dl) (Wide.ConflictRel.ofList Gl) r.
 
   Definition vs (l : list nat) := Cf.VSet.ofList l.
-  Definition cvs (l : list Version.t) := C.VSet.ofList l.
-  Definition wvs (l : list Version.t) := Wide.VSet.ofList l.
+  Definition cvs (l : list ReducedV.t) := C.VSet.ofList l.
+  Definition wvs (l : list ReducedV.t) := Wide.VSet.ofList l.
 
   (* A carried name's marker. *)
   Definition mk (n : nat) := (b n, (n, wvs [])).

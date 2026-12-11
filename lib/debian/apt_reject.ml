@@ -4,9 +4,9 @@ module type SEARCH = sig
   module PVersion : sig
     type t = {
       pos : int;
-      v : Tables.MultiarchDebian.Debian.Reduction.Version.t;
+      v : Tables.MultiarchDebian.Debian.Reduction.ReducedV.t;
       tgt : (string * Tables.MultiarchDebian.coq_ReducedQualifier) option;
-      name : Tables.MultiarchDebian.Debian.Reduction.Name.t;
+      name : Tables.MultiarchDebian.Debian.Reduction.ReducedN.t;
     }
 
     val compare : t -> t -> int
@@ -25,24 +25,24 @@ module type SEARCH = sig
   val tables : Tables.tables
 
   val tag :
-    Tables.MultiarchDebian.Debian.Reduction.Name.t ->
-    Tables.MultiarchDebian.Debian.Reduction.Version.t ->
+    Tables.MultiarchDebian.Debian.Reduction.ReducedN.t ->
+    Tables.MultiarchDebian.Debian.Reduction.ReducedV.t ->
     PVersion.t
 
   val cands_of :
-    Tables.MultiarchDebian.Debian.Reduction.Name.t -> PVersion.t list
+    Tables.MultiarchDebian.Debian.Reduction.ReducedN.t -> PVersion.t list
 
   val dependees_of :
-    Tables.MultiarchDebian.Debian.Reduction.Name.t ->
-    Tables.MultiarchDebian.Debian.Reduction.Version.t ->
-    (Tables.MultiarchDebian.Debian.Reduction.Name.t * PVersion.t list) list
+    Tables.MultiarchDebian.Debian.Reduction.ReducedN.t ->
+    Tables.MultiarchDebian.Debian.Reduction.ReducedV.t ->
+    (Tables.MultiarchDebian.Debian.Reduction.ReducedN.t * PVersion.t list) list
 
-  val has_ref : Tables.MultiarchDebian.Debian.Reduction.Name.t -> bool
+  val has_ref : Tables.MultiarchDebian.Debian.Reduction.ReducedN.t -> bool
 
   val free_of :
     assigned:
-      (Tables.MultiarchDebian.Debian.Reduction.Name.t -> Resolver.selection) ->
-    Tables.MultiarchDebian.Debian.Reduction.Name.t ->
+      (Tables.MultiarchDebian.Debian.Reduction.ReducedN.t -> Resolver.selection) ->
+    Tables.MultiarchDebian.Debian.Reduction.ReducedN.t ->
     PVersion.t list ->
     PVersion.t list
 
@@ -53,7 +53,7 @@ module Make (S : SEARCH) = struct
   open S
   open Tables
 
-  type name = MultiarchDebian.Debian.Reduction.Name.t
+  type name = MultiarchDebian.Debian.Reduction.ReducedN.t
   type assigned = name -> Resolver.selection
 
   type state = {
@@ -96,15 +96,15 @@ module Make (S : SEARCH) = struct
 
   (* its selector where a provider matches it, its dependee otherwise *)
   let alt_name a =
-    if has_ref (MultiarchDebian.Debian.Reduction.Name.Selector a) then
-      MultiarchDebian.Debian.Reduction.Name.Selector a
-    else MultiarchDebian.Debian.Reduction.Name.Orig (fst a)
+    if has_ref (MultiarchDebian.Debian.Reduction.ReducedN.Selector a) then
+      MultiarchDebian.Debian.Reduction.ReducedN.Selector a
+    else MultiarchDebian.Debian.Reduction.ReducedN.Orig (fst a)
 
   let orig_versions n =
     List.filter_map
       (fun (pv : PVersion.t) ->
         match pv.PVersion.v with
-        | MultiarchDebian.Debian.Reduction.Version.Orig w -> Some (pv, w)
+        | MultiarchDebian.Debian.Reduction.ReducedV.Orig w -> Some (pv, w)
         | _ -> None)
       (cands_of n)
 
@@ -173,7 +173,7 @@ module Make (S : SEARCH) = struct
     | Resolver.Entailed r -> fun pv -> Resolver.Ranges.contains pv r
 
   let is_bot (pv : PVersion.t) =
-    pv.PVersion.v = MultiarchDebian.Debian.Reduction.Version.Bot
+    pv.PVersion.v = MultiarchDebian.Debian.Reduction.ReducedV.Bot
 
   (* whether n at b has an entry from a declared Provides reaching b, or from
      a Multi-Arch: foreign n at another architecture, as provides_count
@@ -237,9 +237,9 @@ module Make (S : SEARCH) = struct
       | Some assigned when not pkgvar -> allowed_of ~assigned n
       | _ -> fun _ -> true
     in
-    match cands_of (MultiarchDebian.Debian.Reduction.Name.Selector a) with
+    match cands_of (MultiarchDebian.Debian.Reduction.ReducedN.Selector a) with
     | [] ->
-        let tn = MultiarchDebian.Debian.Reduction.Name.Orig (fst a) in
+        let tn = MultiarchDebian.Debian.Reduction.ReducedN.Orig (fst a) in
         let ok = allowed ~pkgvar tn in
         let sols =
           List.filter
@@ -252,18 +252,18 @@ module Make (S : SEARCH) = struct
            own state says nothing about that: deciding it to one provider
            leaves the others installable. *)
         let ok ~pkgvar m w =
-          let on = MultiarchDebian.Debian.Reduction.Name.Orig m in
+          let on = MultiarchDebian.Debian.Reduction.ReducedN.Orig m in
           allowed ~pkgvar on
-            (tag on (MultiarchDebian.Debian.Reduction.Version.Orig w))
+            (tag on (MultiarchDebian.Debian.Reduction.ReducedV.Orig w))
           && live ~pkgvar m w
         in
         let reals, provs =
           List.fold_left
             (fun (r, p) (pv : PVersion.t) ->
               match pv.PVersion.v with
-              | MultiarchDebian.Debian.Reduction.Version.RefReal w ->
+              | MultiarchDebian.Debian.Reduction.ReducedV.RefReal w ->
                   ((if ok ~pkgvar (fst a) w then r + 1 else r), p)
-              | MultiarchDebian.Debian.Reduction.Version.Ref (m, w) ->
+              | MultiarchDebian.Debian.Reduction.ReducedV.Ref (m, w) ->
                   ( r,
                     if ok ~pkgvar:false m w then p + provides_count m w a else p
                   )
@@ -282,13 +282,13 @@ module Make (S : SEARCH) = struct
     :: (match stanza p with Some stz -> List.map fst stz.nprovs | None -> [])
 
   let orig_of (((n, b), _) : MultiarchDebian.Package.t) =
-    MultiarchDebian.Debian.Reduction.Name.Orig (n, MultiarchDebian.QAArch b)
+    MultiarchDebian.Debian.Reduction.ReducedN.Orig (n, MultiarchDebian.QAArch b)
 
   let installed_at ~(assigned : assigned)
       (((_, _), v) as p : MultiarchDebian.Package.t) =
     match assigned (orig_of p) with
     | Resolver.Decided u ->
-        u.PVersion.v = MultiarchDebian.Debian.Reduction.Version.Orig v
+        u.PVersion.v = MultiarchDebian.Debian.Reduction.ReducedV.Orig v
     | _ -> false
 
   type rejection =
@@ -349,7 +349,7 @@ module Make (S : SEARCH) = struct
       (fun (tn, tvs) ->
         if List.exists is_bot tvs then
           match tn with
-          | MultiarchDebian.Debian.Reduction.Name.Orig
+          | MultiarchDebian.Debian.Reduction.ReducedN.Orig
               (m, MultiarchDebian.QAArch mb)
             when not (String.equal m pkgname) ->
               let reached =
@@ -372,7 +372,7 @@ module Make (S : SEARCH) = struct
                 (orig_versions tn)
           | _ -> ())
       (dependees_of (orig_of p)
-         (MultiarchDebian.Debian.Reduction.Version.Orig v));
+         (MultiarchDebian.Debian.Reduction.ReducedV.Orig v));
     List.rev !out
 
   (* apt's implicit Multi-Arch negatives (AddImplicitDepends,
@@ -592,16 +592,16 @@ module Make (S : SEARCH) = struct
   let head st ~assigned atoms =
     let one a =
       let h =
-        clause_name false (MultiarchDebian.Debian.Reduction.Name.Disjunct atoms)
-          [ a ]
+        clause_name false
+          (MultiarchDebian.Debian.Reduction.ReducedN.Disjunct atoms) [ a ]
       in
       match h with
-      | MultiarchDebian.Debian.Reduction.Name.Orig
+      | MultiarchDebian.Debian.Reduction.ReducedN.Orig
           ((m, MultiarchDebian.QAArch b) as mn)
         when not (deferred st a) ->
           (* the newest live version, which apt's sort of one package's
              versions puts first (CompareProviders3) *)
-          let on = MultiarchDebian.Debian.Reduction.Name.Orig mn in
+          let on = MultiarchDebian.Debian.Reduction.ReducedN.Orig mn in
           let live =
             List.filter_map
               (fun (pv, w) ->
@@ -636,34 +636,34 @@ module Make (S : SEARCH) = struct
       | Some
           {
             Work_heap.solution =
-              MultiarchDebian.Debian.Reduction.Name.Orig
+              MultiarchDebian.Debian.Reduction.ReducedN.Orig
                 (m, MultiarchDebian.QAArch b);
             version_var = None;
           } ->
           [ `Pkg (m, b) ]
       | Some { version_var = Some (_, (ov : PVersion.t)); _ } -> (
           match ov.PVersion.v with
-          | MultiarchDebian.Debian.Reduction.Version.Orig w -> ver (fst a) w
+          | MultiarchDebian.Debian.Reduction.ReducedV.Orig w -> ver (fst a) w
           | _ -> [])
       | _ -> []
     in
     match (n, pv.PVersion.v) with
-    | ( MultiarchDebian.Debian.Reduction.Name.Orig m,
-        MultiarchDebian.Debian.Reduction.Version.Orig w ) ->
+    | ( MultiarchDebian.Debian.Reduction.ReducedN.Orig m,
+        MultiarchDebian.Debian.Reduction.ReducedV.Orig w ) ->
         ver m w
-    | ( MultiarchDebian.Debian.Reduction.Name.Selector a,
-        MultiarchDebian.Debian.Reduction.Version.RefReal w ) ->
+    | ( MultiarchDebian.Debian.Reduction.ReducedN.Selector a,
+        MultiarchDebian.Debian.Reduction.ReducedV.RefReal w ) ->
         if deferred st a then
           match fst a with
           | m, MultiarchDebian.QAArch b -> [ `Pkg (m, b) ]
           | _ -> []
         else ver (fst a) w
-    | ( MultiarchDebian.Debian.Reduction.Name.Selector _,
-        MultiarchDebian.Debian.Reduction.Version.Ref (m, w) ) ->
+    | ( MultiarchDebian.Debian.Reduction.ReducedN.Selector _,
+        MultiarchDebian.Debian.Reduction.ReducedV.Ref (m, w) ) ->
         ver m w
-    | ( ( MultiarchDebian.Debian.Reduction.Name.Disjunct _
-        | MultiarchDebian.Debian.Reduction.Name.Soft _ ),
-        MultiarchDebian.Debian.Reduction.Version.Atom a ) ->
+    | ( ( MultiarchDebian.Debian.Reduction.ReducedN.Disjunct _
+        | MultiarchDebian.Debian.Reduction.ReducedN.Soft _ ),
+        MultiarchDebian.Debian.Reduction.ReducedV.Atom a ) ->
         of_atom a
     | _ -> []
 end

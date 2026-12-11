@@ -9,7 +9,7 @@ Module VFExamples.
   Import NatCarry VF VF.Reduction Codec Lift Examples.
   Local Open Scope bool_scope.
 
-  Definition nameEq (a b : Name.t) : bool := nameEqb a b.
+  Definition nameEq (a b : ReducedN.t) : bool := nameEqb a b.
 
   Definition coreOK (I' : Reduced.Inst) (S : Reduced.PackageSet.t) : bool :=
     Reduced.PackageSet.subset S (Reduced.inst_real I') &&
@@ -42,12 +42,12 @@ Module VFExamples.
   Proof. vm_compute; reflexivity. Qed.
   Example a_core_x2 :
     coreOK Ca (Reduced.PackageSet.ofList
-      [o 0 0; (Name.Orig (inr false), Version.Orig (inr 2))]) = true.
+      [o 0 0; (ReducedN.Orig (inr false), ReducedV.Orig (inr 2))]) = true.
   Proof. vm_compute; reflexivity. Qed.
   Example a_decode :
     wOK (Lift.lift c0 Ca) (decodeW (Lift.lift c0 Ca)
       (Reduced.PackageSet.ofList
-         [o 0 0; (Name.Orig (inr false), Version.Orig (inr 2))])) = true.
+         [o 0 0; (ReducedN.Orig (inr false), ReducedV.Orig (inr 2))])) = true.
   Proof. vm_compute; reflexivity. Qed.
 
   (* (b) *)
@@ -75,12 +75,12 @@ Module VFExamples.
   (* (c) A variable package the reduction never makes: x at 7, outside
      its value set {1, 2}.  The lift carries it as a package. *)
   Definition x7 : Reduced.Package.t :=
-    (Name.Orig (inr false), Version.Orig (inr 7)).
+    (ReducedN.Orig (inr false), ReducedV.Orig (inr 7)).
   Definition Cc : Reduced.Inst :=
     Reduced.MkInst (Reduced.PackageSet.ofList [o 1 10; x7])
       (Reduced.DependencyRel.singleton
-         (o 1 10, (Name.Orig (inr false),
-                   Reduced.VSet.singleton (Version.Orig (inr 7)))))
+         (o 1 10, (ReducedN.Orig (inr false),
+                   Reduced.VSet.singleton (ReducedV.Orig (inr 7)))))
       (o 1 10).
   Example c_carried :
     instEqb (AsReduction.reduce (AsLift.lift (x0 (1, 10)) Cc)) Cc = false.

@@ -354,13 +354,13 @@ let depexts_of rho ar (reals : (string * string) list) : string list =
        { empty_inst with Opam.inst_depexts = dxt_entries }
        (pkgset_of reals))
 
-let pp_name fmt (n : PackageFormulaReduction.Name.t) =
+let pp_name fmt (n : PackageFormulaReduction.ReducedN.t) =
   match n with
-  | PackageFormulaReduction.Name.Orig (Reduction.Name.Real n) ->
+  | PackageFormulaReduction.ReducedN.Orig (Reduction.ReducedN.Real n) ->
       Format.fprintf fmt "%s" n
-  | PackageFormulaReduction.Name.Orig (Reduction.Name.Class k) ->
+  | PackageFormulaReduction.ReducedN.Orig (Reduction.ReducedN.Class k) ->
       Format.fprintf fmt "conflict-class:%s" k
-  | PackageFormulaReduction.Name.Disjunct _ -> Format.fprintf fmt "<disj>"
+  | PackageFormulaReduction.ReducedN.Disjunct _ -> Format.fprintf fmt "<disj>"
 
 (* PubGrub decides the greatest candidate, so preference lives here.  A
    version flagged avoid-version or deprecated ranks below every unflagged
@@ -372,10 +372,10 @@ let pp_name fmt (n : PackageFormulaReduction.Name.t) =
    order stays total.  [bot] is greatest, so a name only a conflict reaches
    is left out. *)
 module PVersion = struct
-  type t = { avoid : bool; v : PackageFormulaReduction.Version.t }
+  type t = { avoid : bool; v : PackageFormulaReduction.ReducedV.t }
 
   let v (x : t) = x.v
-  let bot = { avoid = false; v = PackageFormulaReduction.Version.Bot }
+  let bot = { avoid = false; v = PackageFormulaReduction.ReducedV.Bot }
 
   let compare a b =
     match (a.avoid, b.avoid) with
@@ -383,21 +383,22 @@ module PVersion = struct
     | false, true -> 1
     | _ ->
         if a.v == b.v then 0
-        else Ot.r2c (PackageFormulaReduction.VersionOT.compare a.v b.v)
+        else Ot.r2c (PackageFormulaReduction.ReducedV_OT.compare a.v b.v)
 
   let pp fmt (x : t) =
     match x.v with
-    | PackageFormulaReduction.Version.Orig (Reduction.Version.RV v) ->
+    | PackageFormulaReduction.ReducedV.Orig (Reduction.ReducedV.RV v) ->
         Format.fprintf fmt "%s" v
-    | PackageFormulaReduction.Version.Orig (Reduction.Version.NV n) ->
+    | PackageFormulaReduction.ReducedV.Orig (Reduction.ReducedV.NV n) ->
         Format.fprintf fmt "%s" n
-    | PackageFormulaReduction.Version.Idx i ->
+    | PackageFormulaReduction.ReducedV.Idx i ->
         Format.fprintf fmt "z%d" (Ot.nat_int i)
-    | PackageFormulaReduction.Version.Bot -> Format.fprintf fmt "⊥"
+    | PackageFormulaReduction.ReducedV.Bot -> Format.fprintf fmt "⊥"
 end
 
 module FormulaLookups =
-  Package_formula.Make (Reduction.NameOT) (Reduction.VersionOT) (PackageFormula)
+  Package_formula.Make (Reduction.ReducedN_OT) (Reduction.ReducedV_OT)
+    (PackageFormula)
     (PVersion)
     (struct
       let pp_name = pp_name
@@ -405,11 +406,11 @@ module FormulaLookups =
 
 module Resolver = FormulaLookups.Resolver
 
-let tag ar (tn : PackageFormulaReduction.Name.t)
-    (tv : PackageFormulaReduction.Version.t) : PVersion.t =
+let tag ar (tn : PackageFormulaReduction.ReducedN.t)
+    (tv : PackageFormulaReduction.ReducedV.t) : PVersion.t =
   match (tn, tv) with
-  | ( PackageFormulaReduction.Name.Orig (Reduction.Name.Real n),
-      PackageFormulaReduction.Version.Orig (Reduction.Version.RV v) )
+  | ( PackageFormulaReduction.ReducedN.Orig (Reduction.ReducedN.Real n),
+      PackageFormulaReduction.ReducedV.Orig (Reduction.ReducedV.RV v) )
     when (n, v) <> root ->
       { PVersion.avoid = avoided ar n v; v = tv }
   | _ -> { PVersion.avoid = false; v = tv }
@@ -417,16 +418,16 @@ let tag ar (tn : PackageFormulaReduction.Name.t)
 (* the encoder reads this at the names a formula negates, all of which
    the depender's dependees have loaded; a class package's versions are
    its declarers among the names loaded so far, and so are never held *)
-let oracle rho ar (tn : Reduction.Name.t) : PackageFormula.VSet.t =
+let oracle rho ar (tn : Reduction.ReducedN.t) : PackageFormula.VSet.t =
   match tn with
-  | Reduction.Name.Real m -> Reduction.versions rho (name_inst ar m) tn
-  | Reduction.Name.Class k -> Reduction.versions rho (class_inst ar k) tn
+  | Reduction.ReducedN.Real m -> Reduction.versions rho (name_inst ar m) tn
+  | Reduction.ReducedN.Class k -> Reduction.versions rho (class_inst ar k) tn
 
 let lookups rho ar : FormulaLookups.t =
   FormulaLookups.create
-    ~root:(Reduction.Name.Real (fst root), Reduction.Version.RV (snd root))
+    ~root:(Reduction.ReducedN.Real (fst root), Reduction.ReducedV.RV (snd root))
     ~tag:(tag ar) ~oracle:(oracle rho ar)
-    ~volatile:(function Reduction.Name.Class _ -> true | _ -> false)
+    ~volatile:(function Reduction.ReducedN.Class _ -> true | _ -> false)
     ()
 
 (* Locality.dependeesBy_lookupOrig: a package's dependees read each name
@@ -440,9 +441,9 @@ let touch rho ar query st =
   in
   fun ((tn, tv) : Reduced.Package.t) ->
     match (tn, tv) with
-    | ( PackageFormulaReduction.Name.Orig (Reduction.Name.Real n),
-        PackageFormulaReduction.Version.Orig (Reduction.Version.RV v) ) ->
-        let q = (Reduction.Name.Real n, Reduction.Version.RV v) in
+    | ( PackageFormulaReduction.ReducedN.Orig (Reduction.ReducedN.Real n),
+        PackageFormulaReduction.ReducedV.Orig (Reduction.ReducedV.RV v) ) ->
+        let q = (Reduction.ReducedN.Real n, Reduction.ReducedV.RV v) in
         let inst =
           if (n, v) = root then root_inst query else pkg_inst ar (n, v)
         in

@@ -28,29 +28,30 @@ module Make (Encoding : Encoding.S) : sig
   *)
 
   val desc_name :
-    t -> string * string -> string * string -> Npm.Name.name option
+    t -> string * string -> string * string -> Npm.ReducedN.name option
   (** [desc_name t p m] is the descriptor p's directory [m] reads, as the
       calculus's slotOf finds its dependency: the first active one of the
       directory. *)
 
-  val versions : t -> Npm.Name.name -> Npm.Version.version list
+  val versions : t -> Npm.ReducedN.name -> Npm.ReducedV.version list
 
-  val grows : t -> Npm.Name.name -> bool
+  val grows : t -> Npm.ReducedN.name -> bool
   (** whether a name's versions may grow after it was first asked *)
 
-  val holder : t -> (string * string) * string -> string -> Npm.Name.name option
+  val holder :
+    t -> (string * string) * string -> string -> Npm.ReducedN.name option
   (** [holder t (k, v) a] is where the copy [k] at [v] offers its name [a]: its
       sight where it peers on [a] itself, else its own directory; None where it
       offers itself or nothing. *)
 
-  val desc_dirs : t -> Npm.Name.name -> Npm.Name.name list
+  val desc_dirs : t -> Npm.ReducedN.name -> Npm.ReducedN.name list
   (** the directories opened so far that read descriptor [x] *)
 
   val dependees : t -> Reduced.Package.t -> Reduced.Dependee.t list
 
-  val links_into : t -> Npm.Name.name -> Npm.Name.name list
+  val links_into : t -> Npm.ReducedN.name -> Npm.ReducedN.name list
   (** the links opened so far whose holder shows the name in directory [h] *)
 
-  val dirs : t -> (string * string) * string -> Npm.Name.name list
+  val dirs : t -> (string * string) * string -> Npm.ReducedN.name list
   (** the directories of p's copy the solver has opened so far *)
 end

@@ -189,7 +189,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     #[local] Hint Extern 1 => cmp_by DependeeFacts.compare_lt_trans : cmp_pkgf.
     #[local] Hint Extern 1 => cmp_by SpineFacts.compare_lt_trans : cmp_pkgf.
 
-    Module Name.
+    Module ReducedN.
       Inductive name : Type :=
       | Orig (m : N.t)
       | Disjunct (chis : list Formula).
@@ -212,7 +212,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_pkgf. Qed.
-    End Name.
+    End ReducedN.
 
     Module VFacts := UOTCompareFacts V.
     Module NatFacts := UOTCompareFacts Nat_as_OT.
@@ -223,7 +223,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     #[local] Hint Extern 1 => cmp_by VFacts.compare_lt_trans : cmp_pkgf.
     #[local] Hint Extern 1 => cmp_by NatFacts.compare_lt_trans : cmp_pkgf.
 
-    Module Version.
+    Module ReducedV.
       Inductive version : Type :=
       | Orig (v : V.t)
       | Idx (i : nat)
@@ -250,19 +250,19 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_pkgf. Qed.
-    End Version.
+    End ReducedV.
 
-    Module NameOT := UOTFromCompare Name.
-    Module VersionOT := UOTFromCompare Version.
-    Module Reduced := Core NameOT VersionOT.
+    Module ReducedN_OT := UOTFromCompare ReducedN.
+    Module ReducedV_OT := UOTFromCompare ReducedV.
+    Module Reduced := Core ReducedN_OT ReducedV_OT.
     Module NSet := Source.NSet.
 
     Definition embedPkg (p : Package.t) : Reduced.Package.t :=
-      let '(m, v) := p in (Name.Orig m, Version.Orig v).
+      let '(m, v) := p in (ReducedN.Orig m, ReducedV.Orig v).
 
-    Module SOvv := SetOps V VersionOT VSet Reduced.VSet.
+    Module SOvv := SetOps V ReducedV_OT VSet Reduced.VSet.
     Definition embedVS (vs : VSet.t) : Reduced.VSet.t :=
-      SOvv.map Version.Orig vs.
+      SOvv.map ReducedV.Orig vs.
 
     Fixpoint spine (psi : Formula) : list Formula :=
       match psi with
@@ -277,14 +277,14 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       end.
 
     Definition idxSet (k : nat) : Reduced.VSet.t :=
-      Reduced.VSet.ofList (List.map Version.Idx (List.seq 0 k)).
+      Reduced.VSet.ofList (List.map ReducedV.Idx (List.seq 0 k)).
 
-    Definition idxPkgs (n : Name.t) (k : nat) : Reduced.PackageSet.t :=
+    Definition idxPkgs (n : ReducedN.t) (k : nat) : Reduced.PackageSet.t :=
       Reduced.PackageSet.ofList
-        (List.map (fun i => (n, Version.Idx i)) (List.seq 0 k)).
+        (List.map (fun i => (n, ReducedV.Idx i)) (List.seq 0 k)).
 
     Definition absentVS (m : N.t) (vs : Reduced.VSet.t) : Reduced.VSet.t :=
-      if AbsentNames.hasAbsent m then Reduced.VSet.add Version.Bot vs else vs.
+      if AbsentNames.hasAbsent m then Reduced.VSet.add ReducedV.Bot vs else vs.
 
     Definition complementVS (Vq : N.t -> VSet.t) (m : N.t) (vs : VSet.t)
       : Reduced.VSet.t :=
@@ -301,30 +301,31 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       : Reduced.DependencyRel.t :=
       match psi with
       | FAtom m vs =>
-          Reduced.DependencyRel.singleton (p, (Name.Orig m, embedVS vs))
+          Reduced.DependencyRel.singleton (p, (ReducedN.Orig m, embedVS vs))
       | FConj psiL psiR =>
           Reduced.DependencyRel.union (encode Vq p psiL) (encode Vq p psiR)
       | FDisj psiL psiR =>
-          let n := Name.Disjunct (psiL :: spine psiR) in
+          let n := ReducedN.Disjunct (psiL :: spine psiR) in
           Reduced.DependencyRel.add
             (p, (n, idxSet (List.length (psiL :: spine psiR))))
-            (Reduced.DependencyRel.union (encode Vq (n, Version.Idx 0) psiL)
+            (Reduced.DependencyRel.union (encode Vq (n, ReducedV.Idx 0) psiL)
                (encodeDisj Vq n 1 psiR))
       | FNeg psi' => encodeNNFneg Vq p psi'
       end
-    with encodeDisj (Vq : N.t -> VSet.t) (n : Name.t) (i : nat) (psi : Formula)
+    with encodeDisj (Vq : N.t -> VSet.t) (n : ReducedN.t) (i : nat)
+      (psi : Formula)
       : Reduced.DependencyRel.t :=
       match psi with
       | FAtom m vs =>
           Reduced.DependencyRel.singleton
-            ((n, Version.Idx i), (Name.Orig m, embedVS vs))
+            ((n, ReducedV.Idx i), (ReducedN.Orig m, embedVS vs))
       | FConj psiL psiR =>
-          Reduced.DependencyRel.union (encode Vq (n, Version.Idx i) psiL)
-            (encode Vq (n, Version.Idx i) psiR)
+          Reduced.DependencyRel.union (encode Vq (n, ReducedV.Idx i) psiL)
+            (encode Vq (n, ReducedV.Idx i) psiR)
       | FDisj psiL psiR =>
-          Reduced.DependencyRel.union (encode Vq (n, Version.Idx i) psiL)
+          Reduced.DependencyRel.union (encode Vq (n, ReducedV.Idx i) psiL)
             (encodeDisj Vq n (S i) psiR)
-      | FNeg psi' => encodeNNFneg Vq (n, Version.Idx i) psi'
+      | FNeg psi' => encodeNNFneg Vq (n, ReducedV.Idx i) psi'
       end
     with encodeNNFneg (Vq : N.t -> VSet.t) (p : Reduced.Package.t)
       (psi : Formula)
@@ -332,31 +333,31 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       match psi with
       | FAtom m vs =>
           Reduced.DependencyRel.singleton
-            (p, (Name.Orig m, complementVS Vq m vs))
+            (p, (ReducedN.Orig m, complementVS Vq m vs))
       | FConj psiL psiR =>
-          let n := Name.Disjunct (FNeg psiL :: negSpine psiR) in
+          let n := ReducedN.Disjunct (FNeg psiL :: negSpine psiR) in
           Reduced.DependencyRel.add
             (p, (n, idxSet (List.length (FNeg psiL :: negSpine psiR))))
             (Reduced.DependencyRel.union
-              (encodeNNFneg Vq (n, Version.Idx 0) psiL)
+              (encodeNNFneg Vq (n, ReducedV.Idx 0) psiL)
                (encodeConjNeg Vq n 1 psiR))
       | FDisj psiL psiR =>
           Reduced.DependencyRel.union (encodeNNFneg Vq p psiL)
             (encodeNNFneg Vq p psiR)
       | FNeg psi' => encode Vq p psi'
       end
-    with encodeConjNeg (Vq : N.t -> VSet.t) (n : Name.t) (i : nat)
+    with encodeConjNeg (Vq : N.t -> VSet.t) (n : ReducedN.t) (i : nat)
         (psi : Formula) : Reduced.DependencyRel.t :=
       match psi with
       | FAtom m vs =>
-          Reduced.DependencyRel.singleton ((n, Version.Idx i), (Name.Orig m, complementVS Vq m vs))
+          Reduced.DependencyRel.singleton ((n, ReducedV.Idx i), (ReducedN.Orig m, complementVS Vq m vs))
       | FConj psiL psiR =>
-          Reduced.DependencyRel.union (encodeNNFneg Vq (n, Version.Idx i) psiL)
+          Reduced.DependencyRel.union (encodeNNFneg Vq (n, ReducedV.Idx i) psiL)
             (encodeConjNeg Vq n (S i) psiR)
       | FDisj psiL psiR =>
-          Reduced.DependencyRel.union (encodeNNFneg Vq (n, Version.Idx i) psiL)
-            (encodeNNFneg Vq (n, Version.Idx i) psiR)
-      | FNeg psi' => encode Vq (n, Version.Idx i) psi'
+          Reduced.DependencyRel.union (encodeNNFneg Vq (n, ReducedV.Idx i) psiL)
+            (encodeNNFneg Vq (n, ReducedV.Idx i) psiR)
+      | FNeg psi' => encode Vq (n, ReducedV.Idx i) psi'
       end.
 
     Fixpoint arisingPkgs (p : Reduced.Package.t) (psi : Formula) :
@@ -366,50 +367,50 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       | FConj psiL psiR =>
           Reduced.PackageSet.union (arisingPkgs p psiL) (arisingPkgs p psiR)
       | FDisj psiL psiR =>
-          let n := Name.Disjunct (psiL :: spine psiR) in
+          let n := ReducedN.Disjunct (psiL :: spine psiR) in
           Reduced.PackageSet.union
             (idxPkgs n (List.length (psiL :: spine psiR)))
-            (Reduced.PackageSet.union (arisingPkgs (n, Version.Idx 0) psiL)
+            (Reduced.PackageSet.union (arisingPkgs (n, ReducedV.Idx 0) psiL)
                (arisingDisj n 1 psiR))
       | FNeg psi' => arisingNeg p psi'
       end
-    with arisingDisj (n : Name.t) (i : nat) (psi : Formula) :
+    with arisingDisj (n : ReducedN.t) (i : nat) (psi : Formula) :
       Reduced.PackageSet.t :=
       match psi with
       | FAtom _ _ => Reduced.PackageSet.empty
       | FConj psiL psiR =>
-          Reduced.PackageSet.union (arisingPkgs (n, Version.Idx i) psiL)
-            (arisingPkgs (n, Version.Idx i) psiR)
+          Reduced.PackageSet.union (arisingPkgs (n, ReducedV.Idx i) psiL)
+            (arisingPkgs (n, ReducedV.Idx i) psiR)
       | FDisj psiL psiR =>
-          Reduced.PackageSet.union (arisingPkgs (n, Version.Idx i) psiL)
+          Reduced.PackageSet.union (arisingPkgs (n, ReducedV.Idx i) psiL)
             (arisingDisj n (S i) psiR)
-      | FNeg psi' => arisingNeg (n, Version.Idx i) psi'
+      | FNeg psi' => arisingNeg (n, ReducedV.Idx i) psi'
       end
     with arisingNeg (p : Reduced.Package.t) (psi : Formula) :
       Reduced.PackageSet.t :=
       match psi with
       | FAtom _ _ => Reduced.PackageSet.empty
       | FConj psiL psiR =>
-          let n := Name.Disjunct (FNeg psiL :: negSpine psiR) in
+          let n := ReducedN.Disjunct (FNeg psiL :: negSpine psiR) in
           Reduced.PackageSet.union
             (idxPkgs n (List.length (FNeg psiL :: negSpine psiR)))
-            (Reduced.PackageSet.union (arisingNeg (n, Version.Idx 0) psiL)
+            (Reduced.PackageSet.union (arisingNeg (n, ReducedV.Idx 0) psiL)
                (arisingConjNeg n 1 psiR))
       | FDisj psiL psiR =>
           Reduced.PackageSet.union (arisingNeg p psiL) (arisingNeg p psiR)
       | FNeg psi' => arisingPkgs p psi'
       end
-    with arisingConjNeg (n : Name.t) (i : nat) (psi : Formula) :
+    with arisingConjNeg (n : ReducedN.t) (i : nat) (psi : Formula) :
       Reduced.PackageSet.t :=
       match psi with
       | FAtom _ _ => Reduced.PackageSet.empty
       | FConj psiL psiR =>
-          Reduced.PackageSet.union (arisingNeg (n, Version.Idx i) psiL)
+          Reduced.PackageSet.union (arisingNeg (n, ReducedV.Idx i) psiL)
             (arisingConjNeg n (S i) psiR)
       | FDisj psiL psiR =>
-          Reduced.PackageSet.union (arisingNeg (n, Version.Idx i) psiL)
-            (arisingNeg (n, Version.Idx i) psiR)
-      | FNeg psi' => arisingPkgs (n, Version.Idx i) psi'
+          Reduced.PackageSet.union (arisingNeg (n, ReducedV.Idx i) psiL)
+            (arisingNeg (n, ReducedV.Idx i) psiR)
+      | FNeg psi' => arisingPkgs (n, ReducedV.Idx i) psi'
       end.
 
     Fixpoint fnames (psi : Formula) : NSet.t :=
@@ -431,7 +432,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Module SOnt := SetOps N Reduced.Package NSet Reduced.PackageSet.
     Definition absentPkgs (ns : NSet.t) : Reduced.PackageSet.t :=
       SOnt.filterMap (fun n =>
-          if AbsentNames.hasAbsent n then Some (Name.Orig n, Version.Bot)
+          if AbsentNames.hasAbsent n then Some (ReducedN.Orig n, ReducedV.Bot)
             else None) ns.
 
     Module SOpt := SetOps Package Reduced.Package PackageSet Reduced.PackageSet.
@@ -455,7 +456,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       reduceDepsBy (Source.versions (inst_real I)) (inst_deps I).
 
     Lemma mem_idxSet : forall k v,
-        Reduced.VSet.In v (idxSet k) <-> exists i, i < k /\ v = Version.Idx i.
+        Reduced.VSet.In v (idxSet k) <-> exists i, i < k /\ v = ReducedV.Idx i.
     Proof.
       intros k v; unfold idxSet;
         rewrite Reduced.VSet.mem_ofList, in_map_iff.
@@ -468,7 +469,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
     Lemma mem_idxPkgs : forall n k p,
         Reduced.PackageSet.In p (idxPkgs n k) <->
-        exists i, i < k /\ p = (n, Version.Idx i).
+        exists i, i < k /\ p = (n, ReducedV.Idx i).
     Proof.
       intros n k p; unfold idxPkgs;
         rewrite Reduced.PackageSet.mem_ofList, in_map_iff.
@@ -479,15 +480,15 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         apply in_seq; lia.
     Qed.
 
-    Lemma mem_complementVS : forall Vq m vs (v : Version.t),
+    Lemma mem_complementVS : forall Vq m vs (v : ReducedV.t),
         Reduced.VSet.In v (complementVS Vq m vs) <->
-        (v = Version.Bot /\ AbsentNames.hasAbsent m = true) \/
-        exists u, VSet.In u (Vq m) /\ ~ VSet.In u vs /\ v = Version.Orig u.
+        (v = ReducedV.Bot /\ AbsentNames.hasAbsent m = true) \/
+        exists u, VSet.In u (Vq m) /\ ~ VSet.In u vs /\ v = ReducedV.Orig u.
     Proof.
       intros Vq m vs v.
       assert (Hd : Reduced.VSet.In v (embedVS (VSet.diff (Vq m) vs)) <->
                    exists u, VSet.In u (Vq m) /\ ~ VSet.In u vs /\
-                             v = Version.Orig u).
+                             v = ReducedV.Orig u).
       { unfold embedVS; rewrite SOvv.mem_map; split.
         - intros [u [Hu ->]]; apply VSet.diff_spec in Hu.
           destruct Hu as [Hu Hnv]; exists u; auto.
@@ -527,7 +528,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Lemma mem_absentPkgs : forall ns (p : Reduced.Package.t),
         Reduced.PackageSet.In p (absentPkgs ns) <->
         exists n, NSet.In n ns /\ AbsentNames.hasAbsent n = true /\
-                  p = (Name.Orig n, Version.Bot).
+                  p = (ReducedN.Orig n, ReducedV.Bot).
     Proof.
       intros ns p; unfold absentPkgs; rewrite SOnt.mem_filterMap; split.
       - intros [n [Hn Hf]]; destruct (AbsentNames.hasAbsent n) eqn:Ha;
@@ -544,7 +545,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                      Reduced.PackageSet.In p' (arisingPkgs (embedPkg p) psi)) \/
         (exists n, NSet.In n (instNames (inst_real I) (inst_deps I)) /\
           AbsentNames.hasAbsent n = true /\
-                   p' = (Name.Orig n, Version.Bot)).
+                   p' = (ReducedN.Orig n, ReducedV.Bot)).
     Proof.
       intros I p'; unfold reduceReal.
       rewrite !Reduced.PackageSet.union_spec, SOpt.mem_map, SOet.mem_unionMap,
@@ -581,7 +582,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
     Definition tryInvPkg (p' : Reduced.Package.t) : option Package.t :=
       match p' with
-      | (Name.Orig m, Version.Orig v) => Some (m, v)
+      | (ReducedN.Orig m, ReducedV.Orig v) => Some (m, v)
       | _ => None
       end.
 
@@ -614,20 +615,20 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                tryInvPkg_some).
     Qed.
 
-    Definition SyntheticName (n : Name.t) : Prop :=
-      exists chis, n = Name.Disjunct chis.
+    Definition SyntheticName (n : ReducedN.t) : Prop :=
+      exists chis, n = ReducedN.Disjunct chis.
 
     Lemma arisingPkgs_name_classify_aux : forall psi : Formula,
-        (forall (p : Reduced.Package.t) (n : Name.t) (v : Version.t),
+        (forall (p : Reduced.Package.t) (n : ReducedN.t) (v : ReducedV.t),
             Reduced.PackageSet.In (n, v) (arisingPkgs p psi) ->
               SyntheticName n) /\
-        (forall (p : Reduced.Package.t) (n : Name.t) (v : Version.t),
+        (forall (p : Reduced.Package.t) (n : ReducedN.t) (v : ReducedV.t),
             Reduced.PackageSet.In (n, v) (arisingNeg p psi) ->
               SyntheticName n) /\
-        (forall (n' : Name.t) (i : nat) (n : Name.t) (v : Version.t),
+        (forall (n' : ReducedN.t) (i : nat) (n : ReducedN.t) (v : ReducedV.t),
             Reduced.PackageSet.In (n, v) (arisingDisj n' i psi) ->
               SyntheticName n) /\
-        (forall (n' : Name.t) (i : nat) (n : Name.t) (v : Version.t),
+        (forall (n' : ReducedN.t) (i : nat) (n : ReducedN.t) (v : ReducedV.t),
             Reduced.PackageSet.In (n, v) (arisingConjNeg n' i psi) ->
               SyntheticName n).
     Proof.
@@ -678,7 +679,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
     Lemma arisingPkgs_not_orig :
         forall (p : Reduced.Package.t) (psi : Formula) m v,
-        ~ Reduced.PackageSet.In (Name.Orig m, v) (arisingPkgs p psi).
+        ~ Reduced.PackageSet.In (ReducedN.Orig m, v) (arisingPkgs p psi).
     Proof.
       intros p psi m v H.
       destruct (proj1 (arisingPkgs_name_classify_aux psi) _ _ _ H) as [chis E];
@@ -700,9 +701,10 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         Prop :=
       forall m v,
         (AbsentNames.hasAbsent m = true \/
-         exists u, Reduced.PackageSet.In (Name.Orig m, Version.Orig u) S) ->
+         exists u, Reduced.PackageSet.In (ReducedN.Orig m, ReducedV.Orig u)
+           S) ->
         (PackageSet.In (m, v) S_Psi <->
-         Reduced.PackageSet.In (Name.Orig m, Version.Orig v) S).
+         Reduced.PackageSet.In (ReducedN.Orig m, ReducedV.Orig v) S).
 
     Lemma agreesOn_resolution : forall S,
         AgreesOn S (packageFormulaResolution S).
@@ -731,22 +733,23 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             (forall d, Reduced.DependencyRel.In d (encodeNNFneg Vq q psi) ->
                Reduced.DependencyRel.In d D) ->
             Reduced.PackageSet.In q S -> ~ Satisfies S_Psi psi) /\
-        (forall (n : Name.t) (i0 i : nat),
+        (forall (n : ReducedN.t) (i0 i : nat),
             (forall d, Reduced.DependencyRel.In d (encodeDisj Vq n i0 psi) ->
                Reduced.DependencyRel.In d D) ->
-            Reduced.PackageSet.In (n, Version.Idx i) S ->
+            Reduced.PackageSet.In (n, ReducedV.Idx i) S ->
             i0 <= i -> i < i0 + List.length (spine psi) ->
             Satisfies S_Psi psi) /\
-        (forall (n : Name.t) (i0 i : nat),
+        (forall (n : ReducedN.t) (i0 i : nat),
             (forall d,
                 Reduced.DependencyRel.In d (encodeConjNeg Vq n i0 psi) ->
                   Reduced.DependencyRel.In d D) ->
-            Reduced.PackageSet.In (n, Version.Idx i) S ->
+            Reduced.PackageSet.In (n, ReducedV.Idx i) S ->
             i0 <= i -> i < i0 + List.length (negSpine psi) ->
             ~ Satisfies S_Psi psi)).
       { intros H q psi; exact (proj1 (H psi) q). }
       assert (Hpos : forall (q : Reduced.Package.t) m vs,
-                 Reduced.DependencyRel.In (q, (Name.Orig m, embedVS vs)) D ->
+                 Reduced.DependencyRel.In (q, (ReducedN.Orig m, embedVS vs))
+                   D ->
                  Reduced.PackageSet.In q S ->
                  Satisfies S_Psi (FAtom m vs)).
       { intros q m vs Hd HqS.
@@ -757,7 +760,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         apply (HM m v); [right; exists v; exact HwS | exact HwS]. }
       assert (Hneg : forall (q : Reduced.Package.t) m vs,
                  Reduced.DependencyRel.In
-                   (q, (Name.Orig m, complementVS Vq m vs)) D ->
+                   (q, (ReducedN.Orig m, complementVS Vq m vs)) D ->
                  Reduced.PackageSet.In q S ->
                  ~ Satisfies S_Psi (FAtom m vs)).
       { intros q m vs Hd HqS.
@@ -779,11 +782,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           apply Henc; simpl; apply SOed.singleton_in; reflexivity.
         + intros n i0 i Henc HiS Hle Hlt; simpl in Hlt.
           assert (i = i0) as -> by lia.
-          apply (Hpos (n, Version.Idx i0)); [| exact HiS].
+          apply (Hpos (n, ReducedV.Idx i0)); [| exact HiS].
           apply Henc; simpl; apply SOed.singleton_in; reflexivity.
         + intros n i0 i Henc HiS Hle Hlt; simpl in Hlt.
           assert (i = i0) as -> by lia.
-          apply (Hneg (n, Version.Idx i0) m vs); [| exact HiS].
+          apply (Hneg (n, ReducedV.Idx i0) m vs); [| exact HiS].
           apply Henc; simpl; apply SOed.singleton_in; reflexivity.
       - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
           destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
@@ -795,7 +798,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             intros d Hd; apply Henc; simpl;
               apply Reduced.DependencyRel.union_spec; right; exact Hd.
         + intros q Henc HqS; simpl.
-          set (n := Name.Disjunct (FNeg psiL :: negSpine psiR)).
+          set (n := ReducedN.Disjunct (FNeg psiL :: negSpine psiR)).
           assert (Hd : Reduced.DependencyRel.In
                     (q, (n, idxSet
                            (List.length (FNeg psiL :: negSpine psiR)))) D).
@@ -804,7 +807,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           apply mem_idxSet in Hw; destruct Hw as [i [Hi ->]].
           simpl in Hi; intros [HsatA HsatB].
           destruct i as [| i'].
-          * refine (IHa2 (n, Version.Idx 0) _ HwS HsatA).
+          * refine (IHa2 (n, ReducedV.Idx 0) _ HwS HsatA).
             intros d Hd'; apply Henc; simpl; apply SOed.add_in; right;
               apply Reduced.DependencyRel.union_spec; left; exact Hd'.
           * refine (IHb4 n 1 (Datatypes.S i') _ HwS _ _ HsatB); [| lia | simpl; lia].
@@ -812,16 +815,16 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               apply Reduced.DependencyRel.union_spec; right; exact Hd'.
         + intros n i0 i Henc HiS Hle Hlt; simpl in Hlt.
           assert (i = i0) as -> by lia; simpl; split.
-          * apply (IHa1 (n, Version.Idx i0)); [| exact HiS].
+          * apply (IHa1 (n, ReducedV.Idx i0)); [| exact HiS].
             intros d Hd; apply Henc; simpl;
               apply Reduced.DependencyRel.union_spec; left; exact Hd.
-          * apply (IHb1 (n, Version.Idx i0)); [| exact HiS].
+          * apply (IHb1 (n, ReducedV.Idx i0)); [| exact HiS].
             intros d Hd; apply Henc; simpl;
               apply Reduced.DependencyRel.union_spec; right; exact Hd.
         + intros n i0 i Henc HiS Hle Hlt; simpl in Hlt; simpl.
           intros [HsatA HsatB].
           destruct (Nat_as_OT.eq_dec i i0) as [-> | Hne].
-          * refine (IHa2 (n, Version.Idx i0) _ HiS HsatA).
+          * refine (IHa2 (n, ReducedV.Idx i0) _ HiS HsatA).
             intros d Hd; apply Henc; simpl;
               apply Reduced.DependencyRel.union_spec; left; exact Hd.
           * refine (IHb4 n (Datatypes.S i0) i _ HiS _ _ HsatB); [| lia | lia].
@@ -830,14 +833,14 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
           destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
         + intros q Henc HqS; simpl.
-          set (n := Name.Disjunct (psiL :: spine psiR)).
+          set (n := ReducedN.Disjunct (psiL :: spine psiR)).
           assert (Hd : Reduced.DependencyRel.In
                     (q, (n, idxSet (List.length (psiL :: spine psiR)))) D).
           { apply Henc; simpl; apply SOed.add_in; left; reflexivity. }
           destruct (Hdep q HqS _ _ Hd) as [w [Hw HwS]].
           apply mem_idxSet in Hw; destruct Hw as [i [Hi ->]].
           simpl in Hi; destruct i as [| i'].
-          * left; apply (IHa1 (n, Version.Idx 0)); [| exact HwS].
+          * left; apply (IHa1 (n, ReducedV.Idx 0)); [| exact HwS].
             intros d Hd'; apply Henc; simpl; apply SOed.add_in; right;
               apply Reduced.DependencyRel.union_spec; left; exact Hd'.
           * right; refine (IHb3 n 1 (Datatypes.S i') _ HwS _ _); [| lia | simpl; lia].
@@ -852,7 +855,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               apply Reduced.DependencyRel.union_spec; right; exact Hd.
         + intros n i0 i Henc HiS Hle Hlt; simpl in Hlt; simpl.
           destruct (Nat_as_OT.eq_dec i i0) as [-> | Hne].
-          * left; apply (IHa1 (n, Version.Idx i0)); [| exact HiS].
+          * left; apply (IHa1 (n, ReducedV.Idx i0)); [| exact HiS].
             intros d Hd; apply Henc; simpl;
               apply Reduced.DependencyRel.union_spec; left; exact Hd.
           * right; refine (IHb3 n (Datatypes.S i0) i _ HiS _ _); [| lia | lia].
@@ -860,10 +863,10 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               apply Reduced.DependencyRel.union_spec; right; exact Hd.
         + intros n i0 i Henc HiS Hle Hlt; simpl in Hlt.
           assert (i = i0) as -> by lia; simpl; intros [HsatA | HsatB].
-          * refine (IHa2 (n, Version.Idx i0) _ HiS HsatA).
+          * refine (IHa2 (n, ReducedV.Idx i0) _ HiS HsatA).
             intros d Hd; apply Henc; simpl;
               apply Reduced.DependencyRel.union_spec; left; exact Hd.
-          * refine (IHb2 (n, Version.Idx i0) _ HiS HsatB).
+          * refine (IHb2 (n, ReducedV.Idx i0) _ HiS HsatB).
             intros d Hd; apply Henc; simpl;
               apply Reduced.DependencyRel.union_spec; right; exact Hd.
       - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4); split4.
@@ -871,10 +874,10 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         + intros q Henc HqS; simpl; intro Hn; exact (Hn (IHa1 q Henc HqS)).
         + intros n i0 i Henc HiS Hle Hlt; simpl in Hlt.
           assert (i = i0) as -> by lia.
-          exact (IHa2 (n, Version.Idx i0) Henc HiS).
+          exact (IHa2 (n, ReducedV.Idx i0) Henc HiS).
         + intros n i0 i Henc HiS Hle Hlt; simpl in Hlt.
           assert (i = i0) as -> by lia; simpl; intro Hn.
-          exact (Hn (IHa1 (n, Version.Idx i0) Henc HiS)).
+          exact (Hn (IHa1 (n, ReducedV.Idx i0) Henc HiS)).
     Qed.
 
     Theorem package_formula_soundness :
@@ -935,8 +938,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           Reduced.PackageSet.union (witnessSet S psiL) (witnessSet S psiR)
       | FDisj psiL psiR =>
           Reduced.PackageSet.add
-            (Name.Disjunct (psiL :: spine psiR),
-             Version.Idx (firstSatIdx S (psiL :: spine psiR)))
+            (ReducedN.Disjunct (psiL :: spine psiR),
+             ReducedV.Idx (firstSatIdx S (psiL :: spine psiR)))
             (if satisfiesb S psiL then witnessSet S psiL else takenDisj S psiR)
       | FNeg psi' => witnessSetNeg S psi'
       end
@@ -955,8 +958,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       | FAtom _ _ => Reduced.PackageSet.empty
       | FConj psiL psiR =>
           Reduced.PackageSet.add
-            (Name.Disjunct (FNeg psiL :: negSpine psiR),
-             Version.Idx (firstSatIdx S (FNeg psiL :: negSpine psiR)))
+            (ReducedN.Disjunct (FNeg psiL :: negSpine psiR),
+             ReducedV.Idx (firstSatIdx S (FNeg psiL :: negSpine psiR)))
             (if satisfiesb S psiL then takenConjNeg S psiR
              else witnessSetNeg S psiL)
       | FDisj psiL psiR =>
@@ -978,16 +981,16 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Lemma witnessSet_disj_eq : forall S psiL psiR,
         witnessSet S (FDisj psiL psiR) =
         Reduced.PackageSet.add
-          (Name.Disjunct (psiL :: spine psiR),
-           Version.Idx (firstSatIdx S (psiL :: spine psiR)))
+          (ReducedN.Disjunct (psiL :: spine psiR),
+           ReducedV.Idx (firstSatIdx S (psiL :: spine psiR)))
           (takenDisj S (FDisj psiL psiR)).
     Proof. reflexivity. Qed.
 
     Lemma witnessSetNeg_conj_eq : forall S psiL psiR,
         witnessSetNeg S (FConj psiL psiR) =
         Reduced.PackageSet.add
-          (Name.Disjunct (FNeg psiL :: negSpine psiR),
-           Version.Idx (firstSatIdx S (FNeg psiL :: negSpine psiR)))
+          (ReducedN.Disjunct (FNeg psiL :: negSpine psiR),
+           ReducedV.Idx (firstSatIdx S (FNeg psiL :: negSpine psiR)))
           (takenConjNeg S (FConj psiL psiR)).
     Proof. reflexivity. Qed.
 
@@ -1111,10 +1114,10 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         (forall p : Reduced.Package.t,
             Reduced.PackageSet.Subset (witnessSetNeg S psi)
               (arisingNeg p psi)) /\
-        (forall (n : Name.t) (i : nat),
+        (forall (n : ReducedN.t) (i : nat),
             Reduced.PackageSet.Subset (takenDisj S psi)
               (arisingDisj n i psi)) /\
-        (forall (n : Name.t) (i : nat),
+        (forall (n : ReducedN.t) (i : nat),
             Reduced.PackageSet.Subset (takenConjNeg S psi)
               (arisingConjNeg n i psi)).
     Proof.
@@ -1192,19 +1195,21 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
     Lemma witnessSet_disjunct_det_aux : forall S psi,
         (forall chis v,
-            Reduced.PackageSet.In (Name.Disjunct chis, v) (witnessSet S psi) ->
-            v = Version.Idx (firstSatIdx S chis)) /\
+            Reduced.PackageSet.In (ReducedN.Disjunct chis, v)
+              (witnessSet S psi) ->
+            v = ReducedV.Idx (firstSatIdx S chis)) /\
         (forall chis v,
-            Reduced.PackageSet.In (Name.Disjunct chis, v)
+            Reduced.PackageSet.In (ReducedN.Disjunct chis, v)
               (witnessSetNeg S psi) ->
-            v = Version.Idx (firstSatIdx S chis)) /\
+            v = ReducedV.Idx (firstSatIdx S chis)) /\
         (forall chis v,
-            Reduced.PackageSet.In (Name.Disjunct chis, v) (takenDisj S psi) ->
-            v = Version.Idx (firstSatIdx S chis)) /\
+            Reduced.PackageSet.In (ReducedN.Disjunct chis, v)
+              (takenDisj S psi) ->
+            v = ReducedV.Idx (firstSatIdx S chis)) /\
         (forall chis v,
-            Reduced.PackageSet.In (Name.Disjunct chis, v)
+            Reduced.PackageSet.In (ReducedN.Disjunct chis, v)
               (takenConjNeg S psi) ->
-            v = Version.Idx (firstSatIdx S chis)).
+            v = ReducedV.Idx (firstSatIdx S chis)).
     Proof.
       intros S psi;
         induction psi
@@ -1249,23 +1254,23 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Qed.
 
     Lemma witnessSet_disjunct_det : forall S psi chis v,
-        Reduced.PackageSet.In (Name.Disjunct chis, v) (witnessSet S psi) ->
-        v = Version.Idx (firstSatIdx S chis).
+        Reduced.PackageSet.In (ReducedN.Disjunct chis, v) (witnessSet S psi) ->
+        v = ReducedV.Idx (firstSatIdx S chis).
     Proof.
       intros S psi; exact (proj1 (witnessSet_disjunct_det_aux S psi)).
     Qed.
 
     Lemma witnessSet_name_classify_aux : forall S psi,
-        (forall (n : Name.t) (v : Version.t),
+        (forall (n : ReducedN.t) (v : ReducedV.t),
             Reduced.PackageSet.In (n, v) (witnessSet S psi) ->
               SyntheticName n) /\
-        (forall (n : Name.t) (v : Version.t),
+        (forall (n : ReducedN.t) (v : ReducedV.t),
             Reduced.PackageSet.In (n, v) (witnessSetNeg S psi) ->
               SyntheticName n) /\
-        (forall (n : Name.t) (v : Version.t),
+        (forall (n : ReducedN.t) (v : ReducedV.t),
             Reduced.PackageSet.In (n, v) (takenDisj S psi) ->
               SyntheticName n) /\
-        (forall (n : Name.t) (v : Version.t),
+        (forall (n : ReducedN.t) (v : ReducedV.t),
             Reduced.PackageSet.In (n, v) (takenConjNeg S psi) ->
               SyntheticName n).
     Proof.
@@ -1311,7 +1316,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Qed.
 
     Lemma witnessSet_not_orig : forall S psi m v,
-        ~ Reduced.PackageSet.In (Name.Orig m, v) (witnessSet S psi).
+        ~ Reduced.PackageSet.In (ReducedN.Orig m, v) (witnessSet S psi).
     Proof.
       intros S psi m v H.
       destruct (proj1 (witnessSet_name_classify_aux S psi) _ _ H) as [chis E];
@@ -1327,7 +1332,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         (exists n, NSet.In n (instNames (inst_real I) (inst_deps I)) /\
           AbsentNames.hasAbsent n = true /\
                    (forall u, ~ PackageSet.In (n, u) S) /\
-                   p' = (Name.Orig n, Version.Bot)).
+                   p' = (ReducedN.Orig n, ReducedV.Bot)).
     Proof.
       intros S I p'; unfold coreResolution.
       rewrite !Reduced.PackageSet.union_spec, SOpt.mem_map, SOet.mem_unionMap,
@@ -1385,26 +1390,26 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Lemma witnessSet_disj_mono_aux : forall S psi,
         (Satisfies S psi ->
          forall chis i,
-           Reduced.PackageSet.In (Name.Disjunct chis, Version.Idx i)
+           Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
              (witnessSet S psi) ->
            exists chi, List.nth_error chis i = Some chi /\ Satisfies S chi /\
              Reduced.PackageSet.Subset (witnessSet S chi) (witnessSet S psi)) /\
         (~ Satisfies S psi ->
          forall chis i,
-           Reduced.PackageSet.In (Name.Disjunct chis, Version.Idx i)
+           Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
              (witnessSetNeg S psi) ->
            exists chi, List.nth_error chis i = Some chi /\ Satisfies S chi /\
              Reduced.PackageSet.Subset (witnessSet S chi)
                (witnessSetNeg S psi)) /\
         (Satisfies S psi ->
          forall chis i,
-           Reduced.PackageSet.In (Name.Disjunct chis, Version.Idx i)
+           Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
              (takenDisj S psi) ->
            exists chi, List.nth_error chis i = Some chi /\ Satisfies S chi /\
              Reduced.PackageSet.Subset (witnessSet S chi) (takenDisj S psi)) /\
         (~ Satisfies S psi ->
          forall chis i,
-           Reduced.PackageSet.In (Name.Disjunct chis, Version.Idx i)
+           Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
              (takenConjNeg S psi) ->
            exists chi, List.nth_error chis i = Some chi /\ Satisfies S chi /\
              Reduced.PackageSet.Subset (witnessSet S chi) (takenConjNeg S psi)).
@@ -1495,7 +1500,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         (forall p, PackageSet.In p S ->
          forall psi, DependencyRel.In (p, psi) (inst_deps I) ->
            Satisfies S psi) ->
-        Reduced.PackageSet.In (Name.Disjunct chis, Version.Idx i)
+        Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
           (coreResolution I S) ->
         exists chi, List.nth_error chis i = Some chi /\ Satisfies S chi /\
           Reduced.PackageSet.Subset (witnessSet S chi) (coreResolution I S).
@@ -1522,11 +1527,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         (forall m u, PackageSet.In (m, u) S_Psi -> VSet.In u (Vq m)) ->
         (forall m, NSet.In m ns -> AbsentNames.hasAbsent m = true ->
            (forall u, ~ PackageSet.In (m, u) S_Psi) ->
-           Reduced.PackageSet.In (Name.Orig m, Version.Bot) S) ->
+           Reduced.PackageSet.In (ReducedN.Orig m, ReducedV.Bot) S) ->
         (forall m, NSet.In m ns -> AbsentNames.hasAbsent m = false ->
            exists u, PackageSet.In (m, u) S_Psi) ->
         (forall chis i,
-          Reduced.PackageSet.In (Name.Disjunct chis, Version.Idx i) S ->
+          Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i) S ->
            exists chi, List.nth_error chis i = Some chi /\
              Satisfies S_Psi chi /\
              Reduced.PackageSet.Subset (witnessSet S_Psi chi) S) ->
@@ -1536,7 +1541,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               ~ Reduced.PackageSet.In q0 S \/
               (Satisfies S_Psi psi /\
                  Reduced.PackageSet.Subset (witnessSet S_Psi psi) S) ->
-              forall (q : Reduced.Package.t) (n : NameOT.t)
+              forall (q : Reduced.Package.t) (n : ReducedN_OT.t)
                 (vs : Reduced.VSet.t),
                 Reduced.DependencyRel.In (q, (n, vs)) (encode Vq q0 psi) ->
                 Reduced.PackageSet.In q S ->
@@ -1546,31 +1551,31 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               ~ Reduced.PackageSet.In q0 S \/
               (~ Satisfies S_Psi psi /\
                Reduced.PackageSet.Subset (witnessSetNeg S_Psi psi) S) ->
-              forall (q : Reduced.Package.t) (n : NameOT.t)
+              forall (q : Reduced.Package.t) (n : ReducedN_OT.t)
                 (vs : Reduced.VSet.t),
                 Reduced.DependencyRel.In (q, (n, vs))
                   (encodeNNFneg Vq q0 psi) ->
                 Reduced.PackageSet.In q S ->
                 exists v, Reduced.VSet.In v vs /\
                   Reduced.PackageSet.In (n, v) S) /\
-          (forall (n' : Name.t) (i0 : nat),
+          (forall (n' : ReducedN.t) (i0 : nat),
               (forall k chi, List.nth_error (spine psi) k = Some chi ->
-                 ~ Reduced.PackageSet.In (n', Version.Idx (i0 + k)) S \/
+                 ~ Reduced.PackageSet.In (n', ReducedV.Idx (i0 + k)) S \/
                  (Satisfies S_Psi chi /\
                   Reduced.PackageSet.Subset (witnessSet S_Psi chi) S)) ->
-              forall (q : Reduced.Package.t) (n : NameOT.t)
+              forall (q : Reduced.Package.t) (n : ReducedN_OT.t)
                 (vs : Reduced.VSet.t),
                 Reduced.DependencyRel.In (q, (n, vs))
                   (encodeDisj Vq n' i0 psi) ->
                 Reduced.PackageSet.In q S ->
                 exists v, Reduced.VSet.In v vs /\
                   Reduced.PackageSet.In (n, v) S) /\
-          (forall (n' : Name.t) (i0 : nat),
+          (forall (n' : ReducedN.t) (i0 : nat),
               (forall k chi, List.nth_error (negSpine psi) k = Some chi ->
-                 ~ Reduced.PackageSet.In (n', Version.Idx (i0 + k)) S \/
+                 ~ Reduced.PackageSet.In (n', ReducedV.Idx (i0 + k)) S \/
                  (Satisfies S_Psi chi /\
                   Reduced.PackageSet.Subset (witnessSet S_Psi chi) S)) ->
-              forall (q : Reduced.Package.t) (n : NameOT.t)
+              forall (q : Reduced.Package.t) (n : ReducedN_OT.t)
                 (vs : Reduced.VSet.t),
                 Reduced.DependencyRel.In (q, (n, vs))
                   (encodeConjNeg Vq n' i0 psi) ->
@@ -1583,17 +1588,17 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                  NSet.In m ns ->
                  ~ Satisfies S_Psi (FAtom m vs) ->
                  exists v, Reduced.VSet.In v (complementVS Vq m vs) /\
-                           Reduced.PackageSet.In (Name.Orig m, v) S).
+                           Reduced.PackageSet.In (ReducedN.Orig m, v) S).
       { intros m vs Hm Hns.
         destruct (Source.hasNameb S_Psi m) eqn:E.
         - apply Source.hasNameb_true in E; destruct E as [u Hu].
-          exists (Version.Orig u); split; [| exact (Hemb (m, u) Hu)].
+          exists (ReducedV.Orig u); split; [| exact (Hemb (m, u) Hu)].
           apply mem_complementVS; right; exists u.
           split; [exact (HVq m u Hu) | split; [| reflexivity]].
           intro Huv; apply Hns; exists u; auto.
         - assert (Hnone := proj1 (Source.hasNameb_false S_Psi m) E).
           destruct (AbsentNames.hasAbsent m) eqn:Ha.
-          + exists Version.Bot; split;
+          + exists ReducedV.Bot; split;
               [apply mem_complementVS; left; split; [reflexivity | exact Ha] |].
             exact (Hbot m Hm Ha Hnone).
           + destruct (Htot m Hm Ha) as [u Hu]; destruct (Hnone u Hu). }
@@ -1607,7 +1612,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           apply SOed.singleton_in in Henc; injection Henc as -> -> ->.
           destruct Hwit as [Hq0 | [Hsat _]]; [exfalso; exact (Hq0 Hqw) |].
           destruct Hsat as [u [Hu HuS]].
-          exists (Version.Orig u); split;
+          exists (ReducedV.Orig u); split;
             [unfold embedVS; apply SOvv.mem_map;
              exists u; split; [exact Hu | reflexivity]
             | exact (Hemb (m, u) HuS)].
@@ -1621,7 +1626,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           apply SOed.singleton_in in Henc; injection Henc as -> -> ->.
           destruct Hwit as [Hq0 | [Hsat _]]; [exfalso; exact (Hq0 Hqw) |].
           destruct Hsat as [u [Hu HuS]].
-          exists (Version.Orig u); split;
+          exists (ReducedV.Orig u); split;
             [unfold embedVS; apply SOvv.mem_map;
              exists u; split; [exact Hu | reflexivity]
             | exact (Hemb (m, u) HuS)].
@@ -1654,7 +1659,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           apply SOed.add_in in Henc; destruct Henc as [He | He].
           * injection He as -> -> ->.
             destruct Hwit as [Hq0 | [_ Hsub']]; [exfalso; exact (Hq0 Hqw) |].
-            exists (Version.Idx
+            exists (ReducedV.Idx
                       (firstSatIdx S_Psi (FNeg psiL :: negSpine psiR)));
                         split.
             -- apply mem_idxSet;
@@ -1665,25 +1670,25 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                  apply SOpt.add_in; left; reflexivity.
           * apply Reduced.DependencyRel.union_spec in He;
               destruct He as [He | He].
-            -- refine (IHa2 (Name.Disjunct (FNeg psiL :: negSpine psiR),
-                             Version.Idx 0) _ q n vs He Hqw).
+            -- refine (IHa2 (ReducedN.Disjunct (FNeg psiL :: negSpine psiR),
+                             ReducedV.Idx 0) _ q n vs He Hqw).
                destruct (Reduced.PackageSet.mem
-                           (Name.Disjunct (FNeg psiL :: negSpine psiR),
-                            Version.Idx 0) S) eqn:EM.
+                           (ReducedN.Disjunct (FNeg psiL :: negSpine psiR),
+                            ReducedV.Idx 0) S) eqn:EM.
                ++ apply Reduced.PackageSet.mem_spec in EM.
                   destruct (Hdisj _ _ EM) as [chi [Hg [Hsg Hsub']]].
                   cbn [List.nth_error] in Hg; injection Hg as <-.
                   right; split; [exact Hsg | exact Hsub'].
                ++ left; intro Hin; apply Reduced.PackageSet.mem_spec in Hin;
                     discriminate (eq_trans (eq_sym Hin) EM).
-            -- refine (IHb4 (Name.Disjunct (FNeg psiL :: negSpine psiR)) 1
+            -- refine (IHb4 (ReducedN.Disjunct (FNeg psiL :: negSpine psiR)) 1
                          _ q n vs He Hqw).
                intros k chi Hg.
                assert (Hg' : List.nth_error (FNeg psiL :: negSpine psiR)
                                (1 + k) = Some chi) by exact Hg.
                destruct (Reduced.PackageSet.mem
-                           (Name.Disjunct (FNeg psiL :: negSpine psiR),
-                            Version.Idx (1 + k)) S) eqn:EM.
+                           (ReducedN.Disjunct (FNeg psiL :: negSpine psiR),
+                            ReducedV.Idx (1 + k)) S) eqn:EM.
                ++ apply Reduced.PackageSet.mem_spec in EM.
                   destruct (Hdisj _ _ EM) as [chi' [Hg2 [Hsg Hsub']]].
                   rewrite Hg' in Hg2; injection Hg2 as <-.
@@ -1695,12 +1700,12 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             replace (i0 + 0) with i0 in Hwit by lia.
           apply Reduced.DependencyRel.union_spec in Henc;
             destruct Henc as [He | He].
-          * refine (IHa1 (n', Version.Idx i0) _ q n vs He Hqw).
+          * refine (IHa1 (n', ReducedV.Idx i0) _ q n vs He Hqw).
             destruct Hwit as [Hq0 | [Hsat Hsub']];
               [left; exact Hq0 | right; split; [exact (proj1 Hsat) |]];
               intros p' Hp'; apply Hsub', Reduced.PackageSet.union_spec;
                 left; exact Hp'.
-          * refine (IHb1 (n', Version.Idx i0) _ q n vs He Hqw).
+          * refine (IHb1 (n', ReducedV.Idx i0) _ q n vs He Hqw).
             destruct Hwit as [Hq0 | [Hsat Hsub']];
               [left; exact Hq0 | right; split; [exact (proj2 Hsat) |]];
               intros p' Hp'; apply Hsub', Reduced.PackageSet.union_spec;
@@ -1708,7 +1713,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         + intros n' i0 Hspine q n vs Henc Hqw.
           apply Reduced.DependencyRel.union_spec in Henc;
             destruct Henc as [He | He].
-          * refine (IHa2 (n', Version.Idx i0) _ q n vs He Hqw).
+          * refine (IHa2 (n', ReducedV.Idx i0) _ q n vs He Hqw).
             assert (Hwit := Hspine 0 (FNeg psiL) eq_refl);
               replace (i0 + 0) with i0 in Hwit by lia.
             exact Hwit.
@@ -1727,7 +1732,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           apply SOed.add_in in Henc; destruct Henc as [He | He].
           * injection He as -> -> ->.
             destruct Hwit as [Hq0 | [_ Hsub']]; [exfalso; exact (Hq0 Hqw) |].
-            exists (Version.Idx (firstSatIdx S_Psi (psiL :: spine psiR)));
+            exists (ReducedV.Idx (firstSatIdx S_Psi (psiL :: spine psiR)));
               split.
             -- apply mem_idxSet;
                  exists (firstSatIdx S_Psi (psiL :: spine psiR)); split;
@@ -1736,25 +1741,25 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                  apply SOpt.add_in; left; reflexivity.
           * apply Reduced.DependencyRel.union_spec in He;
               destruct He as [He | He].
-            -- refine (IHa1 (Name.Disjunct (psiL :: spine psiR),
-                             Version.Idx 0) _ q n vs He Hqw).
+            -- refine (IHa1 (ReducedN.Disjunct (psiL :: spine psiR),
+                             ReducedV.Idx 0) _ q n vs He Hqw).
                destruct (Reduced.PackageSet.mem
-                 (Name.Disjunct (psiL :: spine psiR),
-                                       Version.Idx 0) S) eqn:EM.
+                 (ReducedN.Disjunct (psiL :: spine psiR),
+                                       ReducedV.Idx 0) S) eqn:EM.
                ++ apply Reduced.PackageSet.mem_spec in EM.
                   destruct (Hdisj _ _ EM) as [chi [Hg [Hsg Hsub']]].
                   cbn [List.nth_error] in Hg; injection Hg as <-.
                   right; split; [exact Hsg | exact Hsub'].
                ++ left; intro Hin; apply Reduced.PackageSet.mem_spec in Hin;
                     discriminate (eq_trans (eq_sym Hin) EM).
-            -- refine (IHb3 (Name.Disjunct (psiL :: spine psiR)) 1
+            -- refine (IHb3 (ReducedN.Disjunct (psiL :: spine psiR)) 1
                          _ q n vs He Hqw).
                intros k chi Hg.
                assert (Hg' : List.nth_error (psiL :: spine psiR) (1 + k)
                              = Some chi) by exact Hg.
                destruct (Reduced.PackageSet.mem
-                 (Name.Disjunct (psiL :: spine psiR),
-                                       Version.Idx (1 + k)) S) eqn:EM.
+                 (ReducedN.Disjunct (psiL :: spine psiR),
+                                       ReducedV.Idx (1 + k)) S) eqn:EM.
                ++ apply Reduced.PackageSet.mem_spec in EM.
                   destruct (Hdisj _ _ EM) as [chi' [Hg2 [Hsg Hsub']]].
                   rewrite Hg' in Hg2; injection Hg2 as <-.
@@ -1779,7 +1784,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         + intros n' i0 Hspine q n vs Henc Hqw.
           apply Reduced.DependencyRel.union_spec in Henc;
             destruct Henc as [He | He].
-          * refine (IHa1 (n', Version.Idx i0) _ q n vs He Hqw).
+          * refine (IHa1 (n', ReducedV.Idx i0) _ q n vs He Hqw).
             assert (Hwit := Hspine 0 psiL eq_refl);
               replace (i0 + 0) with i0 in Hwit by lia.
             exact Hwit.
@@ -1793,13 +1798,13 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             replace (i0 + 0) with i0 in Hwit by lia.
           apply Reduced.DependencyRel.union_spec in Henc;
             destruct Henc as [He | He].
-          * refine (IHa2 (n', Version.Idx i0) _ q n vs He Hqw).
+          * refine (IHa2 (n', ReducedV.Idx i0) _ q n vs He Hqw).
             destruct Hwit as [Hq0 | [Hns Hsub']];
               [left; exact Hq0
               | right; split; [intro Ha; exact (Hns (or_introl Ha)) |]];
               intros p' Hp'; apply Hsub', Reduced.PackageSet.union_spec;
                 left; exact Hp'.
-          * refine (IHb2 (n', Version.Idx i0) _ q n vs He Hqw).
+          * refine (IHb2 (n', ReducedV.Idx i0) _ q n vs He Hqw).
             destruct Hwit as [Hq0 | [Hns Hsub']];
               [left; exact Hq0
               | right; split; [intro Hb; exact (Hns (or_intror Hb)) |]];
@@ -1818,13 +1823,13 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         + intros n' i0 Hspine q n vs Henc Hqw.
           assert (Hwit := Hspine 0 (FNeg psi') eq_refl);
             replace (i0 + 0) with i0 in Hwit by lia.
-          exact (IHa2 (n', Version.Idx i0) Hwit q n vs Henc Hqw).
+          exact (IHa2 (n', ReducedV.Idx i0) Hwit q n vs Henc Hqw).
         + intros n' i0 Hspine q n vs Henc Hqw.
           assert (Hwit := Hspine 0 (FNeg (FNeg psi')) eq_refl);
             replace (i0 + 0) with i0 in Hwit by lia.
           destruct Hwit as [Hq0 | [Hnn Hsub']];
-            [exact (IHa1 (n', Version.Idx i0) (or_introl Hq0) q n vs Henc Hqw)
-            | exact (IHa1 (n', Version.Idx i0)
+            [exact (IHa1 (n', ReducedV.Idx i0) (or_introl Hq0) q n vs Henc Hqw)
+            | exact (IHa1 (n', ReducedV.Idx i0)
                        (or_intror
                           (conj (satisfies_double_neg S_Psi psi' Hnn) Hsub'))
                        q n vs Henc Hqw)].
@@ -1851,12 +1856,12 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       assert (Hbot : forall m, NSet.In m (depNames D) ->
           AbsentNames.hasAbsent m = true ->
             (forall u, ~ PackageSet.In (m, u) S) ->
-          Reduced.PackageSet.In (Name.Orig m, Version.Bot)
+          Reduced.PackageSet.In (ReducedN.Orig m, ReducedV.Bot)
             (coreResolution I S)).
       { intros m Hm Ha Hnone; apply mem_coreResolution; right; right.
         exists m; split; [apply mem_instNames; right; exact Hm |]; auto. }
       assert (Horig : forall m v,
-          Reduced.PackageSet.In (Name.Orig m, Version.Orig v)
+          Reduced.PackageSet.In (ReducedN.Orig m, ReducedV.Orig v)
             (coreResolution I S) ->
           PackageSet.In (m, v) S).
       { intros m v Hv; apply mem_coreResolution in Hv.
@@ -1919,34 +1924,34 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Qed.
 
     Module Locality.
-      Definition disjAlt (chis : list Formula) (i : Version.t) :
+      Definition disjAlt (chis : list Formula) (i : ReducedV.t) :
           option Formula :=
         match i with
-        | Version.Idx k => List.nth_error chis k
+        | ReducedV.Idx k => List.nth_error chis k
         | _ => None
         end.
 
       Lemma encode_depender_orig_aux : forall Vq psi,
-          (forall (q : Reduced.Package.t) m (v : Version.t)
+          (forall (q : Reduced.Package.t) m (v : ReducedV.t)
             (d : Reduced.Dependee.t),
-              Reduced.DependencyRel.In ((Name.Orig m, v), d)
+              Reduced.DependencyRel.In ((ReducedN.Orig m, v), d)
                 (encode Vq q psi) ->
-              q = (Name.Orig m, v)) /\
-          (forall (q : Reduced.Package.t) m (v : Version.t)
+              q = (ReducedN.Orig m, v)) /\
+          (forall (q : Reduced.Package.t) m (v : ReducedV.t)
             (d : Reduced.Dependee.t),
-              Reduced.DependencyRel.In ((Name.Orig m, v), d)
+              Reduced.DependencyRel.In ((ReducedN.Orig m, v), d)
                 (encodeNNFneg Vq q psi) ->
-              q = (Name.Orig m, v)) /\
-          (forall (n : Name.t) (i0 : nat) m (v : Version.t)
+              q = (ReducedN.Orig m, v)) /\
+          (forall (n : ReducedN.t) (i0 : nat) m (v : ReducedV.t)
             (d : Reduced.Dependee.t),
-              Reduced.DependencyRel.In ((Name.Orig m, v), d)
+              Reduced.DependencyRel.In ((ReducedN.Orig m, v), d)
                 (encodeDisj Vq n i0 psi) ->
-              n = Name.Orig m) /\
-          (forall (n : Name.t) (i0 : nat) m (v : Version.t)
+              n = ReducedN.Orig m) /\
+          (forall (n : ReducedN.t) (i0 : nat) m (v : ReducedV.t)
             (d : Reduced.Dependee.t),
-              Reduced.DependencyRel.In ((Name.Orig m, v), d)
+              Reduced.DependencyRel.In ((ReducedN.Orig m, v), d)
                 (encodeConjNeg Vq n i0 psi) ->
-              n = Name.Orig m).
+              n = ReducedN.Orig m).
       Proof.
         intros Vq psi;
           induction psi
@@ -2003,21 +2008,21 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
       Lemma encode_dependee_orig_aux : forall Vq psi,
           (forall (q q' : Reduced.Package.t) m (vs : Reduced.VSet.t),
-              Reduced.DependencyRel.In (q', (Name.Orig m, vs))
+              Reduced.DependencyRel.In (q', (ReducedN.Orig m, vs))
                 (encode Vq q psi) ->
               NSet.In m (fnames psi)) /\
           (forall (q q' : Reduced.Package.t) m (vs : Reduced.VSet.t),
-              Reduced.DependencyRel.In (q', (Name.Orig m, vs))
+              Reduced.DependencyRel.In (q', (ReducedN.Orig m, vs))
                 (encodeNNFneg Vq q psi) ->
               NSet.In m (fnames psi)) /\
-          (forall (n : Name.t) (i0 : nat) (q' : Reduced.Package.t) m
+          (forall (n : ReducedN.t) (i0 : nat) (q' : Reduced.Package.t) m
             (vs : Reduced.VSet.t),
-              Reduced.DependencyRel.In (q', (Name.Orig m, vs))
+              Reduced.DependencyRel.In (q', (ReducedN.Orig m, vs))
                 (encodeDisj Vq n i0 psi) ->
               NSet.In m (fnames psi)) /\
-          (forall (n : Name.t) (i0 : nat) (q' : Reduced.Package.t) m
+          (forall (n : ReducedN.t) (i0 : nat) (q' : Reduced.Package.t) m
             (vs : Reduced.VSet.t),
-              Reduced.DependencyRel.In (q', (Name.Orig m, vs))
+              Reduced.DependencyRel.In (q', (ReducedN.Orig m, vs))
                 (encodeConjNeg Vq n i0 psi) ->
               NSet.In m (fnames psi)).
       Proof.
@@ -2188,10 +2193,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
          ; inst_deps := DependencyRel.empty
          ; inst_root := inst_root I |}.
 
-      Definition syntheticPkgs (n : Name.t) : Reduced.PackageSet.t :=
+      Definition syntheticPkgs (n : ReducedN.t) : Reduced.PackageSet.t :=
         match n with
-        | Name.Orig _ => Reduced.PackageSet.empty
-        | Name.Disjunct chis => idxPkgs (Name.Disjunct chis) (List.length chis)
+        | ReducedN.Orig _ => Reduced.PackageSet.empty
+        | ReducedN.Disjunct chis =>
+          idxPkgs (ReducedN.Disjunct chis) (List.length chis)
         end.
 
       Lemma arisingPkgs_synthetic_aux : forall psi : Formula,
@@ -2201,10 +2207,10 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           (forall (p : Reduced.Package.t) n v,
               Reduced.PackageSet.In (n, v) (arisingNeg p psi) ->
               Reduced.PackageSet.In (n, v) (syntheticPkgs n)) /\
-          (forall (n : Name.t) (i : nat) n' v,
+          (forall (n : ReducedN.t) (i : nat) n' v,
               Reduced.PackageSet.In (n', v) (arisingDisj n i psi) ->
               Reduced.PackageSet.In (n', v) (syntheticPkgs n')) /\
-          (forall (n : Name.t) (i : nat) n' v,
+          (forall (n : ReducedN.t) (i : nat) n' v,
               Reduced.PackageSet.In (n', v) (arisingConjNeg n i psi) ->
               Reduced.PackageSet.In (n', v) (syntheticPkgs n')).
       Proof.
@@ -2271,11 +2277,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
               Reduced.DependencyRel.In (q, (m, vs)) (encodeNNFneg Vq p psi) ->
               Reduced.PackageSet.Subset (syntheticPkgs m)
                 (arisingNeg p psi)) /\
-          (forall (n : Name.t) (i : nat) (q : Reduced.Package.t) m vs,
+          (forall (n : ReducedN.t) (i : nat) (q : Reduced.Package.t) m vs,
               Reduced.DependencyRel.In (q, (m, vs)) (encodeDisj Vq n i psi) ->
               Reduced.PackageSet.Subset (syntheticPkgs m)
                 (arisingDisj n i psi)) /\
-          (forall (n : Name.t) (i : nat) (q : Reduced.Package.t) m vs,
+          (forall (n : ReducedN.t) (i : nat) (q : Reduced.Package.t) m vs,
               Reduced.DependencyRel.In (q, (m, vs))
                 (encodeConjNeg Vq n i psi) ->
               Reduced.PackageSet.Subset (syntheticPkgs m)
@@ -2354,7 +2360,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
       Lemma reachable_instNames : forall I (m : N.t),
           (exists p vs,
-            Reduced.DependencyRel.In (p, (Name.Orig m, vs)) (reduceDeps I)) ->
+            Reduced.DependencyRel.In (p, (ReducedN.Orig m, vs))
+              (reduceDeps I)) ->
           NSet.In m (instNames (inst_real I) (inst_deps I)).
       Proof.
         intros [R D r] m [p [vs Hd]]; apply mem_reduceDeps in Hd;
@@ -2367,9 +2374,9 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Lemma versions_reduceReal_bot : forall I (n : N.t),
-          Reduced.VSet.add Version.Bot
-            (Reduced.versions (reduceReal I) (Name.Orig n)) =
-          Reduced.VSet.add Version.Bot
+          Reduced.VSet.add ReducedV.Bot
+            (Reduced.versions (reduceReal I) (ReducedN.Orig n)) =
+          Reduced.VSet.add ReducedV.Bot
             (embedVS (Source.versions (inst_real I) n)).
       Proof.
         intros [R D r] n; apply Reduced.VSet.ext; intro w.
@@ -2394,12 +2401,13 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         forall I (m : N.t) (u : V.t) (n : N.t),
           PackageSet.In (m, u) (inst_real I) ->
           (exists p vs,
-            Reduced.DependencyRel.In (p, (Name.Orig n, vs)) (reduceDeps I)) \/
+            Reduced.DependencyRel.In (p, (ReducedN.Orig n, vs))
+              (reduceDeps I)) \/
           n = m ->
           AbsentNames.hasAbsent n = true ->
-          Reduced.versions (reduceReal I) (Name.Orig n) =
-          Reduced.VSet.add Version.Bot
-            (Reduced.versions (reduceReal (nameSubInst I n)) (Name.Orig n)).
+          Reduced.versions (reduceReal I) (ReducedN.Orig n) =
+          Reduced.VSet.add ReducedV.Bot
+            (Reduced.versions (reduceReal (nameSubInst I n)) (ReducedN.Orig n)).
       Proof.
         intros [R D r] m u n Hr Hreach Ha.
         rewrite versions_reduceReal_bot.
@@ -2427,7 +2435,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
       Theorem versions_lookupOrigPresent : forall I (n : N.t),
           AbsentNames.hasAbsent n = false ->
-          Reduced.versions (reduceReal I) (Name.Orig n) =
+          Reduced.versions (reduceReal I) (ReducedN.Orig n) =
           embedVS
             (Source.versions (PackageSetFibred.tailFibre (inst_real I) n) n).
       Proof.
@@ -2488,17 +2496,18 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
       Lemma encode_agreeOwn_aux : forall Vq Vq' psi,
           ((forall m, NSet.In m (ownNegNames psi) -> Vq m = Vq' m) ->
-           forall (q : Reduced.Package.t) n (v : Version.t)
+           forall (q : Reduced.Package.t) n (v : ReducedV.t)
              (d : Reduced.Dependee.t),
-             Reduced.DependencyRel.In ((Name.Orig n, v), d) (encode Vq q psi) ->
-             Reduced.DependencyRel.In ((Name.Orig n, v), d)
+             Reduced.DependencyRel.In ((ReducedN.Orig n, v), d)
+               (encode Vq q psi) ->
+             Reduced.DependencyRel.In ((ReducedN.Orig n, v), d)
                (encode Vq' q psi)) /\
           ((forall m, NSet.In m (ownNegNamesNeg psi) -> Vq m = Vq' m) ->
-           forall (q : Reduced.Package.t) n (v : Version.t)
+           forall (q : Reduced.Package.t) n (v : ReducedV.t)
              (d : Reduced.Dependee.t),
-             Reduced.DependencyRel.In ((Name.Orig n, v), d)
+             Reduced.DependencyRel.In ((ReducedN.Orig n, v), d)
                (encodeNNFneg Vq q psi) ->
-             Reduced.DependencyRel.In ((Name.Orig n, v), d)
+             Reduced.DependencyRel.In ((ReducedN.Orig n, v), d)
                (encodeNNFneg Vq' q psi)).
       Proof.
         intros Vq Vq' psi;
@@ -2545,11 +2554,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             [exact (IHa2 Hag _ _ _ _ H) | exact (IHa1 Hag _ _ _ _ H)].
       Qed.
 
-      Lemma dependees_origAgree : forall Vq Vq' D n (v : Version.t),
+      Lemma dependees_origAgree : forall Vq Vq' D n (v : ReducedV.t),
           (forall p psi m, DependencyRel.In (p, psi) D ->
                            NSet.In m (ownNegNames psi) -> Vq m = Vq' m) ->
-          Reduced.dependees (reduceDepsBy Vq D) (Name.Orig n, v) =
-          Reduced.dependees (reduceDepsBy Vq' D) (Name.Orig n, v).
+          Reduced.dependees (reduceDepsBy Vq D) (ReducedN.Orig n, v) =
+          Reduced.dependees (reduceDepsBy Vq' D) (ReducedN.Orig n, v).
       Proof.
         intros Vq Vq' D n v Hag; apply Reduced.dependees_ext; intro h.
         rewrite !mem_reduceDepsBy.
@@ -2561,10 +2570,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Lemma dependees_tailFibreBy : forall Vq D m v,
-          Reduced.dependees (reduceDepsBy Vq D) (Name.Orig m, Version.Orig v) =
+          Reduced.dependees (reduceDepsBy Vq D)
+            (ReducedN.Orig m, ReducedV.Orig v) =
           Reduced.dependees
             (reduceDepsBy Vq (DependencyRelFibred.tailFibre D (m, v)))
-            (Name.Orig m, Version.Orig v).
+            (ReducedN.Orig m, ReducedV.Orig v).
       Proof.
         intros Vq D m v; apply Reduced.dependees_ext; intro h.
         rewrite !mem_reduceDepsBy.
@@ -2584,11 +2594,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
              NSet.In m (ownNegDepNames
                (DependencyRelFibred.tailFibre (inst_deps I) (n, v))) ->
              Vq m = Source.versions (inst_real I) m) ->
-          Reduced.dependees (reduceDeps I) (Name.Orig n, Version.Orig v) =
+          Reduced.dependees (reduceDeps I) (ReducedN.Orig n, ReducedV.Orig v) =
           Reduced.dependees
             (reduceDepsBy Vq
                (DependencyRelFibred.tailFibre (inst_deps I) (n, v)))
-            (Name.Orig n, Version.Orig v).
+            (ReducedN.Orig n, ReducedV.Orig v).
       Proof.
         intros I Vq n v HVq; unfold reduceDeps.
         rewrite dependees_tailFibreBy; apply dependees_origAgree.
@@ -2597,9 +2607,9 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Theorem dependees_lookupOrig : forall I n v,
-          Reduced.dependees (reduceDeps I) (Name.Orig n, Version.Orig v) =
+          Reduced.dependees (reduceDeps I) (ReducedN.Orig n, ReducedV.Orig v) =
           Reduced.dependees (reduceDeps (pkgSubInst I (n, v)))
-            (Name.Orig n, Version.Orig v).
+            (ReducedN.Orig n, ReducedV.Orig v).
       Proof.
         intros [R D r] n v; rewrite (dependees_lookupOrigBy (MkInst R D r)
           (Source.versions (Source.namePreimage R
@@ -2609,7 +2619,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Theorem dependees_lookupAbsent : forall I n,
-          Reduced.dependees (reduceDeps I) (Name.Orig n, Version.Bot) =
+          Reduced.dependees (reduceDeps I) (ReducedN.Orig n, ReducedV.Bot) =
           Reduced.DependeeSet.empty.
       Proof.
         intros I n; apply Reduced.dependees_empty_iff; intros h H.
@@ -2623,16 +2633,16 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
       Theorem versions_lookupDisjunct : forall I (chis : list Formula),
           (exists p vs,
-              Reduced.DependencyRel.In (p, (Name.Disjunct chis, vs))
+              Reduced.DependencyRel.In (p, (ReducedN.Disjunct chis, vs))
                 (reduceDeps I)) ->
-          Reduced.versions (reduceReal I) (Name.Disjunct chis) =
+          Reduced.versions (reduceReal I) (ReducedN.Disjunct chis) =
           idxSet (List.length chis).
       Proof.
         intros I chis [p [vs Hd]].
         apply mem_reduceDeps in Hd; destruct Hd as [q [psi [HD He]]].
         pose proof (proj1
           (encode_dependee_synthetic_aux (Source.versions (inst_real I)) psi)
-                      (embedPkg q) p (Name.Disjunct chis) vs He) as Hsub.
+                      (embedPkg q) p (ReducedN.Disjunct chis) vs He) as Hsub.
         cbn [fst snd] in Hsub.
         apply Reduced.VSet.ext; intro w.
         rewrite Reduced.mem_versions, mem_idxSet, mem_reduceReal.
@@ -2649,12 +2659,13 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             exists i; split; [exact Hi | reflexivity].
       Qed.
 
-      Lemma encodeDisj_alt : forall Vq (psi : Formula) (n : Name.t) (i0 j : nat)
+      Lemma encodeDisj_alt :
+        forall Vq (psi : Formula) (n : ReducedN.t) (i0 j : nat)
                                     (chi : Formula) (d : Reduced.Dependee.t),
           List.nth_error (spine psi) j = Some chi ->
-          Reduced.DependencyRel.In ((n, Version.Idx (i0 + j)), d)
-            (encode Vq (n, Version.Idx (i0 + j)) chi) ->
-          Reduced.DependencyRel.In ((n, Version.Idx (i0 + j)), d)
+          Reduced.DependencyRel.In ((n, ReducedV.Idx (i0 + j)), d)
+            (encode Vq (n, ReducedV.Idx (i0 + j)) chi) ->
+          Reduced.DependencyRel.In ((n, ReducedV.Idx (i0 + j)), d)
             (encodeDisj Vq n i0 psi).
       Proof.
         intros Vq psi;
@@ -2675,13 +2686,13 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           injection Hg as <-; replace (i0 + 0) with i0 in * by lia; exact Hd.
       Qed.
 
-      Lemma encodeConjNeg_alt : forall Vq (psi : Formula) (n : Name.t)
+      Lemma encodeConjNeg_alt : forall Vq (psi : Formula) (n : ReducedN.t)
                                        (i0 j : nat) (chi : Formula)
                                        (d : Reduced.Dependee.t),
           List.nth_error (negSpine psi) j = Some chi ->
-          Reduced.DependencyRel.In ((n, Version.Idx (i0 + j)), d)
-            (encode Vq (n, Version.Idx (i0 + j)) chi) ->
-          Reduced.DependencyRel.In ((n, Version.Idx (i0 + j)), d)
+          Reduced.DependencyRel.In ((n, ReducedV.Idx (i0 + j)), d)
+            (encode Vq (n, ReducedV.Idx (i0 + j)) chi) ->
+          Reduced.DependencyRel.In ((n, ReducedV.Idx (i0 + j)), d)
             (encodeConjNeg Vq n i0 psi).
       Proof.
         intros Vq psi;
@@ -2706,40 +2717,48 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           (forall (p : Reduced.Package.t) (chis : list Formula) (i : nat)
             (chi : Formula)
                   (d : Reduced.Dependee.t),
-              Reduced.PackageSet.In (Name.Disjunct chis, Version.Idx i)
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
                 (arisingPkgs p psi) ->
               List.nth_error chis i = Some chi ->
-              Reduced.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), d)
-                (encode Vq (Name.Disjunct chis, Version.Idx i) chi) ->
-              Reduced.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), d)
+              Reduced.DependencyRel.In
+                ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
+                (encode Vq (ReducedN.Disjunct chis, ReducedV.Idx i) chi) ->
+              Reduced.DependencyRel.In
+                ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                 (encode Vq p psi)) /\
           (forall (p : Reduced.Package.t) (chis : list Formula) (i : nat)
             (chi : Formula)
                   (d : Reduced.Dependee.t),
-              Reduced.PackageSet.In (Name.Disjunct chis, Version.Idx i)
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
                 (arisingNeg p psi) ->
               List.nth_error chis i = Some chi ->
-              Reduced.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), d)
-                (encode Vq (Name.Disjunct chis, Version.Idx i) chi) ->
-              Reduced.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), d)
+              Reduced.DependencyRel.In
+                ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
+                (encode Vq (ReducedN.Disjunct chis, ReducedV.Idx i) chi) ->
+              Reduced.DependencyRel.In
+                ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                 (encodeNNFneg Vq p psi)) /\
-          (forall (n : Name.t) (i0 : nat) (chis : list Formula) (i : nat)
+          (forall (n : ReducedN.t) (i0 : nat) (chis : list Formula) (i : nat)
                   (chi : Formula) (d : Reduced.Dependee.t),
-              Reduced.PackageSet.In (Name.Disjunct chis, Version.Idx i)
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
                 (arisingDisj n i0 psi) ->
               List.nth_error chis i = Some chi ->
-              Reduced.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), d)
-                (encode Vq (Name.Disjunct chis, Version.Idx i) chi) ->
-              Reduced.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), d)
+              Reduced.DependencyRel.In
+                ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
+                (encode Vq (ReducedN.Disjunct chis, ReducedV.Idx i) chi) ->
+              Reduced.DependencyRel.In
+                ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                 (encodeDisj Vq n i0 psi)) /\
-          (forall (n : Name.t) (i0 : nat) (chis : list Formula) (i : nat)
+          (forall (n : ReducedN.t) (i0 : nat) (chis : list Formula) (i : nat)
                   (chi : Formula) (d : Reduced.Dependee.t),
-              Reduced.PackageSet.In (Name.Disjunct chis, Version.Idx i)
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
                 (arisingConjNeg n i0 psi) ->
               List.nth_error chis i = Some chi ->
-              Reduced.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), d)
-                (encode Vq (Name.Disjunct chis, Version.Idx i) chi) ->
-              Reduced.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), d)
+              Reduced.DependencyRel.In
+                ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
+                (encode Vq (ReducedN.Disjunct chis, ReducedV.Idx i) chi) ->
+              Reduced.DependencyRel.In
+                ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                 (encodeConjNeg Vq n i0 psi)).
       Proof.
         intros Vq psi;
@@ -2764,7 +2783,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                 simpl in Hg; [left | right].
               -- injection Hg as <-; exact Hd.
               -- exact (encodeConjNeg_alt Vq psiR
-                          (Name.Disjunct (FNeg psiL :: negSpine psiR))
+                          (ReducedN.Disjunct (FNeg psiL :: negSpine psiR))
                           1 j chi d Hg Hd).
             * apply Reduced.PackageSet.union_spec in H; destruct H as [H | H];
                 [left; exact (IHa2 _ _ _ _ _ H Hg Hd)
@@ -2793,7 +2812,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                 simpl in Hg; [left | right].
               -- injection Hg as <-; exact Hd.
               -- exact (encodeDisj_alt Vq psiR
-                          (Name.Disjunct (psiL :: spine psiR))
+                          (ReducedN.Disjunct (psiL :: spine psiR))
                           1 j chi d Hg Hd).
             * apply Reduced.PackageSet.union_spec in H; destruct H as [H | H];
                 [left; exact (IHa1 _ _ _ _ _ H Hg Hd)
@@ -2826,58 +2845,62 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Lemma encode_alt_aux : forall Vq (psi : Formula),
           (forall (q : Reduced.Package.t) (chis : list Formula) (i : nat)
                   (d : Reduced.Dependee.t),
-              Reduced.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), d)
+              Reduced.DependencyRel.In
+                ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                 (encode Vq q psi) ->
-              q = (Name.Disjunct chis, Version.Idx i) \/
+              q = (ReducedN.Disjunct chis, ReducedV.Idx i) \/
               (exists chi, List.nth_error chis i = Some chi /\
                          Reduced.DependencyRel.In
-                           ((Name.Disjunct chis, Version.Idx i), d)
+                           ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                            (encode Vq
-                              (Name.Disjunct chis, Version.Idx i) chi))) /\
+                              (ReducedN.Disjunct chis, ReducedV.Idx i) chi))) /\
           (forall (q : Reduced.Package.t) (chis : list Formula) (i : nat)
                   (d : Reduced.Dependee.t),
-              Reduced.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), d)
+              Reduced.DependencyRel.In
+                ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                 (encodeNNFneg Vq q psi) ->
-              q = (Name.Disjunct chis, Version.Idx i) \/
+              q = (ReducedN.Disjunct chis, ReducedV.Idx i) \/
               (exists chi, List.nth_error chis i = Some chi /\
                          Reduced.DependencyRel.In
-                           ((Name.Disjunct chis, Version.Idx i), d)
+                           ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                            (encode Vq
-                              (Name.Disjunct chis, Version.Idx i) chi))) /\
-          (forall (n : Name.t) (i0 : nat) (chis : list Formula) (i : nat)
+                              (ReducedN.Disjunct chis, ReducedV.Idx i) chi))) /\
+          (forall (n : ReducedN.t) (i0 : nat) (chis : list Formula) (i : nat)
                   (d : Reduced.Dependee.t),
-              Reduced.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), d)
+              Reduced.DependencyRel.In
+                ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                 (encodeDisj Vq n i0 psi) ->
-              (n = Name.Disjunct chis /\
+              (n = ReducedN.Disjunct chis /\
                exists j chi, i = i0 + j /\
                            List.nth_error (spine psi) j = Some chi /\
                            Reduced.DependencyRel.In
-                             ((Name.Disjunct chis, Version.Idx i), d)
+                             ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                              (encode Vq
-                                (Name.Disjunct chis, Version.Idx i) chi))
+                                (ReducedN.Disjunct chis, ReducedV.Idx i) chi))
               \/
               (exists chi, List.nth_error chis i = Some chi /\
                          Reduced.DependencyRel.In
-                           ((Name.Disjunct chis, Version.Idx i), d)
+                           ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                            (encode Vq
-                              (Name.Disjunct chis, Version.Idx i) chi))) /\
-          (forall (n : Name.t) (i0 : nat) (chis : list Formula) (i : nat)
+                              (ReducedN.Disjunct chis, ReducedV.Idx i) chi))) /\
+          (forall (n : ReducedN.t) (i0 : nat) (chis : list Formula) (i : nat)
                   (d : Reduced.Dependee.t),
-              Reduced.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), d)
+              Reduced.DependencyRel.In
+                ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                 (encodeConjNeg Vq n i0 psi) ->
-              (n = Name.Disjunct chis /\
+              (n = ReducedN.Disjunct chis /\
                exists j chi, i = i0 + j /\
                            List.nth_error (negSpine psi) j = Some chi /\
                            Reduced.DependencyRel.In
-                             ((Name.Disjunct chis, Version.Idx i), d)
+                             ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                              (encode Vq
-                                (Name.Disjunct chis, Version.Idx i) chi))
+                                (ReducedN.Disjunct chis, ReducedV.Idx i) chi))
               \/
               (exists chi, List.nth_error chis i = Some chi /\
                          Reduced.DependencyRel.In
-                           ((Name.Disjunct chis, Version.Idx i), d)
+                           ((ReducedN.Disjunct chis, ReducedV.Idx i), d)
                            (encode Vq
-                              (Name.Disjunct chis, Version.Idx i) chi))).
+                              (ReducedN.Disjunct chis, ReducedV.Idx i) chi))).
       Proof.
         intros Vq psi;
           induction psi
@@ -3013,15 +3036,15 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             exact H.
       Qed.
 
-      Theorem dependees_lookupDisjunct : forall I chis (i : Version.t),
-          Reduced.PackageSet.In (Name.Disjunct chis, i) (reduceReal I) ->
-          Reduced.dependees (reduceDeps I) (Name.Disjunct chis, i) =
+      Theorem dependees_lookupDisjunct : forall I chis (i : ReducedV.t),
+          Reduced.PackageSet.In (ReducedN.Disjunct chis, i) (reduceReal I) ->
+          Reduced.dependees (reduceDeps I) (ReducedN.Disjunct chis, i) =
           match disjAlt chis i with
           | Some chi =>
               Reduced.dependees
                 (encode (Source.versions (inst_real I))
-                   (Name.Disjunct chis, i) chi)
-                (Name.Disjunct chis, i)
+                   (ReducedN.Disjunct chis, i) chi)
+                (ReducedN.Disjunct chis, i)
           | None => Reduced.DependeeSet.empty
           end.
       Proof.
@@ -3032,7 +3055,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         pose proof (proj1 (arisingPkgs_synthetic_aux psi) _ _ _ Hw) as Hgd.
         cbn [fst syntheticPkgs] in Hgd; apply mem_idxPkgs in Hgd.
         destruct Hgd as [k [Hk Hi]].
-        assert (Hv : i = Version.Idx k) by congruence; subst i.
+        assert (Hv : i = ReducedV.Idx k) by congruence; subst i.
         cbn [disjAlt].
         destruct (List.nth_error chis k) as [chi |] eqn:E;
           [| apply List.nth_error_None in E; lia].
@@ -3091,22 +3114,22 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
       Lemma arisingPkgs_negNames_aux : forall psi : Formula,
           (forall (p : Reduced.Package.t) chis v chi m,
-              Reduced.PackageSet.In (Name.Disjunct chis, v)
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, v)
                 (arisingPkgs p psi) ->
               List.In chi chis -> NSet.In m (negNames chi) ->
               NSet.In m (negNames psi)) /\
           (forall (p : Reduced.Package.t) chis v chi m,
-              Reduced.PackageSet.In (Name.Disjunct chis, v)
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, v)
                 (arisingNeg p psi) ->
               List.In chi chis -> NSet.In m (negNames chi) ->
               NSet.In m (fnames psi)) /\
-          (forall (n : Name.t) (i : nat) chis v chi m,
-              Reduced.PackageSet.In (Name.Disjunct chis, v)
+          (forall (n : ReducedN.t) (i : nat) chis v chi m,
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, v)
                 (arisingDisj n i psi) ->
               List.In chi chis -> NSet.In m (negNames chi) ->
               NSet.In m (negNames psi)) /\
-          (forall (n : Name.t) (i : nat) chis v chi m,
-              Reduced.PackageSet.In (Name.Disjunct chis, v)
+          (forall (n : ReducedN.t) (i : nat) chis v chi m,
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, v)
                 (arisingConjNeg n i psi) ->
               List.In chi chis -> NSet.In m (negNames chi) ->
               NSet.In m (fnames psi)).
@@ -3183,13 +3206,13 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
       Lemma dependees_disjunctBy : forall Vq D chis i,
           (exists p psi, DependencyRel.In (p, psi) D /\
-             Reduced.PackageSet.In (Name.Disjunct chis, i)
+             Reduced.PackageSet.In (ReducedN.Disjunct chis, i)
                (arisingPkgs (embedPkg p) psi)) ->
-          Reduced.dependees (reduceDepsBy Vq D) (Name.Disjunct chis, i) =
+          Reduced.dependees (reduceDepsBy Vq D) (ReducedN.Disjunct chis, i) =
           match disjAlt chis i with
           | Some chi =>
-              Reduced.dependees (encode Vq (Name.Disjunct chis, i) chi)
-                (Name.Disjunct chis, i)
+              Reduced.dependees (encode Vq (ReducedN.Disjunct chis, i) chi)
+                (ReducedN.Disjunct chis, i)
           | None => Reduced.DependeeSet.empty
           end.
       Proof.
@@ -3197,7 +3220,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         pose proof (proj1 (arisingPkgs_synthetic_aux psi) _ _ _ Hw) as Hgd.
         cbn [fst syntheticPkgs] in Hgd; apply mem_idxPkgs in Hgd.
         destruct Hgd as [k [Hk Hi]].
-        assert (Hv : i = Version.Idx k) by congruence; subst i.
+        assert (Hv : i = ReducedV.Idx k) by congruence; subst i.
         cbn [disjAlt].
         destruct (List.nth_error chis k) as [chi |] eqn:E;
           [| apply List.nth_error_None in E; lia].
@@ -3215,14 +3238,14 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
       Theorem dependees_lookupDisjunctBy : forall I R' D' Vq chis i,
           DependencyRel.Subset D' (inst_deps I) ->
-          Reduced.PackageSet.In (Name.Disjunct chis, i)
+          Reduced.PackageSet.In (ReducedN.Disjunct chis, i)
             (reduceReal {| inst_real := R'; inst_deps := D'
                          ; inst_root := inst_root I |}) ->
           (forall p psi m, DependencyRel.In (p, psi) D' ->
             NSet.In m (negNames psi) ->
                          Vq m = Source.versions (inst_real I) m) ->
-          Reduced.dependees (reduceDeps I) (Name.Disjunct chis, i) =
-          Reduced.dependees (reduceDepsBy Vq D') (Name.Disjunct chis, i).
+          Reduced.dependees (reduceDeps I) (ReducedN.Disjunct chis, i) =
+          Reduced.dependees (reduceDepsBy Vq D') (ReducedN.Disjunct chis, i).
       Proof.
         intros [R D r] R' D' Vq chis i Hsub Hin HVq.
         apply mem_reduceReal in Hin; cbn [inst_real inst_deps] in *.
@@ -3267,20 +3290,20 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
         | chi' :: chis' => FDisj chi (unspine chi' chis')
         end.
 
-      Module SOvr := SetOps VersionOT V Reduced.VSet VSet.
+      Module SOvr := SetOps ReducedV_OT V Reduced.VSet VSet.
       Definition decodeVS (ws : Reduced.VSet.t) : VSet.t :=
         SOvr.filterMap (fun w =>
-          match w with Version.Orig v => Some v | _ => None end) ws.
+          match w with ReducedV.Orig v => Some v | _ => None end) ws.
 
       Definition liftDependee (Vq : N.t -> VSet.t) (h : Reduced.Dependee.t) :
           option Formula :=
         match h with
-        | (Name.Orig m, ws) =>
-            Some (if Reduced.VSet.mem Version.Bot ws
+        | (ReducedN.Orig m, ws) =>
+            Some (if Reduced.VSet.mem ReducedV.Bot ws
                   then FNeg (FAtom m (VSet.diff (Vq m) (decodeVS ws)))
                   else FAtom m (decodeVS ws))
-        | (Name.Disjunct (chi :: chis), _) => Some (unspine chi chis)
-        | (Name.Disjunct nil, _) => None
+        | (ReducedN.Disjunct (chi :: chis), _) => Some (unspine chi chis)
+        | (ReducedN.Disjunct nil, _) => None
         end.
 
       Module SOdl :=
@@ -3351,19 +3374,19 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Lemma mem_decodeVS : forall ws u,
-          VSet.In u (decodeVS ws) <-> Reduced.VSet.In (Version.Orig u) ws.
+          VSet.In u (decodeVS ws) <-> Reduced.VSet.In (ReducedV.Orig u) ws.
       Proof.
         intros ws u; unfold decodeVS; rewrite SOvr.mem_filterMap; split.
         - intros [w [Hw E]]; destruct w; try discriminate E.
           injection E as ->; exact Hw.
-        - intro H; exists (Version.Orig u); split; [exact H | reflexivity].
+        - intro H; exists (ReducedV.Orig u); split; [exact H | reflexivity].
       Qed.
 
       Lemma liftDependee_embedVS : forall Vq m vs,
-          liftDependee Vq (Name.Orig m, embedVS vs) = Some (FAtom m vs).
+          liftDependee Vq (ReducedN.Orig m, embedVS vs) = Some (FAtom m vs).
       Proof.
         intros Vq m vs; cbn [liftDependee].
-        replace (Reduced.VSet.mem Version.Bot (embedVS vs)) with false.
+        replace (Reduced.VSet.mem ReducedV.Bot (embedVS vs)) with false.
         - f_equal; f_equal; apply VSet.ext; intro u.
           rewrite mem_decodeVS; unfold embedVS; rewrite SOvv.mem_map; split.
           + intros [x [Hx E]]; injection E as ->; exact Hx.
@@ -3374,7 +3397,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Lemma liftDependee_complementVS : forall Vq m vs,
-          liftDependee Vq (Name.Orig m, complementVS Vq m vs) =
+          liftDependee Vq (ReducedN.Orig m, complementVS Vq m vs) =
           Some (if AbsentNames.hasAbsent m
                 then FNeg (FAtom m (VSet.inter (Vq m) vs))
                 else FAtom m (VSet.diff (Vq m) vs)).
@@ -3386,7 +3409,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           - intros [[E _] | [u' [Hu [Hn E]]]]; [discriminate E |].
             injection E as ->; auto.
           - intros [Hu Hn]; right; exists u; auto. }
-        replace (Reduced.VSet.mem Version.Bot (complementVS Vq m vs))
+        replace (Reduced.VSet.mem ReducedV.Bot (complementVS Vq m vs))
           with (AbsentNames.hasAbsent m).
         - rewrite Hd; destruct (AbsentNames.hasAbsent m); [| reflexivity].
           f_equal; f_equal; f_equal; apply VSet.ext; intro u.
@@ -3404,24 +3427,25 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
 
       Lemma liftDependee_atoms_aux : forall Vq psi,
           (forall m v h,
-              Reduced.DependencyRel.In ((Name.Orig m, Version.Orig v), h)
-                (encode Vq (Name.Orig m, Version.Orig v) psi) ->
+              Reduced.DependencyRel.In ((ReducedN.Orig m, ReducedV.Orig v), h)
+                (encode Vq (ReducedN.Orig m, ReducedV.Orig v) psi) ->
               exists a, liftDependee Vq h = Some a /\
                         PackageFormulaSet.In a (atoms Vq psi)) /\
           (forall m v h,
-              Reduced.DependencyRel.In ((Name.Orig m, Version.Orig v), h)
-                (encodeNNFneg Vq (Name.Orig m, Version.Orig v) psi) ->
+              Reduced.DependencyRel.In ((ReducedN.Orig m, ReducedV.Orig v), h)
+                (encodeNNFneg Vq (ReducedN.Orig m, ReducedV.Orig v) psi) ->
               exists a, liftDependee Vq h = Some a /\
                         PackageFormulaSet.In a (atomsNeg Vq psi)) /\
           (forall m v a, PackageFormulaSet.In a (atoms Vq psi) ->
               exists h, Reduced.DependencyRel.In
-                          ((Name.Orig m, Version.Orig v), h)
-                          (encode Vq (Name.Orig m, Version.Orig v) psi) /\
+                          ((ReducedN.Orig m, ReducedV.Orig v), h)
+                          (encode Vq (ReducedN.Orig m, ReducedV.Orig v) psi) /\
                         liftDependee Vq h = Some a) /\
           (forall m v a, PackageFormulaSet.In a (atomsNeg Vq psi) ->
               exists h, Reduced.DependencyRel.In
-                          ((Name.Orig m, Version.Orig v), h)
-                          (encodeNNFneg Vq (Name.Orig m, Version.Orig v) psi) /\
+                          ((ReducedN.Orig m, ReducedV.Orig v), h)
+                          (encodeNNFneg Vq (ReducedN.Orig m, ReducedV.Orig v)
+                           psi) /\
                         liftDependee Vq h = Some a).
       Proof.
         intros Vq psi.
@@ -3435,11 +3459,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             eexists; split; [apply liftDependee_complementVS |].
             apply PackageFormulaSet.singleton_spec; reflexivity.
           + intros m v a Ha; apply PackageFormulaSet.singleton_spec in Ha.
-            subst a; exists (Name.Orig o, embedVS vs); split;
+            subst a; exists (ReducedN.Orig o, embedVS vs); split;
               [apply SOed.singleton_in; reflexivity
               | apply liftDependee_embedVS].
           + intros m v a Ha; apply PackageFormulaSet.singleton_spec in Ha.
-            subst a; exists (Name.Orig o, complementVS Vq o vs); split;
+            subst a; exists (ReducedN.Orig o, complementVS Vq o vs); split;
               [apply SOed.singleton_in; reflexivity
               | apply liftDependee_complementVS].
         - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);

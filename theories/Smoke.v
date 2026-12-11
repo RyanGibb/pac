@@ -238,15 +238,15 @@ Example conflictClass_reduction_excludes :
       (ConflictClass.Reduction.embedPkg (2, 20)) S.
 Proof.
   intros S [_ Hr Hdep Huniq] Hq.
-  destruct (Hdep _ Hr (ConflictClass.Reduction.Name.Class 0)
+  destruct (Hdep _ Hr (ConflictClass.Reduction.ReducedN.Class 0)
               (ConflictClass.Reduction.Reduced.VSet.singleton
-                (ConflictClass.Reduction.Version.Name 1)))
+                (ConflictClass.Reduction.ReducedV.OfName 1)))
     as [w [Hw Hwr]];
       [apply ConflictClass.Reduction.Reduced.DependencyRel.mem_spec;
       reflexivity |].
-  destruct (Hdep _ Hq (ConflictClass.Reduction.Name.Class 0)
+  destruct (Hdep _ Hq (ConflictClass.Reduction.ReducedN.Class 0)
               (ConflictClass.Reduction.Reduced.VSet.singleton
-                (ConflictClass.Reduction.Version.Name 2)))
+                (ConflictClass.Reduction.ReducedV.OfName 2)))
     as [w' [Hw' Hwq]];
       [apply ConflictClass.Reduction.Reduced.DependencyRel.mem_spec;
       reflexivity |].
@@ -259,7 +259,7 @@ Example conflictClass_reduceReal_computes :
   ConflictClass.Reduction.Reduced.VSet.cardinal
     (ConflictClass.Reduction.Reduced.versions
       (ConflictClass.Reduction.reduceReal clsI)
-       (ConflictClass.Reduction.Name.Class 0)) = 2.
+       (ConflictClass.Reduction.ReducedN.Class 0)) = 2.
 Proof. reflexivity. Qed.
 
 Example conflictClass_retraction_computes :
@@ -287,7 +287,7 @@ Example debian_vers_computes :
        (Debian.MkInst debR debD Debian.DependencyRel.empty
          Debian.ProvidesRel.empty Debian.ConflictRel.empty
           (1, 10))
-       (Debian.Reduction.Name.Orig 1)) = 3.
+       (Debian.Reduction.ReducedN.Orig 1)) = 3.
 Proof. reflexivity. Qed.
 
 Example debian_dependees_computes :
@@ -296,7 +296,8 @@ Example debian_dependees_computes :
        (Debian.MkInst debR debD Debian.DependencyRel.empty
          Debian.ProvidesRel.empty Debian.ConflictRel.empty
           (1, 10))
-       (Debian.Reduction.Name.Orig 1, Debian.Reduction.Version.Orig 10)) = 1.
+       (Debian.Reduction.ReducedN.Orig 1, Debian.Reduction.ReducedV.Orig 10)) =
+         1.
 Proof. reflexivity. Qed.
 
 Example debian_soft_vers_computes :
@@ -304,7 +305,7 @@ Example debian_soft_vers_computes :
     (Debian.Reduction.versions
        (Debian.MkInst debR debD debRec Debian.ProvidesRel.empty
          Debian.ConflictRel.empty (1, 10))
-       (Debian.Reduction.Name.Soft
+       (Debian.Reduction.ReducedN.Soft
          ((2, Debian.VersionFormula.FTop) :: nil))) = 2.
 Proof. reflexivity. Qed.
 
@@ -313,8 +314,8 @@ Example debian_soft_escape_computes :
     (Debian.Reduction.dependees
        (Debian.MkInst debR debD debRec Debian.ProvidesRel.empty
          Debian.ConflictRel.empty (1, 10))
-       (Debian.Reduction.Name.Soft ((2, Debian.VersionFormula.FTop) :: nil),
-        Debian.Reduction.Version.Zero)) = 0.
+       (Debian.Reduction.ReducedN.Soft ((2, Debian.VersionFormula.FTop) :: nil),
+        Debian.Reduction.ReducedV.Zero)) = 0.
 Proof. reflexivity. Qed.
 
 Definition maR : MultiarchDebian.PackageSet.t :=
@@ -539,7 +540,7 @@ Definition kC : Npm.SourceName.t := (npmC, npmC).
 Definition kX : Npm.SourceName.t := (npmX, npmC).
 
 Definition npmShow (h : Npm.Reduced.Dependee.t)
-  : Npm.Name.t * list Npm.Version.t :=
+  : Npm.ReducedN.t * list Npm.ReducedV.t :=
   (fst h, Npm.Reduced.VSet.elements (snd h)).
 
 Definition npmDeps (I : Npm.Inst) (s : Npm.Reduced.Package.t) :=
@@ -585,29 +586,29 @@ Definition npmInstOvr : Npm.Inst :=
 
 Example npm_versions_computes :
   Npm.Reduced.VSet.elements
-    (Npm.Reduction.versions npmInst (Npm.Name.Granular kC 2))
-  = Npm.Version.Orig 2 :: nil.
+    (Npm.Reduction.versions npmInst (Npm.ReducedN.Granular kC 2))
+  = Npm.ReducedV.Orig 2 :: nil.
 Proof. reflexivity. Qed.
 
 Example npm_entry_edges_computes :
-  npmDeps npmInst (Npm.Name.Granular kA 1, Npm.Version.Orig 1)
-  = (Npm.Name.Intermediate kA 1 kB, Npm.Version.Orig 1 :: nil)
-    :: (Npm.Name.Intermediate kA 1 kC,
-        Npm.Version.Orig 2 :: Npm.Version.Orig 3 :: nil) :: nil.
+  npmDeps npmInst (Npm.ReducedN.Granular kA 1, Npm.ReducedV.Orig 1)
+  = (Npm.ReducedN.Intermediate kA 1 kB, Npm.ReducedV.Orig 1 :: nil)
+    :: (Npm.ReducedN.Intermediate kA 1 kC,
+        Npm.ReducedV.Orig 2 :: Npm.ReducedV.Orig 3 :: nil) :: nil.
 Proof. reflexivity. Qed.
 
 Example npm_slot_versions_computes :
   Npm.Reduced.VSet.elements
-    (Npm.Reduction.versions npmInst (Npm.Name.Intermediate kA 1 kC))
-  = Npm.Version.Orig 2 :: Npm.Version.Orig 3 :: nil.
+    (Npm.Reduction.versions npmInst (Npm.ReducedN.Intermediate kA 1 kC))
+  = Npm.ReducedV.Orig 2 :: Npm.ReducedV.Orig 3 :: nil.
 Proof. reflexivity. Qed.
 
 Example npm_peer_edge_computes :
-  npmDeps npmInst (Npm.Name.Intermediate kA 1 kB, Npm.Version.Orig 1)
-  = (Npm.Name.Granular kB 1, Npm.Version.Orig 1 :: nil)
-    :: (Npm.Name.Link kA 1 kB 1 npmC,
-        Npm.Version.Orig 1 :: Npm.Version.Orig 2 :: nil)
-    :: (Npm.Name.Desc npmB npmB 1, Npm.Version.Orig 1 :: nil) :: nil.
+  npmDeps npmInst (Npm.ReducedN.Intermediate kA 1 kB, Npm.ReducedV.Orig 1)
+  = (Npm.ReducedN.Granular kB 1, Npm.ReducedV.Orig 1 :: nil)
+    :: (Npm.ReducedN.Link kA 1 kB 1 npmC,
+        Npm.ReducedV.Orig 1 :: Npm.ReducedV.Orig 2 :: nil)
+    :: (Npm.ReducedN.Desc npmB npmB 1, Npm.ReducedV.Orig 1 :: nil) :: nil.
 Proof. reflexivity. Qed.
 
 (* The root A has no directory for C, but installs one for B's peer, or
@@ -615,9 +616,9 @@ Proof. reflexivity. Qed.
 Example npm_auto_versions_computes :
   Npm.Reduced.VSet.elements
     (Npm.Reduction.versions npmInstAuto
-       (Npm.Name.Intermediate kA 1 kC))
-  = Npm.Version.Orig 1 :: Npm.Version.Orig 2 :: Npm.Version.Orig 3 ::
-    Npm.Version.Bot :: nil.
+       (Npm.ReducedN.Intermediate kA 1 kC))
+  = Npm.ReducedV.Orig 1 :: Npm.ReducedV.Orig 2 :: Npm.ReducedV.Orig 3 ::
+    Npm.ReducedV.Bot :: nil.
 Proof. reflexivity. Qed.
 
 (* the same peer, one the root may not install (p_root false, as for a
@@ -629,39 +630,40 @@ Definition npmInstExt : Npm.Inst :=
 
 Example npm_ext_versions_computes :
   Npm.Reduced.VSet.elements
-    (Npm.Reduction.versions npmInstExt (Npm.Name.Intermediate kA 1 kC))
-  = Npm.Version.Bot :: nil.
+    (Npm.Reduction.versions npmInstExt (Npm.ReducedN.Intermediate kA 1 kC))
+  = Npm.ReducedV.Bot :: nil.
 Proof. reflexivity. Qed.
 
 Example npm_auto_edge_computes :
-  npmDeps npmInstAuto (Npm.Name.Intermediate kA 1 kB, Npm.Version.Orig 1)
-  = (Npm.Name.Granular kB 1, Npm.Version.Orig 1 :: nil)
-    :: (Npm.Name.Link kA 1 kB 1 npmC,
-        Npm.Version.Orig 1 :: Npm.Version.Orig 2 :: nil)
-    :: (Npm.Name.Desc npmB npmB 1, Npm.Version.Orig 1 :: nil) :: nil.
+  npmDeps npmInstAuto (Npm.ReducedN.Intermediate kA 1 kB, Npm.ReducedV.Orig 1)
+  = (Npm.ReducedN.Granular kB 1, Npm.ReducedV.Orig 1 :: nil)
+    :: (Npm.ReducedN.Link kA 1 kB 1 npmC,
+        Npm.ReducedV.Orig 1 :: Npm.ReducedV.Orig 2 :: nil)
+    :: (Npm.ReducedN.Desc npmB npmB 1, Npm.ReducedV.Orig 1 :: nil) :: nil.
 Proof. reflexivity. Qed.
 
 Example npm_link_holder_computes :
-  npmDeps npmInst (Npm.Name.Link kA 1 kB 1 npmC, Npm.Version.Orig 2)
-  = (Npm.Name.Intermediate kA 1 kC, Npm.Version.Orig 2 :: nil)
-    :: (Npm.Name.Sight kB 1 npmC, Npm.Version.Orig 2 :: Npm.Version.Free :: nil)
+  npmDeps npmInst (Npm.ReducedN.Link kA 1 kB 1 npmC, Npm.ReducedV.Orig 2)
+  = (Npm.ReducedN.Intermediate kA 1 kC, Npm.ReducedV.Orig 2 :: nil)
+    :: (Npm.ReducedN.Sight kB 1 npmC, Npm.ReducedV.Orig 2 ::
+        Npm.ReducedV.Free :: nil)
     :: nil.
 Proof. reflexivity. Qed.
 
 (* the same peer, optional: the root's C may be left empty, and the link
    at Bot reads it so *)
 Example npm_optional_edge_computes :
-  npmDeps npmInstOpt (Npm.Name.Intermediate kA 1 kB, Npm.Version.Orig 1)
-  = (Npm.Name.Granular kB 1, Npm.Version.Orig 1 :: nil)
-    :: (Npm.Name.Link kA 1 kB 1 npmC,
-        Npm.Version.Orig 1 :: Npm.Version.Orig 2 :: Npm.Version.Bot :: nil)
-    :: (Npm.Name.Desc npmB npmB 1, Npm.Version.Orig 1 :: nil) :: nil.
+  npmDeps npmInstOpt (Npm.ReducedN.Intermediate kA 1 kB, Npm.ReducedV.Orig 1)
+  = (Npm.ReducedN.Granular kB 1, Npm.ReducedV.Orig 1 :: nil)
+    :: (Npm.ReducedN.Link kA 1 kB 1 npmC,
+        Npm.ReducedV.Orig 1 :: Npm.ReducedV.Orig 2 :: Npm.ReducedV.Bot :: nil)
+    :: (Npm.ReducedN.Desc npmB npmB 1, Npm.ReducedV.Orig 1 :: nil) :: nil.
 Proof. reflexivity. Qed.
 
 Example npm_optional_bot_computes :
-  npmDeps npmInstOpt (Npm.Name.Link kA 1 kB 1 npmC, Npm.Version.Bot)
-  = (Npm.Name.Intermediate kA 1 kC, Npm.Version.Bot :: nil)
-    :: (Npm.Name.Sight kB 1 npmC, Npm.Version.Bot :: Npm.Version.Free ::
+  npmDeps npmInstOpt (Npm.ReducedN.Link kA 1 kB 1 npmC, Npm.ReducedV.Bot)
+  = (Npm.ReducedN.Intermediate kA 1 kC, Npm.ReducedV.Bot :: nil)
+    :: (Npm.ReducedN.Sight kB 1 npmC, Npm.ReducedV.Bot :: Npm.ReducedV.Free ::
       nil) :: nil.
 Proof. reflexivity. Qed.
 
@@ -681,14 +683,15 @@ Definition npmInstChain : Npm.Inst :=
 
 Example npm_peer_local_computes :
   Npm.Reduced.VSet.elements
-    (Npm.Reduction.versions npmInstChain (Npm.Name.Intermediate kB 1 kC))
+    (Npm.Reduction.versions npmInstChain (Npm.ReducedN.Intermediate kB 1 kC))
   = nil.
 Proof. reflexivity. Qed.
 
 Example npm_chain_computes :
-  npmDeps npmInstChain (Npm.Name.Link kB 1 kD 1 npmC, Npm.Version.Orig 2)
-  = (Npm.Name.Sight kB 1 npmC, Npm.Version.Orig 2 :: nil)
-    :: (Npm.Name.Sight kD 1 npmC, Npm.Version.Orig 2 :: Npm.Version.Free :: nil)
+  npmDeps npmInstChain (Npm.ReducedN.Link kB 1 kD 1 npmC, Npm.ReducedV.Orig 2)
+  = (Npm.ReducedN.Sight kB 1 npmC, Npm.ReducedV.Orig 2 :: nil)
+    :: (Npm.ReducedN.Sight kD 1 npmC, Npm.ReducedV.Orig 2 ::
+        Npm.ReducedV.Free :: nil)
     :: nil.
 Proof. reflexivity. Qed.
 
@@ -701,13 +704,13 @@ Definition npmInstSelf : Npm.Inst :=
 
 Example npm_self_versions_computes :
   Npm.Reduced.VSet.elements
-    (Npm.Reduction.versions npmInstSelf (Npm.Name.Link kB 1 kD 1 npmB))
-  = Npm.Version.Orig 1 :: nil.
+    (Npm.Reduction.versions npmInstSelf (Npm.ReducedN.Link kB 1 kD 1 npmB))
+  = Npm.ReducedV.Orig 1 :: nil.
 Proof. reflexivity. Qed.
 
 Example npm_self_computes :
-  npmDeps npmInstSelf (Npm.Name.Link kB 1 kD 1 npmB, Npm.Version.Orig 1)
-  = (Npm.Name.Sight kD 1 npmB, Npm.Version.Orig 1 :: Npm.Version.Free ::
+  npmDeps npmInstSelf (Npm.ReducedN.Link kB 1 kD 1 npmB, Npm.ReducedV.Orig 1)
+  = (Npm.ReducedN.Sight kD 1 npmB, Npm.ReducedV.Orig 1 :: Npm.ReducedV.Free ::
     nil) :: nil.
 Proof. reflexivity. Qed.
 
@@ -722,39 +725,40 @@ Definition npmInstSkip : Npm.Inst :=
 
 Example npm_skip_computes :
   Npm.Reduced.VSet.elements
-    (Npm.Reduction.versions npmInstSkip (Npm.Name.Link kB 1 kD 1 npmC))
+    (Npm.Reduction.versions npmInstSkip (Npm.ReducedN.Link kB 1 kD 1 npmC))
   = nil.
 Proof. reflexivity. Qed.
 
 Example npm_skip_versions_computes :
   Npm.Reduced.VSet.elements
-    (Npm.Reduction.versions npmInstSkip (Npm.Name.Intermediate kB 1 kC))
+    (Npm.Reduction.versions npmInstSkip (Npm.ReducedN.Intermediate kB 1 kC))
   = nil.
 Proof. reflexivity. Qed.
 
 Example npm_root_peer_computes :
-  npmDeps npmInstRootPeer (Npm.Name.Granular kA 1, Npm.Version.Orig 1)
-  = (Npm.Name.Intermediate kA 1 kC, Npm.Version.Orig 1 ::
-    Npm.Version.Orig 2 :: nil)
-    :: (Npm.Name.Intermediate kA 1 kC,
-        Npm.Version.Orig 2 :: Npm.Version.Orig 3 :: nil) :: nil.
+  npmDeps npmInstRootPeer (Npm.ReducedN.Granular kA 1, Npm.ReducedV.Orig 1)
+  = (Npm.ReducedN.Intermediate kA 1 kC, Npm.ReducedV.Orig 1 ::
+    Npm.ReducedV.Orig 2 :: nil)
+    :: (Npm.ReducedN.Intermediate kA 1 kC,
+        Npm.ReducedV.Orig 2 :: Npm.ReducedV.Orig 3 :: nil) :: nil.
 Proof. reflexivity. Qed.
 
 Example npm_root_peer_optional_computes :
-  npmDeps npmInstRootPeerOpt (Npm.Name.Granular kA 1, Npm.Version.Orig 1)
-  = npmDeps npmInstRootPeer (Npm.Name.Granular kA 1, Npm.Version.Orig 1).
+  npmDeps npmInstRootPeerOpt (Npm.ReducedN.Granular kA 1, Npm.ReducedV.Orig 1)
+  = npmDeps npmInstRootPeer (Npm.ReducedN.Granular kA 1, Npm.ReducedV.Orig 1).
 Proof. reflexivity. Qed.
 
 Example npm_root_peer_optional_bare_computes :
-  npmDeps npmInstRootPeerOptBare (Npm.Name.Granular kA 1, Npm.Version.Orig 1)
-  = (Npm.Name.Intermediate kA 1 kB, Npm.Version.Orig 1 :: nil) :: nil.
+  npmDeps npmInstRootPeerOptBare
+    (Npm.ReducedN.Granular kA 1, Npm.ReducedV.Orig 1)
+  = (Npm.ReducedN.Intermediate kA 1 kB, Npm.ReducedV.Orig 1 :: nil) :: nil.
 Proof. reflexivity. Qed.
 
 Example npm_alias_computes :
-  npmDeps npmInstAlias (Npm.Name.Granular kA 1, Npm.Version.Orig 1)
-  = (Npm.Name.Intermediate kA 1 kC,
-     Npm.Version.Orig 2 :: Npm.Version.Orig 3 :: nil)
-    :: (Npm.Name.Intermediate kA 1 kX, Npm.Version.Orig 1 :: nil) :: nil.
+  npmDeps npmInstAlias (Npm.ReducedN.Granular kA 1, Npm.ReducedV.Orig 1)
+  = (Npm.ReducedN.Intermediate kA 1 kC,
+     Npm.ReducedV.Orig 2 :: Npm.ReducedV.Orig 3 :: nil)
+    :: (Npm.ReducedN.Intermediate kA 1 kX, Npm.ReducedV.Orig 1 :: nil) :: nil.
 Proof. reflexivity. Qed.
 
 (* B@1 depends on C in [2,4) and peers on C in [1,3) (a peer with
@@ -768,31 +772,32 @@ Definition npmInstDp : Npm.Inst :=
 
 Example npm_dp_link_computes :
   Npm.Reduced.VSet.elements
-    (Npm.Reduction.versions npmInstDp (Npm.Name.Link kA 1 kB 1 npmC))
-  = Npm.Version.Orig 2 :: Npm.Version.Bot :: nil.
+    (Npm.Reduction.versions npmInstDp (Npm.ReducedN.Link kA 1 kB 1 npmC))
+  = Npm.ReducedV.Orig 2 :: Npm.ReducedV.Bot :: nil.
 Proof. reflexivity. Qed.
 
 Example npm_dp_offered_computes :
-  npmDeps npmInstDp (Npm.Name.Link kA 1 kB 1 npmC, Npm.Version.Orig 2)
-  = (Npm.Name.Intermediate kA 1 kC, Npm.Version.Orig 2 :: nil)
-    :: (Npm.Name.Intermediate kB 1 kC, Npm.Version.Bot :: nil)
-    :: (Npm.Name.Sight kB 1 npmC, Npm.Version.Orig 2 :: Npm.Version.Free :: nil)
+  npmDeps npmInstDp (Npm.ReducedN.Link kA 1 kB 1 npmC, Npm.ReducedV.Orig 2)
+  = (Npm.ReducedN.Intermediate kA 1 kC, Npm.ReducedV.Orig 2 :: nil)
+    :: (Npm.ReducedN.Intermediate kB 1 kC, Npm.ReducedV.Bot :: nil)
+    :: (Npm.ReducedN.Sight kB 1 npmC, Npm.ReducedV.Orig 2 ::
+        Npm.ReducedV.Free :: nil)
     :: nil.
 Proof. reflexivity. Qed.
 
 Example npm_dp_own_computes :
-  npmDeps npmInstDp (Npm.Name.Link kA 1 kB 1 npmC, Npm.Version.Bot)
-  = (Npm.Name.Intermediate kA 1 kC, Npm.Version.Bot :: nil)
-    :: (Npm.Name.Intermediate kB 1 kC,
-        Npm.Version.Orig 2 :: Npm.Version.Orig 3 :: nil)
-    :: (Npm.Name.Sight kB 1 npmC,
-        Npm.Version.Orig 2 :: Npm.Version.Orig 3 :: Npm.Version.Free :: nil)
+  npmDeps npmInstDp (Npm.ReducedN.Link kA 1 kB 1 npmC, Npm.ReducedV.Bot)
+  = (Npm.ReducedN.Intermediate kA 1 kC, Npm.ReducedV.Bot :: nil)
+    :: (Npm.ReducedN.Intermediate kB 1 kC,
+        Npm.ReducedV.Orig 2 :: Npm.ReducedV.Orig 3 :: nil)
+    :: (Npm.ReducedN.Sight kB 1 npmC,
+        Npm.ReducedV.Orig 2 :: Npm.ReducedV.Orig 3 :: Npm.ReducedV.Free :: nil)
     :: nil.
 Proof. reflexivity. Qed.
 
 Example npm_override_computes :
-  npmDeps npmInstOvr (Npm.Name.Granular kA 1, Npm.Version.Orig 1)
-  = (Npm.Name.Intermediate kA 1 kC, Npm.Version.Orig 3 :: nil) :: nil.
+  npmDeps npmInstOvr (Npm.ReducedN.Granular kA 1, Npm.ReducedV.Orig 1)
+  = (Npm.ReducedN.Intermediate kA 1 kC, Npm.ReducedV.Orig 3 :: nil) :: nil.
 Proof. reflexivity. Qed.
 
 Definition npmInstOvrAlias (o : list (nat * Npm.Range)) : Npm.Inst :=
@@ -801,14 +806,15 @@ Definition npmInstOvrAlias (o : list (nat * Npm.Range)) : Npm.Inst :=
 
 Example npm_override_key_computes :
   npmDeps (npmInstOvrAlias ((npmX, npmEq 1) :: nil))
-    (Npm.Name.Granular kA 1, Npm.Version.Orig 1)
-  = (Npm.Name.Intermediate kA 1 (npmX, npmX), Npm.Version.Orig 1 :: nil) :: nil.
+    (Npm.ReducedN.Granular kA 1, Npm.ReducedV.Orig 1)
+  = (Npm.ReducedN.Intermediate kA 1 (npmX, npmX), Npm.ReducedV.Orig 1 :: nil) ::
+    nil.
 Proof. reflexivity. Qed.
 
 Example npm_override_target_computes :
   npmDeps (npmInstOvrAlias ((npmC, npmEq 3) :: nil))
-    (Npm.Name.Granular kA 1, Npm.Version.Orig 1)
-  = (Npm.Name.Intermediate kA 1 kX, Npm.Version.Orig 1 :: nil) :: nil.
+    (Npm.ReducedN.Granular kA 1, Npm.ReducedV.Orig 1)
+  = (Npm.ReducedN.Intermediate kA 1 kX, Npm.ReducedV.Orig 1 :: nil) :: nil.
 Proof. reflexivity. Qed.
 
 Module NpmPrereleaseSemverMatch <: SemverMatch Nat_as_OT.

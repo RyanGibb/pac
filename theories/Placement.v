@@ -844,7 +844,7 @@ Module Placement (N V : UsualOrderedType).
     #[local] Hint Extern 1 => cmp_by VFacts.compare_lt_trans : cmp_plc.
     #[local] Hint Extern 1 => cmp_by NFacts.compare_lt_trans : cmp_plc.
 
-    Module Name.
+    Module ReducedN.
       (* Root keeps the root's name, so that the core determines the
          source's root.  Orig is a name the reduction never produces:
          another ecosystem's name, entering the core. *)
@@ -886,9 +886,9 @@ Module Placement (N V : UsualOrderedType).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_plc. Qed.
-    End Name.
+    End ReducedN.
 
-    Module Version.
+    Module ReducedV.
       Inductive version : Type :=
       | Occupant (v : V.t)
       | Found (l : Location.t) (v : V.t)
@@ -918,11 +918,11 @@ Module Placement (N V : UsualOrderedType).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_plc. Qed.
-    End Version.
+    End ReducedV.
 
-    Module NameOT := UOTFromCompare Name.
-    Module VersionOT := UOTFromCompare Version.
-    Module Reduced := Core NameOT VersionOT.
+    Module ReducedN_OT := UOTFromCompare ReducedN.
+    Module ReducedV_OT := UOTFromCompare ReducedV.
+    Module Reduced := Core ReducedN_OT ReducedV_OT.
 
     Module NSet := FSetUOT N.
     Module SOpn := SetOps Package N PackageSet NSet.
@@ -960,11 +960,11 @@ Module Placement (N V : UsualOrderedType).
     Definition LocationPath (I : Inst) (l : Location.t) : Prop :=
       List.Forall (fun b => NSet.In b (locationNames I)) l.
 
-    Definition InRange (I : Inst) (depth : nat) (n : Name.t) : Prop :=
+    Definition InRange (I : Inst) (depth : nat) (n : ReducedN.t) : Prop :=
       match n with
-      | Name.Orig _ => False
-      | Name.Root a => a = fst (inst_root I)
-      | Name.Location l a | Name.Walk l a =>
+      | ReducedN.Orig _ => False
+      | ReducedN.Root a => a = fst (inst_root I)
+      | ReducedN.Location l a | ReducedN.Walk l a =>
           length l <= depth /\ LocationPath I (a :: l)
       end.
 
@@ -998,10 +998,11 @@ Module Placement (N V : UsualOrderedType).
           * apply List.in_map_iff; exists a; split; [reflexivity | exact Ha].
     Qed.
 
-    Definition rangeNames (I : Inst) (depth : nat) : list Name.t :=
+    Definition rangeNames (I : Inst) (depth : nat) : list ReducedN.t :=
       let ns := NSet.elements (locationNames I) in
-      Name.Root (fst (inst_root I)) :: List.flat_map (fun l =>
-          List.flat_map (fun a => Name.Location l a :: Name.Walk l a :: nil) ns)
+      ReducedN.Root (fst (inst_root I)) :: List.flat_map (fun l =>
+          List.flat_map
+            (fun a => ReducedN.Location l a :: ReducedN.Walk l a :: nil) ns)
         (within ns depth).
 
     Lemma in_rangeNames : forall I depth n,
@@ -1039,18 +1040,18 @@ Module Placement (N V : UsualOrderedType).
         | cbn [List.In]; first [left; reflexivity | right; left; reflexivity]].
     Qed.
 
-    Module SOvt := SetOps V VersionOT VSet Reduced.VSet.
+    Module SOvt := SetOps V ReducedV_OT VSet Reduced.VSet.
     Fixpoint along (keep : Location.t -> bool) (l : Location.t) (vs : VSet.t)
         : Reduced.VSet.t :=
       Reduced.VSet.union
-        (if keep l then SOvt.map (Version.Found l) vs else Reduced.VSet.empty)
+        (if keep l then SOvt.map (ReducedV.Found l) vs else Reduced.VSet.empty)
         (match l with nil => Reduced.VSet.empty | _ :: l' =>
           along keep l' vs end).
 
     Lemma mem_along : forall keep l vs v,
         Reduced.VSet.In v (along keep l vs) <->
         exists l' u, Suffix l' l /\ keep l' = true /\ VSet.In u vs /\
-          v = Version.Found l' u.
+          v = ReducedV.Found l' u.
     Proof.
       intros keep l vs v; induction l as [| b l IH]; cbn [along];
         rewrite Reduced.VSet.union_spec, SOvt.in_if_empty, SOvt.mem_map.
@@ -1069,28 +1070,28 @@ Module Placement (N V : UsualOrderedType).
             | right; exists l', u; auto].
     Qed.
 
-    Definition versions (I : Inst) (depth : nat) (n : Name.t) :
+    Definition versions (I : Inst) (depth : nat) (n : ReducedN.t) :
         Reduced.VSet.t :=
       match n with
-      | Name.Orig _ => Reduced.VSet.empty
-      | Name.Root _ =>
-          Reduced.VSet.singleton (Version.Occupant (snd (inst_root I)))
-      | Name.Location l a =>
-          Reduced.VSet.add Version.Bot
+      | ReducedN.Orig _ => Reduced.VSet.empty
+      | ReducedN.Root _ =>
+          Reduced.VSet.singleton (ReducedV.Occupant (snd (inst_root I)))
+      | ReducedN.Location l a =>
+          Reduced.VSet.add ReducedV.Bot
             (if Nat.ltb (length l) depth
-             then SOvt.map Version.Occupant (Source.versions (inst_real I) a)
+             then SOvt.map ReducedV.Occupant (Source.versions (inst_real I) a)
              else Reduced.VSet.empty)
-      | Name.Walk l a =>
-          Reduced.VSet.add Version.Bot
+      | ReducedN.Walk l a =>
+          Reduced.VSet.add ReducedV.Bot
             (along (fun l' => Nat.ltb (length l') depth) l
                (Source.versions (inst_real I) a))
       end.
 
     Lemma mem_versions_location : forall I depth l a u,
-        Reduced.VSet.In u (versions I depth (Name.Location l a)) <->
-        u = Version.Bot \/
+        Reduced.VSet.In u (versions I depth (ReducedN.Location l a)) <->
+        u = ReducedV.Bot \/
         exists v, length l < depth /\ PackageSet.In (a, v) (inst_real I) /\
-          u = Version.Occupant v.
+          u = ReducedV.Occupant v.
     Proof.
       intros; cbn [versions].
       rewrite SOvt.add_in, SOvt.in_if_empty, SOvt.mem_map, Nat.ltb_lt.
@@ -1098,10 +1099,10 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Lemma mem_versions_walk : forall I depth l a v,
-        Reduced.VSet.In v (versions I depth (Name.Walk l a)) <->
-        v = Version.Bot \/
+        Reduced.VSet.In v (versions I depth (ReducedN.Walk l a)) <->
+        v = ReducedV.Bot \/
         exists l' u, Suffix l' l /\ length l' < depth /\
-          PackageSet.In (a, u) (inst_real I) /\ v = Version.Found l' u.
+          PackageSet.In (a, u) (inst_real I) /\ v = ReducedV.Found l' u.
     Proof.
       intros; cbn [versions]; rewrite SOvt.add_in, mem_along.
       setoid_rewrite Nat.ltb_lt; setoid_rewrite Source.mem_versions;
@@ -1109,7 +1110,7 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Module SOvp :=
-      SetOps VersionOT Reduced.Package Reduced.VSet Reduced.PackageSet.
+      SetOps ReducedV_OT Reduced.Package Reduced.VSet Reduced.PackageSet.
     Definition reduceReal (I : Inst) (depth : nat) : Reduced.PackageSet.t :=
       Reduced.PackageSet.unions
         (List.map (fun n => SOvp.map (fun v => (n, v)) (versions I depth n))
@@ -1136,12 +1137,12 @@ Module Placement (N V : UsualOrderedType).
 
     Definition optAccept (optional : bool) (la : Location.t) (vs : VSet.t)
         : Reduced.VSet.t :=
-      if optional then Reduced.VSet.add Version.Bot (accept la vs) else
+      if optional then Reduced.VSet.add ReducedV.Bot (accept la vs) else
         accept la vs.
 
     Lemma mem_optAccept : forall optional la vs v,
         Reduced.VSet.In v (optAccept optional la vs) <->
-        (optional = true /\ v = Version.Bot) \/
+        (optional = true /\ v = ReducedV.Bot) \/
           Reduced.VSet.In v (accept la vs).
     Proof.
       intros [|] la vs v; cbn [optAccept].
@@ -1161,14 +1162,14 @@ Module Placement (N V : UsualOrderedType).
         (l la : Location.t) : Reduced.DependeeSet.t :=
       SOdh.filterMap (fun '(q, (n, vs)) =>
           if Package.eq_dec q p then Some
-            (Name.Walk l n, optAccept optional la vs)
+            (ReducedN.Walk l n, optAccept optional la vs)
           else None)
         E.
 
     Lemma mem_atoms : forall optional E p l la h,
         Reduced.DependeeSet.In h (atoms optional E p l la) <->
         exists n vs, Source.DependencyRel.In (p, (n, vs)) E /\
-          h = (Name.Walk l n, optAccept optional la vs).
+          h = (ReducedN.Walk l n, optAccept optional la vs).
     Proof.
       intros optional E p l la h; unfold atoms; rewrite SOdh.mem_filterMap;
         split.
@@ -1195,7 +1196,7 @@ Module Placement (N V : UsualOrderedType).
         Reduced.DependeeSet.In h (edgeAtoms I p l) <->
         exists peer optional n vs,
           Source.DependencyRel.In (p, (n, vs)) (rel I peer optional) /\
-          h = (Name.Walk l n, optAccept optional (land peer l) vs).
+          h = (ReducedN.Walk l n, optAccept optional (land peer l) vs).
     Proof.
       intros I p l h; unfold edgeAtoms, kindAtoms.
       rewrite !Reduced.DependeeSet.union_spec, !mem_atoms; split.
@@ -1207,36 +1208,37 @@ Module Placement (N V : UsualOrderedType).
           exists n, vs; exact H.
     Qed.
 
-    Definition walkDeps (l : Location.t) (a : N.t) (v : Version.t)
+    Definition walkDeps (l : Location.t) (a : N.t) (v : ReducedV.t)
         : Reduced.DependeeSet.t :=
       match v with
-      | Version.Occupant _ => Reduced.DependeeSet.empty
-      | Version.Found l' u =>
+      | ReducedV.Occupant _ => Reduced.DependeeSet.empty
+      | ReducedV.Found l' u =>
           if Location.eq_dec l' l
           then Reduced.DependeeSet.singleton
-                 (Name.Location l a,
-                  Reduced.VSet.singleton (Version.Occupant u))
+                 (ReducedN.Location l a,
+                  Reduced.VSet.singleton (ReducedV.Occupant u))
           else Reduced.DependeeSet.add
-            (Name.Location l a, Reduced.VSet.singleton Version.Bot)
+            (ReducedN.Location l a, Reduced.VSet.singleton ReducedV.Bot)
                  (Reduced.DependeeSet.singleton
-                    (Name.Walk (par l) a, Reduced.VSet.singleton v))
-      | Version.Bot =>
+                    (ReducedN.Walk (par l) a, Reduced.VSet.singleton v))
+      | ReducedV.Bot =>
           Reduced.DependeeSet.add
-            (Name.Location l a, Reduced.VSet.singleton Version.Bot)
+            (ReducedN.Location l a, Reduced.VSet.singleton ReducedV.Bot)
             (match l with
              | nil => Reduced.DependeeSet.empty
              | _ :: l' =>
                  Reduced.DependeeSet.singleton
-                   (Name.Walk l' a, Reduced.VSet.singleton Version.Bot)
+                   (ReducedN.Walk l' a, Reduced.VSet.singleton ReducedV.Bot)
              end)
       end.
 
     Definition dependees (I : Inst) (q : Reduced.Package.t) :
         Reduced.DependeeSet.t :=
       match q with
-      | (Name.Root _, Version.Occupant _) => edgeAtoms I (inst_root I) nil
-      | (Name.Location l a, Version.Occupant v) => edgeAtoms I (a, v) (a :: l)
-      | (Name.Walk l a, v) => walkDeps l a v
+      | (ReducedN.Root _, ReducedV.Occupant _) => edgeAtoms I (inst_root I) nil
+      | (ReducedN.Location l a, ReducedV.Occupant v) =>
+        edgeAtoms I (a, v) (a :: l)
+      | (ReducedN.Walk l a, v) => walkDeps l a v
       | _ => Reduced.DependeeSet.empty
       end.
 
@@ -1270,19 +1272,21 @@ Module Placement (N V : UsualOrderedType).
     Qed.
 
     Definition rootPkg (I : Inst) : Reduced.Package.t :=
-      (Name.Root (fst (inst_root I)), Version.Occupant (snd (inst_root I))).
+      (ReducedN.Root (fst (inst_root I)),
+       ReducedV.Occupant (snd (inst_root I))).
 
     Definition reduce (I : Inst) (depth : nat) : Reduced.Inst :=
       Reduced.MkInst (reduceReal I depth) (reduceDeps I depth) (rootPkg I).
 
     Definition tryOccupant (q : Reduced.Package.t) : option LayoutElt.t :=
       match q with
-      | (Name.Location l a, Version.Occupant v) => Some (l, (a, v))
+      | (ReducedN.Location l a, ReducedV.Occupant v) => Some (l, (a, v))
       | _ => None
       end.
 
     Definition embedOccupant (o : LayoutElt.t) : Reduced.Package.t :=
-      (Name.Location (fst o) (fst (snd o)), Version.Occupant (snd (snd o))).
+      (ReducedN.Location (fst o) (fst (snd o)),
+       ReducedV.Occupant (snd (snd o))).
 
     Module SOpl :=
       SetOps Reduced.Package LayoutElt Reduced.PackageSet LayoutRel.
@@ -1291,7 +1295,7 @@ Module Placement (N V : UsualOrderedType).
 
     Lemma mem_placementResolution : forall S l a v,
         LayoutRel.In (l, (a, v)) (placementResolution S) <->
-        Reduced.PackageSet.In (Name.Location l a, Version.Occupant v) S.
+        Reduced.PackageSet.In (ReducedN.Location l a, ReducedV.Occupant v) S.
     Proof.
       intros S l a v; unfold placementResolution.
       apply (SOpl.mem_filterMap_inv tryOccupant embedOccupant).
@@ -1302,14 +1306,14 @@ Module Placement (N V : UsualOrderedType).
 
     Lemma choose_decode : forall S l a v,
         Reduced.VersionUnique S ->
-        Reduced.PackageSet.In (Name.Location l a, v) S ->
+        Reduced.PackageSet.In (ReducedN.Location l a, v) S ->
         VSet.choose (occupants (placementResolution S) l a) =
-        match v with Version.Occupant u => Some u | _ => None end.
+        match v with ReducedV.Occupant u => Some u | _ => None end.
     Proof.
       intros S l a v Huniq Hv.
       assert (Hocc : forall u,
                  VSet.In u (occupants (placementResolution S) l a) <->
-                 v = Version.Occupant u).
+                 v = ReducedV.Occupant u).
       { intro u; rewrite mem_occupants, mem_placementResolution.
         split; [intro H; exact (Huniq _ _ _ Hv H) | intros <-; exact Hv]. }
       destruct (VSet.choose (occupants (placementResolution S) l a))
@@ -1320,19 +1324,19 @@ Module Placement (N V : UsualOrderedType).
         exfalso; apply (Hc u), Hocc; reflexivity.
     Qed.
 
-    Definition walkOf (v : Version.t) : option (Location.t * V.t) :=
-      match v with Version.Found l u => Some (l, u) | _ => None end.
+    Definition walkOf (v : ReducedV.t) : option (Location.t * V.t) :=
+      match v with ReducedV.Found l u => Some (l, u) | _ => None end.
 
     Lemma walk_decode : forall I depth S,
         Reduced.IsResolution (reduce I depth) S ->
-        forall l a v, Reduced.PackageSet.In (Name.Walk l a, v) S ->
+        forall l a v, Reduced.PackageSet.In (ReducedN.Walk l a, v) S ->
         walk (placementResolution S) l a = walkOf v.
     Proof.
       intros I depth S [Hsub _ Hdep Huniq] l a.
       unfold reduce in *;
         cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root] in *.
       assert (Hone : forall l0 w n v,
-        Reduced.PackageSet.In (Name.Walk l0 a, w) S ->
+        Reduced.PackageSet.In (ReducedN.Walk l0 a, w) S ->
                  Reduced.DependeeSet.In (n, Reduced.VSet.singleton v)
                    (walkDeps l0 a w) ->
                  Reduced.PackageSet.In (n, v) S).
@@ -1344,36 +1348,36 @@ Module Placement (N V : UsualOrderedType).
         pose proof (proj2 (proj1 (mem_reduceReal I depth _ _) (Hsub _ Hw))) as Hv;
         apply mem_versions_walk in Hv;
         destruct Hv as [-> | [l' [u [Hs [_ [_ ->]]]]]]; cbn [walk walkOf].
-      - rewrite (choose_decode S nil a Version.Bot Huniq); [reflexivity |].
+      - rewrite (choose_decode S nil a ReducedV.Bot Huniq); [reflexivity |].
         apply (Hone _ _ _ _ Hw); cbn [walkDeps].
         apply Reduced.DependeeSet.add_spec; left; reflexivity.
       - inversion Hs; subst.
-        rewrite (choose_decode S nil a (Version.Occupant u) Huniq);
+        rewrite (choose_decode S nil a (ReducedV.Occupant u) Huniq);
           [reflexivity |].
         apply (Hone _ _ _ _ Hw); cbn [walkDeps]; rewrite dec_refl.
         apply Reduced.DependeeSet.singleton_spec; reflexivity.
-      - rewrite (choose_decode S (b :: l) a Version.Bot Huniq).
-        + apply (IH Version.Bot), (Hone _ _ _ _ Hw); cbn [walkDeps].
+      - rewrite (choose_decode S (b :: l) a ReducedV.Bot Huniq).
+        + apply (IH ReducedV.Bot), (Hone _ _ _ _ Hw); cbn [walkDeps].
           apply Reduced.DependeeSet.add_spec; right.
           apply Reduced.DependeeSet.singleton_spec; reflexivity.
         + apply (Hone _ _ _ _ Hw); cbn [walkDeps].
           apply Reduced.DependeeSet.add_spec; left; reflexivity.
       - destruct (Location.eq_dec l' (b :: l)) as [-> | NE].
-        + rewrite (choose_decode S (b :: l) a (Version.Occupant u) Huniq);
+        + rewrite (choose_decode S (b :: l) a (ReducedV.Occupant u) Huniq);
             [reflexivity |].
           apply (Hone _ _ _ _ Hw); cbn [walkDeps]; rewrite dec_refl.
           apply Reduced.DependeeSet.singleton_spec; reflexivity.
-        + assert (Hd : walkDeps (b :: l) a (Version.Found l' u) =
+        + assert (Hd : walkDeps (b :: l) a (ReducedV.Found l' u) =
                        Reduced.DependeeSet.add
-                         (Name.Location (b :: l) a,
-                           Reduced.VSet.singleton Version.Bot)
+                         (ReducedN.Location (b :: l) a,
+                           Reduced.VSet.singleton ReducedV.Bot)
                          (Reduced.DependeeSet.singleton
-                            (Name.Walk l a,
-                             Reduced.VSet.singleton (Version.Found l' u))))
+                            (ReducedN.Walk l a,
+                             Reduced.VSet.singleton (ReducedV.Found l' u))))
             by (cbn [walkDeps]; destruct (Location.eq_dec l' (b :: l));
                 [contradiction | reflexivity]).
-          rewrite (choose_decode S (b :: l) a Version.Bot Huniq).
-          * apply (IH (Version.Found l' u)), (Hone _ _ _ _ Hw); rewrite Hd.
+          rewrite (choose_decode S (b :: l) a ReducedV.Bot Huniq).
+          * apply (IH (ReducedV.Found l' u)), (Hone _ _ _ _ Hw); rewrite Hd.
             apply Reduced.DependeeSet.add_spec; right.
             apply Reduced.DependeeSet.singleton_spec; reflexivity.
           * apply (Hone _ _ _ _ Hw); rewrite Hd.
@@ -1389,7 +1393,7 @@ Module Placement (N V : UsualOrderedType).
     Proof.
       intros I depth S l p Hres Hcl peer optional n vs HE.
       assert (Ha : Reduced.DependeeSet.In
-                     (Name.Walk l n, optAccept optional (land peer l) vs)
+                     (ReducedN.Walk l n, optAccept optional (land peer l) vs)
                      (edgeAtoms I p l))
         by (apply mem_edgeAtoms; exists peer, optional, n, vs;
             split; [exact HE | reflexivity]).
@@ -1447,19 +1451,20 @@ Module Placement (N V : UsualOrderedType).
         exact (Hcl _ _ _ H Hh).
     Qed.
 
-    Definition value (I : Inst) (L : LayoutRel.t) (n : Name.t) : Version.t :=
+    Definition value (I : Inst) (L : LayoutRel.t) (n : ReducedN.t) :
+      ReducedV.t :=
       match n with
-      | Name.Orig _ => Version.Bot
-      | Name.Root _ => Version.Occupant (snd (inst_root I))
-      | Name.Location l a =>
+      | ReducedN.Orig _ => ReducedV.Bot
+      | ReducedN.Root _ => ReducedV.Occupant (snd (inst_root I))
+      | ReducedN.Location l a =>
           match VSet.choose (occupants L l a) with
-          | Some v => Version.Occupant v
-          | None => Version.Bot
+          | Some v => ReducedV.Occupant v
+          | None => ReducedV.Bot
           end
-      | Name.Walk l a =>
+      | ReducedN.Walk l a =>
           match walk L l a with
-          | Some (l', u) => Version.Found l' u
-          | None => Version.Bot
+          | Some (l', u) => ReducedV.Found l' u
+          | None => ReducedV.Bot
           end
       end.
 
@@ -1492,10 +1497,11 @@ Module Placement (N V : UsualOrderedType).
     Lemma resolves_met : forall I depth L l la n vs,
         length l <= depth -> LocationPath I (n :: l) -> Resolves L l la n vs ->
         exists v, Reduced.VSet.In v (accept la vs) /\
-          Reduced.PackageSet.In (Name.Walk l n, v) (coreResolution I depth L).
+          Reduced.PackageSet.In (ReducedN.Walk l n, v)
+            (coreResolution I depth L).
     Proof.
       intros I depth L l la n vs Hlen Hk [l' [u [Hw [Hs Hu]]]].
-      exists (Version.Found l' u); split.
+      exists (ReducedV.Found l' u); split.
       - apply mem_along; exists l', u.
         split; [exact Hs |].
         split; [reflexivity | split; [exact Hu | reflexivity]].
@@ -1512,7 +1518,7 @@ Module Placement (N V : UsualOrderedType).
       apply mem_edgeAtoms in Hn';
         destruct Hn' as [peer [optional [n [vs [HE E]]]]].
       injection E as -> ->.
-      assert (Hr : InRange I depth (Name.Walk l n))
+      assert (Hr : InRange I depth (ReducedN.Walk l n))
         by (split; [exact Hlen |];
             apply List.Forall_cons;
             [exact (locationNames_deps I peer optional p n vs HE) | exact Hk]).
@@ -1520,14 +1526,14 @@ Module Placement (N V : UsualOrderedType).
       - destruct (resolves_met I depth L l (land peer l) n vs Hlen
                     (proj2 Hr) Hres) as [w [Hw HS]].
         exists w; split; [apply mem_optAccept; right; exact Hw | exact HS].
-      - exists Version.Bot; split; [apply mem_optAccept; left; split;
+      - exists ReducedV.Bot; split; [apply mem_optAccept; left; split;
                                     [exact Ho | reflexivity] |].
         apply mem_coreResolution; split; [exact Hr |].
         cbn [value]; rewrite Hw; reflexivity.
     Qed.
 
     Lemma walk_par_inRange : forall I depth l a,
-        InRange I depth (Name.Walk l a) -> InRange I depth (Name.Walk (par l) a).
+        InRange I depth (ReducedN.Walk l a) -> InRange I depth (ReducedN.Walk (par l) a).
     Proof.
       intros I depth [| b l] a [Hlen Hk]; [split; assumption |].
       cbn [par length] in *; split; [lia |].
@@ -1591,9 +1597,9 @@ Module Placement (N V : UsualOrderedType).
             apply Hmet; [exact Hn |].
             cbn [value]; rewrite Hc; apply Reduced.VSet.singleton_spec;
               reflexivity.
-          * assert (Hbot : forall vs', Reduced.VSet.In Version.Bot vs' ->
+          * assert (Hbot : forall vs', Reduced.VSet.In ReducedV.Bot vs' ->
                       exists w, Reduced.VSet.In w vs' /\
-                        Reduced.PackageSet.In (Name.Location l a, w) (coreResolution I depth L))
+                        Reduced.PackageSet.In (ReducedN.Location l a, w) (coreResolution I depth L))
               by (intros vs' Hb; apply Hmet;
                   [exact Hn | cbn [value]; rewrite Hc; exact Hb]).
             destruct l as [| b l]; cbn [walk] in Hh; rewrite Hc in Hh.
@@ -1758,7 +1764,7 @@ Module Placement (N V : UsualOrderedType).
          ; inst_optPeers := DependencyRelFibred.tailFibre (inst_optPeers I) p
          ; inst_root := inst_root I |}.
 
-      Definition Reached (I : Inst) (depth : nat) (n : Name.t) : Prop :=
+      Definition Reached (I : Inst) (depth : nat) (n : ReducedN.t) : Prop :=
         exists q vs, Reduced.DependencyRel.In (q, (n, vs)) (reduceDeps I depth).
 
       Lemma versions_fibre : forall R a,
@@ -1805,7 +1811,7 @@ Module Placement (N V : UsualOrderedType).
 
       Theorem versions_lookupRoot : forall I depth,
           Reduced.versions (reduceReal I depth)
-            (Name.Root (fst (inst_root I))) =
+            (ReducedN.Root (fst (inst_root I))) =
           Reduced.versions
             (reduceReal
                {| inst_real := PackageSet.empty
@@ -1814,16 +1820,16 @@ Module Placement (N V : UsualOrderedType).
                 ; inst_optDeps := Source.DependencyRel.empty
                 ; inst_optPeers := Source.DependencyRel.empty
                 ; inst_root := inst_root I |} depth)
-            (Name.Root (fst (inst_root I))).
+            (ReducedN.Root (fst (inst_root I))).
       Proof.
         intros I depth; rewrite !versions_reduceReal by reflexivity.
         reflexivity.
       Qed.
 
       Theorem versions_lookupLocation : forall I depth l a,
-          Reached I depth (Name.Location l a) ->
-          Reduced.versions (reduceReal I depth) (Name.Location l a) =
-          versions (nameSubInst I a) depth (Name.Location l a).
+          Reached I depth (ReducedN.Location l a) ->
+          Reduced.versions (reduceReal I depth) (ReducedN.Location l a) =
+          versions (nameSubInst I a) depth (ReducedN.Location l a).
       Proof.
         intros I depth l a H.
         rewrite (versions_reduceReal I depth _ (reached_inRange I depth _ H)).
@@ -1832,9 +1838,9 @@ Module Placement (N V : UsualOrderedType).
       Qed.
 
       Theorem versions_lookupWalk : forall I depth l a,
-          Reached I depth (Name.Walk l a) ->
-          Reduced.versions (reduceReal I depth) (Name.Walk l a) =
-          versions (nameSubInst I a) depth (Name.Walk l a).
+          Reached I depth (ReducedN.Walk l a) ->
+          Reduced.versions (reduceReal I depth) (ReducedN.Walk l a) =
+          versions (nameSubInst I a) depth (ReducedN.Walk l a).
       Proof.
         intros I depth l a H.
         rewrite (versions_reduceReal I depth _ (reached_inRange I depth _ H)).
@@ -1853,12 +1859,12 @@ Module Placement (N V : UsualOrderedType).
       Qed.
 
       Theorem dependees_lookupLocation : forall I depth l a v,
-          Reduced.PackageSet.In (Name.Location l a, Version.Occupant v)
+          Reduced.PackageSet.In (ReducedN.Location l a, ReducedV.Occupant v)
             (reduceReal I depth) ->
           Reduced.dependees (reduceDeps I depth)
-            (Name.Location l a, Version.Occupant v) =
+            (ReducedN.Location l a, ReducedV.Occupant v) =
           dependees (occupantSubInst I (a, v))
-            (Name.Location l a, Version.Occupant v).
+            (ReducedN.Location l a, ReducedV.Occupant v).
       Proof.
         intros I depth l a v H; rewrite (dependees_reduceDeps I depth _ H).
         exact (eq_sym (edgeAtoms_sub I (a :: l) (a, v))).
@@ -1866,7 +1872,7 @@ Module Placement (N V : UsualOrderedType).
 
       Theorem dependees_lookupAbsent : forall I depth l a,
           Reduced.dependees (reduceDeps I depth)
-            (Name.Location l a, Version.Bot) =
+            (ReducedN.Location l a, ReducedV.Bot) =
           Reduced.DependeeSet.empty.
       Proof.
         intros I depth l a; apply Reduced.dependees_empty_iff; intros h H.
@@ -1875,8 +1881,8 @@ Module Placement (N V : UsualOrderedType).
       Qed.
 
       Theorem dependees_lookupWalk : forall I depth l a w,
-          Reduced.PackageSet.In (Name.Walk l a, w) (reduceReal I depth) ->
-          Reduced.dependees (reduceDeps I depth) (Name.Walk l a, w) =
+          Reduced.PackageSet.In (ReducedN.Walk l a, w) (reduceReal I depth) ->
+          Reduced.dependees (reduceDeps I depth) (ReducedN.Walk l a, w) =
           dependees
             {| inst_real := PackageSet.empty
              ; inst_deps := Source.DependencyRel.empty
@@ -1884,14 +1890,14 @@ Module Placement (N V : UsualOrderedType).
              ; inst_optDeps := Source.DependencyRel.empty
              ; inst_optPeers := Source.DependencyRel.empty
              ; inst_root := inst_root I |}
-            (Name.Walk l a, w).
+            (ReducedN.Walk l a, w).
       Proof.
         intros I depth l a w H; rewrite (dependees_reduceDeps I depth _ H).
         reflexivity.
       Qed.
 
       Theorem versions_lookupOrig : forall I depth n,
-          Reduced.versions (reduceReal I depth) (Name.Orig n) =
+          Reduced.versions (reduceReal I depth) (ReducedN.Orig n) =
           Reduced.VSet.empty.
       Proof.
         intros I depth n; apply Reduced.VSet.ext; intro w.
@@ -1900,7 +1906,7 @@ Module Placement (N V : UsualOrderedType).
       Qed.
 
       Theorem dependees_lookupOrig : forall I depth n w,
-          Reduced.dependees (reduceDeps I depth) (Name.Orig n, w) =
+          Reduced.dependees (reduceDeps I depth) (ReducedN.Orig n, w) =
           Reduced.DependeeSet.empty.
       Proof.
         intros I depth n w; apply Reduced.dependees_empty_iff; intros h H.
@@ -1909,7 +1915,7 @@ Module Placement (N V : UsualOrderedType).
       Qed.
 
       Theorem reduceDeps_not_orig : forall I depth q n vs,
-          ~ Reduced.DependencyRel.In (q, (Name.Orig n, vs))
+          ~ Reduced.DependencyRel.In (q, (ReducedN.Orig n, vs))
               (reduceDeps I depth).
       Proof.
         intros I depth q n vs H; apply mem_reduceDeps in H.
@@ -2083,22 +2089,22 @@ Module Placement (N V : UsualOrderedType).
       Definition liftReal (R' : Reduced.PackageSet.t) : PackageSet.t :=
         SOtp.filterMap (fun q =>
             match q with
-            | (Name.Location nil a, Version.Occupant v) => Some (a, v)
+            | (ReducedN.Location nil a, ReducedV.Occupant v) => Some (a, v)
             | _ => None
             end) R'.
 
-      Module SOwv := SetOps VersionOT V Reduced.VSet VSet.
+      Module SOwv := SetOps ReducedV_OT V Reduced.VSet VSet.
       Definition decodeFound (ws : Reduced.VSet.t) : VSet.t :=
         SOwv.filterMap (fun w =>
             match w with
-            | Version.Found nil u => Some u
+            | ReducedV.Found nil u => Some u
             | _ => None
             end) ws.
 
       Definition foundAtb (l : Location.t) (ws : Reduced.VSet.t) : bool :=
         Reduced.VSet.exists_ (fun w =>
             match w with
-            | Version.Found l' _ => LocationEqb.eqb l' l
+            | ReducedV.Found l' _ => LocationEqb.eqb l' l
             | _ => false
             end) ws.
 
@@ -2109,7 +2115,7 @@ Module Placement (N V : UsualOrderedType).
           (l : Location.t) (n : N.t) (ws : Reduced.VSet.t) :
           option Source.DependencyElt.t :=
         if andb (Bool.eqb (decodePeer l ws) peer)
-             (Bool.eqb (Reduced.VSet.mem Version.Bot ws) optional)
+             (Bool.eqb (Reduced.VSet.mem ReducedV.Bot ws) optional)
         then Some (p, (n, decodeFound ws))
         else None.
 
@@ -2117,9 +2123,10 @@ Module Placement (N V : UsualOrderedType).
           (peer optional : bool) (e : Reduced.DependencyElt.t) :
           option Source.DependencyElt.t :=
         match e with
-        | ((Name.Location nil a, Version.Occupant v), (Name.Walk l n, ws)) =>
+        | ((ReducedN.Location nil a, ReducedV.Occupant v),
+           (ReducedN.Walk l n, ws)) =>
             decodeAtom peer optional (a, v) l n ws
-        | ((Name.Root _, Version.Occupant v), (Name.Walk l n, ws)) =>
+        | ((ReducedN.Root _, ReducedV.Occupant v), (ReducedN.Walk l n, ws)) =>
             if PackageSet.mem (x, v) Rl then None
             else decodeAtom peer optional (x, v) l n ws
         | _ => None
@@ -2159,17 +2166,17 @@ Module Placement (N V : UsualOrderedType).
 
       Lemma mem_decodeFound : forall ws u,
           VSet.In u (decodeFound ws) <->
-          Reduced.VSet.In (Version.Found nil u) ws.
+          Reduced.VSet.In (ReducedV.Found nil u) ws.
       Proof.
         intros ws u; unfold decodeFound; rewrite SOwv.mem_filterMap; split.
         - intros [[v | [| b l] u' |] [Hw E]]; try discriminate E.
           injection E as ->; exact Hw.
-        - intro H; exists (Version.Found nil u); auto.
+        - intro H; exists (ReducedV.Found nil u); auto.
       Qed.
 
       Lemma mem_accept : forall la vs w,
           Reduced.VSet.In w (accept la vs) <->
-          exists l' u, Suffix l' la /\ VSet.In u vs /\ w = Version.Found l' u.
+          exists l' u, Suffix l' la /\ VSet.In u vs /\ w = ReducedV.Found l' u.
       Proof.
         intros la vs w; unfold accept; rewrite mem_along; split.
         - intros [l' [u [Hs [_ H]]]]; exists l', u; auto.
@@ -2187,10 +2194,10 @@ Module Placement (N V : UsualOrderedType).
       Qed.
 
       Lemma mem_bot_optAccept : forall optional la vs,
-          Reduced.VSet.mem Version.Bot (optAccept optional la vs) = optional.
+          Reduced.VSet.mem ReducedV.Bot (optAccept optional la vs) = optional.
       Proof.
         intros optional la vs.
-        destruct (Reduced.VSet.mem Version.Bot (optAccept optional la vs))
+        destruct (Reduced.VSet.mem ReducedV.Bot (optAccept optional la vs))
           eqn:E.
         - apply Reduced.VSet.mem_spec, mem_optAccept in E.
           destruct E as [[-> _] | E]; [reflexivity |].
@@ -2212,7 +2219,7 @@ Module Placement (N V : UsualOrderedType).
           apply mem_accept in Hw; destruct Hw as [l' [u [Hs [Hu ->]]]].
           apply LocationEqb.eqb_true_iff in Hb; subst l'.
           split; [exact Hs | exists u; exact Hu].
-        - intros [Hs [u Hu]]; exists (Version.Found l u); split.
+        - intros [Hs [u Hu]]; exists (ReducedV.Found l u); split.
           + apply mem_optAccept; right; apply mem_accept.
             exists l, u; auto.
           + apply LocationEqb.eqb_refl.
@@ -2253,7 +2260,7 @@ Module Placement (N V : UsualOrderedType).
       Lemma decodeAtom_some : forall peer optional p l n ws e,
           decodeAtom peer optional p l n ws = Some e <->
           decodePeer l ws = peer /\
-          Reduced.VSet.mem Version.Bot ws = optional /\
+          Reduced.VSet.mem ReducedV.Bot ws = optional /\
           e = (p, (n, decodeFound ws)).
       Proof.
         intros; unfold decodeAtom.
@@ -2262,7 +2269,7 @@ Module Placement (N V : UsualOrderedType).
       Qed.
 
       Lemma mem_location_reduceReal : forall I depth a v,
-          Reduced.PackageSet.In (Name.Location nil a, Version.Occupant v)
+          Reduced.PackageSet.In (ReducedN.Location nil a, ReducedV.Occupant v)
             (reduceReal I depth) <->
           PackageSet.In (a, v) (realAt I depth).
       Proof.
@@ -2289,7 +2296,7 @@ Module Placement (N V : UsualOrderedType).
         - intros [[[| | [| b l] a' | l a'] [v' | l' u |]] [Hq E]];
             try discriminate E.
           injection E as -> ->; apply mem_location_reduceReal; exact Hq.
-        - intro H; exists (Name.Location nil a, Version.Occupant v).
+        - intro H; exists (ReducedN.Location nil a, ReducedV.Occupant v).
           split; [apply mem_location_reduceReal; exact H | reflexivity].
       Qed.
 
@@ -2354,8 +2361,8 @@ Module Placement (N V : UsualOrderedType).
         - intros [Hd [peer0 [Hin ->]]]; rewrite Hrel in Hin.
           destruct (PackageSet.mem p (inst_real I')) eqn:Hm.
           + apply PackageSet.mem_spec in Hm; destruct p as [a v].
-            exists ((Name.Location nil a, Version.Occupant v),
-                    (Name.Walk (a :: nil) n,
+            exists ((ReducedN.Location nil a, ReducedV.Occupant v),
+                    (ReducedN.Walk (a :: nil) n,
                      optAccept optional (land peer0 (a :: nil)) vs)).
             split.
             * apply mem_reduceDeps; split;
@@ -2371,8 +2378,9 @@ Module Placement (N V : UsualOrderedType).
           + unfold dependerb in Hd; rewrite Hm in Hd; cbn [orb] in Hd.
             apply PackageEqb.eqb_true_iff in Hd.
             change (inst_root I') with (x, vr) in Hd; subst p.
-            exists ((Name.Root x, Version.Occupant vr),
-                    (Name.Walk nil n, optAccept optional (land peer0 nil) vs)).
+            exists ((ReducedN.Root x, ReducedV.Occupant vr),
+                    (ReducedN.Walk nil n,
+                     optAccept optional (land peer0 nil) vs)).
             split.
             * apply mem_reduceDeps; split.
               -- apply mem_reduceReal; split; [reflexivity |].

@@ -19,7 +19,7 @@ Module VExamples.
         negb (nameEq (fst p) (fst q)) || verEq (snd p) (snd q)) Sl) Sl.
 
   Definition wOK (J : Wide.Inst) (Sl : list C.Package.t)
-      (rl : list (C.Package.t * (Name.t * C.Package.t))) : bool :=
+      (rl : list (C.Package.t * (ReducedN.t * C.Package.t))) : bool :=
     let SS := Wide.PackageSet.ofList Sl in
     forallb (fun p => Wide.PackageSet.mem p (Wide.inst_real J)) Sl &&
     Wide.PackageSet.mem (Wide.inst_root J) SS &&
@@ -42,7 +42,7 @@ Module VExamples.
   (* A W resolution's encoding is a core resolution, and a core
      resolution's decoding is a W resolution. *)
   Definition encOK (J : Wide.Inst) (I' : C.Inst) (Sl : list C.Package.t)
-      (rl : list (C.Package.t * (Name.t * C.Package.t))) : bool :=
+      (rl : list (C.Package.t * (ReducedN.t * C.Package.t))) : bool :=
     coreOK I' (C.PackageSet.elements
       (encodeW J (Wide.PackageSet.ofList Sl, Wide.ProviderRel.ofList rl))).
   Definition decOK (J : Wide.Inst) (Sl : list C.Package.t) : bool :=
@@ -57,7 +57,7 @@ Module VExamples.
   Definition aDir := [o 1 10; o 5 1; o 3 30; sel (1, 10) 5 (ov 1)].
   Definition aProvW := [o 1 10; o 2 20; o 3 30].
   Definition aDirW := [o 1 10; o 5 1; o 3 30].
-  Definition aRho := [(o 2 20, (Name.Orig 5, o 1 10))].
+  Definition aRho := [(o 2 20, (ReducedN.Orig 5, o 1 10))].
 
   Example a_rec : Lift.recN aCore 5 = true.
   Proof. reflexivity. Qed.
@@ -87,7 +87,7 @@ Module VExamples.
      embedded instance with no provide; both sides have {(1,10),
      (2,20)}. *)
   Definition bCore := mkCore [o 1 10; o 2 20]
-    [(o 1 10, (Name.Orig 2, cvs [ov 20]))] (o 1 10).
+    [(o 1 10, (ReducedN.Orig 2, cvs [ov 20]))] (o 1 10).
   Definition bJ := Lift.lift tt bCore.
 
   Example b_lift : sameW bJ
@@ -105,7 +105,7 @@ Module VExamples.
      package's selector, of which nothing is real.  Not recognised, so
      carried as it is: neither side has a resolution. *)
   Definition cCore := mkCore [o 1 10; o 5 1]
-    [(o 1 10, (Name.Selector (2, 20) 5, cvs [ov 1]))] (o 1 10).
+    [(o 1 10, (ReducedN.Selector (2, 20) 5, cvs [ov 1]))] (o 1 10).
   Definition cJ := Lift.lift tt cCore.
 
   Example c_rec : Lift.recN cCore 5 = false.
@@ -121,8 +121,8 @@ Module VExamples.
      provide stands behind.  Not recognised, so carried: both sides have
      {(1,10), the selector, (5,1)}. *)
   Definition dCore := mkCore [o 1 10; o 5 1; sel (1, 10) 5 (ov 1)]
-    [(o 1 10, (Name.Selector (1, 10) 5, cvs [ov 1]));
-     (sel (1, 10) 5 (ov 1), (Name.Orig 5, cvs [ov 1]))] (o 1 10).
+    [(o 1 10, (ReducedN.Selector (1, 10) 5, cvs [ov 1]));
+     (sel (1, 10) 5 (ov 1), (ReducedN.Orig 5, cvs [ov 1]))] (o 1 10).
   Definition dJ := Lift.lift tt dCore.
   Definition dRes := [o 1 10; o 5 1; sel (1, 10) 5 (ov 1)].
 
@@ -151,12 +151,12 @@ Module VExamples.
   Example e_lift_all : sameW eJ (Lift.liftX (fun _ => false)
                                    (C.AsCalculus.merge eCore)) = true.
   Proof. reflexivity. Qed.
-  Example e_w : wOK eJ [o 0 0; o 2 0] [(o 2 0, (Name.Orig 1, o 0 0))] =
+  Example e_w : wOK eJ [o 0 0; o 2 0] [(o 2 0, (ReducedN.Orig 1, o 0 0))] =
     false.
   Proof. reflexivity. Qed.
   Example e_nf_w :
     wOK (embedW (Lifting.normalForm BadSource.Ibad)) [o 0 0; o 2 0]
-      [(o 2 0, (Name.Orig 1, o 0 0))] = true.
+      [(o 2 0, (ReducedN.Orig 1, o 0 0))] = true.
   Proof. reflexivity. Qed.
   Example e_core_1 :
     coreOK eCore [o 0 0; o 2 0; sel (0, 0) 1 (pv 2 0 1)] = false.
@@ -168,7 +168,7 @@ Module VExamples.
   (* (g) Not a reduction output: (a) with a real package the reduction
      never makes.  Name 5 is still recognised. *)
   Definition gCore := C.MkInst
-    (C.PackageSet.add (Name.Orig 9, Version.Provider 9 9 Vt.VTTop)
+    (C.PackageSet.add (ReducedN.Orig 9, ReducedV.Provider 9 9 Vt.VTTop)
        (C.inst_real aCore))
     (C.inst_deps aCore) (C.inst_root aCore).
 
@@ -183,7 +183,7 @@ Module VExamples.
   Definition hRes :=
     [o 1 10; o 2 20; o 3 4; sel (1, 10) 5 (pv 2 20 1); sel (7, 7) 3 (ov 4)].
   Definition hResW := [o 1 10; o 2 20; o 3 4; sel (7, 7) 3 (ov 4)].
-  Definition hRho := [(o 2 20, (Name.Orig 5, o 1 10))].
+  Definition hRho := [(o 2 20, (ReducedN.Orig 5, o 1 10))].
 
   Example h_rec_5 : Lift.recN hCore 5 = true.
   Proof. reflexivity. Qed.
@@ -215,7 +215,8 @@ Module EncodeNeedsReal.
       (Vt.Source.DependencyRel.ofList [((1, 10), (5, Vt.VSet.ofList [1; 2]))])
       (Vt.ProvidesRel.ofList [((2, 20), (5, Vt.VTVal 2))]) (1, 10).
   Definition S0 := Vt.PackageSet.ofList [(1, 10); (5, 1)].
-  Definition sel1 : C.Package.t := (Name.Selector (1, 10) 5, Version.Orig 1).
+  Definition sel1 : C.Package.t :=
+    (ReducedN.Selector (1, 10) 5, ReducedV.Orig 1).
 
   Example at_I :
     C.PackageSet.mem sel1 (coreResolution I0 S0 Vt.ProviderRel.empty) =

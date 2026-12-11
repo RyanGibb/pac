@@ -49,7 +49,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
   #[local] Hint Extern 1 => cmp_by LinkNameFacts.compare_lt_trans : cmp_npm.
   #[local] Hint Extern 1 => cmp_by VFacts.compare_lt_trans : cmp_npm.
 
-  Module Name.
+  Module ReducedN.
     Inductive name : Type :=
     | Granular (k : SourceName.t) (w : V.t)
     | Intermediate (k : SourceName.t) (v : V.t) (k' : SourceName.t)
@@ -92,9 +92,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma compare_lt_trans : forall x y z,
         compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
     Proof. cmp_lt_trans cmp_npm. Qed.
-  End Name.
+  End ReducedN.
 
-  Module Version.
+  Module ReducedV.
     Inductive version : Type :=
     | Orig (v : V.t)
     | Bot
@@ -122,19 +122,19 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma compare_lt_trans : forall x y z,
         compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
     Proof. cmp_lt_trans cmp_npm. Qed.
-  End Version.
+  End ReducedV.
 
-  Module NameOT := UOTFromCompare Name.
-  Module VersionOT := UOTFromCompare Version.
-  Module Reduced := Core NameOT VersionOT.
-  Module SOvcv := SetOps V VersionOT VSet Reduced.VSet.
+  Module ReducedN_OT := UOTFromCompare ReducedN.
+  Module ReducedV_OT := UOTFromCompare ReducedV.
+  Module Reduced := Core ReducedN_OT ReducedV_OT.
+  Module SOvcv := SetOps V ReducedV_OT VSet Reduced.VSet.
   Module SOptp := SetOps Package Reduced.Package PackageSet Reduced.PackageSet.
   Module SOtpp := SetOps Reduced.Package Package Reduced.PackageSet PackageSet.
 
   Include NpmCommon N V VSet.
   Module SourceNameSet := FSetUOT SourceName.
   Module NSet := FSetUOT N.
-  Module NameSet := FSetUOT NameOT.
+  Module ReducedNSet := FSetUOT ReducedN_OT.
 
   Module VEqb := UOTEqb V.
   Module SourceNameEqb := UOTEqb SourceName.
@@ -149,13 +149,14 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
   Module SOnk := SetOps N SourceName NSet SourceNameSet.
   Module SOkp := SetOps SourceName Package SourceNameSet PackageSet.
   Module SOvp := SetOps V Package VSet PackageSet.
-  Module SOpn := SetOps Package NameOT PackageSet NameSet.
-  Module SOnm := SetOps SourceName NameOT SourceNameSet NameSet.
-  Module SOam := SetOps N NameOT NSet NameSet.
-  Module SOvm := SetOps V NameOT VSet NameSet.
-  Module SOmt := SetOps NameOT Reduced.Package NameSet Reduced.PackageSet.
+  Module SOpn := SetOps Package ReducedN_OT PackageSet ReducedNSet.
+  Module SOnm := SetOps SourceName ReducedN_OT SourceNameSet ReducedNSet.
+  Module SOam := SetOps N ReducedN_OT NSet ReducedNSet.
+  Module SOvm := SetOps V ReducedN_OT VSet ReducedNSet.
+  Module SOmt :=
+    SetOps ReducedN_OT Reduced.Package ReducedNSet Reduced.PackageSet.
   Module SOwt :=
-    SetOps VersionOT Reduced.Package Reduced.VSet Reduced.PackageSet.
+    SetOps ReducedV_OT Reduced.Package Reduced.VSet Reduced.PackageSet.
   Module SOhd :=
     SetOps Reduced.Dependee Reduced.DependencyElt Reduced.DependeeSet
     Reduced.DependencyRel.
@@ -605,21 +606,21 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
   Module Reduction.
 
     Definition embedPkg (q : Package.t) : Reduced.Package.t :=
-      (Name.Granular (fst q) (snd q), Version.Orig (snd q)).
+      (ReducedN.Granular (fst q) (snd q), ReducedV.Orig (snd q)).
 
     Definition embedVS (vs : VSet.t) : Reduced.VSet.t :=
-        SOvcv.map Version.Orig vs.
+        SOvcv.map ReducedV.Orig vs.
 
     Definition embedSet (S : PackageSet.t) : Reduced.PackageSet.t :=
         SOptp.map embedPkg S.
 
     Lemma mem_embedVS : forall vs v',
         Reduced.VSet.In v' (embedVS vs) <-> exists v, VSet.In v vs /\ v' =
-          Version.Orig v.
+          ReducedV.Orig v.
     Proof. intros vs v'; unfold embedVS; apply SOvcv.mem_map. Qed.
 
     Lemma orig_embedVS : forall vs w,
-        Reduced.VSet.In (Version.Orig w) (embedVS vs) <-> VSet.In w vs.
+        Reduced.VSet.In (ReducedV.Orig w) (embedVS vs) <-> VSet.In w vs.
     Proof.
       intros vs w; rewrite mem_embedVS; split.
       - intros [w' [Hw E]]; injection E as ->; exact Hw.
@@ -629,7 +630,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma embedSet_gran : forall S p,
         Reduced.PackageSet.In p (embedSet S) <->
         exists (k : SourceName.t) (v : V.t), PackageSet.In (k, v) S /\
-          p = (Name.Granular k v, Version.Orig v).
+          p = (ReducedN.Granular k v, ReducedV.Orig v).
     Proof.
       intros S p; unfold embedSet; rewrite SOptp.mem_map; split.
       - intros [[k v] [Hp ->]]; exists k, v; split; [exact Hp | reflexivity].
@@ -665,40 +666,40 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       : Reduced.VSet.t :=
       if chains I q (p_name theta)
       then if peerOpt I c theta
-           then Reduced.VSet.add Version.Bot (embedVS (peerCands I q c theta))
+           then Reduced.VSet.add ReducedV.Bot (embedVS (peerCands I q c theta))
            else embedVS (peerCands I q c theta)
       else if holds I q (p_name theta)
       then if andb (canBeAbsent I q (p_name theta)) (peerOpt I c theta)
-           then Reduced.VSet.add Version.Bot (embedVS (peerCands I q c theta))
+           then Reduced.VSet.add ReducedV.Bot (embedVS (peerCands I q c theta))
            else embedVS (peerCands I q c theta)
       else if selfb q (p_name theta)
       then if VSet.mem (snd q) (peerCands I q c theta)
-           then Reduced.VSet.singleton (Version.Orig (snd q))
+           then Reduced.VSet.singleton (ReducedV.Orig (snd q))
            else Reduced.VSet.empty
-      else if peerOpt I c theta then Reduced.VSet.singleton Version.Bot else
+      else if peerOpt I c theta then Reduced.VSet.singleton ReducedV.Bot else
         Reduced.VSet.empty.
 
     Lemma mem_linkCands : forall I k v c theta w',
         Reduced.VSet.In w' (linkCands I (k, v) c theta) <->
         (chains I (k, v) (p_name theta) = true /\
-           ((w' = Version.Bot /\ peerOpt I c theta = true) \/
+           ((w' = ReducedV.Bot /\ peerOpt I c theta = true) \/
             exists w, VSet.In w (peerCands I (k, v) c theta) /\ w' =
-              Version.Orig w)) \/
+              ReducedV.Orig w)) \/
         (chains I (k, v) (p_name theta) = false /\
            holds I (k, v) (p_name theta) = true /\
-           ((w' = Version.Bot /\ peerOpt I c theta = true /\
+           ((w' = ReducedV.Bot /\ peerOpt I c theta = true /\
              canBeAbsent I (k, v) (p_name theta) = true) \/
             exists w, VSet.In w (peerCands I (k, v) c theta) /\ w' =
-              Version.Orig w)) \/
+              ReducedV.Orig w)) \/
         (chains I (k, v) (p_name theta) = false /\
            holds I (k, v) (p_name theta) = false /\
            selfb (k, v) (p_name theta) = true /\
            VSet.In v (peerCands I (k, v) c theta) /\ w' =
-             Version.Orig v) \/
+             ReducedV.Orig v) \/
         (chains I (k, v) (p_name theta) = false /\
            holds I (k, v) (p_name theta) = false /\
            selfb (k, v) (p_name theta) = false /\
-           peerOpt I c theta = true /\ w' = Version.Bot).
+           peerOpt I c theta = true /\ w' = ReducedV.Bot).
     Proof.
       intros I k v c theta w'.
       unfold linkCands; cbv zeta.
@@ -755,7 +756,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma linkCands_orig : forall I q c theta w,
-        Reduced.VSet.In (Version.Orig w) (linkCands I q c theta) ->
+        Reduced.VSet.In (ReducedV.Orig w) (linkCands I q c theta) ->
         VSet.In w (peerCands I q c theta).
     Proof.
       intros I [k v] c theta w H; apply mem_linkCands in H.
@@ -766,7 +767,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma linkCands_bot : forall I q c theta,
-        Reduced.VSet.In Version.Bot (linkCands I q c theta) ->
+        Reduced.VSet.In ReducedV.Bot (linkCands I q c theta) ->
           peerOpt I c theta = true.
     Proof.
       intros I [k v] c theta H; apply mem_linkCands in H.
@@ -777,7 +778,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma linkCands_free : forall I q c theta,
-        ~ Reduced.VSet.In Version.Free (linkCands I q c theta).
+        ~ Reduced.VSet.In ReducedV.Free (linkCands I q c theta).
     Proof.
       intros I [k v] c theta H; apply mem_linkCands in H.
       destruct H as [[_ [[E _] | [w' [_ E]]]] |
@@ -833,24 +834,25 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         (split; [apply in_ownedBy; exact Hr | exact H]).
     Qed.
 
-    Definition versions (I : Inst) (n : Name.t) : Reduced.VSet.t :=
+    Definition versions (I : Inst) (n : ReducedN.t) : Reduced.VSet.t :=
       match n with
-      | Name.Granular _ w => Reduced.VSet.singleton (Version.Orig w)
-      | Name.Intermediate k v ((a, _) as k') =>
+      | ReducedN.Granular _ w => Reduced.VSet.singleton (ReducedV.Orig w)
+      | ReducedN.Intermediate k v ((a, _) as k') =>
           if canBeAbsent I (k, v) a
-          then Reduced.VSet.add Version.Bot (embedVS (childCands I (k, v) k'))
+          then Reduced.VSet.add ReducedV.Bot (embedVS (childCands I (k, v) k'))
           else embedVS (childCands I (k, v) k')
-      | Name.Sight (_, m) v n =>
-          Reduced.VSet.add Version.Bot
-            (Reduced.VSet.add Version.Free (embedVS (sightCands I (m, v) n)))
-      | Name.Link k v k' u n => linkVers I (k, v) (k', u) n
-      | Name.Desc _ m _ => embedVS (realVersions (inst_real I) m)
+      | ReducedN.Sight (_, m) v n =>
+          Reduced.VSet.add ReducedV.Bot
+            (Reduced.VSet.add ReducedV.Free (embedVS (sightCands I (m, v) n)))
+      | ReducedN.Link k v k' u n => linkVers I (k, v) (k', u) n
+      | ReducedN.Desc _ m _ => embedVS (realVersions (inst_real I) m)
       end.
 
     Lemma versions_intermediate : forall I k v a m u',
-        Reduced.VSet.In u' (versions I (Name.Intermediate k v (a, m))) <->
-        (u' = Version.Bot /\ canBeAbsent I (k, v) a = true) \/
-        exists u, VSet.In u (childCands I (k, v) (a, m)) /\ u' = Version.Orig u.
+        Reduced.VSet.In u' (versions I (ReducedN.Intermediate k v (a, m))) <->
+        (u' = ReducedV.Bot /\ canBeAbsent I (k, v) a = true) \/
+        exists u, VSet.In u (childCands I (k, v) (a, m)) /\ u' =
+          ReducedV.Orig u.
     Proof.
       intros I k v a m u'; cbn [versions].
       destruct (canBeAbsent I (k, v) a);
@@ -862,8 +864,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma orig_versions_intermediate : forall I k v a m u,
-        Reduced.VSet.In (Version.Orig u)
-          (versions I (Name.Intermediate k v (a, m))) <->
+        Reduced.VSet.In (ReducedV.Orig u)
+          (versions I (ReducedN.Intermediate k v (a, m))) <->
         VSet.In u (childCands I (k, v) (a, m)).
     Proof.
       intros I k v a m u; rewrite versions_intermediate; split.
@@ -872,7 +874,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma versions_gran_real : forall I (k : SourceName.t) (w : V.t),
-        Reduced.VSet.In (Version.Orig w) (versions I (Name.Granular k w)).
+        Reduced.VSet.In (ReducedV.Orig w) (versions I (ReducedN.Granular k w)).
     Proof.
       intros I k w; cbn [versions]; apply Reduced.VSet.singleton_spec;
         reflexivity.
@@ -905,13 +907,13 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Definition slotSet (I : Inst) (q : Package.t) (a : N.t) : Reduced.VSet.t :=
       if dp I q a
-      then Reduced.VSet.add Version.Bot (embedVS (slotCands I (base q) a))
+      then Reduced.VSet.add ReducedV.Bot (embedVS (slotCands I (base q) a))
       else embedVS (slotCands I (base q) a).
 
     Definition entryEdges (I : Inst) (q : Package.t)
       : Reduced.DependeeSet.t :=
       depsOfL (fun a =>
-          (Name.Intermediate (fst q) (snd q) (slotKey I (base q) a),
+          (ReducedN.Intermediate (fst q) (snd q) (slotKey I (base q) a),
            slotSet I q a))
         (NSet.elements (dirs I (base q))).
 
@@ -919,7 +921,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       : Reduced.DependeeSet.t :=
       if PackageEqb.eqb q (rootPkg I)
       then depsOfL (fun theta =>
-               (Name.Intermediate (fst q) (snd q) (peerKeyAt I (base q) theta),
+               (ReducedN.Intermediate (fst q) (snd q)
+                (peerKeyAt I (base q) theta),
                 embedVS (peerCandsAt I (base q) theta)))
              (activePeers I (base q) (base q))
       else Reduced.DependeeSet.empty.
@@ -927,43 +930,43 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Definition linkEdges (I : Inst) (q : Package.t) '((_, m) as k : SourceName.t) (u : V.t)
       : Reduced.DependeeSet.t :=
       depsOfL (fun theta =>
-          (Name.Link (fst q) (snd q) k u (p_name theta), linkCands I q (k, u) theta))
+          (ReducedN.Link (fst q) (snd q) k u (p_name theta), linkCands I q (k, u) theta))
         (peerDependenciesAt I (m, u)).
 
     Definition plainKey (I : Inst) (p : RealPackage.t) (a : N.t) : bool :=
       SourceNameEqb.eqb (slotKey I p a) (a, a).
 
-    Definition sightSet (I : Inst) (q c : Package.t) (n : N.t) (w' : Version.t)
+    Definition sightSet (I : Inst) (q c : Package.t) (n : N.t) (w' : ReducedV.t)
       : Reduced.VSet.t :=
       match w' with
-      | Version.Orig w =>
+      | ReducedV.Orig w =>
           if plainKey I (base q) n
-          then Reduced.VSet.add (Version.Orig w)
-            (Reduced.VSet.singleton Version.Free)
-          else Reduced.VSet.singleton Version.Free
-      | Version.Bot =>
+          then Reduced.VSet.add (ReducedV.Orig w)
+            (Reduced.VSet.singleton ReducedV.Free)
+          else Reduced.VSet.singleton ReducedV.Free
+      | ReducedV.Bot =>
           if dp I c n
-          then Reduced.VSet.add Version.Free
+          then Reduced.VSet.add ReducedV.Free
                  (if plainKey I (base c) n
                   then embedVS (slotCands I (base c) n) else Reduced.VSet.empty)
-          else Reduced.VSet.add Version.Bot
-            (Reduced.VSet.singleton Version.Free)
-      | Version.Free => Reduced.VSet.singleton Version.Free
+          else Reduced.VSet.add ReducedV.Bot
+            (Reduced.VSet.singleton ReducedV.Free)
+      | ReducedV.Free => Reduced.VSet.singleton ReducedV.Free
       end.
 
-    Definition dpEdges (I : Inst) (c : Package.t) (n : N.t) (w : Version.t)
+    Definition dpEdges (I : Inst) (c : Package.t) (n : N.t) (w : ReducedV.t)
       : Reduced.DependeeSet.t :=
       if dp I c n
       then match w with
-           | Version.Orig _ =>
+           | ReducedV.Orig _ =>
                Reduced.DependeeSet.singleton
-                 (Name.Intermediate (fst c) (snd c) (slotKey I (base c) n),
-                  Reduced.VSet.singleton Version.Bot)
-           | Version.Bot =>
+                 (ReducedN.Intermediate (fst c) (snd c) (slotKey I (base c) n),
+                  Reduced.VSet.singleton ReducedV.Bot)
+           | ReducedV.Bot =>
                Reduced.DependeeSet.singleton
-                 (Name.Intermediate (fst c) (snd c) (slotKey I (base c) n),
+                 (ReducedN.Intermediate (fst c) (snd c) (slotKey I (base c) n),
                   embedVS (slotCands I (base c) n))
-           | Version.Free => Reduced.DependeeSet.empty
+           | ReducedV.Free => Reduced.DependeeSet.empty
            end
       else Reduced.DependeeSet.empty.
 
@@ -972,11 +975,11 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       : Reduced.DependeeSet.t :=
       if andb (dp I q a) (SourceNameEqb.eqb k (slotKey I (base q) a))
       then Reduced.DependeeSet.singleton
-             (Name.Sight (fst q) (snd q) a,
+             (ReducedN.Sight (fst q) (snd q) a,
               if plainKey I (base q) a
-              then Reduced.VSet.add (Version.Orig u)
-                (Reduced.VSet.singleton Version.Free)
-              else Reduced.VSet.singleton Version.Free)
+              then Reduced.VSet.add (ReducedV.Orig u)
+                (Reduced.VSet.singleton ReducedV.Free)
+              else Reduced.VSet.singleton ReducedV.Free)
       else Reduced.DependeeSet.empty.
 
     Definition descEdges (I : Inst) (q : Package.t)
@@ -988,50 +991,51 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           | Some s =>
               if NEqb.eqb (d_name d) m
               then Reduced.DependeeSet.singleton
-                     (Name.Desc a m s, Reduced.VSet.singleton (Version.Orig u))
+                     (ReducedN.Desc a m s,
+                      Reduced.VSet.singleton (ReducedV.Orig u))
               else Reduced.DependeeSet.empty
           | None => Reduced.DependeeSet.empty
           end
       | None => Reduced.DependeeSet.empty
       end.
 
-    Definition holderEdges (I : Inst) (q : Package.t) (n : N.t) (w : Version.t)
+    Definition holderEdges (I : Inst) (q : Package.t) (n : N.t) (w : ReducedV.t)
       : Reduced.DependeeSet.t :=
       if chains I q n
       then Reduced.DependeeSet.singleton
-             (Name.Sight (fst q) (snd q) n, Reduced.VSet.singleton w)
+             (ReducedN.Sight (fst q) (snd q) n, Reduced.VSet.singleton w)
       else if holds I q n
       then match w with
-           | Version.Free => Reduced.DependeeSet.empty
+           | ReducedV.Free => Reduced.DependeeSet.empty
            | _ =>
                Reduced.DependeeSet.singleton
-                 (Name.Intermediate (fst q) (snd q) (slotKey I (base q) n),
+                 (ReducedN.Intermediate (fst q) (snd q) (slotKey I (base q) n),
                   Reduced.VSet.singleton w)
            end
       else Reduced.DependeeSet.empty.
 
     Definition holderName (I : Inst) (q : Package.t) (n : N.t) :
-        option Name.t :=
-      if chains I q n then Some (Name.Sight (fst q) (snd q) n)
+        option ReducedN.t :=
+      if chains I q n then Some (ReducedN.Sight (fst q) (snd q) n)
       else if holds I q n
-      then Some (Name.Intermediate (fst q) (snd q) (slotKey I (base q) n))
+      then Some (ReducedN.Intermediate (fst q) (snd q) (slotKey I (base q) n))
       else None.
 
     Definition dependees (I : Inst) (p : Reduced.Package.t)
       : Reduced.DependeeSet.t :=
       match p with
-      | (Name.Granular k _, Version.Orig v) =>
+      | (ReducedN.Granular k _, ReducedV.Orig v) =>
           Reduced.DependeeSet.union (entryEdges I (k, v))
             (rootPeerEdges I (k, v))
-      | (Name.Intermediate k v k', Version.Orig u) =>
+      | (ReducedN.Intermediate k v k', ReducedV.Orig u) =>
           Reduced.DependeeSet.add
-            (Name.Granular k' u, Reduced.VSet.singleton (Version.Orig u))
+            (ReducedN.Granular k' u, Reduced.VSet.singleton (ReducedV.Orig u))
             (Reduced.DependeeSet.union (linkEdges I (k, v) k' u)
                (Reduced.DependeeSet.union (ownSight I (k, v) k' u)
                   (descEdges I (k, v) k' u)))
-      | (Name.Link k v k' u n, w) =>
+      | (ReducedN.Link k v k' u n, w) =>
           Reduced.DependeeSet.add
-            (Name.Sight k' u n, sightSet I (k, v) (k', u) n w)
+            (ReducedN.Sight k' u n, sightSet I (k, v) (k', u) n w)
             (Reduced.DependeeSet.union (holderEdges I (k, v) n w)
                (dpEdges I (k', u) n w))
       | _ => Reduced.DependeeSet.empty
@@ -1040,7 +1044,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma mem_entryEdges : forall I k v h,
         Reduced.DependeeSet.In h (entryEdges I (k, v)) <->
         exists a, NSet.In a (dirs I (base (k, v))) /\
-          h = (Name.Intermediate k v (slotKey I (base (k, v)) a),
+          h = (ReducedN.Intermediate k v (slotKey I (base (k, v)) a),
                slotSet I (k, v) a).
     Proof.
       intros I k v h; set (q := (k, v)).
@@ -1056,7 +1060,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         (k, v) = rootPkg I /\
         exists theta, In (base (k, v), theta) (inst_peers I) /\
           peerActive I (base (k, v)) theta = true /\
-          h = (Name.Intermediate k v (peerKeyAt I (base (k, v)) theta),
+          h = (ReducedN.Intermediate k v (peerKeyAt I (base (k, v)) theta),
                embedVS (peerCandsAt I (base (k, v)) theta)).
     Proof.
       intros I k v h; set (q := (k, v)).
@@ -1076,7 +1080,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma mem_linkEdges : forall I k v a m u h,
         Reduced.DependeeSet.In h (linkEdges I (k, v) (a, m) u) <->
         exists theta, In ((m, u), theta) (inst_peers I) /\
-          h = (Name.Link k v (a, m) u (p_name theta),
+          h = (ReducedN.Link k v (a, m) u (p_name theta),
                linkCands I (k, v) ((a, m), u) theta).
     Proof.
       intros I k v a m u h; unfold linkEdges, peerDependenciesAt.
@@ -1085,7 +1089,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma sightSet_free : forall I q c n w',
-        Reduced.VSet.In Version.Free (sightSet I q c n w').
+        Reduced.VSet.In ReducedV.Free (sightSet I q c n w').
     Proof.
       intros I q c n [w | |]; unfold sightSet;
         [destruct (plainKey I (base q) n) | destruct (dp I c n) |];
@@ -1094,9 +1098,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma sightSet_orig : forall I q c n w w',
-        Reduced.VSet.In w' (sightSet I q c n (Version.Orig w)) <->
-        w' = Version.Free \/
-          (w' = Version.Orig w /\ slotKey I (base q) n = (n, n)).
+        Reduced.VSet.In w' (sightSet I q c n (ReducedV.Orig w)) <->
+        w' = ReducedV.Free \/
+          (w' = ReducedV.Orig w /\ slotKey I (base q) n = (n, n)).
     Proof.
       intros I q c n w w'; unfold sightSet, plainKey.
       destruct (SourceNameEqb.eqb (slotKey I (base q) n) (n, n)) eqn:Hp.
@@ -1110,9 +1114,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma sightSet_bot : forall I q c n w,
-        Reduced.VSet.In w (sightSet I q c n Version.Bot) <->
-        w = Version.Free \/ (dp I c n = false /\ w = Version.Bot) \/
-        (dp I c n = true /\ exists u, w = Version.Orig u /\
+        Reduced.VSet.In w (sightSet I q c n ReducedV.Bot) <->
+        w = ReducedV.Free \/ (dp I c n = false /\ w = ReducedV.Bot) \/
+        (dp I c n = true /\ exists u, w = ReducedV.Orig u /\
            VSet.In u (slotCands I (base c) n) /\ slotKey I (base c) n = (n, n)).
     Proof.
       intros I q c n w; unfold sightSet, plainKey.
@@ -1139,11 +1143,11 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma mem_dpEdges : forall I k u n w' h,
         Reduced.DependeeSet.In h (dpEdges I (k, u) n w') <->
         dp I (k, u) n = true /\
-        ((exists w, w' = Version.Orig w /\
-            h = (Name.Intermediate k u (slotKey I (base (k, u)) n),
-                 Reduced.VSet.singleton Version.Bot)) \/
-         (w' = Version.Bot /\
-            h = (Name.Intermediate k u (slotKey I (base (k, u)) n),
+        ((exists w, w' = ReducedV.Orig w /\
+            h = (ReducedN.Intermediate k u (slotKey I (base (k, u)) n),
+                 Reduced.VSet.singleton ReducedV.Bot)) \/
+         (w' = ReducedV.Bot /\
+            h = (ReducedN.Intermediate k u (slotKey I (base (k, u)) n),
                  embedVS (slotCands I (base (k, u)) n)))).
     Proof.
       intros I k u n w' h; set (c := (k, u)); unfold dpEdges.
@@ -1161,11 +1165,11 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma mem_ownSight : forall I k v a m u h,
         Reduced.DependeeSet.In h (ownSight I (k, v) (a, m) u) <->
         dp I (k, v) a = true /\ (a, m) = slotKey I (base (k, v)) a /\
-        h = (Name.Sight k v a,
+        h = (ReducedN.Sight k v a,
              if plainKey I (base (k, v)) a
-             then Reduced.VSet.add (Version.Orig u)
-               (Reduced.VSet.singleton Version.Free)
-             else Reduced.VSet.singleton Version.Free).
+             then Reduced.VSet.add (ReducedV.Orig u)
+               (Reduced.VSet.singleton ReducedV.Free)
+             else Reduced.VSet.singleton ReducedV.Free).
     Proof.
       intros I k v a m u h; set (q := (k, v)); unfold ownSight.
       destruct (dp I q a) eqn:Hd;
@@ -1187,7 +1191,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         Reduced.DependeeSet.In h (descEdges I q (a, m) u) <->
         exists d s, slotOf I (base q) a = Some d /\ d_name d = m /\
           d_desc d = Some s /\
-          h = (Name.Desc a m s, Reduced.VSet.singleton (Version.Orig u)).
+          h = (ReducedN.Desc a m s, Reduced.VSet.singleton (ReducedV.Orig u)).
     Proof.
       intros I q a m u h; unfold descEdges.
       destruct (slotOf I (base q) a) as [d |] eqn:Hs.
@@ -1210,10 +1214,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma mem_holderEdges : forall I k v n w h,
         Reduced.DependeeSet.In h (holderEdges I (k, v) n w) <->
         (chains I (k, v) n = true /\
-           h = (Name.Sight k v n, Reduced.VSet.singleton w)) \/
+           h = (ReducedN.Sight k v n, Reduced.VSet.singleton w)) \/
         (chains I (k, v) n = false /\ holds I (k, v) n = true /\
-           w <> Version.Free /\
-           h = (Name.Intermediate k v (slotKey I (base (k, v)) n),
+           w <> ReducedV.Free /\
+           h = (ReducedN.Intermediate k v (slotKey I (base (k, v)) n),
                 Reduced.VSet.singleton w)).
     Proof.
       intros I k v n w h; set (q := (k, v)); unfold holderEdges.
@@ -1234,8 +1238,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma dependees_link : forall I k v k' u n w h,
-        Reduced.DependeeSet.In h (dependees I (Name.Link k v k' u n, w)) <->
-        h = (Name.Sight k' u n, sightSet I (k, v) (k', u) n w) \/
+        Reduced.DependeeSet.In h (dependees I (ReducedN.Link k v k' u n, w)) <->
+        h = (ReducedN.Sight k' u n, sightSet I (k, v) (k', u) n w) \/
         Reduced.DependeeSet.In h (holderEdges I (k, v) n w) \/
         Reduced.DependeeSet.In h (dpEdges I (k', u) n w).
     Proof.
@@ -1245,8 +1249,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Lemma dependees_intermediate : forall I k v k' u h,
         Reduced.DependeeSet.In h
-          (dependees I (Name.Intermediate k v k', Version.Orig u)) <->
-        h = (Name.Granular k' u, Reduced.VSet.singleton (Version.Orig u)) \/
+          (dependees I (ReducedN.Intermediate k v k', ReducedV.Orig u)) <->
+        h = (ReducedN.Granular k' u,
+             Reduced.VSet.singleton (ReducedV.Orig u)) \/
         Reduced.DependeeSet.In h (linkEdges I (k, v) k' u) \/
         Reduced.DependeeSet.In h (ownSight I (k, v) k' u) \/
         Reduced.DependeeSet.In h (descEdges I (k, v) k' u).
@@ -1255,18 +1260,18 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       rewrite SOhh.add_in, !Reduced.DependeeSet.union_spec; reflexivity.
     Qed.
 
-    Definition descOf (d : Dependency) : list Name.t :=
+    Definition descOf (d : Dependency) : list ReducedN.t :=
       match d_desc d with
-      | Some s => Name.Desc (d_dir d) (d_name d) s :: nil
+      | Some s => ReducedN.Desc (d_dir d) (d_name d) s :: nil
       | None => nil
       end.
 
-    Definition descNames (I : Inst) : NameSet.t :=
+    Definition descNames (I : Inst) : ReducedNSet.t :=
       SOpn.ofList
         (List.flat_map (fun e => descOf (ovrDep I (snd e))) (inst_deps I)).
 
     Lemma mem_descNames : forall I n,
-        NameSet.In n (descNames I) <->
+        ReducedNSet.In n (descNames I) <->
         exists p d, In (p, d) (inst_deps I) /\ In n (descOf (ovrDep I d)).
     Proof.
       intros I n; unfold descNames; rewrite SOpn.mem_ofList, in_flat_map.
@@ -1276,7 +1281,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma in_descOf : forall d a m s,
-        In (Name.Desc a m s) (descOf d) <->
+        In (ReducedN.Desc a m s) (descOf d) <->
         d_desc d = Some s /\ d_dir d = a /\ d_name d = m.
     Proof.
       intros d a m s; unfold descOf.
@@ -1287,74 +1292,75 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       - intros [E _]; discriminate E.
     Qed.
 
-    Lemma descOf_desc : forall d n, In n (descOf d) -> exists a m s, n = Name.Desc a m s.
+    Lemma descOf_desc : forall d n, In n (descOf d) -> exists a m s, n = ReducedN.Desc a m s.
     Proof.
       intros d n; unfold descOf; destruct (d_desc d) as [s |]; cbn [In];
         [intros [<- | []]; exists (d_dir d), (d_name d), s; reflexivity | intros []].
     Qed.
 
-    Definition pkgNames (I : Inst) : NameSet.t :=
-      NameSet.union
-        (SOpn.map (fun q => Name.Granular (fst q) (snd q)) (realPkgs I))
-        (NameSet.union
+    Definition pkgNames (I : Inst) : ReducedNSet.t :=
+      ReducedNSet.union
+        (SOpn.map (fun q => ReducedN.Granular (fst q) (snd q)) (realPkgs I))
+        (ReducedNSet.union
            (SOpn.unionMap (fun q =>
-                SOnm.map (fun k => Name.Intermediate (fst q) (snd q) k)
+                SOnm.map (fun k => ReducedN.Intermediate (fst q) (snd q) k)
                   (childKeys I q))
               (realPkgs I))
-           (NameSet.union
+           (ReducedNSet.union
               (SOpn.unionMap (fun q =>
-                   SOam.map (fun n => Name.Sight (fst q) (snd q) n)
+                   SOam.map (fun n => ReducedN.Sight (fst q) (snd q) n)
                      (peerNames I (base q)))
                  (realPkgs I))
               (SOpn.unionMap (fun q =>
                    SOnm.unionMap (fun '((_, m) as k) =>
                        SOvm.unionMap (fun u =>
-                           SOam.map (fun n => Name.Link (fst q) (snd q) k u n)
+                           SOam.map (fun n =>
+                                     ReducedN.Link (fst q) (snd q) k u n)
                              (peerNames I (m, u)))
                          (realVersions (inst_real I) m))
                      (childKeys I q))
                  (realPkgs I)))).
 
-    Definition reducedNames (I : Inst) : NameSet.t :=
-      NameSet.union (descNames I) (pkgNames I).
+    Definition reducedNames (I : Inst) : ReducedNSet.t :=
+      ReducedNSet.union (descNames I) (pkgNames I).
 
-    Definition ReducedName (I : Inst) (n : Name.t) : Prop :=
+    Definition ReducedName (I : Inst) (n : ReducedN.t) : Prop :=
       match n with
-      | Name.Granular k w => PackageSet.In (k, w) (realPkgs I)
-      | Name.Intermediate k v k' =>
+      | ReducedN.Granular k w => PackageSet.In (k, w) (realPkgs I)
+      | ReducedN.Intermediate k v k' =>
           PackageSet.In (k, v) (realPkgs I) /\
             SourceNameSet.In k' (childKeys I (k, v))
-      | Name.Sight ((_, m) as k) v n' =>
+      | ReducedN.Sight ((_, m) as k) v n' =>
           PackageSet.In (k, v) (realPkgs I) /\ NSet.In n' (peerNames I (m, v))
-      | Name.Link k v ((_, m) as k') u n' =>
+      | ReducedN.Link k v ((_, m) as k') u n' =>
           PackageSet.In (k, v) (realPkgs I) /\
             SourceNameSet.In k' (childKeys I (k, v)) /\
           VSet.In u (realVersions (inst_real I) m) /\
           NSet.In n' (peerNames I (m, u))
-      | Name.Desc a m s =>
+      | ReducedN.Desc a m s =>
           exists p d, In (p, d) (inst_deps I) /\
-            In (Name.Desc a m s) (descOf (ovrDep I d))
+            In (ReducedN.Desc a m s) (descOf (ovrDep I d))
       end.
 
     Lemma mem_pkgNames : forall I n,
-        NameSet.In n (pkgNames I) <->
-        ReducedName I n /\ (forall a m s, n <> Name.Desc a m s).
+        ReducedNSet.In n (pkgNames I) <->
+        ReducedName I n /\ (forall a m s, n <> ReducedN.Desc a m s).
     Proof.
       intros I n; unfold pkgNames.
-      rewrite !NameSet.union_spec, SOpn.mem_map, !SOpn.mem_unionMap.
+      rewrite !ReducedNSet.union_spec, SOpn.mem_map, !SOpn.mem_unionMap.
       assert (Hl : forall q,
-                 NameSet.In n
+                 ReducedNSet.In n
                    (SOnm.unionMap (fun '((_, m) as k) =>
                         SOvm.unionMap (fun u =>
                             SOam.map
-                              (fun n' => Name.Link (fst q) (snd q) k u n')
+                              (fun n' => ReducedN.Link (fst q) (snd q) k u n')
                               (peerNames I (m, u)))
                           (realVersions (inst_real I) m))
                       (childKeys I q)) <->
                  exists a0 m0 u n', SourceNameSet.In (a0, m0) (childKeys I q) /\
                    VSet.In u (realVersions (inst_real I) m0) /\
                    NSet.In n' (peerNames I (m0, u)) /\
-                   n = Name.Link (fst q) (snd q) (a0, m0) u n').
+                   n = ReducedN.Link (fst q) (snd q) (a0, m0) u n').
       { intro q; rewrite SOnm.mem_unionMap; split.
         - intros [[a0 m0] [Hk H]]; cbn beta iota in H.
           apply SOvm.mem_unionMap in H; destruct H as [u [Hu H]].
@@ -1405,10 +1411,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma mem_reducedNames : forall I n,
-        NameSet.In n (reducedNames I) <-> ReducedName I n.
+        ReducedNSet.In n (reducedNames I) <-> ReducedName I n.
     Proof.
       intros I n; unfold reducedNames.
-      rewrite NameSet.union_spec, mem_descNames, mem_pkgNames.
+      rewrite ReducedNSet.union_spec, mem_descNames, mem_pkgNames.
       destruct n as [k w | k v k' | [a0 m0] v n | k v [a0 m0] u n | a m s];
         cbn [ReducedName];
         split;
@@ -1425,9 +1431,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         (Reduced.PackageSet.union
            (SOpt.unionMap (fun q =>
                 SOkt.unionMap (fun '((a, _) as k) =>
-                    SOwt.map (fun u => (Name.Intermediate (fst q) (snd q) k, u))
+                    SOwt.map (fun u =>
+                              (ReducedN.Intermediate (fst q) (snd q) k, u))
                       (if canBeAbsent I q a
-                       then Reduced.VSet.add Version.Bot
+                       then Reduced.VSet.add ReducedV.Bot
                          (embedVS (childCands I q k))
                        else embedVS (childCands I q k)))
                   (childKeys I q))
@@ -1435,9 +1442,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
            (Reduced.PackageSet.union
               (SOpt.unionMap (fun c =>
                    SOat.unionMap (fun n =>
-                       SOwt.map (fun w => (Name.Sight (fst c) (snd c) n, w))
-                         (Reduced.VSet.add Version.Bot
-                            (Reduced.VSet.add Version.Free
+                       SOwt.map (fun w => (ReducedN.Sight (fst c) (snd c) n, w))
+                         (Reduced.VSet.add ReducedV.Bot
+                            (Reduced.VSet.add ReducedV.Free
                                (embedVS (sightCands I (base c) n)))))
                      (peerNames I (base c)))
                  (realPkgs I))
@@ -1447,7 +1454,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                           SOvt.unionMap (fun u =>
                               SOat.unionMap (fun n =>
                                   SOwt.map
-                                    (fun w => (Name.Link (fst q) (snd q) k u n, w))
+                                    (fun w => (ReducedN.Link (fst q) (snd q) k u n, w))
                                     (linkVers I q (k, u) n))
                                 (peerNames I (m, u)))
                             (realVersions (inst_real I) m))
@@ -1455,7 +1462,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                     (realPkgs I))
                  (SOmt.unionMap (fun n =>
                       match n with
-                      | Name.Desc _ m _ =>
+                      | ReducedN.Desc _ m _ =>
                           SOwt.map (fun u => (n, u))
                             (embedVS (realVersions (inst_real I) m))
                       | _ => Reduced.PackageSet.empty
@@ -1466,46 +1473,47 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         Reduced.PackageSet.In q' (reduceReal I) <->
         (exists (k : SourceName.t) (v : V.t),
           PackageSet.In (k, v) (realPkgs I) /\
-           q' = (Name.Granular k v, Version.Orig v)) \/
+           q' = (ReducedN.Granular k v, ReducedV.Orig v)) \/
         (exists k v a m u', PackageSet.In (k, v) (realPkgs I) /\
            SourceNameSet.In (a, m) (childKeys I (k, v)) /\
-           ((u' = Version.Bot /\ canBeAbsent I (k, v) a = true) \/
+           ((u' = ReducedV.Bot /\ canBeAbsent I (k, v) a = true) \/
             exists u, VSet.In u (childCands I (k, v) (a, m)) /\ u' =
-              Version.Orig u) /\
-           q' = (Name.Intermediate k v (a, m), u')) \/
+              ReducedV.Orig u) /\
+           q' = (ReducedN.Intermediate k v (a, m), u')) \/
         (exists k u n w', PackageSet.In (k, u) (realPkgs I) /\
            NSet.In n (peerNames I (base (k, u))) /\
-           (w' = Version.Bot \/ w' = Version.Free \/
+           (w' = ReducedV.Bot \/ w' = ReducedV.Free \/
             exists w, VSet.In w (sightCands I (base (k, u)) n) /\ w' =
-              Version.Orig w) /\
-           q' = (Name.Sight k u n, w')) \/
+              ReducedV.Orig w) /\
+           q' = (ReducedN.Sight k u n, w')) \/
         (exists k v a m u n w, PackageSet.In (k, v) (realPkgs I) /\
            SourceNameSet.In (a, m) (childKeys I (k, v)) /\
            VSet.In u (realVersions (inst_real I) m) /\
            NSet.In n (peerNames I (m, u)) /\
            Reduced.VSet.In w (linkVers I (k, v) ((a, m), u) n) /\
-           q' = (Name.Link k v (a, m) u n, w)) \/
-        (exists a m s u, NameSet.In (Name.Desc a m s) (descNames I) /\
+           q' = (ReducedN.Link k v (a, m) u n, w)) \/
+        (exists a m s u, ReducedNSet.In (ReducedN.Desc a m s) (descNames I) /\
            VSet.In u (realVersions (inst_real I) m) /\
-           q' = (Name.Desc a m s, Version.Orig u)).
+           q' = (ReducedN.Desc a m s, ReducedV.Orig u)).
     Proof.
       intros I q'; unfold reduceReal.
       rewrite !Reduced.PackageSet.union_spec, embedSet_gran.
       assert (Hint : forall q a m u',
                  Reduced.VSet.In u' (if canBeAbsent I q a
-                              then Reduced.VSet.add Version.Bot (embedVS (childCands I q (a, m)))
+                              then Reduced.VSet.add ReducedV.Bot (embedVS (childCands I q (a, m)))
                               else embedVS (childCands I q (a, m))) <->
-                 (u' = Version.Bot /\ canBeAbsent I q a = true) \/
+                 (u' = ReducedV.Bot /\ canBeAbsent I q a = true) \/
                  exists u, VSet.In u (childCands I q (a, m)) /\ u' =
-                   Version.Orig u)
+                   ReducedV.Orig u)
         by (intros [k v] a m u'; exact (versions_intermediate I k v a m u')).
       assert (Hsight : forall c n w',
                  Reduced.VSet.In w'
-                   (Reduced.VSet.add Version.Bot (Reduced.VSet.add Version.Free
+                   (Reduced.VSet.add ReducedV.Bot
+                    (Reduced.VSet.add ReducedV.Free
                                 (embedVS (sightCands I (base c) n)))) <->
-                 w' = Version.Bot \/ w' = Version.Free \/
+                 w' = ReducedV.Bot \/ w' = ReducedV.Free \/
                  exists w, VSet.In w (sightCands I (base c) n) /\ w' =
-                   Version.Orig w)
+                   ReducedV.Orig w)
         by (intros c n w'; rewrite !Reduced.VSet.add_spec, mem_embedVS;
           reflexivity).
       split.
@@ -1561,8 +1569,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           apply SOat.mem_unionMap; exists n; split; [exact Hn |].
           apply SOwt.mem_map; exists w; split; [exact Hw | reflexivity].
         + right; right; right; right; apply SOmt.mem_unionMap.
-          exists (Name.Desc a m s); split; [exact Hd | cbn beta iota].
-          apply SOwt.mem_map; exists (Version.Orig u); split;
+          exists (ReducedN.Desc a m s); split; [exact Hd | cbn beta iota].
+          apply SOwt.mem_map; exists (ReducedV.Orig u); split;
             [apply orig_embedVS; exact Hu | reflexivity].
     Qed.
 
@@ -1652,7 +1660,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Definition tryInvPkg (p : Reduced.Package.t) : option Package.t :=
       match p with
-      | (Name.Granular k w, Version.Orig v) =>
+      | (ReducedN.Granular k w, ReducedV.Orig v) =>
           if VEqb.eqb w v then Some (k, v) else None
       | _ => None
       end.
@@ -1677,7 +1685,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Definition parents (S : Reduced.PackageSet.t) : Concurrent.ParentRel.t :=
       SOtp.filterMap
         (fun p => match p with
-                  | (Name.Intermediate k v k', Version.Orig u) =>
+                  | (ReducedN.Intermediate k v k', ReducedV.Orig u) =>
                       if Reduced.PackageSet.mem (embedPkg (k, v)) S
                       then Some ((k', u), (k, v))
                       else None
@@ -1687,7 +1695,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Lemma mem_parents : forall S k' u k v,
         Concurrent.ParentRel.In ((k', u), (k, v)) (parents S) <->
-        Reduced.PackageSet.In (Name.Intermediate k v k', Version.Orig u) S /\
+        Reduced.PackageSet.In (ReducedN.Intermediate k v k', ReducedV.Orig u)
+          S /\
         Reduced.PackageSet.In (embedPkg (k, v)) S.
     Proof.
       intros S k' u k v.
@@ -1698,7 +1707,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         injection He as <- <- <- <-.
         split; [exact Hs | apply Reduced.PackageSet.mem_spec; exact Hm].
       - intros [H1 H2].
-        exists (Name.Intermediate k v k', Version.Orig u); split; [exact H1 |].
+        exists (ReducedN.Intermediate k v k', ReducedV.Orig u); split;
+          [exact H1 |].
         apply if_some_iff; split;
           [apply Reduced.PackageSet.mem_spec; exact H2 |].
         reflexivity.
@@ -1707,7 +1717,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Definition isSightOf '((k', u) : Package.t) (n : N.t)
         (p : Reduced.Package.t) : bool :=
       match p with
-      | (Name.Sight k v n', Version.Orig _) =>
+      | (ReducedN.Sight k v n', ReducedV.Orig _) =>
           andb (SourceNameEqb.eqb k k')
             (andb (VEqb.eqb v u) (NEqb.eqb n' n))
       | _ => false
@@ -1716,13 +1726,13 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Definition sight (S : Reduced.PackageSet.t) (c : Package.t) (n : N.t) :
         option V.t :=
       match List.find (isSightOf c n) (Reduced.PackageSet.elements S) with
-      | Some (_, Version.Orig w) => Some w
+      | Some (_, ReducedV.Orig w) => Some w
       | _ => None
       end.
 
     Lemma isSightOf_true : forall k u n p,
         isSightOf (k, u) n p = true ->
-        exists w, p = (Name.Sight k u n, Version.Orig w).
+        exists w, p = (ReducedN.Sight k u n, ReducedV.Orig w).
     Proof.
       intros k u n [[k' w | k' v m | k' v n' | k' v m u' n' | b m s] [x | |]];
         cbn [isSightOf]; try discriminate.
@@ -1734,7 +1744,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Lemma sight_some : forall S k u n w,
         sight S (k, u) n = Some w ->
-        Reduced.PackageSet.In (Name.Sight k u n, Version.Orig w) S.
+        Reduced.PackageSet.In (ReducedN.Sight k u n, ReducedV.Orig w) S.
     Proof.
       intros S k u n w; unfold sight.
       destruct (List.find (isSightOf (k, u) n)
@@ -1747,7 +1757,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Lemma sight_in : forall S k u n w,
         Reduced.VersionUnique S ->
-        Reduced.PackageSet.In (Name.Sight k u n, Version.Orig w) S ->
+        Reduced.PackageSet.In (ReducedN.Sight k u n, ReducedV.Orig w) S ->
         sight S (k, u) n = Some w.
     Proof.
       intros S k u n w Hu Hin; unfold sight.
@@ -1774,7 +1784,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Qed.
 
     Lemma dependees_gran : forall I k v,
-        dependees I (Name.Granular k v, Version.Orig v) =
+        dependees I (ReducedN.Granular k v, ReducedV.Orig v) =
         Reduced.DependeeSet.union (entryEdges I (k, v))
           (rootPeerEdges I (k, v)).
     Proof.
@@ -1795,13 +1805,14 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Lemma exit_selected : forall I S k v k' u,
         Reduced.IsResolution (reduce I) S ->
-        Reduced.PackageSet.In (Name.Intermediate k v k', Version.Orig u) S ->
+        Reduced.PackageSet.In (ReducedN.Intermediate k v k', ReducedV.Orig u)
+          S ->
         Reduced.PackageSet.In (embedPkg (k', u)) S.
     Proof.
       unfold reduce.
       intros I S k v k' u Hres Hin.
       destruct (dep_met I S _
-        (Name.Granular k' u) (Reduced.VSet.singleton (Version.Orig u))
+        (ReducedN.Granular k' u) (Reduced.VSet.singleton (ReducedV.Orig u))
                   Hres Hin) as [w [Hw HwS]].
       { cbn [dependees]; apply SOhh.add_in; left; reflexivity. }
       apply Reduced.VSet.singleton_spec in Hw; subst w; exact HwS.
@@ -1809,8 +1820,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
     Lemma mem_slotSet : forall I q a u',
         Reduced.VSet.In u' (slotSet I q a) <->
-        (u' = Version.Bot /\ dp I q a = true) \/
-        exists u, VSet.In u (slotCands I (base q) a) /\ u' = Version.Orig u.
+        (u' = ReducedV.Bot /\ dp I q a = true) \/
+        exists u, VSet.In u (slotCands I (base q) a) /\ u' = ReducedV.Orig u.
     Proof.
       intros I q a u'; unfold slotSet.
       destruct (dp I q a); rewrite ?Reduced.VSet.add_spec, mem_embedVS; split.
@@ -1826,12 +1837,12 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         NSet.In a (dirs I (base (k, v))) ->
         exists u, Reduced.VSet.In u (slotSet I (k, v) a) /\
           Reduced.PackageSet.In
-            (Name.Intermediate k v (slotKey I (base (k, v)) a), u) S.
+            (ReducedN.Intermediate k v (slotKey I (base (k, v)) a), u) S.
     Proof.
       unfold reduce.
       intros I S k v a Hres Hq Ha; set (q := (k, v)) in *.
       destruct (dep_met I S _
-                  (Name.Intermediate (fst q) (snd q) (slotKey I (base q) a))
+                  (ReducedN.Intermediate (fst q) (snd q) (slotKey I (base q) a))
                    (slotSet I q a) Hres Hq)
         as [u [Hu HuS]].
       { rewrite dependees_embedPkg.
@@ -1847,13 +1858,13 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         let '(k, v) := rootPkg I in
         exists u, VSet.In u (peerCandsAt I (inst_root I) theta) /\
           Reduced.PackageSet.In
-            (Name.Intermediate k v (peerKeyAt I (inst_root I) theta),
-             Version.Orig u) S.
+            (ReducedN.Intermediate k v (peerKeyAt I (inst_root I) theta),
+             ReducedV.Orig u) S.
     Proof.
       unfold reduce.
       intros I S theta Hres Hr Hact.
       destruct (dep_met I S (embedRoot I)
-                  (Name.Intermediate (fst (rootPkg I)) (snd (rootPkg I))
+                  (ReducedN.Intermediate (fst (rootPkg I)) (snd (rootPkg I))
                      (peerKeyAt I (inst_root I) theta))
                    (embedVS (peerCandsAt I (inst_root I) theta))
                   Hres (Reduced.res_root_mem _ _ Hres))
@@ -1872,15 +1883,16 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma link_selected : forall I S k v a m u theta,
         Reduced.IsResolution (reduce I) S ->
         Reduced.PackageSet.In
-          (Name.Intermediate k v (a, m), Version.Orig u) S ->
+          (ReducedN.Intermediate k v (a, m), ReducedV.Orig u) S ->
         In ((m, u), theta) (inst_peers I) ->
         exists w, Reduced.VSet.In w (linkCands I (k, v) ((a, m), u) theta) /\
-          Reduced.PackageSet.In (Name.Link k v (a, m) u (p_name theta), w) S.
+          Reduced.PackageSet.In (ReducedN.Link k v (a, m) u (p_name theta), w)
+            S.
     Proof.
       unfold reduce.
       intros I S k v a m u theta Hres Hin Hr.
       destruct (dep_met I S _
-                  (Name.Link k v (a, m) u (p_name theta))
+                  (ReducedN.Link k v (a, m) u (p_name theta))
                    (linkCands I (k, v) ((a, m), u) theta)
                  Hres Hin)
         as [w [Hw HwS]].
@@ -1892,8 +1904,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma link_in_cands : forall I S k v a m u n w,
         Reduced.IsResolution (reduce I) S ->
         Reduced.PackageSet.In
-          (Name.Intermediate k v (a, m), Version.Orig u) S ->
-        Reduced.PackageSet.In (Name.Link k v (a, m) u n, w) S ->
+          (ReducedN.Intermediate k v (a, m), ReducedV.Orig u) S ->
+        Reduced.PackageSet.In (ReducedN.Link k v (a, m) u n, w) S ->
         forall theta, In ((m, u), theta) (inst_peers I) -> p_name theta = n ->
         Reduced.VSet.In w (linkCands I (k, v) ((a, m), u) theta).
     Proof.
@@ -1909,12 +1921,12 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         Reduced.IsResolution (reduce I) S ->
         Reduced.PackageSet.In (embedPkg (k, v)) S ->
         Reduced.PackageSet.In
-          (Name.Intermediate k v (a, m), Version.Orig u) S ->
+          (ReducedN.Intermediate k v (a, m), ReducedV.Orig u) S ->
         NSet.In n (peerNames I (m, u)) ->
-        Reduced.PackageSet.In (Name.Link k v (a, m) u n, w') S ->
+        Reduced.PackageSet.In (ReducedN.Link k v (a, m) u n, w') S ->
         forall w,
           Shows I (npmResolution S) (parents S) (sight S) (k, v) n w <->
-          w' = Version.Orig w.
+          w' = ReducedV.Orig w.
     Proof.
       unfold reduce.
       intros I S k v a m u n w' Hres Hq Hi Ha Hl w.
@@ -1927,7 +1939,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                      [[Hc [Hh [Hs [_ E]]]] | [Hc [Hh [Hs [_ E]]]]]]];
         rewrite Hc; [| rewrite Hh | rewrite Hh, Hs | rewrite Hh, Hs].
       - destruct (dep_met I S _
-                    (Name.Sight k v (p_name theta))
+                    (ReducedN.Sight k v (p_name theta))
                       (Reduced.VSet.singleton w') Hres Hl)
           as [w'' [Hw'' Hw''S]].
         { apply dependees_link; right; left; apply mem_holderEdges; left.
@@ -1936,10 +1948,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         + intro Hsg; apply sight_some in Hsg; cbn [fst snd] in Hsg.
           exact (Huniq _ _ _ Hw''S Hsg).
         + intros ->; apply sight_in; [exact Huniq | exact Hw''S].
-      - assert (Hw'f : w' <> Version.Free)
+      - assert (Hw'f : w' <> ReducedV.Free)
           by (destruct Hw' as [[E _] | [w0 [_ E]]]; subst w'; discriminate).
         destruct (dep_met I S _
-                    (Name.Intermediate k v
+                    (ReducedN.Intermediate k v
                        (slotKey I (base (k, v)) (p_name theta)))
                      (Reduced.VSet.singleton w') Hres Hl)
           as [w'' [Hw'' Hw''S]].
@@ -1982,11 +1994,11 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma sight_below : forall I S k u a' m' u' n,
         Reduced.IsResolution (reduce I) S ->
         Reduced.PackageSet.In
-          (Name.Intermediate k u (a', m'), Version.Orig u') S ->
+          (ReducedN.Intermediate k u (a', m'), ReducedV.Orig u') S ->
         NSet.In n (peerNames I (m', u')) ->
         chains I (k, u) n = true ->
-        exists w, w <> Version.Free /\
-          Reduced.PackageSet.In (Name.Sight k u n, w) S.
+        exists w, w <> ReducedV.Free /\
+          Reduced.PackageSet.In (ReducedN.Sight k u n, w) S.
     Proof.
       unfold reduce.
       intros I S k v a' m' u' n Hres Hc Ha Hch.
@@ -1994,7 +2006,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       destruct (link_selected I S k v a' m' u' theta Hres Hc Hr)
         as [w [Hw Hl]].
       destruct (dep_met I S _
-        (Name.Sight k v (p_name theta)) (Reduced.VSet.singleton w)
+        (ReducedN.Sight k v (p_name theta)) (Reduced.VSet.singleton w)
                   Hres Hl) as [w' [Hw' Hw'S]].
       { apply dependees_link; right; left; apply mem_holderEdges; left.
         split; [exact Hch | reflexivity]. }
@@ -2015,7 +2027,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       assert (Hpi : forall q k' u,
                  Reduced.PackageSet.In (embedPkg q) S ->
                  Reduced.PackageSet.In
-                   (Name.Intermediate (fst q) (snd q) k', Version.Orig u) S ->
+                   (ReducedN.Intermediate (fst q) (snd q) k', ReducedV.Orig u)
+                     S ->
                  Installs (npmResolution S) (parents S) q k' u).
       { intros [k v] k' u Hq Hi; split.
         - apply mem_npmResolution; exact (exit_selected I S k v k' u Hres Hi).
@@ -2023,37 +2036,38 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       assert (Hint : forall q k' u,
                  Installs (npmResolution S) (parents S) q k' u ->
                  Reduced.PackageSet.In
-                   (Name.Intermediate (fst q) (snd q) k', Version.Orig u) S).
+                   (ReducedN.Intermediate (fst q) (snd q) k', ReducedV.Orig u)
+                     S).
       { intros [k v] k' u [_ Hu]; apply mem_parents in Hu; exact (proj1 Hu). }
       assert (Hlink : forall q a m u n,
                  Reduced.PackageSet.In
-                   (Name.Intermediate (fst q) (snd q) (a, m),
-                     Version.Orig u) S ->
+                   (ReducedN.Intermediate (fst q) (snd q) (a, m),
+                     ReducedV.Orig u) S ->
                  NSet.In n (peerNames I (m, u)) ->
                  exists w,
                    Reduced.PackageSet.In
-                     (Name.Link (fst q) (snd q) (a, m) u n, w) S).
+                     (ReducedN.Link (fst q) (snd q) (a, m) u n, w) S).
       { intros [k v] a m u n Hi Hn; apply mem_peerNames in Hn.
         destruct Hn as [theta [Hr <-]].
         destruct (link_selected I S k v a m u theta Hres Hi Hr) as [w [_ Hl]].
         exists w; exact Hl. }
       assert (Hwf : forall q a m u n w,
                  Reduced.PackageSet.In
-                   (Name.Intermediate (fst q) (snd q) (a, m),
-                     Version.Orig u) S ->
+                   (ReducedN.Intermediate (fst q) (snd q) (a, m),
+                     ReducedV.Orig u) S ->
                  NSet.In n (peerNames I (m, u)) ->
                  Reduced.PackageSet.In
-                   (Name.Link (fst q) (snd q) (a, m) u n, w) S ->
-                 w <> Version.Free).
+                   (ReducedN.Link (fst q) (snd q) (a, m) u n, w) S ->
+                 w <> ReducedV.Free).
       { intros [k v] a m u n w Hi Hn Hl E; subst w.
         apply mem_peerNames in Hn; destruct Hn as [theta [Hr Hn]].
         exact (linkCands_free I (k, v) ((a, m), u) theta
-                 (link_in_cands I S k v a m u n Version.Free Hres Hi Hl
+                 (link_in_cands I S k v a m u n ReducedV.Free Hres Hi Hl
                     theta Hr Hn)). }
       constructor.
       - intros [k v] Hq; apply mem_npmResolution in Hq.
         apply mem_realPkgs.
-        exact (reduced_reduceReal I (Name.Granular k v) (Version.Orig v)
+        exact (reduced_reduceReal I (ReducedN.Granular k v) (ReducedV.Orig v)
           (Hsub _ Hq)).
       - apply mem_npmResolution; exact Hroot.
       - intros q a' m' u u' H1 H2; apply Hint in H1; apply Hint in H2.
@@ -2120,7 +2134,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           by (intros theta Hr Hn;
               exact (linkCands_orig I q (k', u) theta w
                        (link_in_cands I S k v a0 m0 u a
-                         (Version.Orig w) Hres Hmu Hl
+                         (ReducedV.Orig w) Hres Hmu Hl
                           theta Hr Hn))).
         split.
         + intros theta Hr Hn; exact (proj1 (proj1 (peerCands_spec I q (k', u) theta w)
@@ -2138,7 +2152,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         destruct (sight_below I S k' u a'' m'' u' a Hres Hc' Ha' Hch)
           as [w'' [Hw''f Hw'']].
         cbn [fst snd] in Hw''.
-        destruct (dep_met I S _ (Name.Sight k' u a)
+        destruct (dep_met I S _ (ReducedN.Sight k' u a)
                     (sightSet I (k, v) (k', u) a w')
                     Hres Hl) as [w''' [Hw''' Hw'''S]].
         { apply dependees_link; left; reflexivity. }
@@ -2173,7 +2187,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           * subst w''.
             destruct (slotKey_dir I (base (k', u)) a) as [m' Ek].
             destruct (dep_met I S _
-                        (Name.Intermediate k' u (slotKey I (base (k', u)) a))
+                        (ReducedN.Intermediate k' u
+                         (slotKey I (base (k', u)) a))
                          (embedVS (slotCands I (base (k', u)) a)) Hres Hl)
               as [z1 [Hz1 HzS']].
             { apply dependees_link; right; right; apply mem_dpEdges.
@@ -2181,10 +2196,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             rewrite Ek in HzS'.
             apply mem_embedVS in Hz1; destruct Hz1 as [u'' [_ ->]].
             destruct (dep_met I S _
-                        (Name.Sight k' u a)
+                        (ReducedN.Sight k' u a)
                          (if plainKey I (base (k', u)) a
-                         then Reduced.VSet.add (Version.Orig u'') (Reduced.VSet.singleton Version.Free)
-                         else Reduced.VSet.singleton Version.Free) Hres HzS') as [z2 [Hz3 Hz2]].
+                         then Reduced.VSet.add (ReducedV.Orig u'') (Reduced.VSet.singleton ReducedV.Free)
+                         else Reduced.VSet.singleton ReducedV.Free) Hres HzS') as [z2 [Hz3 Hz2]].
             { apply dependees_intermediate; right; right; left;
                 apply mem_ownSight.
               split; [exact Hd | split; [symmetry; exact Ek | reflexivity]]. }
@@ -2216,8 +2231,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         pose proof (exit_selected I S (fst q) (snd q) k' u Hres Hi) as Hk'.
         destruct w' as [w | |]; [| | contradiction Hf; reflexivity].
         + destruct (dep_met I S _
-                      (Name.Intermediate k' u (slotKey I (base (k', u)) a))
-                       (Reduced.VSet.singleton Version.Bot) Hres Hl) as
+                      (ReducedN.Intermediate k' u (slotKey I (base (k', u)) a))
+                       (Reduced.VSet.singleton ReducedV.Bot) Hres Hl) as
                          [w'' [Hw'' Hw''S]].
           { apply dependees_link; right; right; apply mem_dpEdges.
             split; [exact Hdp | left; exists w; split; reflexivity]. }
@@ -2226,7 +2241,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             pose proof (Huniq _ _ _ Hw''S Hi') as E; discriminate E.
           * intro Hno; exfalso; apply (Hno w); apply Hsh; reflexivity.
         + destruct (dep_met I S _
-                      (Name.Intermediate k' u (slotKey I (base (k', u)) a))
+                      (ReducedN.Intermediate k' u (slotKey I (base (k', u)) a))
                        (embedVS (slotCands I (base (k', u)) a)) Hres Hl)
             as [w'' [Hw'' Hw''S]].
           { apply dependees_link; right; right; apply mem_dpEdges.
@@ -2241,11 +2256,11 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                     (dp_chains I (k, v) a Hdp)) as [w [Hwf' Hw]].
         cbn [fst snd] in Hw.
         destruct (dep_met I S _
-                    (Name.Sight k v a)
+                    (ReducedN.Sight k v a)
                      (if plainKey I (base (k, v)) a
-                     then Reduced.VSet.add (Version.Orig u)
-                       (Reduced.VSet.singleton Version.Free)
-                     else Reduced.VSet.singleton Version.Free) Hres Hi) as
+                     then Reduced.VSet.add (ReducedV.Orig u)
+                       (Reduced.VSet.singleton ReducedV.Free)
+                     else Reduced.VSet.singleton ReducedV.Free) Hres Hi) as
                        [w' [Hw' Hw'S]].
         { apply dependees_intermediate; right; right; left; apply mem_ownSight.
           split; [exact Hdp | split; [symmetry; exact Ek | reflexivity]]. }
@@ -2268,15 +2283,15 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       - intros [k v] [k' v'] a' m' u u' d d' s _ _ Hi Hi' Hd Hd' Ht Ht' Hs Hs'.
         apply Hint in Hi; apply Hint in Hi'; cbn [fst snd] in Hi, Hi'.
         destruct (dep_met I S _
-                    (Name.Desc a' m' s)
-                      (Reduced.VSet.singleton (Version.Orig u))
+                    (ReducedN.Desc a' m' s)
+                      (Reduced.VSet.singleton (ReducedV.Orig u))
                     Hres Hi) as [u'' [Hu'' Hu''S]].
         { apply dependees_intermediate; right; right; right;
             apply mem_descEdges.
           exists d, s; repeat split; assumption. }
         destruct (dep_met I S _
-                    (Name.Desc a' m' s)
-                      (Reduced.VSet.singleton (Version.Orig u'))
+                    (ReducedN.Desc a' m' s)
+                      (Reduced.VSet.singleton (ReducedV.Orig u'))
                     Hres Hi') as [u''' [Hu''' Hu'''S]].
         { apply dependees_intermediate; right; right; right;
             apply mem_descEdges.
@@ -2306,7 +2321,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         forall a m v a' m' u,
           Reduced.PackageSet.In (embedPkg ((a, m), v)) S ->
           Reduced.PackageSet.In
-            (Name.Intermediate (a, m) v (a', m'), Version.Orig u) S ->
+            (ReducedN.Intermediate (a, m) v (a', m'), ReducedV.Orig u) S ->
         forall theta, In ((m', u), theta) (inst_peers I) ->
           p_optional theta = false ->
           chains I ((a, m), v) (p_name theta) = false ->
@@ -2558,7 +2573,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         (p : Package.t) (k : SourceName.t) (u : V.t) :
           option Reduced.Package.t :=
       if installsb S pi p k u
-      then Some (Name.Intermediate (fst p) (snd p) k, Version.Orig u)
+      then Some (ReducedN.Intermediate (fst p) (snd p) k, ReducedV.Orig u)
       else None.
 
     Definition ownAt (I : Inst) (S : PackageSet.t) (pi : Concurrent.ParentRel.t)
@@ -2657,18 +2672,19 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Definition sightVal (I : Inst) (S : PackageSet.t)
         (pi : Concurrent.ParentRel.t)
         (sg : Package.t -> N.t -> option V.t) (c : Package.t) (n : N.t) :
-          Version.t :=
+          ReducedV.t :=
       if andb (chains I c n) (readb I S pi c n)
-      then match sg c n with Some w => Version.Orig w | None => Version.Bot end
-      else Version.Free.
+      then match sg c n with Some w => ReducedV.Orig w | None => ReducedV.Bot
+        end
+      else ReducedV.Free.
 
     Definition linkVal (I : Inst) (S : PackageSet.t)
         (pi : Concurrent.ParentRel.t)
         (sg : Package.t -> N.t -> option V.t) (q : Package.t) (n : N.t) :
-          Version.t :=
+          ReducedV.t :=
       match showsAt I S pi sg q n with
-      | Some w => Version.Orig w
-      | None => Version.Bot
+      | Some w => ReducedV.Orig w
+      | None => ReducedV.Bot
       end.
 
     Lemma linkVal_cands : forall I S pi sg q a m u theta,
@@ -2731,7 +2747,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           option Reduced.Package.t :=
       if andb (canBeAbsent I q a)
            (match ownAt I S pi q k with Some _ => false | None => true end)
-      then Some (Name.Intermediate (fst q) (snd q) k, Version.Bot)
+      then Some (ReducedN.Intermediate (fst q) (snd q) k, ReducedV.Bot)
       else None.
 
     Definition descNode (I : Inst) (S : PackageSet.t)
@@ -2744,7 +2760,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                match d_desc d with
                | Some s =>
                    if NEqb.eqb (d_name d) m
-                   then Some (Name.Desc a m s, Version.Orig u)
+                   then Some (ReducedN.Desc a m s, ReducedV.Orig u)
                    else None
                | None => None
                end
@@ -2756,7 +2772,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         descNode I S pi q (a, m) u = Some q' <->
         Installs S pi q (a, m) u /\ exists d s, slotOf I (base q) a = Some d /\
           d_name d = m /\ d_desc d = Some s /\
-          q' = (Name.Desc a m s, Version.Orig u).
+          q' = (ReducedN.Desc a m s, ReducedV.Orig u).
     Proof.
       intros I S pi q a m u q'; unfold descNode.
       destruct (installsb S pi q (a, m) u) eqn:Hb.
@@ -2794,7 +2810,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
            (Reduced.PackageSet.union
               (SOpt.unionMap (fun c =>
                    SOat.map (fun n =>
-                       (Name.Sight (fst c) (snd c) n, sightVal I S pi sg c n))
+                       (ReducedN.Sight (fst c) (snd c) n,
+                        sightVal I S pi sg c n))
                      (peerNames I (base c)))
                  S)
               (Reduced.PackageSet.union
@@ -2803,7 +2820,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                        SOvt.unionMap (fun u =>
                            if installsb S pi q k u
                            then SOat.map (fun n =>
-                                    (Name.Link (fst q) (snd q) k u n,
+                                    (ReducedN.Link (fst q) (snd q) k u n,
                                      linkVal I S pi sg q n))
                                   (peerNames I (m, u))
                            else Reduced.PackageSet.empty)
@@ -2824,30 +2841,30 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma mem_coreResolution : forall I S pi sg q',
         Reduced.PackageSet.In q' (coreResolution I S pi sg) <->
         (exists (k : SourceName.t) (v : V.t), PackageSet.In (k, v) S /\
-           q' = (Name.Granular k v, Version.Orig v)) \/
+           q' = (ReducedN.Granular k v, ReducedV.Orig v)) \/
         (exists k v a m u, PackageSet.In (k, v) S /\
           SourceNameSet.In (a, m) (childKeys I (k, v)) /\
            VSet.In u (realVersions (inst_real I) m) /\
            Installs S pi (k, v) (a, m) u /\
-           q' = (Name.Intermediate k v (a, m), Version.Orig u)) \/
+           q' = (ReducedN.Intermediate k v (a, m), ReducedV.Orig u)) \/
         (exists k u n, PackageSet.In (k, u) S /\
            NSet.In n (peerNames I (base (k, u))) /\
-           q' = (Name.Sight k u n, sightVal I S pi sg (k, u) n)) \/
+           q' = (ReducedN.Sight k u n, sightVal I S pi sg (k, u) n)) \/
         (exists k v a m u n, PackageSet.In (k, v) S /\
            SourceNameSet.In (a, m) (childKeys I (k, v)) /\
            VSet.In u (realVersions (inst_real I) m) /\
            Installs S pi (k, v) (a, m) u /\ NSet.In n (peerNames I (m, u)) /\
-           q' = (Name.Link k v (a, m) u n, linkVal I S pi sg (k, v) n)) \/
+           q' = (ReducedN.Link k v (a, m) u n, linkVal I S pi sg (k, v) n)) \/
         (exists k v a m, PackageSet.In (k, v) S /\
           SourceNameSet.In (a, m) (childKeys I (k, v)) /\
            canBeAbsent I (k, v) a = true /\ ownAt I S pi (k, v) (a, m) = None /\
-           q' = (Name.Intermediate k v (a, m), Version.Bot)) \/
+           q' = (ReducedN.Intermediate k v (a, m), ReducedV.Bot)) \/
         (exists q a m u d, PackageSet.In q S /\
           SourceNameSet.In (a, m) (childKeys I q) /\
            VSet.In u (realVersions (inst_real I) m) /\
            Installs S pi q (a, m) u /\ slotOf I (base q) a = Some d /\
            d_name d = m /\ exists s, d_desc d = Some s /\
-           q' = (Name.Desc a m s, Version.Orig u)).
+           q' = (ReducedN.Desc a m s, ReducedV.Orig u)).
     Proof.
       intros I S pi sg q'; unfold coreResolution.
       rewrite !Reduced.PackageSet.union_spec, embedSet_gran; split.
@@ -2923,7 +2940,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Lemma sightVal_versions : forall I S pi sg k u n,
         IsResolution I S pi sg ->
         Reduced.VSet.In (sightVal I S pi sg (k, u) n)
-          (versions I (Name.Sight k u n)).
+          (versions I (ReducedN.Sight k u n)).
     Proof.
       intros I S pi sg [a m] v n Hres; cbn [versions fst snd].
       set (c := ((a, m), v)); unfold sightVal.
@@ -3023,7 +3040,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       assert (HcoreI : forall q k' u, PackageSet.In q S ->
                  Installs S pi q k' u ->
                  Reduced.PackageSet.In
-                   (Name.Intermediate (fst q) (snd q) k', Version.Orig u)
+                   (ReducedN.Intermediate (fst q) (snd q) k', ReducedV.Orig u)
                    (coreResolution I S pi sg)).
       { intros [k v] [a m] u Hq Hi; apply mem_coreResolution; right; left.
         exists k, v, a, m, u.
@@ -3031,13 +3048,14 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                                                 (conj Hi eq_refl)))). }
       assert (HcoreS : forall c n, PackageSet.In c S ->
                  NSet.In n (peerNames I (base c)) ->
-                 Reduced.PackageSet.In (Name.Sight (fst c) (snd c) n, sightVal I S pi sg c n)
+                 Reduced.PackageSet.In (ReducedN.Sight (fst c) (snd c) n, sightVal I S pi sg c n)
                    (coreResolution I S pi sg)).
       { intros [k u] n Hc Hn; apply mem_coreResolution; right; right; left.
         exists k, u, n; exact (conj Hc (conj Hn eq_refl)). }
       assert (HcoreL : forall q a m u n, PackageSet.In q S -> Installs S pi q (a, m) u ->
                  NSet.In n (peerNames I (m, u)) ->
-                 Reduced.PackageSet.In (Name.Link (fst q) (snd q) (a, m) u n,
+                 Reduced.PackageSet.In
+                   (ReducedN.Link (fst q) (snd q) (a, m) u n,
                               linkVal I S pi sg q n)
                    (coreResolution I S pi sg)).
       { intros [k v] a m u n Hq Hi Hn; apply mem_coreResolution.
@@ -3099,11 +3117,11 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             -- destruct (ownAt I S pi (k, v) (slotKey I (base (k, v)) a))
                  as [w |] eqn:Ho.
                ++ pose proof (ownAt_some _ _ _ _ _ _ Ho) as Hi.
-                  exists (Version.Orig w); split.
+                  exists (ReducedV.Orig w); split.
                   ** apply mem_slotSet; right; exists w; split; [| reflexivity].
                      exact (res_slot_range _ _ _ _ Hres (k, v) Hp a Ha w Hi).
                   ** exact (HcoreI (k, v) _ w Hp Hi).
-               ++ exists Version.Bot; split.
+               ++ exists ReducedV.Bot; split.
                   ** apply mem_slotSet; left; split; [reflexivity | exact Hdp].
                   ** destruct (slotKey_dir I (base (k, v)) a) as [m Ek].
                      apply mem_coreResolution; right; right; right; right; left.
@@ -3115,9 +3133,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                              apply Bool.orb_true_iff; right; exact Hdp |].
                      split.
                      --- exact (eq_rect _ (fun k' => ownAt I S pi (k, v) k' = None) Ho _ Ek).
-                     --- exact (f_equal (fun k' => (Name.Intermediate k v k', Version.Bot)) Ek).
+                     --- exact (f_equal (fun k' => (ReducedN.Intermediate k v k', ReducedV.Bot)) Ek).
             -- destruct (Hslot (k, v) Hp a Ha Hdp) as [w [Hw Hi]].
-               exists (Version.Orig w); split;
+               exists (ReducedV.Orig w); split;
                  [apply mem_slotSet; right; exists w; split; [exact Hw | reflexivity] |].
                exact (HcoreI (k, v) _ w Hp Hi).
           * apply mem_rootPeerEdges in Hd.
@@ -3129,17 +3147,17 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
             assert (Hbr : base (k, v) = inst_root I)
               by (rewrite Hq; apply base_rootPkg).
             change (exists u, Reduced.VSet.In u (embedVS (peerCandsAt I (base (k, v)) theta)) /\
-                     Reduced.PackageSet.In (Name.Intermediate k v (peerKeyAt I (base (k, v)) theta), u)
+                     Reduced.PackageSet.In (ReducedN.Intermediate k v (peerKeyAt I (base (k, v)) theta), u)
                        (coreResolution I S pi sg)).
             rewrite Hbr in Hr, Hact |- *.
             destruct (root_peer_installs I S pi sg theta Hres Hr Hact)
               as [w [Hw Hi]].
             rewrite <- Hq in Hi.
-            exists (Version.Orig w); split; [apply orig_embedVS; exact Hw |].
+            exists (ReducedV.Orig w); split; [apply orig_embedVS; exact Hw |].
             exact (HcoreI (k, v) _ w Hp Hi).
         + apply dependees_intermediate in Hd.
           destruct Hd as [He | [Hd | [Hd | Hd]]]; [injection He as -> -> | | |].
-          * exists (Version.Orig u); split;
+          * exists (ReducedV.Orig u); split;
               [apply Reduced.VSet.singleton_spec; reflexivity |].
             exact (HcoreG ((a, m), u) (proj1 Hi)).
           * apply mem_linkEdges in Hd; destruct Hd as [theta [Hr He]].
@@ -3177,7 +3195,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                         (chains_peerNames _ _ _ (dp_chains _ _ _ Hdp))).
           * apply mem_descEdges in Hd; destruct Hd as [d [s [Hsl [Ht [Hde He]]]]].
             injection He as -> ->.
-            exists (Version.Orig u); split; [apply Reduced.VSet.singleton_spec; reflexivity |].
+            exists (ReducedV.Orig u); split; [apply Reduced.VSet.singleton_spec; reflexivity |].
             apply mem_coreResolution; right; right; right; right; right.
             exists (k, v), a, m, u, d.
             do 6 (split; [assumption |]); exists s; split; [exact Hde | reflexivity].
@@ -3213,7 +3231,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                      exact (peerDirs_peer I _ theta Hr).
                   ** split; [| split].
                      2: exact (eq_rect _ (fun k' => ownAt I S pi (k, v) k' = None) Hs _ Ek).
-                     2: exact (f_equal (fun k' => (Name.Intermediate k v k', Version.Bot)) Ek).
+                     2: exact (f_equal (fun k' => (ReducedN.Intermediate k v k', ReducedV.Bot)) Ek).
                      destruct (canBeAbsent I (k, v) n) eqn:Hl; [reflexivity |].
                      destruct (holds_installed I S pi sg (k, v) n Hres Hp Hh Hl)
                        as [w Hw].
@@ -3221,7 +3239,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                      discriminate Hs.
           * apply mem_dpEdges in Hd.
             destruct Hd as [Hdp [[w [Hx He]] | [Hx He]]]; injection He as -> ->.
-            -- exists Version.Bot; split; [apply Reduced.VSet.singleton_spec; reflexivity |].
+            -- exists ReducedV.Bot; split; [apply Reduced.VSet.singleton_spec; reflexivity |].
                destruct (slotKey_dir I (base ((a, m), u)) n) as [m' Ek].
                apply mem_coreResolution; right; right; right; right; left.
                exists (a, m), u, n, m'.
@@ -3230,7 +3248,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                        exact Hdp |].
                split; [unfold canBeAbsent;
                        apply Bool.orb_true_iff; right; exact Hdp |].
-               split; [| exact (f_equal (fun k => (Name.Intermediate (a, m) u k, Version.Bot)) Ek)].
+               split; [| exact (f_equal (fun k => (ReducedN.Intermediate (a, m) u k, ReducedV.Bot)) Ek)].
                match goal with |- ?x = None => destruct x as [w' |] eqn:Ho end;
                  [exfalso | reflexivity].
                assert (Hw : Shows I S pi sg (k, v) n w).
@@ -3248,7 +3266,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                destruct (proj2 (res_peer_default _ _ _ _ Hres (k, v) Hp a m
                                   u Hi n Hdp) Hno)
                  as [u' [Hu' Hi']].
-               exists (Version.Orig u'); split;
+               exists (ReducedV.Orig u'); split;
                  [apply orig_embedVS; exact Hu' |].
                exact (HcoreI ((a, m), u) _ u' (proj1 Hi) Hi').
         + cbn [dependees] in Hd; destruct (SOhh.empty_in _ Hd).
@@ -3292,7 +3310,7 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
     Theorem dependees_reducedNames : forall I p m vs,
         Reduced.PackageSet.In p (reduceReal I) ->
         Reduced.DependeeSet.In (m, vs) (dependees I p) ->
-        NameSet.In m (reducedNames I).
+        ReducedNSet.In m (reducedNames I).
     Proof.
       intros I [n v'] n' vs Hp Hh; change n' with (fst (n', vs)).
       revert Hh; generalize (n', vs); intros h Hh; pose proof (reduced_reduceReal I n v' Hp) as Hn.
@@ -3709,8 +3727,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Qed.
 
       Theorem versions_lookupGranular : forall I a m w,
-          versions I (Name.Granular (a, m) w) =
-            Reduced.VSet.singleton (Version.Orig w).
+          versions I (ReducedN.Granular (a, m) w) =
+            Reduced.VSet.singleton (ReducedV.Orig w).
       Proof. intros I a m w; reflexivity. Qed.
 
       Definition intermediateSubInst (I : Inst) (p : RealPackage.t)
@@ -3719,9 +3737,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           (peerDependenciesNamed I a).
 
       Theorem versions_lookupIntermediate : forall I a m v a' m',
-          versions I (Name.Intermediate (a, m) v (a', m')) =
+          versions I (ReducedN.Intermediate (a, m) v (a', m')) =
           versions (intermediateSubInst I (m, v) (a', m'))
-            (Name.Intermediate (a, m) v (a', m')).
+            (ReducedN.Intermediate (a, m) v (a', m')).
       Proof.
         intros I a m v a' m'; symmetry; cbn [versions];
           unfold intermediateSubInst; cbn [fst snd].
@@ -3740,8 +3758,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           inst_real I' = inst_real I -> inst_deps I' = inst_deps I ->
           inst_ovr I' = inst_ovr I -> inst_root I' = inst_root I ->
           incl (inst_peers I') (inst_peers I) ->
-          Reduced.VSet.Subset (versions I' (Name.Intermediate k v k'))
-            (versions I (Name.Intermediate k v k')).
+          Reduced.VSet.Subset (versions I' (ReducedN.Intermediate k v k'))
+            (versions I (ReducedN.Intermediate k v k')).
       Proof.
         intros [R' D' Th' ovr' r'] [R D Th ovr r] k v [a m]
           HR HD HO Hr HTh;
@@ -3811,8 +3829,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Qed.
 
       Theorem versions_lookupSight : forall I a m v n,
-          versions I (Name.Sight (a, m) v n) =
-          versions (sightSubInst I (m, v) n) (Name.Sight (a, m) v n).
+          versions I (ReducedN.Sight (a, m) v n) =
+          versions (sightSubInst I (m, v) n) (ReducedN.Sight (a, m) v n).
       Proof.
         intros I a m v n; symmetry; cbn [versions snd].
         unfold sightSubInst, sightCands.
@@ -3827,8 +3845,8 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         subInst I (NSet.singleton m) nil nil.
 
       Theorem versions_lookupDesc : forall I a m s,
-          versions I (Name.Desc a m s) =
-          versions (descSubInst I m) (Name.Desc a m s).
+          versions I (ReducedN.Desc a m s) =
+          versions (descSubInst I m) (ReducedN.Desc a m s).
       Proof.
         intros I a m s; symmetry; cbn [versions]; unfold descSubInst.
         rewrite realVersions_subInst; [reflexivity | apply NSet.singleton_spec; reflexivity].
@@ -3862,9 +3880,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
           (twoDeps I p p_c) (twoPeers I p p_c).
 
       Theorem versions_lookupLink : forall I a m v a' m' u n,
-          versions I (Name.Link (a, m) v (a', m') u n) =
+          versions I (ReducedN.Link (a, m) v (a', m') u n) =
           versions (linkSubInst I (m, v) (m', u) n)
-            (Name.Link (a, m) v (a', m') u n).
+            (ReducedN.Link (a, m) v (a', m') u n).
       Proof.
         intros I a m v a' m' u n; symmetry; cbn [versions].
         unfold linkSubInst, linkVers.
@@ -3911,11 +3929,11 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                       (NSet.union (dependeeNames I p) (peerNames I p'))
                       (ownDependencies I p) (ownPeerDependencies I p') in
           depsOfL (fun theta =>
-              (Name.Intermediate k v (peerKeyAt I' p theta),
+              (ReducedN.Intermediate k v (peerKeyAt I' p theta),
                embedVS (peerCandsAt I' p theta)))
             (activePeers I' p p') =
           depsOfL (fun theta =>
-              (Name.Intermediate k v (peerKeyAt I p theta),
+              (ReducedN.Intermediate k v (peerKeyAt I p theta),
                embedVS (peerCandsAt I p theta)))
             (activePeers I p p').
       Proof.
@@ -3936,9 +3954,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Qed.
 
       Theorem dependees_lookupGranular : forall I a m v,
-          dependees I (Name.Granular (a, m) v, Version.Orig v) =
+          dependees I (ReducedN.Granular (a, m) v, ReducedV.Orig v) =
           dependees (pkgSubInst I (m, v))
-            (Name.Granular (a, m) v, Version.Orig v).
+            (ReducedN.Granular (a, m) v, ReducedV.Orig v).
       Proof.
         intros I a m v; symmetry; rewrite !dependees_gran.
         pose proof (ownDependencies_id I (m, v)) as Hd.
@@ -4002,9 +4020,10 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Qed.
 
       Theorem dependees_lookupIntermediate : forall I a m v a' m' u,
-          dependees I (Name.Intermediate (a, m) v (a', m'), Version.Orig u) =
+          dependees I (ReducedN.Intermediate (a, m) v (a', m'),
+                       ReducedV.Orig u) =
           dependees (peerSubInst I (m, v) (a', m') u)
-            (Name.Intermediate (a, m) v (a', m'), Version.Orig u).
+            (ReducedN.Intermediate (a, m) v (a', m'), ReducedV.Orig u).
       Proof.
         intros I a m v a' m' u; symmetry; cbn [dependees]; f_equal; f_equal;
           [exact (linkEdges_agree I a m v a' m' u) | f_equal].
@@ -4026,9 +4045,9 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
         subInst I (dependeeNames I p_c) (twoDeps I p p_c) (twoPeers I p p_c).
 
       Theorem dependees_lookupLink : forall I a m v a' m' u n w,
-          dependees I (Name.Link (a, m) v (a', m') u n, w) =
+          dependees I (ReducedN.Link (a, m) v (a', m') u n, w) =
           dependees (holderSubInst I (m, v) (m', u))
-            (Name.Link (a, m) v (a', m') u n, w).
+            (ReducedN.Link (a, m) v (a', m') u n, w).
       Proof.
         intros I a m v a' m' u n w; symmetry; unfold holderSubInst.
         pose proof (twoDeps_left I (m, v) (m', u)) as Hd.
@@ -4049,11 +4068,12 @@ Module Npm (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Qed.
 
       Theorem dependees_lookupSight : forall I a m v n u,
-          dependees I (Name.Sight (a, m) v n, u) = Reduced.DependeeSet.empty.
+          dependees I (ReducedN.Sight (a, m) v n, u) =
+            Reduced.DependeeSet.empty.
       Proof. intros I a m v n u; reflexivity. Qed.
 
       Theorem dependees_lookupDesc : forall I a m s v,
-          dependees I (Name.Desc a m s, v) = Reduced.DependeeSet.empty.
+          dependees I (ReducedN.Desc a m s, v) = Reduced.DependeeSet.empty.
       Proof. intros I a m s v; reflexivity. Qed.
 
     End Locality.

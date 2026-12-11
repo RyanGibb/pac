@@ -8,8 +8,8 @@ Import ListNotations.
 Module CCExamples.
   Import NatCarry CC.Reduction Codec Examples.
 
-  Definition nameEq (n m : Name.t) : bool :=
-    match Name.compare n m with Eq => true | _ => false end.
+  Definition nameEq (n m : ReducedN.t) : bool :=
+    match ReducedN.compare n m with Eq => true | _ => false end.
 
   Definition coreOK (I' : C.Inst) (Sl : list C.Package.t) : bool :=
     let SS := C.PackageSet.ofList Sl in
@@ -21,7 +21,7 @@ Module CCExamples.
       (C.DependencyRel.elements (C.inst_deps I')) &&
     forallb (fun p => forallb (fun q =>
         negb (nameEq (fst p) (fst q)) ||
-        match Version.compare (snd p) (snd q) with Eq => true | _ => false
+        match ReducedV.compare (snd p) (snd q) with Eq => true | _ => false
         end) Sl) Sl.
 
   Definition wOK (I : Wide.Inst) (Sl : list Wide.Package.t) : bool :=
@@ -81,10 +81,10 @@ Module CCExamples.
   Proof. reflexivity. Qed.
 
   (* (c) The root needs class 0 with no version.  The edge is not at
-     {Name 1}, so class 0 is carried: the root needs (Carried 0) at no
+     {OfName 1}, so class 0 is carried: the root needs (Carried 0) at no
      version.  Neither side has a resolution. *)
   Definition ccC := mkCore [o 1 10; kp 0 1]
-    [(o 1 10, (Name.Class 0, C.VSet.empty))] (o 1 10).
+    [(o 1 10, (ReducedN.Class 0, C.VSet.empty))] (o 1 10).
   Definition liftC := Lift.lift tt ccC.
   Example ccC_lift : sameW liftC
     (mkW [wo 1 10; wk 0 1] [(wo 1 10, (NW.Carried 0, Wide.VSet.empty))] []
@@ -122,8 +122,8 @@ Module CCExamples.
      needs (2,1).  Class 0 is carried; both sides have {(1,1), class 0 at
      2, (2,1)}, and not without (2,1). *)
   Definition ccH := mkCore [o 1 1; kp 0 2; o 2 1]
-    [(o 1 1, (Name.Class 0, cvs [Version.Name 2]));
-     (kp 0 2, (Name.Orig 2, cvs [Version.Orig 1]))] (o 1 1).
+    [(o 1 1, (ReducedN.Class 0, cvs [ReducedV.OfName 2]));
+     (kp 0 2, (ReducedN.Orig 2, cvs [ReducedV.Orig 1]))] (o 1 1).
   Definition liftH := Lift.lift tt ccH.
   Example ccH_lift : sameW liftH
     (mkW [wo 1 1; wk 0 2; wo 2 1]
@@ -152,12 +152,12 @@ Module CCExamples.
      carried, so the lift need not find the dead branch: the lift's
      resolution is p2's {(1,1), class 0 at 2, (2,1)}, and p3's at 3. *)
   Definition pEdges (dead : nat) :=
-    [(o 1 1, (Name.Class 0, cvs [Version.Name 2; Version.Name 3]));
-     (o 2 1, (Name.Class 0, cvs [Version.Name 2]));
-     (o 3 1, (Name.Class 0, cvs [Version.Name 3]));
-     (kp 0 2, (Name.Orig 2, cvs [Version.Orig 1]));
-     (kp 0 3, (Name.Orig 3, cvs [Version.Orig 1]));
-     (o dead 1, (Name.Orig 4, cvs [Version.Orig 1]))].
+    [(o 1 1, (ReducedN.Class 0, cvs [ReducedV.OfName 2; ReducedV.OfName 3]));
+     (o 2 1, (ReducedN.Class 0, cvs [ReducedV.OfName 2]));
+     (o 3 1, (ReducedN.Class 0, cvs [ReducedV.OfName 3]));
+     (kp 0 2, (ReducedN.Orig 2, cvs [ReducedV.Orig 1]));
+     (kp 0 3, (ReducedN.Orig 3, cvs [ReducedV.Orig 1]));
+     (o dead 1, (ReducedN.Orig 4, cvs [ReducedV.Orig 1]))].
   Definition p2 := mkCore [o 1 1; o 2 1; o 3 1; kp 0 2; kp 0 3]
     (pEdges 3) (o 1 1).
   Definition p3 := mkCore [o 1 1; o 2 1; o 3 1; kp 0 2; kp 0 3]
@@ -209,10 +209,10 @@ Module CCExamples.
      sides have {(1,10), (class 1 at 2), (3,30)}, the core with class 0
      at 1 as well, and choosing (2,20) too is excluded on both. *)
   Definition ccM := mkCore [o 1 10; kp 0 1; o 2 20; kp 0 2; kp 1 2; o 3 30]
-    [(o 1 10, (Name.Class 0, cvs [Version.Name 1]));
-     (o 2 20, (Name.Class 0, cvs [Version.Name 2]));
-     (o 1 10, (Name.Class 1, cvs [Version.Name 2]));
-     (kp 1 2, (Name.Orig 3, cvs [Version.Orig 30]))] (o 1 10).
+    [(o 1 10, (ReducedN.Class 0, cvs [ReducedV.OfName 1]));
+     (o 2 20, (ReducedN.Class 0, cvs [ReducedV.OfName 2]));
+     (o 1 10, (ReducedN.Class 1, cvs [ReducedV.OfName 2]));
+     (kp 1 2, (ReducedN.Orig 3, cvs [ReducedV.Orig 30]))] (o 1 10).
   Definition liftM := Lift.lift tt ccM.
   Example ccM_lift : sameW liftM
     (mkW [wo 1 10; wo 2 20; wk 1 2; wo 3 30]
@@ -240,8 +240,8 @@ Module CCExamples.
      which is not real.  A package of class 0 has a dependency, so class 0
      is carried. *)
   Definition ccX := C.MkInst (C.inst_real ccA)
-    (C.DependencyRel.add ((Name.Class 0, Version.Orig 5),
-       (Name.Orig 1, cvs [Version.Orig 10])) (C.inst_deps ccA))
+    (C.DependencyRel.add ((ReducedN.Class 0, ReducedV.Orig 5),
+       (ReducedN.Orig 1, cvs [ReducedV.Orig 10])) (C.inst_deps ccA))
     (C.inst_root ccA).
   Example ccX_rec : Lift.recog ccX 0 = false.
   Proof. reflexivity. Qed.

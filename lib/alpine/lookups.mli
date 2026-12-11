@@ -61,13 +61,13 @@ module type S = sig
       pv : string option;
       rank : int;
       ord : int;
-      v : PackageFormulaReduction.Version.t;
+      v : PackageFormulaReduction.ReducedV.t;
     }
     (** [pv] is the version offered at the name being decided, absent for a
         version that is not a provider candidate at a name (a disjunction's
         positional [Idx]). *)
 
-    val v : t -> PackageFormulaReduction.Version.t
+    val v : t -> PackageFormulaReduction.ReducedV.t
     val bot : t
     val pp : Format.formatter -> t -> unit
     val compare : t -> t -> int
@@ -75,15 +75,15 @@ module type S = sig
 
   val tag :
     archive ->
-    PackageFormulaReduction.Name.t ->
-    PackageFormulaReduction.Version.t ->
+    PackageFormulaReduction.ReducedN.t ->
+    PackageFormulaReduction.ReducedV.t ->
     PVersion.t
 
-  val pp_name : Format.formatter -> PackageFormulaReduction.Name.t -> unit
+  val pp_name : Format.formatter -> PackageFormulaReduction.ReducedN.t -> unit
 
   module FormulaLookups :
       module type of
-        Package_formula.Make (Pac_common.Ot.Str) (Reduction.VersionOT)
+        Package_formula.Make (Pac_common.Ot.Str) (Reduction.ReducedV_OT)
           (PackageFormula)
           (PVersion)
           (struct

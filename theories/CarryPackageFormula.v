@@ -15,7 +15,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
   Module Codec <: Signatures.CarryingCodec C.AsCalculus PF.AsReduction.
     Import PF.Reduction.
     Module Wide :=
-      PackageFormula PF.Reduction.NameOT PF.Reduction.VersionOT.
+      PackageFormula PF.Reduction.ReducedN_OT PF.Reduction.ReducedV_OT.
     Module W := Wide.AsReduction.
 
     (* The lift takes only what the reduction erases, here nothing: the
@@ -36,13 +36,13 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     (* An instance of Package Formula, read in the wider names. *)
     Definition embedPkgW (p : PF.Package.t) : Wide.Package.t := embedPkg p.
 
-    Module SOvw := SetOps V VersionOT PF.VSet Wide.VSet.
+    Module SOvw := SetOps V ReducedV_OT PF.VSet Wide.VSet.
     Definition embedVSW (vs : PF.VSet.t) : Wide.VSet.t :=
-      SOvw.map Version.Orig vs.
+      SOvw.map ReducedV.Orig vs.
 
     Fixpoint embedF (psi : PF.Formula) : Wide.Formula :=
       match psi with
-      | PF.FAtom n vs => Wide.FAtom (Name.Orig n) (embedVSW vs)
+      | PF.FAtom n vs => Wide.FAtom (ReducedN.Orig n) (embedVSW vs)
       | PF.FConj a b => Wide.FConj (embedF a) (embedF b)
       | PF.FDisj a b => Wide.FDisj (embedF a) (embedF b)
       | PF.FNeg a => Wide.FNeg (embedF a)
@@ -59,24 +59,24 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     (* A formula of W read back in Package Formula, when it names only
        original names and versions. *)
-    Definition isOrigV (w : Version.t) : bool :=
-      match w with Version.Orig _ => true | _ => false end.
+    Definition isOrigV (w : ReducedV.t) : bool :=
+      match w with ReducedV.Orig _ => true | _ => false end.
 
-    Module SOwv := SetOps VersionOT V Wide.VSet PF.VSet.
+    Module SOwv := SetOps ReducedV_OT V Wide.VSet PF.VSet.
     Definition origVS (ws : Wide.VSet.t) : option PF.VSet.t :=
       if Wide.VSet.for_all isOrigV ws
       then Some (SOwv.filterMap (fun w =>
-                   match w with Version.Orig v => Some v | _ => None end) ws)
+                   match w with ReducedV.Orig v => Some v | _ => None end) ws)
       else None.
 
     Fixpoint fromWF (psi : Wide.Formula) : option PF.Formula :=
       match psi with
-      | Wide.FAtom (Name.Orig n) ws =>
+      | Wide.FAtom (ReducedN.Orig n) ws =>
           match origVS ws with
           | Some vs => Some (PF.FAtom n vs)
           | None => None
           end
-      | Wide.FAtom (Name.Disjunct _) _ => None
+      | Wide.FAtom (ReducedN.Disjunct _) _ => None
       | Wide.FConj a b =>
           match fromWF a, fromWF b with
           | Some a', Some b' => Some (PF.FConj a' b') | _, _ => None
@@ -93,8 +93,8 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Definition origPart (S : Wide.PackageSet.t) : PF.PackageSet.t :=
       SOwo.filterMap tryInvPkg S.
 
-    Definition nameEqb (n m : Name.t) : bool :=
-      match Name.compare n m with Eq => true | _ => false end.
+    Definition nameEqb (n m : ReducedN.t) : bool :=
+      match ReducedN.compare n m with Eq => true | _ => false end.
 
     Definition wNames (J : Wide.Inst) : Wide.Source.NSet.t :=
       Wide.Reduction.instNames (Wide.inst_real J) (Wide.inst_deps J).
@@ -106,19 +106,20 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       Wide.DependencyRel.exists_ (fun '(p, psi) =>
           match fromWF psi with
           | Some a => C.PackageSet.exists_
-                        (fun q => nameEqb (fst q) (Name.Disjunct chis))
+                        (fun q => nameEqb (fst q) (ReducedN.Disjunct chis))
                         (arisingPkgs (toCore p) a)
           | None => false
           end) (Wide.inst_deps J).
 
     Definition padded (J : Wide.Inst) (m : N.t) : bool :=
-      Wide.Source.NSet.mem (Name.Orig m) (wNames J) &&
-      negb (Wide.PackageSet.mem (Name.Orig m, Version.Bot) (Wide.inst_real J)).
+      Wide.Source.NSet.mem (ReducedN.Orig m) (wNames J) &&
+      negb (Wide.PackageSet.mem (ReducedN.Orig m, ReducedV.Bot)
+            (Wide.inst_real J)).
 
     Module SOe := SetOps Wide.Package C.Package Wide.PackageSet C.PackageSet.
     Module SOwd := SetOps Wide.DependencyElt C.Package Wide.DependencyRel
       C.PackageSet.
-    Module SOwn := SetOps NameOT C.Package Wide.Source.NSet C.PackageSet.
+    Module SOwn := SetOps ReducedN_OT C.Package Wide.Source.NSet C.PackageSet.
 
     (* The reduction's encode on what J recognises: the witnesses of the
        disjunctions of J's formulas that read back, at chosen packages, and
@@ -138,11 +139,11 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         C.PackageSet.t :=
       SOwn.filterMap (fun n =>
           match n with
-          | Name.Orig m =>
-              if Wide.PackageSet.mem (Name.Orig m, Version.Bot)
+          | ReducedN.Orig m =>
+              if Wide.PackageSet.mem (ReducedN.Orig m, ReducedV.Bot)
                    (Wide.inst_real J)
-              then None else Some (Name.Orig m, Version.Bot)
-          | Name.Disjunct _ => None
+              then None else Some (ReducedN.Orig m, ReducedV.Bot)
+          | ReducedN.Disjunct _ => None
           end) (Wide.Source.absentIn S (wNames J)).
 
     Definition encodeW (J : Wide.Inst) (S : Wide.PackageSet.t) :
@@ -159,9 +160,9 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         Wide.PackageSet.t :=
       SOd'.filterMap (fun q =>
           match q with
-          | (Name.Disjunct chis, _) =>
+          | (ReducedN.Disjunct chis, _) =>
               if recDisj J chis then None else Some (fromCore q)
-          | (Name.Orig m, Version.Bot) =>
+          | (ReducedN.Orig m, ReducedV.Bot) =>
               if padded J m then None else Some (fromCore q)
           | _ => Some (fromCore q)
           end) S'.
@@ -371,7 +372,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     (* The embedding, read back. *)
     Lemma mem_embedVSW : forall vs w,
         Wide.VSet.In w (embedVSW vs) <->
-        exists v, PF.VSet.In v vs /\ w = Version.Orig v.
+        exists v, PF.VSet.In v vs /\ w = ReducedV.Orig v.
     Proof. intros vs w; unfold embedVSW; apply SOvw.mem_map. Qed.
 
     Lemma origVS_embed : forall vs, origVS (embedVSW vs) = Some vs.
@@ -382,7 +383,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         split.
         + intros [w [Hw E]]; apply mem_embedVSW in Hw.
           destruct Hw as [u [Hu ->]]; injection E as ->; exact Hu.
-        + intro Hv; exists (Version.Orig v); split; [| reflexivity].
+        + intro Hv; exists (ReducedV.Orig v); split; [| reflexivity].
           apply mem_embedVSW; exists v; auto.
       - symmetry; apply Wide.VSet.for_all_spec'; intros w Hw.
         apply mem_embedVSW in Hw; destruct Hw as [u [_ ->]]; reflexivity.
@@ -400,7 +401,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     Lemma mem_fnamesW : forall psi n,
         Wide.Source.NSet.In n (Wide.Reduction.fnames (embedF psi)) <->
-        exists m, n = Name.Orig m /\ NSet.In m (fnames psi).
+        exists m, n = ReducedN.Orig m /\ NSet.In m (fnames psi).
     Proof.
       intro psi; induction psi as [m vs | a IHa b IHb | a IHa b IHb | a IHa];
         intro n; cbn [embedF Wide.Reduction.fnames fnames].
@@ -446,7 +447,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     Lemma mem_wNames_embed : forall I n,
         Wide.Source.NSet.In n (wNames (embedW I)) <->
-        exists m, n = Name.Orig m /\
+        exists m, n = ReducedN.Orig m /\
           NSet.In m (instNames (PF.inst_real I) (PF.inst_deps I)).
     Proof.
       intros I n; unfold wNames.
@@ -463,7 +464,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           exists q, a; auto.
       - intros [m [-> Hm]]; apply mem_instNames in Hm.
         destruct Hm as [[v Hv] | Hm].
-        + left; exists (Version.Orig v); apply mem_embedReal.
+        + left; exists (ReducedV.Orig v); apply mem_embedReal.
           exists (m, v); auto.
         + right; apply mem_depNames in Hm; destruct Hm as [q [a [Hd Hm]]].
           exists (embedPkgW q), (embedF a); split.
@@ -472,7 +473,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Qed.
 
     Lemma embed_no_bot : forall I m,
-        ~ Wide.PackageSet.In (Name.Orig m, Version.Bot)
+        ~ Wide.PackageSet.In (ReducedN.Orig m, ReducedV.Bot)
           (Wide.inst_real (embedW I)).
     Proof.
       intros I m H; apply mem_embedReal in H; destruct H as [[n v] [_ E]].
@@ -498,10 +499,11 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         (exists p psi a, Wide.DependencyRel.In (p, psi) (Wide.inst_deps J) /\
            Wide.PackageSet.In p S /\ fromWF psi = Some a /\
            C.PackageSet.In y (witnessSet (origPart S) a)) \/
-        (exists m, Wide.Source.NSet.In (Name.Orig m) (wNames J) /\
-           (forall u, ~ Wide.PackageSet.In (Name.Orig m, u) S) /\
-           ~ Wide.PackageSet.In (Name.Orig m, Version.Bot) (Wide.inst_real J) /\
-           y = (Name.Orig m, Version.Bot)).
+        (exists m, Wide.Source.NSet.In (ReducedN.Orig m) (wNames J) /\
+           (forall u, ~ Wide.PackageSet.In (ReducedN.Orig m, u) S) /\
+           ~ Wide.PackageSet.In (ReducedN.Orig m, ReducedV.Bot)
+             (Wide.inst_real J) /\
+           y = (ReducedN.Orig m, ReducedV.Bot)).
     Proof.
       intros J S y; unfold encodeW.
       rewrite !C.PackageSet.union_spec, SOe.mem_map.
@@ -520,7 +522,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         + right; right; apply Wide.Source.mem_absentIn in Hn.
           destruct Hn as [Hn Hnone].
           destruct n as [m | chis]; [| discriminate Hf].
-          destruct (Wide.PackageSet.mem (Name.Orig m, Version.Bot)
+          destruct (Wide.PackageSet.mem (ReducedN.Orig m, ReducedV.Bot)
                       (Wide.inst_real J)) eqn:Hb; [discriminate Hf |].
           injection Hf as <-; exists m; split; [exact Hn |].
           split; [exact Hnone |]; split; [| reflexivity].
@@ -530,9 +532,9 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         + left; exists y; split; [exact Hp | reflexivity].
         + right; left; exists (p, psi); split; [exact Hd |]; cbn beta iota.
           apply Wide.PackageSet.mem_spec in Hp; rewrite Hp, Ha; exact Hy.
-        + right; right; exists (Name.Orig m); split;
+        + right; right; exists (ReducedN.Orig m); split;
             [apply Wide.Source.mem_absentIn; auto |].
-          destruct (Wide.PackageSet.mem (Name.Orig m, Version.Bot)
+          destruct (Wide.PackageSet.mem (ReducedN.Orig m, ReducedV.Bot)
                       (Wide.inst_real J)) eqn:E; [| reflexivity].
           apply Wide.PackageSet.mem_spec in E; contradiction.
     Qed.
@@ -561,7 +563,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           destruct Hn as [m' [E Hm]]; injection E as <-.
           exists m; split; [apply instNames_nf; exact Hm |].
           split; [reflexivity |]; split; [| reflexivity].
-          intros u Hu; apply (Hnone (Version.Orig u)).
+          intros u Hu; apply (Hnone (ReducedV.Orig u)).
           apply (mem_embedSet T (m, u)); exact Hu.
       - intros [[q [Hq ->]] | [[q [psi [Hd [Hq Hy]]]] |
                                 [m [Hm [_ [Hnone ->]]]]]].
@@ -588,7 +590,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         exists p psi a q, Wide.DependencyRel.In (p, psi) (Wide.inst_deps J) /\
           fromWF psi = Some a /\
           C.PackageSet.In q (arisingPkgs (toCore p) a) /\
-          fst q = Name.Disjunct chis.
+          fst q = ReducedN.Disjunct chis.
     Proof.
       intros J chis; unfold recDisj; rewrite Wide.DependencyRel.exists_spec'.
       split.
@@ -596,15 +598,16 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         destruct (fromWF psi) as [a |] eqn:Ha; [| discriminate H].
         apply C.PackageSet.exists_spec' in H; destruct H as [q [Hq E]].
         unfold nameEqb in E.
-        destruct (Name.compare (fst q) (Name.Disjunct chis)) eqn:Ec;
+        destruct (ReducedN.compare (fst q) (ReducedN.Disjunct chis)) eqn:Ec;
           try discriminate E.
-        apply Name.compare_eq_iff in Ec; exists p, psi, a, q; auto.
+        apply ReducedN.compare_eq_iff in Ec; exists p, psi, a, q; auto.
       - intros [p [psi [a [q [Hd [Ha [Hq E]]]]]]]; exists (p, psi).
         split; [exact Hd |]; cbn beta iota; rewrite Ha.
         apply C.PackageSet.exists_spec'; exists q; split; [exact Hq |].
         unfold nameEqb; rewrite E.
-        replace (Name.compare (Name.Disjunct chis) (Name.Disjunct chis))
-          with Eq by (symmetry; apply Name.compare_eq_iff; reflexivity).
+        replace (ReducedN.compare (ReducedN.Disjunct chis)
+                 (ReducedN.Disjunct chis))
+          with Eq by (symmetry; apply ReducedN.compare_eq_iff; reflexivity).
         reflexivity.
     Qed.
 
@@ -629,7 +632,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           { apply recDisj_spec.
             apply (arising_atoms (PF.Source.versions (PF.inst_real I))) in Hp.
             destruct Hp as [a [Ha Hp]].
-            exists (embedPkgW p), (embedF a), a, (Name.Disjunct chis, v).
+            exists (embedPkgW p), (embedF a), a, (ReducedN.Disjunct chis, v).
             split; [apply mem_embedDeps; exists p, a; split; [| auto] |].
             - apply mem_nfDeps; exists psi; auto.
             - split; [apply fromWF_embedF |]; split; [exact Hp | reflexivity]. }
@@ -671,13 +674,13 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       PF.Source.versions (Lifting.liftReal R').
 
     (* What a formula gives rise to does not depend on its depender. *)
-    Definition p0 : C.Package.t := (Name.Disjunct nil, Version.Bot).
+    Definition p0 : C.Package.t := (ReducedN.Disjunct nil, ReducedV.Bot).
     Definition arisingOf (u : PF.Formula) : C.PackageSet.t := arisingPkgs p0 u.
 
     Definition unspineL (chis : list PF.Formula) : option PF.Formula :=
       match chis with c :: cs => Some (Lifting.unspine c cs) | nil => None end.
 
-    Definition hasName (A : C.PackageSet.t) (n : Name.t) : bool :=
+    Definition hasName (A : C.PackageSet.t) (n : ReducedN.t) : bool :=
       C.PackageSet.exists_ (fun y => nameEqb (fst y) n) A.
 
     Definition ownEdges (y : C.Package.t) (D : C.DependencyRel.t) :
@@ -689,7 +692,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Definition ownOK (Vq : N.t -> PF.VSet.t) (D' : C.DependencyRel.t)
         (y : C.Package.t) : bool :=
       match y with
-      | (Name.Disjunct chis, Version.Idx i) =>
+      | (ReducedN.Disjunct chis, ReducedV.Idx i) =>
           match nth_error chis i with
           | Some chi =>
               C.DependencyRel.equal (ownEdges y D')
@@ -699,24 +702,24 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       | _ => false
       end.
 
-    Definition isIdx (w : Version.t) : bool :=
-      match w with Version.Idx _ => true | _ => false end.
+    Definition isIdx (w : ReducedV.t) : bool :=
+      match w with ReducedV.Idx _ => true | _ => false end.
 
     (* Name m's absent package has the reduction's shape: real, with no edge,
        no Idx version of m beside it, and not the root. *)
     Definition botRec (I' : C.Inst) (m : N.t) : bool :=
-      let b := (Name.Orig m, Version.Bot) in
+      let b := (ReducedN.Orig m, ReducedV.Bot) in
       C.PackageSet.mem b (C.inst_real I') &&
       negb (C.DependencyRel.exists_ (fun e => pkgEqb (fst e) b)
               (C.inst_deps I')) &&
-      negb (C.PackageSet.exists_ (fun y => nameEqb (fst y) (Name.Orig m) &&
+      negb (C.PackageSet.exists_ (fun y => nameEqb (fst y) (ReducedN.Orig m) &&
                                            isIdx (snd y)) (C.inst_real I')) &&
       negb (pkgEqb (C.inst_root I') b).
 
-    Definition idxSetEqb (n : Name.t) (ws : C.VSet.t) : bool :=
+    Definition idxSetEqb (n : ReducedN.t) (ws : C.VSet.t) : bool :=
       match n with
-      | Name.Disjunct chis => C.VSet.equal ws (idxSet (length chis))
-      | Name.Orig _ => true
+      | ReducedN.Disjunct chis => C.VSet.equal ws (idxSet (length chis))
+      | ReducedN.Orig _ => true
       end.
 
     (* The disjunct name chis, and every name nested in its label, have the
@@ -730,7 +733,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       | None => false
       | Some u =>
           let A := arisingOf u in
-          C.PackageSet.mem (Name.Disjunct chis, Version.Idx 0) A &&
+          C.PackageSet.mem (ReducedN.Disjunct chis, ReducedV.Idx 0) A &&
           C.PackageSet.for_all (fun y =>
               C.PackageSet.mem y (C.inst_real I') &&
               ownOK (liftVq (C.inst_real I')) (C.inst_deps I') y) A &&
@@ -741,29 +744,30 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       end.
 
     Definition isOrigName (q : C.Package.t) : bool :=
-      match fst q with Name.Orig _ => true | Name.Disjunct _ => false end.
+      match fst q with ReducedN.Orig _ => true | ReducedN.Disjunct _ => false
+        end.
 
     (* Recognised disjunct names: those an original package's edge into an
        agreeing name gives rise to. *)
-    Definition dnName (I' : C.Inst) (n : Name.t) : bool :=
+    Definition dnName (I' : C.Inst) (n : ReducedN.t) : bool :=
       C.DependencyRel.exists_ (fun '(q, (n0, _)) =>
           match n0 with
-          | Name.Disjunct chis =>
+          | ReducedN.Disjunct chis =>
               isOrigName q && agree I' chis &&
               match unspineL chis with
               | Some u => hasName (arisingOf u) n
               | None => false
               end
-          | Name.Orig _ => false
+          | ReducedN.Orig _ => false
           end) (C.inst_deps I').
 
     Definition dropped (I' : C.Inst) (y : C.Package.t) : bool :=
       match fst y with
-      | Name.Disjunct _ => dnName I' (fst y)
-      | Name.Orig _ => false
+      | ReducedN.Disjunct _ => dnName I' (fst y)
+      | ReducedN.Orig _ => false
       end.
 
-    Module SOcw := SetOps VersionOT VersionOT C.VSet Wide.VSet.
+    Module SOcw := SetOps ReducedV_OT ReducedV_OT C.VSet Wide.VSet.
     Definition toWVS (ws : C.VSet.t) : Wide.VSet.t := SOcw.map (fun w => w) ws.
 
     (* An edge into a recognised disjunct name reads its label; an edge that
@@ -772,13 +776,13 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Definition liftFormula (I' : C.Inst) (h : C.Dependee.t) : Wide.Formula :=
       let '(n, ws) := h in
       match n with
-      | Name.Orig m =>
-          if C.VSet.mem Version.Bot ws && botRec I' m
+      | ReducedN.Orig m =>
+          if C.VSet.mem ReducedV.Bot ws && botRec I' m
           then embedF (PF.FNeg (PF.FAtom m
                  (PF.VSet.diff (liftVq (C.inst_real I') m)
                     (Lifting.decodeVS ws))))
           else Wide.FAtom n (toWVS ws)
-      | Name.Disjunct chis =>
+      | ReducedN.Disjunct chis =>
           match dnName I' n, unspineL chis with
           | true, Some u => embedF u
           | _, _ => Wide.FAtom n (toWVS ws)
@@ -793,7 +797,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         (C.inst_deps I').
 
     Definition isBot (y : C.Package.t) : bool :=
-      match y with (Name.Orig _, Version.Bot) => true | _ => false end.
+      match y with (ReducedN.Orig _, ReducedV.Bot) => true | _ => false end.
 
     Module SOcp := SetOps C.Package Wide.Package C.PackageSet Wide.PackageSet.
     Definition realBase (I' : C.Inst) : Wide.PackageSet.t :=
@@ -806,12 +810,12 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     (* An absent package is recognised, and left to the encoding, when it
        has the reduction's shape and its name occurs in the lift. *)
     Definition botRecognised (I' : C.Inst) (m : N.t) : bool :=
-      botRec I' m && Wide.Source.NSet.mem (Name.Orig m) (names0 I').
+      botRec I' m && Wide.Source.NSet.mem (ReducedN.Orig m) (names0 I').
 
     Definition keptBots (I' : C.Inst) : Wide.PackageSet.t :=
       SOcp.filterMap (fun y =>
           match y with
-          | (Name.Orig m, Version.Bot) =>
+          | (ReducedN.Orig m, ReducedV.Bot) =>
               if botRecognised I' m then None else Some y
           | _ => None
           end) (C.inst_real I').
@@ -819,14 +823,16 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     (* A name of the lift whose absent package I' lacks must not be padded
        by the encoding: the lift holds that absent package itself, with an
        edge nothing meets, so no resolution chooses it. *)
-    Module SOnw := SetOps NameOT Wide.Package Wide.Source.NSet Wide.PackageSet.
+    Module SOnw :=
+      SetOps ReducedN_OT Wide.Package Wide.Source.NSet Wide.PackageSet.
     Definition placeholders (I' : C.Inst) : Wide.PackageSet.t :=
       SOnw.filterMap (fun n =>
           match n with
-          | Name.Orig m =>
-              if C.PackageSet.mem (Name.Orig m, Version.Bot) (C.inst_real I')
-              then None else Some (Name.Orig m, Version.Bot)
-          | Name.Disjunct _ => None
+          | ReducedN.Orig m =>
+              if C.PackageSet.mem (ReducedN.Orig m, ReducedV.Bot)
+                (C.inst_real I')
+              then None else Some (ReducedN.Orig m, ReducedV.Bot)
+          | ReducedN.Disjunct _ => None
           end) (names0 I').
 
     Module SOpw := SetOps Wide.Package Wide.DependencyElt Wide.PackageSet
@@ -859,11 +865,11 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Lemma nameEqb_spec : forall n m, nameEqb n m = true <-> n = m.
     Proof.
       intros n m; unfold nameEqb; split; intro H.
-      - destruct (Name.compare n m) eqn:E; try discriminate H.
-        apply Name.compare_eq_iff; exact E.
+      - destruct (ReducedN.compare n m) eqn:E; try discriminate H.
+        apply ReducedN.compare_eq_iff; exact E.
       - subst m.
-        assert (E : Name.compare n n = Eq)
-          by exact (proj2 (Name.compare_eq_iff n n) eq_refl).
+        assert (E : ReducedN.compare n n = Eq)
+          by exact (proj2 (ReducedN.compare_eq_iff n n) eq_refl).
         rewrite E; reflexivity.
     Qed.
 
@@ -894,10 +900,10 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     (* A disjunct name that a formula gives rise to is the spine of a
        disjunction within it, which gives rise to no more than it does. *)
-    Definition Nest (chis : list PF.Formula) (v : Version.t)
+    Definition Nest (chis : list PF.Formula) (v : ReducedV.t)
         (X : C.PackageSet.t) (psi : PF.Formula) : Prop :=
       exists u, unspineL chis = Some u /\ (exists a b, u = PF.FDisj a b) /\
-        spine u = chis /\ (exists i, v = Version.Idx i /\ i < length chis) /\
+        spine u = chis /\ (exists i, v = ReducedV.Idx i /\ i < length chis) /\
         C.PackageSet.Subset (arisingOf u) X /\
         NSet.Subset (fnames u) (fnames psi).
 
@@ -920,8 +926,8 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Lemma idx_nest : forall p chis v c rest u,
         chis = c :: rest -> u = Lifting.unspine c rest ->
         (exists a b, u = PF.FDisj a b) -> spine u = chis ->
-        C.PackageSet.In (Name.Disjunct chis, v)
-          (idxPkgs (Name.Disjunct chis) (length chis)) ->
+        C.PackageSet.In (ReducedN.Disjunct chis, v)
+          (idxPkgs (ReducedN.Disjunct chis) (length chis)) ->
         Nest chis v (arisingPkgs p u) u.
     Proof.
       intros p chis v c rest u -> Eu Hf Hs H.
@@ -935,16 +941,17 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     Lemma arising_nest : forall psi,
         (forall p chis v,
-           C.PackageSet.In (Name.Disjunct chis, v) (arisingPkgs p psi) ->
+           C.PackageSet.In (ReducedN.Disjunct chis, v) (arisingPkgs p psi) ->
            Nest chis v (arisingPkgs p psi) psi) /\
         (forall p chis v,
-           C.PackageSet.In (Name.Disjunct chis, v) (arisingNeg p psi) ->
+           C.PackageSet.In (ReducedN.Disjunct chis, v) (arisingNeg p psi) ->
            Nest chis v (arisingNeg p psi) psi) /\
         (forall n i chis v,
-           C.PackageSet.In (Name.Disjunct chis, v) (arisingDisj n i psi) ->
+           C.PackageSet.In (ReducedN.Disjunct chis, v) (arisingDisj n i psi) ->
            Nest chis v (arisingDisj n i psi) psi) /\
         (forall n i chis v,
-           C.PackageSet.In (Name.Disjunct chis, v) (arisingConjNeg n i psi) ->
+           C.PackageSet.In (ReducedN.Disjunct chis, v)
+             (arisingConjNeg n i psi) ->
            Nest chis v (arisingConjNeg n i psi) psi).
     Proof.
       intro psi;
@@ -1027,14 +1034,14 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Qed.
 
     Lemma nest_arisingOf : forall u chis v,
-        C.PackageSet.In (Name.Disjunct chis, v) (arisingOf u) ->
+        C.PackageSet.In (ReducedN.Disjunct chis, v) (arisingOf u) ->
         Nest chis v (arisingOf u) u.
     Proof. intros u chis v H; exact (proj1 (arising_nest u) _ _ _ H). Qed.
 
     Lemma top_arising : forall chis u i,
         unspineL chis = Some u -> (exists a b, u = PF.FDisj a b) ->
         spine u = chis -> i < length chis ->
-        C.PackageSet.In (Name.Disjunct chis, Version.Idx i) (arisingOf u).
+        C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i) (arisingOf u).
     Proof.
       intros chis u i _ [a [b ->]] Hs Hi; unfold arisingOf;
         cbn [arisingPkgs]; apply C.PackageSet.union_spec; left.
@@ -1052,11 +1059,11 @@ Module CarryPackageFormula (N V : UsualOrderedType).
            s = q \/ C.PackageSet.In s (arisingNeg q psi)) /\
         (forall n i s h, C.DependencyRel.In (s, h) (encodeDisj Vq n i psi) ->
            C.PackageSet.In s (arisingDisj n i psi) \/
-           exists j, s = (n, Version.Idx j) /\ i <= j /\
+           exists j, s = (n, ReducedV.Idx j) /\ i <= j /\
              j < i + length (spine psi)) /\
         (forall n i s h, C.DependencyRel.In (s, h) (encodeConjNeg Vq n i psi) ->
            C.PackageSet.In s (arisingConjNeg n i psi) \/
-           exists j, s = (n, Version.Idx j) /\ i <= j /\
+           exists j, s = (n, ReducedV.Idx j) /\ i <= j /\
              j < i + length (negSpine psi)).
     Proof.
       intros Vq psi;
@@ -1151,27 +1158,28 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     Lemma encode_disj_targets : forall Vq psi,
         (forall q s chis ws,
-           C.DependencyRel.In (s, (Name.Disjunct chis, ws)) (encode Vq q psi) ->
+           C.DependencyRel.In (s, (ReducedN.Disjunct chis, ws))
+             (encode Vq q psi) ->
            ws = idxSet (length chis) /\
-           C.PackageSet.In (Name.Disjunct chis, Version.Idx 0)
+           C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx 0)
              (arisingPkgs q psi)) /\
         (forall q s chis ws,
-           C.DependencyRel.In (s, (Name.Disjunct chis, ws))
+           C.DependencyRel.In (s, (ReducedN.Disjunct chis, ws))
              (encodeNNFneg Vq q psi) ->
            ws = idxSet (length chis) /\
-           C.PackageSet.In (Name.Disjunct chis, Version.Idx 0)
+           C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx 0)
              (arisingNeg q psi)) /\
         (forall n i s chis ws,
-           C.DependencyRel.In (s, (Name.Disjunct chis, ws))
+           C.DependencyRel.In (s, (ReducedN.Disjunct chis, ws))
              (encodeDisj Vq n i psi) ->
            ws = idxSet (length chis) /\
-           C.PackageSet.In (Name.Disjunct chis, Version.Idx 0)
+           C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx 0)
              (arisingDisj n i psi)) /\
         (forall n i s chis ws,
-           C.DependencyRel.In (s, (Name.Disjunct chis, ws))
+           C.DependencyRel.In (s, (ReducedN.Disjunct chis, ws))
              (encodeConjNeg Vq n i psi) ->
            ws = idxSet (length chis) /\
-           C.PackageSet.In (Name.Disjunct chis, Version.Idx 0)
+           C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx 0)
              (arisingConjNeg n i psi)).
     Proof.
       intros Vq psi;
@@ -1234,7 +1242,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Definition OrigT (m : N.t) (ws : C.VSet.t) (psi : PF.Formula) : Prop :=
       NSet.In m (fnames psi) /\
       forall w, C.VSet.In w ws ->
-        w = Version.Bot \/ exists v, w = Version.Orig v.
+        w = ReducedV.Bot \/ exists v, w = ReducedV.Orig v.
 
     Lemma origT_sub : forall m ws psi psi',
         OrigT m ws psi -> NSet.Subset (fnames psi) (fnames psi') ->
@@ -1262,16 +1270,18 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     Lemma encode_orig_targets : forall Vq psi,
         (forall q s m ws,
-           C.DependencyRel.In (s, (Name.Orig m, ws)) (encode Vq q psi) ->
+           C.DependencyRel.In (s, (ReducedN.Orig m, ws)) (encode Vq q psi) ->
            OrigT m ws psi) /\
         (forall q s m ws,
-           C.DependencyRel.In (s, (Name.Orig m, ws)) (encodeNNFneg Vq q psi) ->
+           C.DependencyRel.In (s, (ReducedN.Orig m, ws))
+             (encodeNNFneg Vq q psi) ->
            OrigT m ws psi) /\
         (forall n i s m ws,
-           C.DependencyRel.In (s, (Name.Orig m, ws)) (encodeDisj Vq n i psi) ->
+           C.DependencyRel.In (s, (ReducedN.Orig m, ws))
+             (encodeDisj Vq n i psi) ->
            OrigT m ws psi) /\
         (forall n i s m ws,
-           C.DependencyRel.In (s, (Name.Orig m, ws))
+           C.DependencyRel.In (s, (ReducedN.Orig m, ws))
              (encodeConjNeg Vq n i psi) ->
            OrigT m ws psi).
     Proof.
@@ -1330,14 +1340,14 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     (* A package an encoding gives rise to has, in that encoding, the edges
        the reduction gives its alternative. *)
     Lemma own_encode : forall Vq q psi chis i chi h,
-        C.PackageSet.In (Name.Disjunct chis, Version.Idx i)
+        C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
           (arisingPkgs q psi) ->
         nth_error chis i = Some chi ->
-        (Name.Disjunct chis, Version.Idx i) <> q ->
-        (C.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), h)
+        (ReducedN.Disjunct chis, ReducedV.Idx i) <> q ->
+        (C.DependencyRel.In ((ReducedN.Disjunct chis, ReducedV.Idx i), h)
            (encode Vq q psi) <->
-         C.DependencyRel.In ((Name.Disjunct chis, Version.Idx i), h)
-           (encode Vq (Name.Disjunct chis, Version.Idx i) chi)).
+         C.DependencyRel.In ((ReducedN.Disjunct chis, ReducedV.Idx i), h)
+           (encode Vq (ReducedN.Disjunct chis, ReducedV.Idx i) chi)).
     Proof.
       intros Vq q psi chis i chi h Ha Hc Hq; split; intro H.
       - destruct (proj1 (Locality.encode_alt_aux Vq psi) _ _ _ _ H)
@@ -1355,7 +1365,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         + intros [w [Hw Hm]]; apply mem_embedVSW in Hw.
           destruct Hw as [v [Hv ->]]; exists v; split; [exact Hv |].
           apply mem_origPart; exact Hm.
-        + intros [v [Hv Hm]]; exists (Version.Orig v); split;
+        + intros [v [Hv Hm]]; exists (ReducedV.Orig v); split;
             [apply mem_embedVSW; exists v; auto |].
           apply mem_origPart in Hm; exact Hm.
       - rewrite IHa, IHb; reflexivity.
@@ -1366,7 +1376,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     (* The recogniser, as Props. *)
     Definition OwnP (Vq : N.t -> PF.VSet.t) (D' : C.DependencyRel.t)
         (y : C.Package.t) : Prop :=
-      exists chis i chi, y = (Name.Disjunct chis, Version.Idx i) /\
+      exists chis i chi, y = (ReducedN.Disjunct chis, ReducedV.Idx i) /\
         nth_error chis i = Some chi /\
         forall h, C.DependencyRel.In (y, h) D' <->
           C.DependencyRel.In (y, h) (encode Vq y chi).
@@ -1389,14 +1399,14 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         + intro H; exists chis, i, chi; split; [reflexivity |].
           split; [exact Hc |]; intro h; split; intro Hh.
           * assert (Ho : C.DependencyRel.In
-              ((Name.Disjunct chis, Version.Idx i), h)
-              (ownEdges (Name.Disjunct chis, Version.Idx i) D'))
+              ((ReducedN.Disjunct chis, ReducedV.Idx i), h)
+              (ownEdges (ReducedN.Disjunct chis, ReducedV.Idx i) D'))
               by (apply mem_ownEdges; auto).
             apply H, mem_ownEdges in Ho; exact (proj1 Ho).
           * assert (Ho : C.DependencyRel.In
-              ((Name.Disjunct chis, Version.Idx i), h)
-              (ownEdges (Name.Disjunct chis, Version.Idx i)
-                 (encode Vq (Name.Disjunct chis, Version.Idx i) chi)))
+              ((ReducedN.Disjunct chis, ReducedV.Idx i), h)
+              (ownEdges (ReducedN.Disjunct chis, ReducedV.Idx i)
+                 (encode Vq (ReducedN.Disjunct chis, ReducedV.Idx i) chi)))
               by (apply mem_ownEdges; auto).
             apply H, mem_ownEdges in Ho; exact (proj1 Ho).
         + intros (chis' & i' & chi' & E & Hc' & Hh).
@@ -1409,12 +1419,12 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Qed.
 
     Definition BotRecP (I' : C.Inst) (m : N.t) : Prop :=
-      C.PackageSet.In (Name.Orig m, Version.Bot) (C.inst_real I') /\
-      (forall h, ~ C.DependencyRel.In ((Name.Orig m, Version.Bot), h)
+      C.PackageSet.In (ReducedN.Orig m, ReducedV.Bot) (C.inst_real I') /\
+      (forall h, ~ C.DependencyRel.In ((ReducedN.Orig m, ReducedV.Bot), h)
                      (C.inst_deps I')) /\
-      (forall i, ~ C.PackageSet.In (Name.Orig m, Version.Idx i)
+      (forall i, ~ C.PackageSet.In (ReducedN.Orig m, ReducedV.Idx i)
                      (C.inst_real I')) /\
-      C.inst_root I' <> (Name.Orig m, Version.Bot).
+      C.inst_root I' <> (ReducedN.Orig m, ReducedV.Bot).
 
     Lemma botRec_spec : forall I' m, botRec I' m = true <-> BotRecP I' m.
     Proof.
@@ -1424,9 +1434,9 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         C.PackageSet.exists_spec', pkgEqb_spec.
       split.
       - intros [[[Hb Hd] Hj] Hr]; split; [exact Hb |]; split; [| split].
-        + intros h H; apply Hd; exists ((Name.Orig m, Version.Bot), h).
+        + intros h H; apply Hd; exists ((ReducedN.Orig m, ReducedV.Bot), h).
           split; [exact H | apply pkgEqb_spec; reflexivity].
-        + intros i H; apply Hj; exists (Name.Orig m, Version.Idx i).
+        + intros i H; apply Hj; exists (ReducedN.Orig m, ReducedV.Idx i).
           split; [exact H |]; apply andb_true_iff; split;
             [apply nameEqb_spec; reflexivity | reflexivity].
         + exact Hr.
@@ -1440,8 +1450,8 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         + exact Hr.
     Qed.
 
-    Definition IdxP (n : Name.t) (ws : C.VSet.t) : Prop :=
-      forall chis, n = Name.Disjunct chis -> ws = idxSet (length chis).
+    Definition IdxP (n : ReducedN.t) (ws : C.VSet.t) : Prop :=
+      forall chis, n = ReducedN.Disjunct chis -> ws = idxSet (length chis).
 
     Lemma idxSetEqb_spec : forall n ws, idxSetEqb n ws = true <-> IdxP n ws.
     Proof.
@@ -1454,7 +1464,8 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     Definition AgreeP (I' : C.Inst) (chis : list PF.Formula) : Prop :=
       exists u, unspineL chis = Some u /\
-        C.PackageSet.In (Name.Disjunct chis, Version.Idx 0) (arisingOf u) /\
+        C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx 0)
+          (arisingOf u) /\
         (forall y, C.PackageSet.In y (arisingOf u) ->
            C.PackageSet.In y (C.inst_real I') /\
            OwnP (liftVq (C.inst_real I')) (C.inst_deps I') y) /\
@@ -1503,7 +1514,8 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     Lemma dnName_spec : forall I' n, dnName I' n = true <->
         exists q chis ws u,
-          C.DependencyRel.In (q, (Name.Disjunct chis, ws)) (C.inst_deps I') /\
+          C.DependencyRel.In (q, (ReducedN.Disjunct chis, ws))
+            (C.inst_deps I') /\
           isOrigName q = true /\ AgreeP I' chis /\ unspineL chis = Some u /\
           exists v, C.PackageSet.In (n, v) (arisingOf u).
     Proof.
@@ -1515,14 +1527,14 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         apply hasName_spec in Hh; apply agree_spec in Ha.
         exists q, chis, ws, u; auto.
       - intros (q & chis & ws & u & Hd & Ho & Ha & Hu & Hh).
-        exists (q, (Name.Disjunct chis, ws)); split; [exact Hd |].
+        exists (q, (ReducedN.Disjunct chis, ws)); split; [exact Hd |].
         cbn beta iota; rewrite Ho, (proj2 (agree_spec _ _) Ha), Hu.
         apply hasName_spec; exact Hh.
     Qed.
 
     Lemma dropped_spec : forall I' y, dropped I' y = true <->
-        exists chis, fst y = Name.Disjunct chis /\
-          dnName I' (Name.Disjunct chis) = true.
+        exists chis, fst y = ReducedN.Disjunct chis /\
+          dnName I' (ReducedN.Disjunct chis) = true.
     Proof.
       intros I' [[m | chis] v]; unfold dropped; cbn [fst].
       - split; [discriminate | intros [chis [E _]]; discriminate E].
@@ -1545,7 +1557,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       (forall m, NSet.In m (fnames u) -> BotRecP I' m) /\
       (forall v, ~ C.PackageSet.In (fst (C.inst_root I'), v) (arisingOf u)).
 
-    Lemma dn_good : forall I' chis, dnName I' (Name.Disjunct chis) = true ->
+    Lemma dn_good : forall I' chis, dnName I' (ReducedN.Disjunct chis) = true ->
         exists u, GoodP I' chis u.
     Proof.
       intros I' chis H.
@@ -1564,7 +1576,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         apply dnName_spec; exists q, chis0, ws0, u0.
         split; [exact Hd |]; split; [exact Ho |]; split.
         + exact Ha0.
-        + split; [exact Hu0 |]; exists (Version.Idx i); exact (HX _ Hy).
+        + split; [exact Hu0 |]; exists (ReducedV.Idx i); exact (HX _ Hy).
       - intros p n ws Hd' [v' Hv'].
         exact (Hed p n ws Hd' (ex_intro _ v' (HX _ Hv'))).
       - intros m Hm; exact (Hbot m (HN m Hm)).
@@ -1600,7 +1612,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     Lemma mem_keptBots : forall I' y,
         Wide.PackageSet.In y (keptBots I') <->
-        exists m, y = (Name.Orig m, Version.Bot) /\
+        exists m, y = (ReducedN.Orig m, ReducedV.Bot) /\
           C.PackageSet.In y (C.inst_real I') /\ botRecognised I' m = false.
     Proof.
       intros I' y; unfold keptBots; rewrite SOcp.mem_filterMap; split.
@@ -1608,25 +1620,27 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           try discriminate Hf.
         destruct (botRecognised I' m) eqn:E; [discriminate Hf |].
         injection Hf as <-; exists m; auto.
-      - intros [m [-> [Hy E]]]; exists (Name.Orig m, Version.Bot).
+      - intros [m [-> [Hy E]]]; exists (ReducedN.Orig m, ReducedV.Bot).
         split; [exact Hy |]; rewrite E; reflexivity.
     Qed.
 
     Lemma mem_placeholders : forall I' y,
         Wide.PackageSet.In y (placeholders I') <->
-        exists m, y = (Name.Orig m, Version.Bot) /\
-          Wide.Source.NSet.In (Name.Orig m) (names0 I') /\
+        exists m, y = (ReducedN.Orig m, ReducedV.Bot) /\
+          Wide.Source.NSet.In (ReducedN.Orig m) (names0 I') /\
           ~ C.PackageSet.In y (C.inst_real I').
     Proof.
       intros I' y; unfold placeholders; rewrite SOnw.mem_filterMap; split.
       - intros [n [Hn Hf]]; destruct n as [m | chis]; [| discriminate Hf].
-        destruct (C.PackageSet.mem (Name.Orig m, Version.Bot) (C.inst_real I'))
+        destruct (C.PackageSet.mem (ReducedN.Orig m, ReducedV.Bot)
+                  (C.inst_real I'))
           eqn:E; [discriminate Hf |].
         injection Hf as <-; exists m; split; [reflexivity |].
         split; [exact Hn |]; intro H; apply C.PackageSet.mem_spec in H.
         congruence.
-      - intros [m [-> [Hn Hy]]]; exists (Name.Orig m); split; [exact Hn |].
-        destruct (C.PackageSet.mem (Name.Orig m, Version.Bot) (C.inst_real I'))
+      - intros [m [-> [Hn Hy]]]; exists (ReducedN.Orig m); split; [exact Hn |].
+        destruct (C.PackageSet.mem (ReducedN.Orig m, ReducedV.Bot)
+                  (C.inst_real I'))
           eqn:E; [apply C.PackageSet.mem_spec in E; contradiction |].
         reflexivity.
     Qed.
@@ -1664,25 +1678,25 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         Wide.DependencyRel.In (s, psi) (Wide.inst_deps (lift x I')) <->
         (exists h, C.DependencyRel.In (s, h) (C.inst_deps I') /\
            dropped I' s = false /\
-           ((exists m ws, h = (Name.Orig m, ws) /\
-               C.VSet.In Version.Bot ws /\ BotRecP I' m /\
+           ((exists m ws, h = (ReducedN.Orig m, ws) /\
+               C.VSet.In ReducedV.Bot ws /\ BotRecP I' m /\
                psi = embedF (PF.FNeg (PF.FAtom m
                        (PF.VSet.diff (liftVq (C.inst_real I') m)
                           (Lifting.decodeVS ws))))) \/
-            (exists m ws, h = (Name.Orig m, ws) /\
-               ~ (C.VSet.In Version.Bot ws /\ BotRecP I' m) /\
-               psi = Wide.FAtom (Name.Orig m) (toWVS ws)) \/
-            (exists chis ws u, h = (Name.Disjunct chis, ws) /\
-               dnName I' (Name.Disjunct chis) = true /\
+            (exists m ws, h = (ReducedN.Orig m, ws) /\
+               ~ (C.VSet.In ReducedV.Bot ws /\ BotRecP I' m) /\
+               psi = Wide.FAtom (ReducedN.Orig m) (toWVS ws)) \/
+            (exists chis ws u, h = (ReducedN.Disjunct chis, ws) /\
+               dnName I' (ReducedN.Disjunct chis) = true /\
                unspineL chis = Some u /\ psi = embedF u) \/
-            (exists chis ws, h = (Name.Disjunct chis, ws) /\
-               (dnName I' (Name.Disjunct chis) = false \/
+            (exists chis ws, h = (ReducedN.Disjunct chis, ws) /\
+               (dnName I' (ReducedN.Disjunct chis) = false \/
                 unspineL chis = None) /\
-               psi = Wide.FAtom (Name.Disjunct chis) (toWVS ws)))) \/
-        (exists m, s = (Name.Orig m, Version.Bot) /\
-           Wide.Source.NSet.In (Name.Orig m) (names0 I') /\
+               psi = Wide.FAtom (ReducedN.Disjunct chis) (toWVS ws)))) \/
+        (exists m, s = (ReducedN.Orig m, ReducedV.Bot) /\
+           Wide.Source.NSet.In (ReducedN.Orig m) (names0 I') /\
            ~ C.PackageSet.In s (C.inst_real I') /\
-           psi = Wide.FAtom (Name.Orig m) Wide.VSet.empty).
+           psi = Wide.FAtom (ReducedN.Orig m) Wide.VSet.empty).
     Proof.
       intros x I' s psi; unfold lift; cbn [Wide.inst_deps].
       rewrite Wide.DependencyRel.union_spec, mem_depsW, mem_placeholderDeps,
@@ -1691,7 +1705,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       - intros [(h & He & Hd & ->) | [(m & -> & Hn & HR) ->]].
         + left; exists h; split; [exact He |]; split; [exact Hd |].
           destruct h as [[m | chis] ws]; cbn [liftFormula].
-          * destruct (C.VSet.mem Version.Bot ws && botRec I' m) eqn:B.
+          * destruct (C.VSet.mem ReducedV.Bot ws && botRec I' m) eqn:B.
             -- left; exists m, ws; apply andb_true_iff in B.
                destruct B as [B1 B2]; split; [reflexivity |].
                split; [apply C.VSet.mem_spec; exact B1 |].
@@ -1700,7 +1714,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
                split; [| reflexivity]; intros [H1 H2].
                rewrite (proj2 (C.VSet.mem_spec _ _) H1),
                  (proj2 (botRec_spec _ _) H2) in B; discriminate B.
-          * destruct (dnName I' (Name.Disjunct chis)) eqn:Dn;
+          * destruct (dnName I' (ReducedN.Disjunct chis)) eqn:Dn;
               destruct (unspineL chis) as [u |] eqn:Hu.
             -- right; right; left; exists chis, ws, u.
                split; [reflexivity | split; [exact Dn |]].
@@ -1722,21 +1736,21 @@ Module CarryPackageFormula (N V : UsualOrderedType).
             cbn [liftFormula].
           * rewrite (proj2 (C.VSet.mem_spec _ _) Hb),
               (proj2 (botRec_spec _ _) Hr); reflexivity.
-          * destruct (C.VSet.mem Version.Bot ws && botRec I' m) eqn:B;
+          * destruct (C.VSet.mem ReducedV.Bot ws && botRec I' m) eqn:B;
               [| reflexivity].
             exfalso; apply Hn; apply andb_true_iff in B.
             destruct B as [B1 B2]; split;
               [apply C.VSet.mem_spec; exact B1 | apply botRec_spec; exact B2].
           * rewrite Dn, Hu; reflexivity.
           * destruct Hn as [Hn | Hn]; rewrite Hn; [reflexivity |].
-            destruct (dnName I' (Name.Disjunct chis)); reflexivity.
+            destruct (dnName I' (ReducedN.Disjunct chis)); reflexivity.
         + right; split; [| reflexivity].
           exists m; split; [reflexivity | split; assumption].
     Qed.
 
     Lemma botRecognised_spec : forall I' m,
         botRecognised I' m = true <->
-        BotRecP I' m /\ Wide.Source.NSet.In (Name.Orig m) (names0 I').
+        BotRecP I' m /\ Wide.Source.NSet.In (ReducedN.Orig m) (names0 I').
     Proof.
       intros I' m; unfold botRecognised.
       rewrite andb_true_iff, botRec_spec, Wide.Source.NSet.mem_spec.
@@ -1746,9 +1760,10 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Lemma real_lift_cases : forall x I' y,
         Wide.PackageSet.In y (Wide.inst_real (lift x I')) ->
         (C.PackageSet.In y (C.inst_real I') /\ dropped I' y = false /\
-         forall m, y = (Name.Orig m, Version.Bot) -> botRecognised I' m = false)
-        \/ (exists m, y = (Name.Orig m, Version.Bot) /\
-              Wide.Source.NSet.In (Name.Orig m) (names0 I') /\
+         forall m, y = (ReducedN.Orig m, ReducedV.Bot) -> botRecognised I' m =
+           false)
+        \/ (exists m, y = (ReducedN.Orig m, ReducedV.Bot) /\
+              Wide.Source.NSet.In (ReducedN.Orig m) (names0 I') /\
               ~ C.PackageSet.In y (C.inst_real I')).
     Proof.
       intros x I' y H; apply mem_liftReal in H.
@@ -1764,7 +1779,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     Lemma recognised_not_real : forall x I' m,
         botRecognised I' m = true ->
-        ~ Wide.PackageSet.In (Name.Orig m, Version.Bot)
+        ~ Wide.PackageSet.In (ReducedN.Orig m, ReducedV.Bot)
           (Wide.inst_real (lift x I')).
     Proof.
       intros x I' m E H; apply real_lift_cases in H.
@@ -1788,9 +1803,9 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Qed.
 
     Lemma wNames_lift : forall x I' m,
-        Wide.Source.NSet.In (Name.Orig m) (wNames (lift x I')) ->
-        Wide.Source.NSet.In (Name.Orig m) (names0 I') \/
-        Wide.PackageSet.In (Name.Orig m, Version.Bot) (keptBots I').
+        Wide.Source.NSet.In (ReducedN.Orig m) (wNames (lift x I')) ->
+        Wide.Source.NSet.In (ReducedN.Orig m) (names0 I') \/
+        Wide.PackageSet.In (ReducedN.Orig m, ReducedV.Bot) (keptBots I').
     Proof.
       intros x I' m H; unfold wNames, names0 in *.
       rewrite Wide.Reduction.mem_instNames, Wide.Reduction.mem_depNames in H.
@@ -1818,8 +1833,8 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Qed.
 
     Lemma padded_rec : forall x I' m,
-        Wide.Source.NSet.In (Name.Orig m) (wNames (lift x I')) ->
-        ~ Wide.PackageSet.In (Name.Orig m, Version.Bot)
+        Wide.Source.NSet.In (ReducedN.Orig m) (wNames (lift x I')) ->
+        ~ Wide.PackageSet.In (ReducedN.Orig m, ReducedV.Bot)
           (Wide.inst_real (lift x I')) ->
         botRecognised I' m = true.
     Proof.
@@ -1827,7 +1842,8 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       destruct (wNames_lift x I' m Hn) as [H | H];
         [| exfalso; apply Hr, mem_liftReal; right; left; exact H].
       destruct (botRecognised I' m) eqn:E; [reflexivity | exfalso].
-      destruct (C.PackageSet.mem (Name.Orig m, Version.Bot) (C.inst_real I'))
+      destruct (C.PackageSet.mem (ReducedN.Orig m, ReducedV.Bot)
+                (C.inst_real I'))
         eqn:Em; apply Hr, mem_liftReal; right.
       - left; apply mem_keptBots; exists m; split; [reflexivity |].
         split; [apply C.PackageSet.mem_spec; exact Em | exact E].
@@ -1837,7 +1853,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Qed.
 
     Lemma padded_lift : forall x I' m,
-        C.PackageSet.In (Name.Orig m, Version.Bot) (C.inst_real I') ->
+        C.PackageSet.In (ReducedN.Orig m, ReducedV.Bot) (C.inst_real I') ->
         (padded (lift x I') m = true <-> botRecognised I' m = true).
     Proof.
       intros x I' m Hm; unfold padded.
@@ -1853,19 +1869,19 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Lemma liftFormula_arising : forall I' h a p y,
         fromWF (liftFormula I' h) = Some a ->
         C.PackageSet.In y (arisingPkgs p a) ->
-        exists chis u, fst h = Name.Disjunct chis /\
-          dnName I' (Name.Disjunct chis) = true /\ unspineL chis = Some u /\
+        exists chis u, fst h = ReducedN.Disjunct chis /\
+          dnName I' (ReducedN.Disjunct chis) = true /\ unspineL chis = Some u /\
           a = u /\ liftFormula I' h = embedF u.
     Proof.
       intros I' [[m | chis] ws] a p y Hf Hy; cbn [liftFormula] in Hf |- *.
-      - destruct (C.VSet.mem Version.Bot ws && botRec I' m).
+      - destruct (C.VSet.mem ReducedV.Bot ws && botRec I' m).
         + rewrite fromWF_embedF in Hf; injection Hf as <-.
           cbn [arisingPkgs arisingNeg] in Hy.
           destruct (C.PackageSet.empty_spec Hy).
         + cbn [fromWF] in Hf; destruct (origVS (toWVS ws)); [| discriminate Hf].
           injection Hf as <-; cbn [arisingPkgs] in Hy.
           destruct (C.PackageSet.empty_spec Hy).
-      - destruct (dnName I' (Name.Disjunct chis)) eqn:E;
+      - destruct (dnName I' (ReducedN.Disjunct chis)) eqn:E;
           destruct (unspineL chis) as [u |] eqn:Hu;
           try (cbn [fromWF] in Hf; discriminate Hf).
         rewrite fromWF_embedF in Hf; injection Hf as <-.
@@ -1874,7 +1890,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     Lemma recDisj_lift : forall x I' chis,
         recDisj (lift x I') chis = true <->
-        dnName I' (Name.Disjunct chis) = true.
+        dnName I' (ReducedN.Disjunct chis) = true.
     Proof.
       intros x I' chis; rewrite recDisj_spec; split.
       - intros (p & psi & a & q & Hd & Ha & Hq & Eq).
@@ -1897,16 +1913,16 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           destruct (C.PackageSet.empty_spec Hq).
       - intro H; destruct (proj1 (dnName_spec _ _) H)
           as (q & chis0 & ws0 & u0 & Hd & Ho & Ha & Hu0 & [v Hv]).
-        assert (Hdn0 : dnName I' (Name.Disjunct chis0) = true).
+        assert (Hdn0 : dnName I' (ReducedN.Disjunct chis0) = true).
         { apply dnName_spec; exists q, chis0, ws0, u0.
           split; [exact Hd |]; split; [exact Ho |]; split; [exact Ha |].
-          split; [exact Hu0 |]; exists (Version.Idx 0).
+          split; [exact Hu0 |]; exists (ReducedV.Idx 0).
           destruct Ha as [u0' [Hu0' [Htop _]]].
           rewrite Hu0 in Hu0'; injection Hu0' as <-; exact Htop. }
-        exists q, (embedF u0), u0, (Name.Disjunct chis, v).
+        exists q, (embedF u0), u0, (ReducedN.Disjunct chis, v).
         split; [| split; [apply fromWF_embedF |]].
         + apply mem_liftDeps; left; apply mem_depsW.
-          exists (Name.Disjunct chis0, ws0); split; [exact Hd |].
+          exists (ReducedN.Disjunct chis0, ws0); split; [exact Hd |].
           split.
           * destruct q as [[m | c] w]; [reflexivity | discriminate Ho].
           * cbn [liftFormula]; rewrite Hdn0, Hu0; reflexivity.
@@ -1941,7 +1957,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           apply mem_liftReal; left; apply mem_realBase.
           split; [exact (Hsub _ Hq) |]; split; [| reflexivity].
           unfold dropped, fromCore; cbn [fst].
-          destruct (dnName I' (Name.Disjunct chis)) eqn:Ed; [| reflexivity].
+          destruct (dnName I' (ReducedN.Disjunct chis)) eqn:Ed; [| reflexivity].
           apply (recDisj_lift x) in Ed; congruence.
       - intros [Hy Hr]; exists y; split; [exact Hy |].
         destruct y as [[m | chis] v].
@@ -1967,7 +1983,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     (* A recognised label's encoding, from an edge into it, is in I'. *)
     Lemma label_edges : forall I' p chis u ws,
         GoodP I' chis u -> dropped I' p = false ->
-        C.DependencyRel.In (p, (Name.Disjunct chis, ws)) (C.inst_deps I') ->
+        C.DependencyRel.In (p, (ReducedN.Disjunct chis, ws)) (C.inst_deps I') ->
         forall d, C.DependencyRel.In d
                     (encode (liftVq (C.inst_real I')) p u) ->
           C.DependencyRel.In d (C.inst_deps I').
@@ -1975,12 +1991,13 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       intros I' p chis u ws Hg Hp Hd [s h] He.
       pose proof Hg as (Hu & [a [b Eu]] & Hs & Hall & Hed & _ & _).
       set (Vq := liftVq (C.inst_real I')) in *.
-      assert (Htop : C.PackageSet.In (Name.Disjunct chis, Version.Idx 0)
+      assert (Htop : C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx 0)
                        (arisingOf u)).
       { apply (top_arising chis u 0 Hu (ex_intro _ a (ex_intro _ b Eu)) Hs).
         subst u; cbn [spine] in Hs; rewrite <- Hs; cbn [length]; lia. }
       assert (Hws : ws = idxSet (length chis))
-        by exact (Hed p _ ws Hd (ex_intro _ (Version.Idx 0) Htop) chis eq_refl).
+        by exact (Hed p _ ws Hd (ex_intro _ (ReducedV.Idx 0) Htop) chis
+                  eq_refl).
       assert (Hnot : ~ C.PackageSet.In p (arisingPkgs p u)).
       { intro H; rewrite <- arisingOf_eq in H.
         destruct (Hall p H) as (_ & _ & E); congruence. }
@@ -2025,10 +2042,10 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           contradiction.
       - left; apply mem_realBase; split; [exact Hr |]; split; [| reflexivity].
         unfold dropped; cbn [fst].
-        destruct (dnName I' (Name.Disjunct chis)) eqn:E; [| reflexivity].
+        destruct (dnName I' (ReducedN.Disjunct chis)) eqn:E; [| reflexivity].
         destruct (dn_good _ _ E) as [u Hg].
         destruct Hg as (Hu & [a [b Eu]] & Hs & _ & _ & _ & Hroot).
-        exfalso; apply (Hroot (Version.Idx 0)); rewrite Er; cbn [fst].
+        exfalso; apply (Hroot (ReducedV.Idx 0)); rewrite Er; cbn [fst].
         apply (top_arising chis u 0 Hu (ex_intro _ a (ex_intro _ b Eu)) Hs).
         subst u; cbn [spine] in Hs; rewrite <- Hs; cbn [length]; lia.
     Qed.
@@ -2063,7 +2080,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         + apply mem_depsW in Hd; destruct Hd as [[n ws] [Hd [Hnd ->]]].
           destruct (C.res_dep_closure _ _ HS' p HpS n ws Hd) as [w [Hw Hnw]].
           destruct n as [m | chis]; cbn [liftFormula].
-          * destruct (C.VSet.mem Version.Bot ws && botRec I' m) eqn:Eb.
+          * destruct (C.VSet.mem ReducedV.Bot ws && botRec I' m) eqn:Eb.
             -- apply andb_true_iff in Eb; destruct Eb as [_ Erec].
                apply botRec_spec in Erec.
                destruct Erec as (_ & _ & Hj & _).
@@ -2088,11 +2105,11 @@ Module CarryPackageFormula (N V : UsualOrderedType).
                   split; reflexivity.
                ++ right; left; apply mem_keptBots; exists m; split;
                     [reflexivity |]; split; [exact (Hsub _ Hnw) |].
-                  assert (Hb : C.VSet.mem Version.Bot ws = true)
+                  assert (Hb : C.VSet.mem ReducedV.Bot ws = true)
                     by (apply C.VSet.mem_spec; exact Hw).
                   rewrite Hb in Eb; cbn [andb] in Eb.
                   unfold botRecognised; rewrite Eb; reflexivity.
-          * destruct (dnName I' (Name.Disjunct chis)) eqn:Edn;
+          * destruct (dnName I' (ReducedN.Disjunct chis)) eqn:Edn;
               destruct (unspineL chis) as [u |] eqn:Hu.
             -- destruct (dn_good _ _ Edn) as [u' Hg].
                assert (Hu' := proj1 Hg); rewrite Hu in Hu'.
@@ -2223,7 +2240,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         exact (Wide.VSet.empty_spec Hv). }
       assert (HSR : forall y, Wide.PackageSet.In y S ->
                 C.PackageSet.In y (C.inst_real I') /\ dropped I' y = false /\
-                forall m, y = (Name.Orig m, Version.Bot) ->
+                forall m, y = (ReducedN.Orig m, ReducedV.Bot) ->
                   botRecognised I' m = false).
       { intros y Hy.
         destruct (real_lift_cases x I' y (Wide.res_subset _ _ HS y Hy))
@@ -2236,8 +2253,8 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         apply mem_liftDeps; left; apply mem_depsW; exists h.
         split; [exact Hd |]; split; [exact (proj1 (proj2 (HSR y Hy))) |].
         reflexivity. }
-      assert (Hjunk : forall m w, Wide.PackageSet.In (Name.Orig m, w) S ->
-                botRecognised I' m = true -> exists u, w = Version.Orig u).
+      assert (Hjunk : forall m w, Wide.PackageSet.In (ReducedN.Orig m, w) S ->
+                botRecognised I' m = true -> exists u, w = ReducedV.Orig u).
       { intros m w Hw Hb; destruct w as [u | i |]; [exists u; reflexivity | |].
         - apply botRecognised_spec in Hb; destruct Hb as [(_ & _ & Hj & _) _].
           exfalso; exact (Hj i (proj1 (HSR _ Hw))).
@@ -2245,16 +2262,16 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           discriminate Hb. }
       assert (Hpad : forall m, botRecognised I' m = true ->
                 (forall u,
-                   ~ Wide.PackageSet.In (Name.Orig m, Version.Orig u) S) ->
-                C.PackageSet.In (Name.Orig m, Version.Bot)
+                   ~ Wide.PackageSet.In (ReducedN.Orig m, ReducedV.Orig u) S) ->
+                C.PackageSet.In (ReducedN.Orig m, ReducedV.Bot)
                   (paddingW (lift x I') S)).
       { intros m Hb Hn; unfold paddingW; apply SOwn.mem_filterMap.
-        exists (Name.Orig m); split.
+        exists (ReducedN.Orig m); split.
         - apply Wide.Source.mem_absentIn; split.
           + apply names0_lift, (proj2 (proj1 (botRecognised_spec _ _) Hb)).
           + intros w Hw; destruct (Hjunk m w Hw Hb) as [u ->].
             exact (Hn u Hw).
-        - destruct (Wide.PackageSet.mem (Name.Orig m, Version.Bot)
+        - destruct (Wide.PackageSet.mem (ReducedN.Orig m, ReducedV.Bot)
                       (Wide.inst_real (lift x I'))) eqn:E; [| reflexivity].
           apply Wide.PackageSet.mem_spec in E.
           exfalso; exact (recognised_not_real x I' m Hb E). }
@@ -2278,7 +2295,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         apply Lifting.mem_liftReal; apply mem_origPart in Hm.
         exact (proj1 (HSR _ Hm)). }
       assert (Hdisj : forall chs j,
-                C.PackageSet.In (Name.Disjunct chs, Version.Idx j) Erec ->
+                C.PackageSet.In (ReducedN.Disjunct chs, ReducedV.Idx j) Erec ->
                 exists c, nth_error chs j = Some c /\ PF.Satisfies SP c /\
                   C.PackageSet.Subset (witnessSet SP c) Erec).
       { intros chs j Hj; unfold Erec in Hj.
@@ -2316,7 +2333,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         destruct Hy as [Hy | [Hy | Hy]].
         + specialize (Hedge y (n, ws) Hy Hd).
           destruct n as [m | chis]; cbn [liftFormula] in Hedge.
-          * destruct (C.VSet.mem Version.Bot ws && botRec I' m) eqn:Eb.
+          * destruct (C.VSet.mem ReducedV.Bot ws && botRec I' m) eqn:Eb.
             -- assert (Eb' := Eb); apply andb_true_iff in Eb'.
                destruct Eb' as [Ebot Erc]; apply C.VSet.mem_spec in Ebot.
                assert (Hb : botRecognised I' m = true).
@@ -2324,18 +2341,18 @@ Module CarryPackageFormula (N V : UsualOrderedType).
                    [apply botRec_spec; exact Erc |].
                  unfold names0; apply Wide.Reduction.mem_instNames; right.
                  apply Wide.Reduction.mem_depNames.
-                 exists y, (liftFormula I' (Name.Orig m, ws)); split.
-                 - apply mem_depsW; exists (Name.Orig m, ws); split;
+                 exists y, (liftFormula I' (ReducedN.Orig m, ws)); split.
+                 - apply mem_depsW; exists (ReducedN.Orig m, ws); split;
                      [exact Hd |].
                    split; [exact (proj1 (proj2 (HSR y Hy))) | reflexivity].
                  - cbn [liftFormula]; rewrite Eb; apply mem_fnamesW.
                    exists m; split; [reflexivity |].
                    apply NSet.singleton_spec; reflexivity. }
                apply sat_read in Hedge; cbn [PF.Satisfies] in Hedge.
-               destruct (Wide.Source.hasNameb S (Name.Orig m)) eqn:Eh.
+               destruct (Wide.Source.hasNameb S (ReducedN.Orig m)) eqn:Eh.
                ++ apply Wide.Source.hasNameb_true in Eh; destruct Eh as [w Hw].
                   destruct (Hjunk m w Hw Hb) as [u ->].
-                  exists (Version.Orig u); split;
+                  exists (ReducedV.Orig u); split;
                     [| apply mem_encodeW; left; exact Hw].
                   apply Lifting.mem_decodeVS.
                   destruct (PF.VSet.mem u (Lifting.decodeVS ws)) eqn:Ed;
@@ -2346,8 +2363,8 @@ Module CarryPackageFormula (N V : UsualOrderedType).
                      --- intro H; apply PF.VSet.mem_spec in H; congruence.
                   ** apply mem_origPart; exact Hw.
                ++ pose proof (proj1 (Wide.Source.hasNameb_false S
-                                       (Name.Orig m)) Eh) as Eh'.
-                  exists Version.Bot; split; [exact Ebot |].
+                                       (ReducedN.Orig m)) Eh) as Eh'.
+                  exists ReducedV.Bot; split; [exact Ebot |].
                   apply mem_encodeW; right; right; exists m.
                   split; [apply names0_lift, (proj2 (proj1
                             (botRecognised_spec _ _) Hb)) |].
@@ -2356,7 +2373,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
             -- cbn [Wide.Satisfies] in Hedge; destruct Hedge as [w [Hw Hnw]].
                exists w; split; [apply mem_toWVS; exact Hw |].
                apply mem_encodeW; left; exact Hnw.
-          * destruct (dnName I' (Name.Disjunct chis)) eqn:Edn;
+          * destruct (dnName I' (ReducedN.Disjunct chis)) eqn:Edn;
               destruct (unspineL chis) as [u |] eqn:Hu.
             -- destruct (dn_good _ _ Edn) as [u' Hg].
                assert (Hu' := proj1 Hg); rewrite Hu in Hu'.
@@ -2366,14 +2383,14 @@ Module CarryPackageFormula (N V : UsualOrderedType).
                assert (Hne : length chis = Datatypes.S (length (spine b)))
                  by (subst u; cbn [spine] in Hs; rewrite <- Hs; reflexivity).
                assert (Htop : C.PackageSet.In
-                                (Name.Disjunct chis, Version.Idx 0)
+                                (ReducedN.Disjunct chis, ReducedV.Idx 0)
                                 (arisingOf u)).
                { apply (top_arising chis u 0 Hu
                           (ex_intro _ a (ex_intro _ b Eu)) Hs); lia. }
                assert (Hws : ws = idxSet (length chis))
-                 by exact (Hed y _ ws Hd (ex_intro _ (Version.Idx 0) Htop) chis
+                 by exact (Hed y _ ws Hd (ex_intro _ (ReducedV.Idx 0) Htop) chis
                              eq_refl).
-               exists (Version.Idx (firstSatIdx SP (a :: spine b))); split.
+               exists (ReducedV.Idx (firstSatIdx SP (a :: spine b))); split.
                ++ rewrite Hws; apply mem_idxSet.
                   exists (firstSatIdx SP (a :: spine b)); split;
                     [| reflexivity].
@@ -2384,7 +2401,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
                ++ apply mem_encodeW; right; left.
                   exists y, (embedF u), u; split.
                   ** apply mem_liftDeps; left; apply mem_depsW.
-                     exists (Name.Disjunct chis, ws); split; [exact Hd |].
+                     exists (ReducedN.Disjunct chis, ws); split; [exact Hd |].
                      split; [exact (proj1 (proj2 (HSR y Hy))) |].
                      cbn [liftFormula]; rewrite Edn, Hu; reflexivity.
                   ** split; [exact Hy |]; split; [apply fromWF_embedF |].
@@ -2411,7 +2428,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           destruct (Hall y Hya) as (_ & (chis' & i & chi & -> & Hc & Hown) & _).
           apply Hown in Hd.
           assert (Hyr : C.PackageSet.In
-                          (Name.Disjunct chis', Version.Idx i) Erec)
+                          (ReducedN.Disjunct chis', ReducedV.Idx i) Erec)
             by (unfold Erec; rewrite !C.PackageSet.union_spec; right; left;
                 exact Hyw).
           destruct (Hdisj _ _ Hyr) as [c [Hc' [Hsc Hsubc]]].
@@ -2419,7 +2436,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           assert (Hns : forall m, NSet.In m (fnames chi) ->
                     botRecognised I' m = true).
           { intros m Hm.
-            destruct (nest_arisingOf u chis' (Version.Idx i) Hya)
+            destruct (nest_arisingOf u chis' (ReducedV.Idx i) Hya)
               as (u2 & _ & _ & Hs2 & _ & _ & HN2).
             apply botRecognised_spec; split.
             - apply Hbots, HN2, (spine_fnames u2 i chi); [| exact Hm].
@@ -2433,7 +2450,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           assert (Hbot : forall m, NSet.In m (fnames chi) ->
                     PF.Absent.hasAbsent m = true ->
                     (forall u, ~ PF.PackageSet.In (m, u) SP) ->
-                    C.PackageSet.In (Name.Orig m, Version.Bot) Erec).
+                    C.PackageSet.In (ReducedN.Orig m, ReducedV.Bot) Erec).
           { intros m Hm _ Hnone; unfold Erec; rewrite !C.PackageSet.union_spec.
             right; right; apply Hpad; [exact (Hns m Hm) |].
             intros u0 Hu0; apply (Hnone u0), mem_origPart; exact Hu0. }
@@ -2443,7 +2460,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           { intros m _ Ha'; change (true = false) in Ha'; discriminate Ha'. }
           destruct (proj1 (encode_dep_closure_aux SP Vq (fnames chi) Erec
                              Hemb HVq Hbot Htot Hdisj chi (fun _ H => H))
-                      (Name.Disjunct chis', Version.Idx i)
+                      (ReducedN.Disjunct chis', ReducedV.Idx i)
                       (or_intror (conj Hsc Hsubc)) _ n ws Hd Hyr)
             as [v [Hv Hnv]].
           exists v; split; [exact Hv | exact (HErec _ Hnv)].
@@ -2458,9 +2475,9 @@ Module CarryPackageFormula (N V : UsualOrderedType).
                      fromWF psi = Some a /\
                      C.PackageSet.In (n, w) (witnessSet (origPart S) a)) ->
                   dropped I' (n, w) = true /\
-                  w = Version.Idx (match n with
-                                   | Name.Disjunct chs => firstSatIdx SP chs
-                                   | Name.Orig _ => 0 end)).
+                  w = ReducedV.Idx (match n with
+                                   | ReducedN.Disjunct chs => firstSatIdx SP chs
+                                   | ReducedN.Orig _ => 0 end)).
         { intros w _ Hw.
           assert (Hyw : C.PackageSet.In (n, w) (witnessesW (lift x I') S))
             by (apply mem_witnessesW; exact Hw).
@@ -2541,16 +2558,18 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Qed.
 
     Lemma ownP_reduce : forall I chis i,
-        C.PackageSet.In (Name.Disjunct chis, Version.Idx i) (reduceReal I) ->
+        C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
+          (reduceReal I) ->
         i < length chis ->
         OwnP (liftVq (C.inst_real (reduce I))) (C.inst_deps (reduce I))
-          (Name.Disjunct chis, Version.Idx i).
+          (ReducedN.Disjunct chis, ReducedV.Idx i).
     Proof.
       intros I chis i Hy Hi; rewrite liftVq_reduce.
       destruct (nth_error chis i) as [chi |] eqn:Hc;
         [| apply nth_error_None in Hc; lia].
       exists chis, i, chi; split; [reflexivity |]; split; [exact Hc |].
-      assert (E := Locality.dependees_lookupDisjunct I chis (Version.Idx i) Hy).
+      assert (E :=
+              Locality.dependees_lookupDisjunct I chis (ReducedV.Idx i) Hy).
       cbn [Locality.disjAlt] in E; rewrite Hc in E.
       intro h; unfold reduce; cbn [C.inst_deps]; split; intro H;
         apply C.mem_dependees in H; apply C.mem_dependees.
@@ -2560,7 +2579,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     Lemma agree_reduce : forall I p psi chis,
         PF.DependencyRel.In (p, psi) (PF.inst_deps I) ->
-        C.PackageSet.In (Name.Disjunct chis, Version.Idx 0)
+        C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx 0)
           (arisingPkgs (embedPkg p) psi) ->
         AgreeP (reduce I) chis.
     Proof.
@@ -2602,7 +2621,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
                   m v a Ha) as [h [He Hh]].
       destruct h as [[n | chis] ws].
       - exfalso; cbn [Lifting.liftDependee] in Hh; injection Hh as <-.
-        destruct (C.VSet.mem Version.Bot ws);
+        destruct (C.VSet.mem ReducedV.Bot ws);
           cbn [arisingPkgs arisingNeg] in Hy;
           exact (C.PackageSet.empty_spec Hy).
       - destruct chis as [| c cs]; [discriminate Hh |].
@@ -2620,12 +2639,12 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Qed.
 
     Lemma dn_target_reduce : forall I s chis ws,
-        C.DependencyRel.In (s, (Name.Disjunct chis, ws)) (reduceDeps I) ->
-        dnName (reduce I) (Name.Disjunct chis) = true.
+        C.DependencyRel.In (s, (ReducedN.Disjunct chis, ws)) (reduceDeps I) ->
+        dnName (reduce I) (ReducedN.Disjunct chis) = true.
     Proof.
       intros I s chis ws H; apply mem_reduceDeps in H.
       destruct H as [p [psi [Hd H]]].
-      apply (dn_reduce I p psi (Name.Disjunct chis, Version.Idx 0) Hd).
+      apply (dn_reduce I p psi (ReducedN.Disjunct chis, ReducedV.Idx 0) Hd).
       exact (proj2 (proj1 (encode_disj_targets _ psi) _ _ _ _ H)).
     Qed.
 
@@ -2655,7 +2674,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         { apply botRec_spec, botRecP_reduce, mem_instNames; right.
           apply mem_depNames; exists q, psi; auto. }
         eexists; split; [reflexivity |]; cbn [liftFormula Lifting.liftDependee].
-        rewrite Hb; destruct (C.VSet.mem Version.Bot ws) eqn:Eb; cbn [andb].
+        rewrite Hb; destruct (C.VSet.mem ReducedV.Bot ws) eqn:Eb; cbn [andb].
         + reflexivity.
         + cbn [embedF]; f_equal; apply Wide.VSet.ext; intro w.
           rewrite mem_toWVS, mem_embedVSW; split.
@@ -2664,7 +2683,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
             -- exists v; split; [apply Lifting.mem_decodeVS; exact Hw' |].
                reflexivity.
           * intros [v [Hv ->]]; apply Lifting.mem_decodeVS; exact Hv.
-      - assert (Hdn : dnName (reduce I) (Name.Disjunct chis) = true)
+      - assert (Hdn : dnName (reduce I) (ReducedN.Disjunct chis) = true)
           by exact (dn_target_reduce I _ chis ws H).
         destruct chis as [| c cs].
         + destruct (dn_good _ _ Hdn) as [u [Hu _]]; discriminate Hu.
@@ -2749,7 +2768,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Qed.
 
     Lemma names0_reduce_orig : forall I m,
-        Wide.Source.NSet.In (Name.Orig m) (names0 (reduce I)) <->
+        Wide.Source.NSet.In (ReducedN.Orig m) (names0 (reduce I)) <->
         NSet.In m (instNames (PF.inst_real I) (PF.inst_deps I)).
     Proof.
       intros I m; rewrite names0_reduce, mem_wNames_embed; split.
@@ -2855,10 +2874,10 @@ Module NatCarry := CarryPackageFormula Nat_as_OT Nat_as_OT.
 Module Examples.
   Import NatCarry PF.Reduction Codec.
 
-  Definition o (n v : nat) : C.Package.t := (Name.Orig n, Version.Orig v).
-  Definition bot (n : nat) : C.Package.t := (Name.Orig n, Version.Bot).
+  Definition o (n v : nat) : C.Package.t := (ReducedN.Orig n, ReducedV.Orig v).
+  Definition bot (n : nat) : C.Package.t := (ReducedN.Orig n, ReducedV.Bot).
   Definition dj (chis : list PF.Formula) (i : nat) : C.Package.t :=
-    (Name.Disjunct chis, Version.Idx i).
+    (ReducedN.Disjunct chis, ReducedV.Idx i).
 
   Definition sameW (J K : Wide.Inst) : bool :=
     Wide.PackageSet.equal (Wide.inst_real J) (Wide.inst_real K) &&
@@ -2874,24 +2893,24 @@ Module Examples.
   Definition mkW Rl Dl r : Wide.Inst :=
     Wide.MkInst (Wide.PackageSet.ofList Rl) (Wide.DependencyRel.ofList Dl) r.
 
-  Definition cvs (l : list Version.t) := C.VSet.ofList l.
-  Definition wvs (l : list Version.t) := Wide.VSet.ofList l.
+  Definition cvs (l : list ReducedV.t) := C.VSet.ofList l.
+  Definition wvs (l : list ReducedV.t) := Wide.VSet.ofList l.
   Definition at1 (n : nat) := PF.FAtom n (PF.VSet.singleton 1).
-  Definition wat (n : Name.t) (l : list Version.t) := Wide.FAtom n (wvs l).
+  Definition wat (n : ReducedN.t) (l : list ReducedV.t) := Wide.FAtom n (wvs l).
   (* The edge a placeholder absent package has. *)
   Definition ph (n : nat) : Wide.Package.t * Wide.Formula :=
-    (bot n, wat (Name.Orig n) []).
+    (bot n, wat (ReducedN.Orig n) []).
   Definition dA := [at1 2; at1 3].
 
   (* (b) No synthetic name: (1,10) needs 2 at 20.  Neither name has an
      absent package, so the lift holds a placeholder for each, which no
      resolution chooses. *)
   Definition pfB := mkCore [o 1 10; o 2 20]
-    [(o 1 10, (Name.Orig 2, cvs [Version.Orig 20]))] (o 1 10).
+    [(o 1 10, (ReducedN.Orig 2, cvs [ReducedV.Orig 20]))] (o 1 10).
   Definition liftB := Lift.lift tt pfB.
   Example pfB_lift : sameW liftB
     (mkW [o 1 10; o 2 20; bot 1; bot 2]
-       [(o 1 10, wat (Name.Orig 2) [Version.Orig 20]); ph 1; ph 2]
+       [(o 1 10, wat (ReducedN.Orig 2) [ReducedV.Orig 20]); ph 1; ph 2]
        (o 1 10)) = true.
   Proof. reflexivity. Qed.
 
@@ -2901,15 +2920,15 @@ Module Examples.
      the root's edge with it. *)
   Definition pfC := mkCore
     [o 1 1; o 2 1; o 3 1; dj dA 0; dj dA 1; bot 2; bot 3]
-    [(o 1 1, (Name.Disjunct dA, C.VSet.empty));
-     (dj dA 0, (Name.Orig 2, cvs [Version.Orig 1]));
-     (dj dA 1, (Name.Orig 3, cvs [Version.Orig 1]))] (o 1 1).
+    [(o 1 1, (ReducedN.Disjunct dA, C.VSet.empty));
+     (dj dA 0, (ReducedN.Orig 2, cvs [ReducedV.Orig 1]));
+     (dj dA 1, (ReducedN.Orig 3, cvs [ReducedV.Orig 1]))] (o 1 1).
   Definition liftC := Lift.lift tt pfC.
   Example pfC_lift : sameW liftC
     (mkW [o 1 1; o 2 1; o 3 1; dj dA 0; dj dA 1; bot 1]
-       [(o 1 1, wat (Name.Disjunct dA) []);
-        (dj dA 0, wat (Name.Orig 2) [Version.Orig 1]);
-        (dj dA 1, wat (Name.Orig 3) [Version.Orig 1]); ph 1]
+       [(o 1 1, wat (ReducedN.Disjunct dA) []);
+        (dj dA 0, wat (ReducedN.Orig 2) [ReducedV.Orig 1]);
+        (dj dA 1, wat (ReducedN.Orig 3) [ReducedV.Orig 1]); ph 1]
        (o 1 1)) = true.
   Proof. reflexivity. Qed.
 
@@ -2917,15 +2936,15 @@ Module Examples.
      needs 5 at 1, not 2.  The name is carried. *)
   Definition pfD := mkCore
     [o 1 1; o 2 1; o 3 1; o 5 1; dj dA 0; dj dA 1; bot 2; bot 3; bot 5]
-    [(o 1 1, (Name.Disjunct dA, cvs [Version.Idx 0; Version.Idx 1]));
-     (dj dA 0, (Name.Orig 5, cvs [Version.Orig 1]));
-     (dj dA 1, (Name.Orig 3, cvs [Version.Orig 1]))] (o 1 1).
+    [(o 1 1, (ReducedN.Disjunct dA, cvs [ReducedV.Idx 0; ReducedV.Idx 1]));
+     (dj dA 0, (ReducedN.Orig 5, cvs [ReducedV.Orig 1]));
+     (dj dA 1, (ReducedN.Orig 3, cvs [ReducedV.Orig 1]))] (o 1 1).
   Definition liftD := Lift.lift tt pfD.
   Example pfD_lift : sameW liftD
     (mkW [o 1 1; o 2 1; o 3 1; o 5 1; dj dA 0; dj dA 1; bot 1]
-       [(o 1 1, wat (Name.Disjunct dA) [Version.Idx 0; Version.Idx 1]);
-        (dj dA 0, wat (Name.Orig 5) [Version.Orig 1]);
-        (dj dA 1, wat (Name.Orig 3) [Version.Orig 1]); ph 1]
+       [(o 1 1, wat (ReducedN.Disjunct dA) [ReducedV.Idx 0; ReducedV.Idx 1]);
+        (dj dA 0, wat (ReducedN.Orig 5) [ReducedV.Orig 1]);
+        (dj dA 1, wat (ReducedN.Orig 3) [ReducedV.Orig 1]); ph 1]
        (o 1 1)) = true.
   Proof. reflexivity. Qed.
 End Examples.

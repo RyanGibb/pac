@@ -43,13 +43,13 @@ module Make (Encoding : Encoding.S) = struct
       Hashtbl.t;
     (* the tagged list, not just the untagged one, has to be memoized:
        PubGrub asks a name for its versions at every propagation step *)
-    pg_vers : (Cargo.Reduction.Name.t, PVersion.t list) Hashtbl.t;
+    pg_vers : (Cargo.Reduction.ReducedN.t, PVersion.t list) Hashtbl.t;
     (* at each decision PubGrub's dependency_incomps asks the dependencies
        of the decided version's neighbours again, once per dependency, to
        widen each incompatibility's range *)
     pg_deps :
-      ( Cargo.Reduction.Name.t * Cargo.Reduction.Version.t,
-        (Cargo.Reduction.Name.t * Resolver.Ranges.t) list )
+      ( Cargo.Reduction.ReducedN.t * Cargo.Reduction.ReducedV.t,
+        (Cargo.Reduction.ReducedN.t * Resolver.Ranges.t) list )
       Hashtbl.t;
   }
 
@@ -184,21 +184,21 @@ module Make (Encoding : Encoding.S) = struct
       inst_rootFeats = st.rfeats;
     }
 
-  let versions st (tn : Cargo.Reduction.Name.t) : Cargo.Reduction.Version.t list
-      =
+  let versions st (tn : Cargo.Reduction.ReducedN.t) :
+      Cargo.Reduction.ReducedV.t list =
     let call i = Reduced.VSet.elements (Cargo.Reduction.versions i tn) in
     let e = empty_inst st in
     match tn with
-    | Cargo.Reduction.Name.CRoot -> call e
-    | Cargo.Reduction.Name.CGranular (n, _) ->
+    | Cargo.Reduction.ReducedN.CRoot -> call e
+    | Cargo.Reduction.ReducedN.CGranular (n, _) ->
         call { e with inst_real = name_set st n }
-    | Cargo.Reduction.Name.CFeaturePackage (n, f, _) ->
+    | Cargo.Reduction.ReducedN.CFeaturePackage (n, f, _) ->
         let supp = support_at st n f in
         call { e with inst_real = name_set st n; inst_support = supp }
-    | Cargo.Reduction.Name.CSlot (_, _, d)
-    | Cargo.Reduction.Name.CDecision (_, _, _, d, _) ->
+    | Cargo.Reduction.ReducedN.CSlot (_, _, d)
+    | Cargo.Reduction.ReducedN.CDecision (_, _, _, d, _) ->
         call { e with inst_real = name_set st (Cargo.sName d) }
-    | Cargo.Reduction.Name.CClass l ->
+    | Cargo.Reduction.ReducedN.CClass l ->
         (* Locality.claimants and LinksRelFibred.headFibre at l, over the
            declarers loaded so far: the answer may only grow
            (versions_class_mono) *)
@@ -221,13 +221,14 @@ module Make (Encoding : Encoding.S) = struct
     in
     let e = empty_inst st in
     match p with
-    | Cargo.Reduction.Name.CRoot, _ -> call e
-    | Cargo.Reduction.Name.CGranular (n, _), Cargo.Reduction.Version.WOrig v ->
+    | Cargo.Reduction.ReducedN.CRoot, _ -> call e
+    | ( Cargo.Reduction.ReducedN.CGranular (n, _),
+        Cargo.Reduction.ReducedV.WOrig v ) ->
         let rw = fibres_of st (n, v) in
         List.iter (fun m -> ignore (name_versions st m)) rw.r_reads;
         call { e with inst_slots = rw.r_slots; inst_links = rw.r_links }
-    | ( Cargo.Reduction.Name.CFeaturePackage (n, _, _),
-        Cargo.Reduction.Version.WOrig v ) ->
+    | ( Cargo.Reduction.ReducedN.CFeaturePackage (n, _, _),
+        Cargo.Reduction.ReducedV.WOrig v ) ->
         let rw = fibres_of st (n, v) in
         List.iter (fun m -> ignore (name_versions st m)) rw.r_reads;
         call
@@ -237,8 +238,8 @@ module Make (Encoding : Encoding.S) = struct
             inst_fdefs = rw.r_fdefs;
             inst_slots = rw.r_slots;
           }
-    | ( (Cargo.Reduction.Name.CSlot _ | Cargo.Reduction.Name.CDecision _),
-        Cargo.Reduction.Version.WClass _ ) ->
+    | ( (Cargo.Reduction.ReducedN.CSlot _ | Cargo.Reduction.ReducedN.CDecision _),
+        Cargo.Reduction.ReducedV.WClass _ ) ->
         call e
     | _, _ -> []
 
@@ -256,12 +257,12 @@ module Make (Encoding : Encoding.S) = struct
      carry, is not tagged: cargo ranks the versions a dependency admits,
      not their classes, and which class the ranked walk lands on depends
      on what is already activated, which only choose can see. *)
-  let tag st (tn : Cargo.Reduction.Name.t) (w : Cargo.Reduction.Version.t) :
-      PVersion.t =
+  let tag st (tn : Cargo.Reduction.ReducedN.t) (w : Cargo.Reduction.ReducedV.t)
+      : PVersion.t =
     match (tn, w) with
-    | ( ( Cargo.Reduction.Name.CGranular (n, _)
-        | Cargo.Reduction.Name.CFeaturePackage (n, _, _) ),
-        Cargo.Reduction.Version.WOrig v ) ->
+    | ( ( Cargo.Reduction.ReducedN.CGranular (n, _)
+        | Cargo.Reduction.ReducedN.CFeaturePackage (n, _, _) ),
+        Cargo.Reduction.ReducedV.WOrig v ) ->
         { PVersion.msrv = msrv_fits st (n, v); v = w }
     | _ -> { PVersion.msrv = true; v = w }
 
@@ -272,7 +273,7 @@ module Make (Encoding : Encoding.S) = struct
      from a loaded declarer's own. *)
   let pg_versions st tn =
     match tn with
-    | Cargo.Reduction.Name.CClass _ -> List.map (tag st tn) (versions st tn)
+    | Cargo.Reduction.ReducedN.CClass _ -> List.map (tag st tn) (versions st tn)
     | _ ->
         Tbl.memo st.pg_vers tn (fun () -> List.map (tag st tn) (versions st tn))
 

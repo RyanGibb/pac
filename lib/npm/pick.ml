@@ -12,8 +12,8 @@ struct
      avoid, and no public packument carries the other two. *)
   let rank ar (n : string) (c : PVersion.t) : bool * bool * bool =
     match c with
-    | Npm.Version.Bot | Npm.Version.Free -> (true, true, true)
-    | Npm.Version.Orig v -> (
+    | Npm.ReducedV.Bot | Npm.ReducedV.Free -> (true, true, true)
+    | Npm.ReducedV.Orig v -> (
         match Archive.meta ar (n, v) with
         | Some m -> Archive.ver_rank ar m
         | None -> (true, true, true))
@@ -38,7 +38,7 @@ struct
     | Some l -> (
         match Archive.meta ar (n, l) with
         | Some m when Archive.ver_rank ar m = (true, true, true) ->
-            List.find_opt (PVersion.equal (Npm.Version.Orig l)) cands
+            List.find_opt (PVersion.equal (Npm.ReducedV.Orig l)) cands
         | _ -> None)
     | None -> None
 
@@ -48,13 +48,13 @@ struct
   let pick_in st (t : string) (rg : Npm.coq_Range) : string option =
     let pool =
       List.filter_map
-        (fun u -> if Npm.rgHolds rg u then Some (Npm.Version.Orig u) else None)
+        (fun u -> if Npm.rgHolds rg u then Some (Npm.ReducedV.Orig u) else None)
         (Archive.versions_of (L.archive st) t)
     in
     match pool with
     | [] -> None
     | pool -> (
         match pick (L.archive st) t pool with
-        | Npm.Version.Orig u -> Some u
-        | Npm.Version.Bot | Npm.Version.Free -> None)
+        | Npm.ReducedV.Orig u -> Some u
+        | Npm.ReducedV.Bot | Npm.ReducedV.Free -> None)
 end

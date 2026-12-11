@@ -8,10 +8,10 @@ Import ListNotations.
 Module PFExamples.
   Import NatCarry PF.Reduction Codec Examples.
 
-  Definition nameEq (n m : Name.t) : bool :=
-    match Name.compare n m with Eq => true | _ => false end.
-  Definition verEq (v w : Version.t) : bool :=
-    match Version.compare v w with Eq => true | _ => false end.
+  Definition nameEq (n m : ReducedN.t) : bool :=
+    match ReducedN.compare n m with Eq => true | _ => false end.
+  Definition verEq (v w : ReducedV.t) : bool :=
+    match ReducedV.compare v w with Eq => true | _ => false end.
 
   Definition coreOK (I' : C.Inst) (Sl : list C.Package.t) : bool :=
     let SS := C.PackageSet.ofList Sl in
@@ -123,19 +123,19 @@ Module PFExamples.
      the encoding pads 4 alone.  It never decides which branch is dead:
      W's own semantics do. *)
   Definition pEdges (dead : nat) :=
-    [(o 1 1, (Name.Orig 5, cvs [Version.Orig 1; Version.Orig 2]));
-     (o 5 1, (Name.Orig 2, cvs [Version.Orig 1]));
-     (o 5 2, (Name.Orig 3, cvs [Version.Orig 1]));
-     (o dead 1, (Name.Orig 4, cvs [Version.Orig 1]))].
+    [(o 1 1, (ReducedN.Orig 5, cvs [ReducedV.Orig 1; ReducedV.Orig 2]));
+     (o 5 1, (ReducedN.Orig 2, cvs [ReducedV.Orig 1]));
+     (o 5 2, (ReducedN.Orig 3, cvs [ReducedV.Orig 1]));
+     (o dead 1, (ReducedN.Orig 4, cvs [ReducedV.Orig 1]))].
   Definition pA := mkCore [o 1 1; o 5 1; o 5 2; o 2 1; o 3 1; bot 4]
     (pEdges 3) (o 1 1).
   Definition pB := mkCore [o 1 1; o 5 1; o 5 2; o 2 1; o 3 1; bot 4]
     (pEdges 2) (o 1 1).
   Definition wEdges (dead : nat) :=
-    [(o 1 1, wat (Name.Orig 5) [Version.Orig 1; Version.Orig 2]);
-     (o 5 1, wat (Name.Orig 2) [Version.Orig 1]);
-     (o 5 2, wat (Name.Orig 3) [Version.Orig 1]);
-     (o dead 1, wat (Name.Orig 4) [Version.Orig 1]);
+    [(o 1 1, wat (ReducedN.Orig 5) [ReducedV.Orig 1; ReducedV.Orig 2]);
+     (o 5 1, wat (ReducedN.Orig 2) [ReducedV.Orig 1]);
+     (o 5 2, wat (ReducedN.Orig 3) [ReducedV.Orig 1]);
+     (o dead 1, wat (ReducedN.Orig 4) [ReducedV.Orig 1]);
      ph 1; ph 2; ph 3; ph 5].
   Definition liftPA := Lift.lift tt pA.
   Definition liftPB := Lift.lift tt pB.

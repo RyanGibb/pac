@@ -5,9 +5,10 @@ module Make (Lk : Lookups.S) = struct
 
   (* only installIfForm's disjuncts open on FNeg: encDep negates whole
      formulas *)
-  let is_install_if (tn : PackageFormulaReduction.Name.t) =
+  let is_install_if (tn : PackageFormulaReduction.ReducedN.t) =
     match tn with
-    | PackageFormulaReduction.Name.Disjunct (PackageFormula.FNeg _ :: _) -> true
+    | PackageFormulaReduction.ReducedN.Disjunct (PackageFormula.FNeg _ :: _) ->
+        true
     | _ -> false
 
   (* A range that still admits ⊥ is what a negated requirement leaves a
@@ -22,14 +23,14 @@ module Make (Lk : Lookups.S) = struct
         && List.exists (fun v -> Resolver.Ranges.contains v r) tvs
 
   let rec leaves ar (f : PackageFormula.coq_Formula) :
-      (PackageFormulaReduction.Name.t * PVersion.t list) list =
+      (PackageFormulaReduction.ReducedN.t * PVersion.t list) list =
     match f with
     | PackageFormula.FAtom (m, vs) ->
-        let tn = PackageFormulaReduction.Name.Orig m in
+        let tn = PackageFormulaReduction.ReducedN.Orig m in
         [
           ( tn,
             List.map
-              (fun w -> tag ar tn (PackageFormulaReduction.Version.Orig w))
+              (fun w -> tag ar tn (PackageFormulaReduction.ReducedV.Orig w))
               (PackageFormula.VSet.elements vs) );
         ]
     | PackageFormula.FDisj (a, b) | PackageFormula.FConj (a, b) ->
@@ -43,17 +44,17 @@ module Make (Lk : Lookups.S) = struct
      hold, or a negated one whose atom it does), constraining nothing, and
      the augmented package is taken only when it falsifies none.  A negated
      condition's alternative is doubly negated (encCond). *)
-  let choose ar ~install_if ~assigned (tn : PackageFormulaReduction.Name.t)
+  let choose ar ~install_if ~assigned (tn : PackageFormulaReduction.ReducedN.t)
       (cands : PVersion.t list) =
     let held f =
       List.exists (fun (m, tvs) -> assigned_among ~assigned m tvs) (leaves ar f)
     in
     match tn with
-    | PackageFormulaReduction.Name.Disjunct fs
+    | PackageFormulaReduction.ReducedN.Disjunct fs
       when install_if && is_install_if tn -> (
         let alt (pv : PVersion.t) =
           match pv.PVersion.v with
-          | PackageFormulaReduction.Version.Idx i -> alt_at fs i
+          | PackageFormulaReduction.ReducedV.Idx i -> alt_at fs i
           | _ -> None
         in
         let free =
@@ -86,13 +87,13 @@ module Make (Lk : Lookups.S) = struct
        selecting a package assigns it every name it provides, so a later
        dependency on one of them is met by that package.  So a provider the
        solution already holds goes first, and the rank orders the rest. *)
-    | PackageFormulaReduction.Name.Disjunct (f0 :: _ as fs)
+    | PackageFormulaReduction.ReducedN.Disjunct (f0 :: _ as fs)
       when lone_provider f0 <> None -> (
         let taken =
           List.filter
             (fun (pv : PVersion.t) ->
               match pv.PVersion.v with
-              | PackageFormulaReduction.Version.Idx i -> (
+              | PackageFormulaReduction.ReducedV.Idx i -> (
                   match alt_at fs i with Some (f, _) -> held f | None -> false)
               | _ -> false)
             cands
@@ -115,7 +116,7 @@ module Make (Lk : Lookups.S) = struct
      last. *)
   let hooks :
       ( archive,
-        PackageFormulaReduction.Name.t,
+        PackageFormulaReduction.ReducedN.t,
         Resolver.selection,
         PVersion.t )
       Pac_common.Order.driver =

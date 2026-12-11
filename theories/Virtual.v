@@ -121,7 +121,7 @@ Module Virtual (N V : UsualOrderedType).
       cmp_by SelectorNameFacts.compare_lt_trans : cmp_virt.
     #[local] Hint Extern 1 => cmp_by NFacts.compare_lt_trans : cmp_virt.
 
-    Module Name.
+    Module ReducedN.
       Inductive name : Type :=
       | Orig (n : N.t)
       | Selector (p : Package.t) (n : N.t).
@@ -145,7 +145,7 @@ Module Virtual (N V : UsualOrderedType).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_virt. Qed.
-    End Name.
+    End ReducedN.
 
     Module ProviderVersion := PairUOT Package ProvidedVersionOT.
     Module ProviderVersionFacts := UOTCompareFacts ProviderVersion.
@@ -155,7 +155,7 @@ Module Virtual (N V : UsualOrderedType).
     #[local] Hint Extern 1 =>
       cmp_by ProviderVersionFacts.compare_lt_trans : cmp_virt.
 
-    Module Version.
+    Module ReducedV.
       Inductive version : Type :=
       | Orig (v : V.t)
       | Provider (m : N.t) (w : V.t) (v : VTop).
@@ -179,22 +179,22 @@ Module Virtual (N V : UsualOrderedType).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_virt. Qed.
-    End Version.
+    End ReducedV.
 
-    Module NameOT := UOTFromCompare Name.
-    Module VersionOT := UOTFromCompare Version.
-    Module Reduced := Core NameOT VersionOT.
+    Module ReducedN_OT := UOTFromCompare ReducedN.
+    Module ReducedV_OT := UOTFromCompare ReducedV.
+    Module Reduced := Core ReducedN_OT ReducedV_OT.
 
     Definition embedPkg (p : Package.t) : Reduced.Package.t :=
-      let '(n, v) := p in (Name.Orig n, Version.Orig v).
+      let '(n, v) := p in (ReducedN.Orig n, ReducedV.Orig v).
 
     Module SOsp := SetOps Package Reduced.Package PackageSet Reduced.PackageSet.
     Definition embedSet (S : PackageSet.t) : Reduced.PackageSet.t :=
       SOsp.map embedPkg S.
 
-    Module SOvv := SetOps V VersionOT VSet Reduced.VSet.
+    Module SOvv := SetOps V ReducedV_OT VSet Reduced.VSet.
     Definition embedVS (vs : VSet.t) : Reduced.VSet.t :=
-      SOvv.map Version.Orig vs.
+      SOvv.map ReducedV.Orig vs.
 
     Definition Prov
         (Pi : ProvidesRel.t) (n : N.t) (vs : VSet.t) : Prop :=
@@ -229,7 +229,7 @@ Module Virtual (N V : UsualOrderedType).
         (vs : VSet.t) : Reduced.PackageSet.t :=
       SOpp.filterMap (fun '(q, (n', v)) =>
           if andb (NEqb.eqb n' n) (memTopb v vs)
-          then Some (Name.Selector p n, Version.Provider (fst q) (snd q) v)
+          then Some (ReducedN.Selector p n, ReducedV.Provider (fst q) (snd q) v)
           else None)
         Pi.
 
@@ -237,7 +237,7 @@ Module Virtual (N V : UsualOrderedType).
       forall Pi (p : Package.t) (n : N.t) (vs : VSet.t) q,
         Reduced.PackageSet.In q (realProviderBlock Pi p n vs) <->
         exists m w v, ProvidesRel.In ((m, w), (n, v)) Pi /\ MemTop v vs /\
-          q = (Name.Selector p n, Version.Provider m w v).
+          q = (ReducedN.Selector p n, ReducedV.Provider m w v).
     Proof.
       intros Pi p n vs q; unfold realProviderBlock.
       rewrite SOpp.mem_filterMap.
@@ -257,7 +257,7 @@ Module Virtual (N V : UsualOrderedType).
         (vs : VSet.t) : Reduced.PackageSet.t :=
       SOvp.filterMap (fun u =>
           if PackageSet.mem (n, u) R
-          then Some (Name.Selector p n, Version.Orig u)
+          then Some (ReducedN.Selector p n, ReducedV.Orig u)
           else None)
         vs.
 
@@ -265,7 +265,7 @@ Module Virtual (N V : UsualOrderedType).
       forall R (p : Package.t) (n : N.t) (vs : VSet.t) q,
         Reduced.PackageSet.In q (realDirectBlock R p n vs) <->
         exists u, VSet.In u vs /\ PackageSet.In (n, u) R /\
-          q = (Name.Selector p n, Version.Orig u).
+          q = (ReducedN.Selector p n, ReducedV.Orig u).
     Proof.
       intros R p n vs q; unfold realDirectBlock.
       rewrite SOvp.mem_filterMap_if; cbn beta.
@@ -291,17 +291,18 @@ Module Virtual (N V : UsualOrderedType).
         (Pi : ProvidesRel.t)
         : Reduced.Package.t -> Prop :=
     | RealOrig : forall n v,
-        PackageSet.In (n, v) R -> RealSpec R D Pi (Name.Orig n, Version.Orig v)
+        PackageSet.In (n, v) R ->
+          RealSpec R D Pi (ReducedN.Orig n, ReducedV.Orig v)
     | RealProvider : forall p n vs m w v,
         Source.DependencyRel.In (p, (n, vs)) D ->
           ProvidesRel.In ((m, w), (n, v)) Pi ->
         MemTop v vs ->
-        RealSpec R D Pi (Name.Selector p n, Version.Provider m w v)
+        RealSpec R D Pi (ReducedN.Selector p n, ReducedV.Provider m w v)
     | RealDirect : forall p n vs u,
         Source.DependencyRel.In (p, (n, vs)) D -> Prov Pi n vs ->
           VSet.In u vs ->
         PackageSet.In (n, u) R ->
-        RealSpec R D Pi (Name.Selector p n, Version.Orig u).
+        RealSpec R D Pi (ReducedN.Selector p n, ReducedV.Orig u).
 
     Lemma mem_reduceReal : forall I q,
         Reduced.PackageSet.In q (reduceReal I) <->
@@ -328,27 +329,27 @@ Module Virtual (N V : UsualOrderedType).
           split; [exact Hb | apply mem_realDirectBlock; exists u; auto].
     Qed.
 
-    Module SOpv := SetOps ProvidesElt VersionOT ProvidesRel Reduced.VSet.
+    Module SOpv := SetOps ProvidesElt ReducedV_OT ProvidesRel Reduced.VSet.
     Definition selectorVersions (R : PackageSet.t) (Pi : ProvidesRel.t)
         (n : N.t) (vs : VSet.t) : Reduced.VSet.t :=
       Reduced.VSet.union
         (SOpv.filterMap (fun '(q, (n', v)) =>
              if andb (NEqb.eqb n' n) (memTopb v vs)
-             then Some (Version.Provider (fst q) (snd q) v)
+             then Some (ReducedV.Provider (fst q) (snd q) v)
              else None)
            Pi)
         (SOvv.filterMap (fun u =>
              if PackageSet.mem (n, u) R
-             then Some (Version.Orig u)
+             then Some (ReducedV.Orig u)
              else None)
            vs).
 
     Lemma mem_selectorVersions : forall R Pi n vs u',
         Reduced.VSet.In u' (selectorVersions R Pi n vs) <->
         (exists m w v, ProvidesRel.In ((m, w), (n, v)) Pi /\ MemTop v vs /\
-           u' = Version.Provider m w v) \/
+           u' = ReducedV.Provider m w v) \/
         (exists u,
-           VSet.In u vs /\ PackageSet.In (n, u) R /\ u' = Version.Orig u).
+           VSet.In u vs /\ PackageSet.In (n, u) R /\ u' = ReducedV.Orig u).
     Proof.
       intros R Pi n vs u'; unfold selectorVersions.
       rewrite Reduced.VSet.union_spec, SOpv.mem_filterMap,
@@ -372,9 +373,10 @@ Module Virtual (N V : UsualOrderedType).
         (vs : VSet.t) : Reduced.DependencyRel.t :=
       SOpd.filterMap (fun '(q, (n', v)) =>
           if andb (NEqb.eqb n' n) (memTopb v vs)
-          then Some ((Name.Selector p n, Version.Provider (fst q) (snd q) v),
-                     (Name.Orig (fst q),
-                      Reduced.VSet.singleton (Version.Orig (snd q))))
+          then Some ((ReducedN.Selector p n,
+                      ReducedV.Provider (fst q) (snd q) v),
+                     (ReducedN.Orig (fst q),
+                      Reduced.VSet.singleton (ReducedV.Orig (snd q))))
           else None)
         Pi.
 
@@ -382,8 +384,8 @@ Module Virtual (N V : UsualOrderedType).
       forall Pi (p : Package.t) (n : N.t) (vs : VSet.t) y,
         Reduced.DependencyRel.In y (depsProviderBlock Pi p n vs) <->
         exists m w v, ProvidesRel.In ((m, w), (n, v)) Pi /\ MemTop v vs /\
-          y = ((Name.Selector p n, Version.Provider m w v),
-               (Name.Orig m, Reduced.VSet.singleton (Version.Orig w))).
+          y = ((ReducedN.Selector p n, ReducedV.Provider m w v),
+               (ReducedN.Orig m, Reduced.VSet.singleton (ReducedV.Orig w))).
     Proof.
       intros Pi p n vs y; unfold depsProviderBlock.
       rewrite SOpd.mem_filterMap.
@@ -403,8 +405,9 @@ Module Virtual (N V : UsualOrderedType).
         (vs : VSet.t) : Reduced.DependencyRel.t :=
       SOvd.filterMap (fun u =>
           if PackageSet.mem (n, u) R
-          then Some ((Name.Selector p n, Version.Orig u),
-                     (Name.Orig n, Reduced.VSet.singleton (Version.Orig u)))
+          then Some ((ReducedN.Selector p n, ReducedV.Orig u),
+                     (ReducedN.Orig n,
+                      Reduced.VSet.singleton (ReducedV.Orig u)))
           else None)
         vs.
 
@@ -412,8 +415,8 @@ Module Virtual (N V : UsualOrderedType).
       forall R (p : Package.t) (n : N.t) (vs : VSet.t) y,
         Reduced.DependencyRel.In y (depsDirectBlock R p n vs) <->
         exists u, VSet.In u vs /\ PackageSet.In (n, u) R /\
-          y = ((Name.Selector p n, Version.Orig u),
-               (Name.Orig n, Reduced.VSet.singleton (Version.Orig u))).
+          y = ((ReducedN.Selector p n, ReducedV.Orig u),
+               (ReducedN.Orig n, Reduced.VSet.singleton (ReducedV.Orig u))).
     Proof.
       intros R p n vs y; unfold depsDirectBlock.
       rewrite SOvd.mem_filterMap_if; cbn beta.
@@ -427,13 +430,13 @@ Module Virtual (N V : UsualOrderedType).
       Reduced.DependencyRel.union
         (SOdd.filterMap (fun '(p, (n, vs)) =>
              if provb (inst_prov I) n vs then None
-             else Some (embedPkg p, (Name.Orig n, embedVS vs)))
+             else Some (embedPkg p, (ReducedN.Orig n, embedVS vs)))
            (inst_deps I))
         (Reduced.DependencyRel.union
            (SOdd.filterMap (fun '(p, (n, vs)) =>
                 if provb (inst_prov I) n vs
                 then Some (embedPkg p,
-                           (Name.Selector p n,
+                           (ReducedN.Selector p n,
                             selectorVersions (inst_real I) (inst_prov I) n vs))
                 else None)
               (inst_deps I))
@@ -455,26 +458,26 @@ Module Virtual (N V : UsualOrderedType).
     | DepsOrig : forall n' v n vs,
         Source.DependencyRel.In ((n', v), (n, vs)) D -> ~ Prov Pi n vs ->
         DepsSpec R D Pi
-          ((Name.Orig n', Version.Orig v), (Name.Orig n, embedVS vs))
+          ((ReducedN.Orig n', ReducedV.Orig v), (ReducedN.Orig n, embedVS vs))
     | DepsSelector : forall n' v n vs,
         Source.DependencyRel.In ((n', v), (n, vs)) D -> Prov Pi n vs ->
         DepsSpec R D Pi
-          ((Name.Orig n', Version.Orig v),
-           (Name.Selector (n', v) n, selectorVersions R Pi n vs))
+          ((ReducedN.Orig n', ReducedV.Orig v),
+           (ReducedN.Selector (n', v) n, selectorVersions R Pi n vs))
     | DepsProvider : forall p n vs m w v,
         Source.DependencyRel.In (p, (n, vs)) D ->
           ProvidesRel.In ((m, w), (n, v)) Pi ->
         MemTop v vs ->
         DepsSpec R D Pi
-          ((Name.Selector p n, Version.Provider m w v),
-           (Name.Orig m, Reduced.VSet.singleton (Version.Orig w)))
+          ((ReducedN.Selector p n, ReducedV.Provider m w v),
+           (ReducedN.Orig m, Reduced.VSet.singleton (ReducedV.Orig w)))
     | DepsDirect : forall p n vs u,
         Source.DependencyRel.In (p, (n, vs)) D -> Prov Pi n vs ->
           VSet.In u vs ->
         PackageSet.In (n, u) R ->
         DepsSpec R D Pi
-          ((Name.Selector p n, Version.Orig u),
-           (Name.Orig n, Reduced.VSet.singleton (Version.Orig u))).
+          ((ReducedN.Selector p n, ReducedV.Orig u),
+           (ReducedN.Orig n, Reduced.VSet.singleton (ReducedV.Orig u))).
 
     Lemma mem_reduceDeps : forall I y,
         Reduced.DependencyRel.In y (reduceDeps I) <->
@@ -521,7 +524,7 @@ Module Virtual (N V : UsualOrderedType).
 
     Definition tryInvPkg (p' : Reduced.Package.t) : option Package.t :=
       match p' with
-      | (Name.Orig n, Version.Orig v) => Some (n, v)
+      | (ReducedN.Orig n, ReducedV.Orig v) => Some (n, v)
       | _ => None
       end.
 
@@ -571,8 +574,8 @@ Module Virtual (N V : UsualOrderedType).
                (andb (memTopb v vs)
                   (andb (Reduced.PackageSet.mem (embedPkg p) S)
                      (Reduced.PackageSet.mem
-                        (Name.Selector p n,
-                         Version.Provider (fst q) (snd q) v) S)))
+                        (ReducedN.Selector p n,
+                         ReducedV.Provider (fst q) (snd q) v) S)))
           then Some (q, (n, p))
           else None)
         Pi.
@@ -585,7 +588,7 @@ Module Virtual (N V : UsualOrderedType).
         (exists v, ProvidesRel.In ((m, w), (n, v)) Pi /\ MemTop v vs /\
            Reduced.PackageSet.In (embedPkg p) S /\
            Reduced.PackageSet.In
-             (Name.Selector p n, Version.Provider m w v) S /\
+             (ReducedN.Selector p n, ReducedV.Provider m w v) S /\
            n' = n /\ p' = p).
     Proof.
       intros Pi S p n vs m w n' p'; unfold rhoBlock.
@@ -618,7 +621,7 @@ Module Virtual (N V : UsualOrderedType).
             ProvidesRel.In ((m, w), (n, v)) (inst_prov I) /\
             Reduced.PackageSet.In (embedPkg p) S /\
             Reduced.PackageSet.In
-              (Name.Selector p n, Version.Provider m w v) S.
+              (ReducedN.Selector p n, ReducedV.Provider m w v) S.
     Proof.
       intros I S m w p n; unfold providers; rewrite SOdr.mem_unionMap.
       split.
@@ -649,12 +652,12 @@ Module Virtual (N V : UsualOrderedType).
           ProvidesRel.In ((m0, u0), (n0, v0)) (inst_prov I) ->
           MemTop v0 vs0 ->
           Reduced.PackageSet.In
-            (Name.Selector p0 n0, Version.Provider m0 u0 v0) S ->
+            (ReducedN.Selector p0 n0, ReducedV.Provider m0 u0 v0) S ->
           Reduced.PackageSet.In (embedPkg (m0, u0)) S).
       { intros m0 u0 p0 n0 v0 vs0 HD HP HM HselS.
         assert (Hd3 : Reduced.DependencyRel.In
-            ((Name.Selector p0 n0, Version.Provider m0 u0 v0),
-             (Name.Orig m0, Reduced.VSet.singleton (Version.Orig u0)))
+            ((ReducedN.Selector p0 n0, ReducedV.Provider m0 u0 v0),
+             (ReducedN.Orig m0, Reduced.VSet.singleton (ReducedV.Orig u0)))
             (reduceDeps I))
           by (apply mem_reduceDeps; eapply DepsProvider; eassumption).
         destruct (Hdep _ HselS _ _ Hd3) as [w [Hw HwS]].
@@ -670,7 +673,7 @@ Module Virtual (N V : UsualOrderedType).
         + apply provb_iff in Hb.
           assert (Hd2 : Reduced.DependencyRel.In
               (embedPkg (n', v'),
-               (Name.Selector (n', v') n,
+               (ReducedN.Selector (n', v') n,
                 selectorVersions (inst_real I) (inst_prov I) n vs))
               (reduceDeps I))
             by (apply mem_reduceDeps; apply DepsSelector; assumption).
@@ -687,8 +690,8 @@ Module Virtual (N V : UsualOrderedType).
             exists v; repeat split; assumption.
           * subst u'.
             assert (Hd4 : Reduced.DependencyRel.In
-                ((Name.Selector (n', v') n, Version.Orig u),
-                 (Name.Orig n, Reduced.VSet.singleton (Version.Orig u)))
+                ((ReducedN.Selector (n', v') n, ReducedV.Orig u),
+                 (ReducedN.Orig n, Reduced.VSet.singleton (ReducedV.Orig u)))
                 (reduceDeps I))
               by (apply mem_reduceDeps; eapply DepsDirect; eassumption).
             destruct (Hdep _ Hu'S _ _ Hd4) as [w [Hw HwS]].
@@ -696,7 +699,7 @@ Module Virtual (N V : UsualOrderedType).
             left; exists u; split;
               [exact Hu | apply mem_virtualResolution; exact HwS].
         + assert (Hd1 : Reduced.DependencyRel.In
-              (embedPkg (n', v'), (Name.Orig n, embedVS vs))
+              (embedPkg (n', v'), (ReducedN.Orig n, embedVS vs))
               (reduceDeps I)).
           { apply mem_reduceDeps; apply DepsOrig; [exact HD |].
             rewrite <- provb_iff, Hb; discriminate. }
@@ -707,8 +710,8 @@ Module Virtual (N V : UsualOrderedType).
             [exact Hu | apply mem_virtualResolution; exact HwS].
       - intros n v v' Hv Hv'.
         apply mem_virtualResolution in Hv; apply mem_virtualResolution in Hv'.
-        assert (H := Huniq (Name.Orig n)
-                       (Version.Orig v) (Version.Orig v') Hv Hv').
+        assert (H := Huniq (ReducedN.Orig n)
+                       (ReducedV.Orig v) (ReducedV.Orig v') Hv Hv').
         injection H as H; exact H.
       - intros m w n p Hrho.
         apply mem_providers in Hrho.
@@ -750,14 +753,14 @@ Module Virtual (N V : UsualOrderedType).
        the choice deterministic and computable. *)
     Definition chooseSelector (S_Pi : PackageSet.t) (rho : ProviderRel.t)
         (Pi : ProvidesRel.t) (p : Package.t) (n : N.t) (vs : VSet.t) :
-        Version.t :=
+        ReducedV.t :=
       match ProvidesRel.min_elt (rhoProvides S_Pi rho Pi p n vs) with
-      | Some (q, (_, v)) => Version.Provider (fst q) (snd q) v
+      | Some (q, (_, v)) => ReducedV.Provider (fst q) (snd q) v
       | None =>
           let cand2 := VSet.filter (fun u => PackageSet.mem (n, u) S_Pi) vs in
           match VSet.min_elt cand2 with
-          | Some u => Version.Orig u
-          | None => Version.Orig (snd p) (* unreachable under
+          | Some u => ReducedV.Orig u
+          | None => ReducedV.Orig (snd p) (* unreachable under
                                             chooseSelector_spec's premise *)
           end
       end.
@@ -769,10 +772,10 @@ Module Virtual (N V : UsualOrderedType).
             ProviderRel.In ((m, w), (n, p)) rho) \/
          (exists u, VSet.In u vs /\ PackageSet.In (n, u) S_Pi)) ->
         (exists m w v,
-           chooseSelector S_Pi rho Pi p n vs = Version.Provider m w v /\
+           chooseSelector S_Pi rho Pi p n vs = ReducedV.Provider m w v /\
            PackageSet.In (m, w) S_Pi /\ MemTop v vs /\
            ProvidesRel.In ((m, w), (n, v)) Pi) \/
-        (exists u, chooseSelector S_Pi rho Pi p n vs = Version.Orig u /\
+        (exists u, chooseSelector S_Pi rho Pi p n vs = ReducedV.Orig u /\
            VSet.In u vs /\ PackageSet.In (n, u) S_Pi).
     Proof.
       intros S_Pi rho Pi p n vs Hcase; unfold chooseSelector.
@@ -807,7 +810,7 @@ Module Virtual (N V : UsualOrderedType).
       Reduced.PackageSet.union (embedSet S_Pi)
         (SOdp.filterMap (fun '(p, (n, vs)) =>
              if andb (PackageSet.mem p S_Pi) (provb (inst_prov I) n vs)
-             then Some (Name.Selector p n,
+             then Some (ReducedN.Selector p n,
                         chooseSelector S_Pi rho (inst_prov I) p n vs)
              else None)
            (inst_deps I)).
@@ -817,12 +820,12 @@ Module Virtual (N V : UsualOrderedType).
           Reduced.Package.t -> Prop :=
     | CoreOrig : forall n v,
         PackageSet.In (n, v) S_Pi ->
-        CoreSpec D Pi S_Pi rho (Name.Orig n, Version.Orig v)
+        CoreSpec D Pi S_Pi rho (ReducedN.Orig n, ReducedV.Orig v)
     | CoreSelector : forall p n vs,
         Source.DependencyRel.In (p, (n, vs)) D -> PackageSet.In p S_Pi ->
         Prov Pi n vs ->
         CoreSpec D Pi S_Pi rho
-          (Name.Selector p n, chooseSelector S_Pi rho Pi p n vs).
+          (ReducedN.Selector p n, chooseSelector S_Pi rho Pi p n vs).
 
     Lemma mem_coreResolution : forall I S_Pi rho (q : Reduced.Package.t),
         Reduced.PackageSet.In q (coreResolution I S_Pi rho) <->
@@ -858,7 +861,7 @@ Module Virtual (N V : UsualOrderedType).
         Source.DependencyRel.In (p, (n, vs)) (inst_deps I) ->
         Prov (inst_prov I) n vs ->
         Reduced.PackageSet.In
-          (Name.Selector p n, chooseSelector S_Pi rho (inst_prov I) p n vs)
+          (ReducedN.Selector p n, chooseSelector S_Pi rho (inst_prov I) p n vs)
           (coreResolution I S_Pi rho).
     Proof. intros; apply mem_coreResolution; constructor; assumption. Qed.
 
@@ -874,11 +877,11 @@ Module Virtual (N V : UsualOrderedType).
           Source.DependencyRel.In (p, (n, vs)) (inst_deps I) ->
           (exists m w v,
              chooseSelector S_Pi rho (inst_prov I) p n vs =
-               Version.Provider m w v /\
+               ReducedV.Provider m w v /\
              PackageSet.In (m, w) S_Pi /\ MemTop v vs /\
              ProvidesRel.In ((m, w), (n, v)) (inst_prov I)) \/
           (exists u,
-             chooseSelector S_Pi rho (inst_prov I) p n vs = Version.Orig u /\
+             chooseSelector S_Pi rho (inst_prov I) p n vs = ReducedV.Orig u /\
              VSet.In u vs /\ PackageSet.In (n, u) S_Pi)).
       { intros p n vs HpS HD.
         apply chooseSelector_spec.
@@ -906,7 +909,7 @@ Module Virtual (N V : UsualOrderedType).
           * destruct (Hclo _ HpS _ _ HD)
               as [[v [Hv HvS]] | [m [w [HqS [v [Hm [HP Hr]]]]]]];
               [| exfalso; apply Hb; exists (m, w), v; split; assumption].
-            exists (Version.Orig v); split.
+            exists (ReducedV.Orig v); split.
             -- unfold embedVS; apply SOvv.mem_map; exists v; auto.
             -- exact (mem_coreResolution_embed _ _ _ _ HvS).
           * eexists; split;
@@ -1121,8 +1124,8 @@ Module Virtual (N V : UsualOrderedType).
          ; inst_root := inst_root I |}.
 
       Theorem versions_lookupOrig : forall I (n : N.t),
-          Reduced.versions (reduceReal I) (Name.Orig n) =
-          Reduced.versions (reduceReal (nameSubInst I n)) (Name.Orig n).
+          Reduced.versions (reduceReal I) (ReducedN.Orig n) =
+          Reduced.versions (reduceReal (nameSubInst I n)) (ReducedN.Orig n).
       Proof.
         intros I n; apply Reduced.versions_ext; intro v.
         rewrite !mem_reduceReal.
@@ -1170,9 +1173,9 @@ Module Virtual (N V : UsualOrderedType).
       Qed.
 
       Theorem versions_lookupSelector : forall I (p : Package.t) (n : N.t),
-          Reduced.versions (reduceReal I) (Name.Selector p n) =
+          Reduced.versions (reduceReal I) (ReducedN.Selector p n) =
           Reduced.versions (reduceReal (selectorSubInst I p n))
-            (Name.Selector p n).
+            (ReducedN.Selector p n).
       Proof.
         intros I p n; apply Reduced.versions_ext; intro u'.
         rewrite !mem_reduceReal.
@@ -1201,9 +1204,9 @@ Module Virtual (N V : UsualOrderedType).
       Qed.
 
       Theorem dependees_lookupSelector : forall I (p : Package.t) n u',
-          Reduced.dependees (reduceDeps I) (Name.Selector p n, u') =
+          Reduced.dependees (reduceDeps I) (ReducedN.Selector p n, u') =
           Reduced.dependees (reduceDeps (selectorPkgSubInst I p n))
-            (Name.Selector p n, u').
+            (ReducedN.Selector p n, u').
       Proof.
         intros I p n u'; apply Reduced.dependees_ext; intros [m' vs'];
           rewrite !mem_reduceDeps.
@@ -1246,20 +1249,20 @@ Module Virtual (N V : UsualOrderedType).
                  tryInvPkg_some).
       Qed.
 
-      Definition tryVersion (u' : Version.t) : option V.t :=
+      Definition tryVersion (u' : ReducedV.t) : option V.t :=
         match u' with
-        | Version.Orig u | Version.Provider _ _ (VTVal u) => Some u
-        | Version.Provider _ _ VTTop => None
+        | ReducedV.Orig u | ReducedV.Provider _ _ (VTVal u) => Some u
+        | ReducedV.Provider _ _ VTTop => None
         end.
 
-      Module SOtv := SetOps VersionOT V Reduced.VSet VSet.
+      Module SOtv := SetOps ReducedV_OT V Reduced.VSet VSet.
       Definition liftVS (ws : Reduced.VSet.t) : VSet.t :=
         SOtv.filterMap tryVersion ws.
 
       Lemma mem_liftVS : forall ws u,
           VSet.In u (liftVS ws) <->
-          Reduced.VSet.In (Version.Orig u) ws \/
-          exists m w, Reduced.VSet.In (Version.Provider m w (VTVal u)) ws.
+          Reduced.VSet.In (ReducedV.Orig u) ws \/
+          exists m w, Reduced.VSet.In (ReducedV.Provider m w (VTVal u)) ws.
       Proof.
         intros ws u; unfold liftVS; rewrite SOtv.mem_filterMap; split.
         - intros [[u0 | m w [u0 |]] [H E]]; cbn in E; try discriminate E.
@@ -1387,8 +1390,8 @@ Module Virtual (N V : UsualOrderedType).
           : Source.DependencyRel.t :=
         SOld.filterMap (fun '(q, (h, ws)) =>
             match q, h with
-            | (Name.Orig n', Version.Orig v),
-              (Name.Orig n | Name.Selector _ n) =>
+            | (ReducedN.Orig n', ReducedV.Orig v),
+              (ReducedN.Orig n | ReducedN.Selector _ n) =>
                 Some ((n', v), (n, liftVS ws))
             | _, _ => None
             end)
@@ -1400,7 +1403,7 @@ Module Virtual (N V : UsualOrderedType).
       Definition liftProvides (D' : Reduced.DependencyRel.t) : ProvidesRel.t :=
         SOlp.filterMap (fun '(q, _) =>
             match q with
-            | (Name.Selector _ n, Version.Provider m w v) =>
+            | (ReducedN.Selector _ n, ReducedV.Provider m w v) =>
                 Some ((m, w), (n, v))
             | _ => None
             end)
@@ -1447,14 +1450,15 @@ Module Virtual (N V : UsualOrderedType).
             unfold restrictVS; apply provb_iff in Hb; rewrite Hb.
             apply liftVS_selectorVersions.
         - intros (vs0 & HD & ->); destruct (provb (inst_prov I) n vs0) eqn:Hb.
-          + exists ((Name.Orig n', Version.Orig v),
-                    (Name.Selector (n', v) n,
+          + exists ((ReducedN.Orig n', ReducedV.Orig v),
+                    (ReducedN.Selector (n', v) n,
                      selectorVersions (inst_real I) (inst_prov I) n vs0)).
             split; [apply mem_reduceDeps, DepsSelector;
                     [exact HD | apply provb_iff; exact Hb] |].
             cbn beta iota; unfold restrictVS; rewrite Hb,
               liftVS_selectorVersions; reflexivity.
-          + exists ((Name.Orig n', Version.Orig v), (Name.Orig n, embedVS vs0)).
+          + exists ((ReducedN.Orig n', ReducedV.Orig v),
+                    (ReducedN.Orig n, embedVS vs0)).
             split; [apply mem_reduceDeps, DepsOrig; [exact HD |] |].
             * rewrite <- provb_iff, Hb; discriminate.
             * cbn beta iota; unfold restrictVS; rewrite Hb, liftVS_embedVS;
@@ -1474,8 +1478,8 @@ Module Virtual (N V : UsualOrderedType).
           inversion Hy as [| | a0 b0 vs x0 y0 v0 HD HP Hm |]; subst.
           split; [assumption | do 2 eexists; split; eassumption].
         - intros [HP (p & vs & HD & Hm)].
-          exists ((Name.Selector p n, Version.Provider m w v),
-                  (Name.Orig m, Reduced.VSet.singleton (Version.Orig w))).
+          exists ((ReducedN.Selector p n, ReducedV.Provider m w v),
+                  (ReducedN.Orig m, Reduced.VSet.singleton (ReducedV.Orig w))).
           split; [apply mem_reduceDeps; eapply DepsProvider; eassumption |].
           reflexivity.
       Qed.

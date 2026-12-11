@@ -21,11 +21,12 @@ module Make () = struct
   module Lookups = Lookups.Make (Encoding)
   module Pick = Pick.Make (Encoding) (Lookups)
 
-  let decode st (sol : (Cargo.Reduction.Name.t * PVersion.t) list) : result =
+  let decode st (sol : (Cargo.Reduction.ReducedN.t * PVersion.t) list) : result
+      =
     let sol =
       List.map
-        (fun ((tn, { PVersion.v; _ }) : Cargo.Reduction.Name.t * PVersion.t) ->
-          (tn, v))
+        (fun ((tn, { PVersion.v; _ }) : Cargo.Reduction.ReducedN.t * PVersion.t)
+           -> (tn, v))
         sol
     in
     let s = Reduced.PackageSet.ofList sol in
@@ -81,7 +82,7 @@ module Make () = struct
       lookups = Lookups.dependency_lookups st;
     }
 
-  let check_answer st (sol : (Cargo.Reduction.Name.t * PVersion.t) list) =
+  let check_answer st (sol : (Cargo.Reduction.ReducedN.t * PVersion.t) list) =
     let s =
       Reduced.PackageSet.ofList
         (List.map (fun (tn, { PVersion.v; _ }) -> (tn, v)) sol)
@@ -93,7 +94,7 @@ module Make () = struct
     let dependees p = Reduced.DependeeSet.ofList (Lookups.dependees st p) in
     let root =
       Reduced.rootQuery
-        (Cargo.Reduction.Name.CRoot, Cargo.Reduction.Version.WUnit)
+        (Cargo.Reduction.ReducedN.CRoot, Cargo.Reduction.ReducedV.WUnit)
     in
     match Reduced.check versions dependees root s with
     | None -> ()
@@ -119,11 +120,11 @@ module Make () = struct
     let st = Lookups.create ar root ~features ~rustv in
     let query =
       [
-        ( Cargo.Reduction.Name.CRoot,
+        ( Cargo.Reduction.ReducedN.CRoot,
           Resolver.Ranges.of_list
             [
-              Lookups.tag st Cargo.Reduction.Name.CRoot
-                Cargo.Reduction.Version.WUnit;
+              Lookups.tag st Cargo.Reduction.ReducedN.CRoot
+                Cargo.Reduction.ReducedV.WUnit;
             ] );
       ]
     in
@@ -154,7 +155,7 @@ module Make () = struct
                (fun ((m, vs) : Reduced.Dependee.t) ->
                  (m, List.map (Lookups.tag st m) (Reduced.VSet.elements vs)))
                (Lookups.dependees st (tn, v)))
-           [ Cargo.Reduction.Name.CRoot ])
+           [ Cargo.Reduction.ReducedN.CRoot ])
     in
     let stats = Archive.stats ar in
     {

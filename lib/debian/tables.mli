@@ -93,7 +93,7 @@ module type S = sig
     tables ->
     MultiarchDebian.Package.t ->
     (bool
-    * MultiarchDebian.Debian.Reduction.Name.t
+    * MultiarchDebian.Debian.Reduction.ReducedN.t
     * MultiarchDebian.Debian.Atom.t list)
     list
 
@@ -105,7 +105,7 @@ module type S = sig
   val pp_atom : Format.formatter -> MultiarchDebian.Debian.Atom.t -> unit
 
   module PName : sig
-    type t = MultiarchDebian.Debian.Reduction.Name.t
+    type t = MultiarchDebian.Debian.Reduction.ReducedN.t
 
     val compare : t -> t -> int
     val pp : Format.formatter -> t -> unit

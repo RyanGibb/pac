@@ -14,7 +14,7 @@ Module CarryFeature (N V F : UsualOrderedType).
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus Fe.AsReduction.
     Import Fe.Reduction.
-    Module Wide := Feature NameOT V F.
+    Module Wide := Feature ReducedN_OT V F.
     Module W := Wide.AsReduction.
     Module NEqb := UOTEqb N.
     Module VEqb := UOTEqb V.
@@ -36,7 +36,7 @@ Module CarryFeature (N V F : UsualOrderedType).
 
     (* An instance of Feature, read in the wider names. *)
     Definition embedPkgW (p : Fe.Package.t) : Wide.Package.t :=
-      let '(n, v) := p in (Name.Orig n, v).
+      let '(n, v) := p in (ReducedN.Orig n, v).
 
     Module SOv := SetOps V V Fe.VSet Wide.VSet.
     Module SOf := SetOps F F Fe.FSet Wide.FSet.
@@ -59,11 +59,12 @@ Module CarryFeature (N V F : UsualOrderedType).
       Wide.MkInst (SOp.map embedPkgW (Fe.inst_real I))
         (SOs.map (fun '(p, f) => (embedPkgW p, f)) (Fe.inst_support I))
         (SOdf.map (fun '(p, (n, (vs, fs))) =>
-                     (embedPkgW p, (Name.Orig n, (embedVSW vs, embedFSW fs))))
+                     (embedPkgW p,
+                      (ReducedN.Orig n, (embedVSW vs, embedFSW fs))))
            (Fe.inst_depsF I))
         (SOda.map (fun '((p, f), (n, (vs, fs))) =>
                      ((embedPkgW p, f),
-                      (Name.Orig n, (embedVSW vs, embedFSW fs))))
+                      (ReducedN.Orig n, (embedVSW vs, embedFSW fs))))
            (Fe.inst_depsA I))
         (embedPkgW (Fe.inst_root I)).
 
@@ -76,7 +77,7 @@ Module CarryFeature (N V F : UsualOrderedType).
        own package. *)
     Definition recognised (J : Wide.Inst) (n : N.t) (f : F.t) (v : V.t) :
         bool :=
-      Wide.SupportRel.mem ((Name.Orig n, v), f) (Wide.inst_support J).
+      Wide.SupportRel.mem ((ReducedN.Orig n, v), f) (Wide.inst_support J).
 
     Module SOe := SetOps Wide.Featured C.Package Wide.FeaturedSet C.PackageSet.
     Module SOfc := SetOps F C.Package Wide.FSet C.PackageSet.
@@ -90,8 +91,9 @@ Module CarryFeature (N V F : UsualOrderedType).
       C.PackageSet.union (SOe.map (fun '(p, _) => toCore p) S)
         (SOe.unionMap (fun '((m, v), fs) =>
             match m with
-            | Name.Orig n => SOfc.map (fun f => (Name.FeaturePackage n f, v)) fs
-            | Name.FeaturePackage _ _ => C.PackageSet.empty
+            | ReducedN.Orig n =>
+              SOfc.map (fun f => (ReducedN.FeaturePackage n f, v)) fs
+            | ReducedN.FeaturePackage _ _ => C.PackageSet.empty
             end) S).
 
     Module SOcf := SetOps C.Package F C.PackageSet Wide.FSet.
@@ -100,7 +102,7 @@ Module CarryFeature (N V F : UsualOrderedType).
         Wide.FSet.t :=
       SOcf.filterMap (fun q =>
           match q with
-          | (Name.FeaturePackage n' f, v') =>
+          | (ReducedN.FeaturePackage n' f, v') =>
               if NEqb.eqb n' n && VEqb.eqb v' v && recognised J n f v
               then Some f else None
           | _ => None
@@ -115,8 +117,8 @@ Module CarryFeature (N V F : UsualOrderedType).
         Wide.FeaturedSet.t :=
       SOdc.filterMap (fun q =>
           match q with
-          | (Name.Orig n, v) => Some (fromCore q, featsW J n v S')
-          | (Name.FeaturePackage n f, v) =>
+          | (ReducedN.Orig n, v) => Some (fromCore q, featsW J n v S')
+          | (ReducedN.FeaturePackage n f, v) =>
               if recognised J n f v then None
               else Some (fromCore q, Wide.FSet.empty)
           end) S'.
@@ -170,7 +172,7 @@ Module CarryFeature (N V F : UsualOrderedType).
 
     Lemma mem_featsW : forall J n v S' f,
         Wide.FSet.In f (featsW J n v S') <->
-        C.PackageSet.In (Name.FeaturePackage n f, v) S' /\
+        C.PackageSet.In (ReducedN.FeaturePackage n f, v) S' /\
         recognised J n f v = true.
     Proof.
       intros J n v S' f; unfold featsW; rewrite SOcf.mem_filterMap; split.
@@ -182,7 +184,7 @@ Module CarryFeature (N V F : UsualOrderedType).
         injection E as <-.
         apply NEqb.eqb_true_iff in En; apply VEqb.eqb_true_iff in Ev; subst.
         split; [exact Hq | exact Er].
-      - intros [Hq Hr]; exists (Name.FeaturePackage n f, v).
+      - intros [Hq Hr]; exists (ReducedN.FeaturePackage n f, v).
         split; [exact Hq | cbn beta iota].
         rewrite NEqb.eqb_refl, VEqb.eqb_refl, Hr; reflexivity.
     Qed.
@@ -196,7 +198,7 @@ Module CarryFeature (N V F : UsualOrderedType).
     Proof.
       intros I U HU.
       assert (Hrec : forall n f v,
-                C.PackageSet.In (Name.FeaturePackage n f, v) U ->
+                C.PackageSet.In (ReducedN.FeaturePackage n f, v) U ->
                 recognised (embedW (Lifting.normalForm I)) n f v = true).
       { intros n f v H; apply recognised_embedW.
         apply HU in H; unfold reduce in H; cbn [C.inst_real] in H.
@@ -217,7 +219,7 @@ Module CarryFeature (N V F : UsualOrderedType).
         + rewrite (Hrec _ _ _ Hq) in E; discriminate E.
       - intros [[[n v] fs] [Hy ->]]; apply mem_featureResolution in Hy.
         destruct Hy as [Hq ->].
-        exists (Name.Orig n, v); split; [exact Hq | cbn beta iota].
+        exists (ReducedN.Orig n, v); split; [exact Hq | cbn beta iota].
         rewrite Hfeats; reflexivity.
     Qed.
   End Codec.
@@ -229,18 +231,18 @@ Module CarryFeature (N V F : UsualOrderedType).
     Import Fe.Reduction Codec.
     Module FEqb := UOTEqb F.
 
-    Definition sameFP (m : N.t) (g : F.t) (h : Name.t) : bool :=
+    Definition sameFP (m : N.t) (g : F.t) (h : ReducedN.t) : bool :=
       match h with
-      | Name.FeaturePackage m' g' => NEqb.eqb m' m && FEqb.eqb g' g
-      | Name.Orig _ => false
+      | ReducedN.FeaturePackage m' g' => NEqb.eqb m' m && FEqb.eqb g' g
+      | ReducedN.Orig _ => false
       end.
 
     (* Whether the root is (Orig m, b) with (FeaturePackage m g, b) real. *)
     Definition rootFP (I' : C.Inst) (m : N.t) (g : F.t) : bool :=
       match C.inst_root I' with
-      | (Name.Orig a, b) =>
+      | (ReducedN.Orig a, b) =>
           NEqb.eqb a m &&
-          C.PackageSet.mem (Name.FeaturePackage m g, b) (C.inst_real I')
+          C.PackageSet.mem (ReducedN.FeaturePackage m g, b) (C.inst_real I')
       | _ => false
       end.
 
@@ -252,29 +254,29 @@ Module CarryFeature (N V F : UsualOrderedType).
     Definition recB (I' : C.Inst) (m : N.t) (g : F.t) : bool :=
       C.PackageSet.for_all (fun q =>
           negb (sameFP m g (fst q)) ||
-          C.DependencyRel.mem (q, (Name.Orig m, C.VSet.singleton (snd q)))
+          C.DependencyRel.mem (q, (ReducedN.Orig m, C.VSet.singleton (snd q)))
             (C.inst_deps I'))
         (C.inst_real I') &&
       negb (sameFP m g (fst (C.inst_root I'))) && negb (rootFP I' m g).
 
     Definition RecogP (I' : C.Inst) (m : N.t) (g : F.t) : Prop :=
       (forall w,
-         C.PackageSet.In (Name.FeaturePackage m g, w) (C.inst_real I') ->
-         C.DependencyRel.In ((Name.FeaturePackage m g, w),
-           (Name.Orig m, C.VSet.singleton w)) (C.inst_deps I')) /\
-      fst (C.inst_root I') <> Name.FeaturePackage m g /\
-      (forall b, C.inst_root I' = (Name.Orig m, b) ->
-         ~ C.PackageSet.In (Name.FeaturePackage m g, b) (C.inst_real I')).
+         C.PackageSet.In (ReducedN.FeaturePackage m g, w) (C.inst_real I') ->
+         C.DependencyRel.In ((ReducedN.FeaturePackage m g, w),
+           (ReducedN.Orig m, C.VSet.singleton w)) (C.inst_deps I')) /\
+      fst (C.inst_root I') <> ReducedN.FeaturePackage m g /\
+      (forall b, C.inst_root I' = (ReducedN.Orig m, b) ->
+         ~ C.PackageSet.In (ReducedN.FeaturePackage m g, b) (C.inst_real I')).
 
     (* The lift, for any choice of recognised feature names.  Main's lift
        reads the original packages, the recognised feature packages and the
        edges between them; everything else is carried as it is. *)
     Definition Rec := N.t -> F.t -> bool.
 
-    Definition isRec (rec : Rec) (h : Name.t) : bool :=
+    Definition isRec (rec : Rec) (h : ReducedN.t) : bool :=
       match h with
-      | Name.Orig _ => true
-      | Name.FeaturePackage m g => rec m g
+      | ReducedN.Orig _ => true
+      | ReducedN.FeaturePackage m g => rec m g
       end.
 
     Definition mainReal (rec : Rec) (I' : C.Inst) : C.PackageSet.t :=
@@ -293,13 +295,13 @@ Module CarryFeature (N V F : UsualOrderedType).
     Module SOvw := SetOps V V C.VSet Wide.VSet.
     Definition vsW (ws : C.VSet.t) : Wide.VSet.t := SOvw.map (fun v => v) ws.
 
-    Definition carriedHead (rec : Rec) (h : Name.t) (ws : C.VSet.t) :
+    Definition carriedHead (rec : Rec) (h : ReducedN.t) (ws : C.VSet.t) :
         Wide.Dependee.t :=
       match h with
-      | Name.FeaturePackage m g =>
-          if rec m g then (Name.Orig m, (vsW ws, Wide.FSet.singleton g))
+      | ReducedN.FeaturePackage m g =>
+          if rec m g then (ReducedN.Orig m, (vsW ws, Wide.FSet.singleton g))
           else (h, (vsW ws, Wide.FSet.empty))
-      | Name.Orig m => (h, (vsW ws, Wide.FSet.empty))
+      | ReducedN.Orig m => (h, (vsW ws, Wide.FSet.empty))
       end.
 
     Module SOdF := SetOps C.DependencyElt Wide.ParameterisedDependencyElt
@@ -308,10 +310,10 @@ Module CarryFeature (N V F : UsualOrderedType).
         Wide.ParameterisedDependencyRel.t :=
       SOdF.filterMap (fun '(q, (h, ws)) =>
           match fst q with
-          | Name.Orig _ =>
+          | ReducedN.Orig _ =>
               if isRec rec h then None
               else Some (fromCore q, carriedHead rec h ws)
-          | Name.FeaturePackage n f =>
+          | ReducedN.FeaturePackage n f =>
               if rec n f then None
               else Some (fromCore q, carriedHead rec h ws)
           end) D'.
@@ -322,9 +324,10 @@ Module CarryFeature (N V F : UsualOrderedType).
         Wide.AdditionalDependencyRel.t :=
       SOdA.filterMap (fun '(q, (h, ws)) =>
           match q with
-          | (Name.FeaturePackage n f, v) =>
+          | (ReducedN.FeaturePackage n f, v) =>
               if rec n f && negb (isRec rec h)
-              then Some (((Name.Orig n, v), f), (h, (vsW ws, Wide.FSet.empty)))
+              then Some (((ReducedN.Orig n, v), f),
+                         (h, (vsW ws, Wide.FSet.empty)))
               else None
           | _ => None
           end) D'.
@@ -339,13 +342,13 @@ Module CarryFeature (N V F : UsualOrderedType).
         (Wide.ParameterisedDependencyRel.union
            (SOdf.map (fun '(p, (n, (vs, fs))) =>
                         (embedPkgW p,
-                         (Name.Orig n, (embedVSW vs, embedFSW fs))))
+                         (ReducedN.Orig n, (embedVSW vs, embedFSW fs))))
               (Lifting.liftDepsF (mainDeps rec I')))
            (carriedF rec (C.inst_deps I')))
         (Wide.AdditionalDependencyRel.union
            (SOda.map (fun '((p, f), (n, (vs, fs))) =>
                         ((embedPkgW p, f),
-                         (Name.Orig n, (embedVSW vs, embedFSW fs))))
+                         (ReducedN.Orig n, (embedVSW vs, embedFSW fs))))
               (Lifting.liftDepsA (mainReal rec I') (mainDeps rec I')))
            (carriedA rec (C.inst_deps I')))
         (fromCore (C.inst_root I')).
@@ -355,16 +358,16 @@ Module CarryFeature (N V F : UsualOrderedType).
 
     (* What the proofs read off a name: whether it names a package of W, and
        what an edge into it becomes. *)
-    Definition isW (rec : Rec) (h : Name.t) : bool :=
+    Definition isW (rec : Rec) (h : ReducedN.t) : bool :=
       match h with
-      | Name.Orig _ => true
-      | Name.FeaturePackage m g => negb (rec m g)
+      | ReducedN.Orig _ => true
+      | ReducedN.FeaturePackage m g => negb (rec m g)
       end.
 
-    Definition hW (rec : Rec) (h : Name.t) : Name.t :=
+    Definition hW (rec : Rec) (h : ReducedN.t) : ReducedN.t :=
       match h with
-      | Name.FeaturePackage m g => if rec m g then Name.Orig m else h
-      | Name.Orig _ => h
+      | ReducedN.FeaturePackage m g => if rec m g then ReducedN.Orig m else h
+      | ReducedN.Orig _ => h
       end.
 
     Definition VSub (vs : Wide.VSet.t) (ws : C.VSet.t) : Prop :=
@@ -373,7 +376,7 @@ Module CarryFeature (N V F : UsualOrderedType).
       forall v, C.VSet.In v ws -> Wide.VSet.In v vs.
 
     Lemma sameFP_iff : forall m g h,
-        sameFP m g h = true <-> h = Name.FeaturePackage m g.
+        sameFP m g h = true <-> h = ReducedN.FeaturePackage m g.
     Proof.
       intros m g [n | n f]; cbn [sameFP]; split; try discriminate.
       - intro H; apply andb_true_iff in H; destruct H as [H1 H2].
@@ -384,8 +387,8 @@ Module CarryFeature (N V F : UsualOrderedType).
     Qed.
 
     Lemma rootFP_spec : forall I' m g, rootFP I' m g = false <->
-        (forall b, C.inst_root I' = (Name.Orig m, b) ->
-           ~ C.PackageSet.In (Name.FeaturePackage m g, b) (C.inst_real I')).
+        (forall b, C.inst_root I' = (ReducedN.Orig m, b) ->
+           ~ C.PackageSet.In (ReducedN.FeaturePackage m g, b) (C.inst_real I')).
     Proof.
       intros I' m g; unfold rootFP.
       destruct (C.inst_root I') as [[a | a f] b]; split.
@@ -394,7 +397,7 @@ Module CarryFeature (N V F : UsualOrderedType).
         discriminate H.
       - intro H; destruct (NEqb.eqb a m) eqn:E; [| reflexivity].
         apply NEqb.eqb_true_iff in E; subst a; cbn [andb].
-        destruct (C.PackageSet.mem (Name.FeaturePackage m g, b)
+        destruct (C.PackageSet.mem (ReducedN.FeaturePackage m g, b)
                     (C.inst_real I')) eqn:Hm; [| reflexivity].
         apply C.PackageSet.mem_spec in Hm; destruct (H b eq_refl Hm).
       - intros _ b' E; discriminate E.
@@ -447,13 +450,14 @@ Module CarryFeature (N V F : UsualOrderedType).
         Fe.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
           (Lifting.liftDepsF D') <->
         (exists ws,
-           C.DependencyRel.In ((Name.Orig n, v), (Name.Orig m, ws)) D' /\
+           C.DependencyRel.In ((ReducedN.Orig n, v), (ReducedN.Orig m, ws))
+             D' /\
            vs = Lifting.liftVS ws /\ fs = Fe.FSet.empty) \/
         (exists g ws,
            C.DependencyRel.In
-             ((Name.Orig n, v), (Name.FeaturePackage m g, ws)) D' /\
+             ((ReducedN.Orig n, v), (ReducedN.FeaturePackage m g, ws)) D' /\
            vs = Lifting.liftVS ws /\
-           fs = Lifting.gatherFs D' (Name.Orig n, v) m ws).
+           fs = Lifting.gatherFs D' (ReducedN.Orig n, v) m ws).
     Proof.
       intros D' n v m vs fs; unfold Lifting.liftDepsF;
         rewrite Lifting.SOfl.mem_filterMap; split.
@@ -462,9 +466,9 @@ Module CarryFeature (N V F : UsualOrderedType).
         + injection E as <- <- <- <- <-; left; exists ws; auto.
         + injection E as <- <- <- <- <-; right; exists g, ws; auto.
       - intros [[ws [He [-> ->]]] | [g [ws [He [-> ->]]]]].
-        + exists ((Name.Orig n, v), (Name.Orig m, ws)).
+        + exists ((ReducedN.Orig n, v), (ReducedN.Orig m, ws)).
           split; [exact He | reflexivity].
-        + exists ((Name.Orig n, v), (Name.FeaturePackage m g, ws)).
+        + exists ((ReducedN.Orig n, v), (ReducedN.FeaturePackage m g, ws)).
           split; [exact He | reflexivity].
     Qed.
 
@@ -473,13 +477,14 @@ Module CarryFeature (N V F : UsualOrderedType).
           (Lifting.liftDepsARaw D') <->
         (exists ws,
            C.DependencyRel.In
-             ((Name.FeaturePackage n f, v), (Name.Orig m, ws)) D' /\
+             ((ReducedN.FeaturePackage n f, v), (ReducedN.Orig m, ws)) D' /\
            vs = Lifting.liftVS ws /\ fs = Fe.FSet.empty) \/
         (exists g ws,
            C.DependencyRel.In
-             ((Name.FeaturePackage n f, v), (Name.FeaturePackage m g, ws)) D' /\
+             ((ReducedN.FeaturePackage n f, v),
+              (ReducedN.FeaturePackage m g, ws)) D' /\
            vs = Lifting.liftVS ws /\
-           fs = Lifting.gatherFs D' (Name.FeaturePackage n f, v) m ws).
+           fs = Lifting.gatherFs D' (ReducedN.FeaturePackage n f, v) m ws).
     Proof.
       intros D' n v f m vs fs; unfold Lifting.liftDepsARaw;
         rewrite Lifting.SOal.mem_filterMap; split.
@@ -488,9 +493,10 @@ Module CarryFeature (N V F : UsualOrderedType).
         + injection E as <- <- <- <- <- <-; left; exists ws; auto.
         + injection E as <- <- <- <- <- <-; right; exists g, ws; auto.
       - intros [[ws [He [-> ->]]] | [g [ws [He [-> ->]]]]].
-        + exists ((Name.FeaturePackage n f, v), (Name.Orig m, ws)).
+        + exists ((ReducedN.FeaturePackage n f, v), (ReducedN.Orig m, ws)).
           split; [exact He | reflexivity].
-        + exists ((Name.FeaturePackage n f, v), (Name.FeaturePackage m g, ws)).
+        + exists ((ReducedN.FeaturePackage n f, v),
+                  (ReducedN.FeaturePackage m g, ws)).
           split; [exact He | reflexivity].
     Qed.
 
@@ -554,14 +560,14 @@ Module CarryFeature (N V F : UsualOrderedType).
             unfold fromCore in E; injection E as -> -> ->.
             split; [exact H | cbn [fst isW]; rewrite Er; reflexivity].
         + intros [H Hw]; cbn [fst isW] in Hw; apply negb_true_iff in Hw.
-          right; exists (Name.FeaturePackage n f, v); split; [exact H |].
+          right; exists (ReducedN.FeaturePackage n f, v); split; [exact H |].
           cbn [fst isRec]; rewrite Hw; reflexivity.
     Qed.
 
     Lemma mem_supportR : forall rec I' p f,
         Wide.SupportRel.In (p, f) (Wide.inst_support (liftR rec I')) <->
-        exists n v, p = (Name.Orig n, v) /\
-          C.PackageSet.In (Name.FeaturePackage n f, v) (C.inst_real I') /\
+        exists n v, p = (ReducedN.Orig n, v) /\
+          C.PackageSet.In (ReducedN.FeaturePackage n f, v) (C.inst_real I') /\
           rec n f = true.
     Proof.
       intros rec I' p f; unfold liftR; cbn [Wide.inst_support].
@@ -578,7 +584,7 @@ Module CarryFeature (N V F : UsualOrderedType).
 
     Lemma recognised_liftR : forall rec I' n f v,
         recognised (liftR rec I') n f v = true <->
-        C.PackageSet.In (Name.FeaturePackage n f, v) (C.inst_real I') /\
+        C.PackageSet.In (ReducedN.FeaturePackage n f, v) (C.inst_real I') /\
         rec n f = true.
     Proof.
       intros; unfold recognised; rewrite Wide.SupportRel.mem_spec, mem_supportR.
@@ -611,17 +617,19 @@ Module CarryFeature (N V F : UsualOrderedType).
            C.DependencyRel.In (toCore p, (h, ws)) (C.inst_deps I') /\
            isW rec (fst p) = true /\ isW rec h = true /\
            vs = vsW ws /\ fs = Wide.FSet.empty) \/
-        (exists n v m g ws, p = (Name.Orig n, v) /\ h = Name.Orig m /\
-           C.DependencyRel.In ((Name.Orig n, v), (Name.FeaturePackage m g, ws))
+        (exists n v m g ws, p = (ReducedN.Orig n, v) /\ h = ReducedN.Orig m /\
+           C.DependencyRel.In
+             ((ReducedN.Orig n, v), (ReducedN.FeaturePackage m g, ws))
              (C.inst_deps I') /\ rec m g = true /\ vs = vsW ws /\
            forall g', Wide.FSet.In g' fs <->
              C.DependencyRel.In
-               ((Name.Orig n, v), (Name.FeaturePackage m g', ws))
+               ((ReducedN.Orig n, v), (ReducedN.FeaturePackage m g', ws))
                (C.inst_deps I') /\ rec m g' = true) \/
-        (exists n f v m g ws, p = (Name.FeaturePackage n f, v) /\
-           rec n f = false /\ h = Name.Orig m /\
+        (exists n f v m g ws, p = (ReducedN.FeaturePackage n f, v) /\
+           rec n f = false /\ h = ReducedN.Orig m /\
            C.DependencyRel.In
-             ((Name.FeaturePackage n f, v), (Name.FeaturePackage m g, ws))
+             ((ReducedN.FeaturePackage n f, v),
+              (ReducedN.FeaturePackage m g, ws))
              (C.inst_deps I') /\ rec m g = true /\ vs = vsW ws /\
            fs = Wide.FSet.singleton g).
     Proof.
@@ -669,19 +677,20 @@ Module CarryFeature (N V F : UsualOrderedType).
                   apply mem_mainDeps; split; [exact He | split; reflexivity].
                ++ cbn [embedPkgW]; rewrite vsW_liftVS, embedFSW_empty.
                   reflexivity.
-            -- right; exists ((Name.Orig n, v), (Name.FeaturePackage m g, ws)).
+            -- right; exists
+              ((ReducedN.Orig n, v), (ReducedN.FeaturePackage m g, ws)).
                cbn [isW] in Hh; apply negb_true_iff in Hh.
                split; [exact He |]; cbn [fst isRec carriedHead].
                rewrite Hh; reflexivity.
           * apply negb_true_iff in Hp.
-            right; exists ((Name.FeaturePackage n f, v), (h, ws)).
+            right; exists ((ReducedN.FeaturePackage n f, v), (h, ws)).
             split; [exact He |]; cbn [fst]; rewrite Hp.
             destruct h as [m | m g]; cbn [carriedHead]; [reflexivity |].
             cbn [isW] in Hh; apply negb_true_iff in Hh; rewrite Hh.
             reflexivity.
         + left.
           exists ((n, v), (m, (Lifting.liftVS ws,
-            Lifting.gatherFs (mainDeps rec I') (Name.Orig n, v) m ws))).
+            Lifting.gatherFs (mainDeps rec I') (ReducedN.Orig n, v) m ws))).
           split.
           * apply mem_liftDepsF; right; exists g, ws; split; [| auto].
             apply mem_mainDeps.
@@ -690,8 +699,8 @@ Module CarryFeature (N V F : UsualOrderedType).
             apply Wide.FSet.ext; intro g'.
             rewrite Hfs, mem_embedFSW, Lifting.mem_gatherFs, mem_mainDeps.
             cbn [fst isRec]; intuition.
-        + right; exists ((Name.FeaturePackage n f, v),
-                         (Name.FeaturePackage m g, ws)).
+        + right; exists ((ReducedN.FeaturePackage n f, v),
+                         (ReducedN.FeaturePackage m g, ws)).
           split; [exact He |]; cbn [fst carriedHead]; rewrite Hr, Hg.
           reflexivity.
     Qed.
@@ -712,21 +721,24 @@ Module CarryFeature (N V F : UsualOrderedType).
     Lemma mem_depsAR : forall rec I' p f h vs fs,
         Wide.AdditionalDependencyRel.In ((p, f), (h, (vs, fs)))
           (Wide.inst_depsA (liftR rec I')) <->
-        exists n v, p = (Name.Orig n, v) /\ rec n f = true /\
+        exists n v, p = (ReducedN.Orig n, v) /\ rec n f = true /\
         ((exists ws,
-            C.DependencyRel.In ((Name.FeaturePackage n f, v), (h, ws))
+            C.DependencyRel.In ((ReducedN.FeaturePackage n f, v), (h, ws))
               (C.inst_deps I') /\
             isW rec h = true /\ vs = vsW ws /\ fs = Wide.FSet.empty /\
-            ~ (h = Name.Orig n /\ ws = C.VSet.singleton v /\
-               C.PackageSet.In (Name.FeaturePackage n f, v) (C.inst_real I') /\
-               C.PackageSet.In (Name.Orig n, v) (C.inst_real I'))) \/
-         (exists m g ws, h = Name.Orig m /\
+            ~ (h = ReducedN.Orig n /\ ws = C.VSet.singleton v /\
+               C.PackageSet.In (ReducedN.FeaturePackage n f, v)
+                 (C.inst_real I') /\
+               C.PackageSet.In (ReducedN.Orig n, v) (C.inst_real I'))) \/
+         (exists m g ws, h = ReducedN.Orig m /\
             C.DependencyRel.In
-              ((Name.FeaturePackage n f, v), (Name.FeaturePackage m g, ws))
+              ((ReducedN.FeaturePackage n f, v),
+               (ReducedN.FeaturePackage m g, ws))
               (C.inst_deps I') /\ rec m g = true /\ vs = vsW ws /\
             forall g', Wide.FSet.In g' fs <->
               C.DependencyRel.In
-                ((Name.FeaturePackage n f, v), (Name.FeaturePackage m g', ws))
+                ((ReducedN.FeaturePackage n f, v),
+                 (ReducedN.FeaturePackage m g', ws))
                 (C.inst_deps I') /\ rec m g' = true)).
     Proof.
       intros rec I' p f h vs fs.
@@ -736,8 +748,8 @@ Module CarryFeature (N V F : UsualOrderedType).
           (Lifting.baseDeps (Lifting.liftReal (mainReal rec I'))
              (Lifting.liftSupport (mainReal rec I'))) <->
         rec n f = true /\ ws = C.VSet.singleton v /\
-        C.PackageSet.In (Name.FeaturePackage n f, v) (C.inst_real I') /\
-        C.PackageSet.In (Name.Orig n, v) (C.inst_real I')).
+        C.PackageSet.In (ReducedN.FeaturePackage n f, v) (C.inst_real I') /\
+        C.PackageSet.In (ReducedN.Orig n, v) (C.inst_real I')).
       { intros n v ws; rewrite Lifting.mem_baseDeps; split.
         - intros (n0 & v0 & f0 & Hs & HR & E).
           assert (Ews : Lifting.liftVS ws = Fe.VSet.singleton v)
@@ -802,14 +814,14 @@ Module CarryFeature (N V F : UsualOrderedType).
                   repeat split; assumption.
             -- cbn [embedPkgW]; rewrite vsW_liftVS, embedFSW_empty.
                reflexivity.
-          * right; exists ((Name.FeaturePackage n f, v),
-                           (Name.FeaturePackage m g, ws)).
+          * right; exists ((ReducedN.FeaturePackage n f, v),
+                           (ReducedN.FeaturePackage m g, ws)).
             cbn [isW] in Hh; apply negb_true_iff in Hh.
             split; [exact He |]; cbn [isRec]; rewrite Hr, Hh.
             reflexivity.
         + left.
           exists (((n, v), f), (m, (Lifting.liftVS ws,
-            Lifting.gatherFs (mainDeps rec I') (Name.FeaturePackage n f, v)
+            Lifting.gatherFs (mainDeps rec I') (ReducedN.FeaturePackage n f, v)
               m ws))).
           split.
           * apply mem_liftDepsA; split.
@@ -818,7 +830,7 @@ Module CarryFeature (N V F : UsualOrderedType).
                split; [exact He | split; [exact Hr | exact Hg]].
             -- intro H; apply baseDeps_inv in H; destruct H as [_ [_ H]].
                assert (Hin : Fe.FSet.In g (Lifting.gatherFs (mainDeps rec I')
-                               (Name.FeaturePackage n f, v) m ws)).
+                               (ReducedN.FeaturePackage n f, v) m ws)).
                { apply Lifting.mem_gatherFs, mem_mainDeps.
                  split; [exact He | split; [exact Hr | exact Hg]]. }
                rewrite H in Hin; exact (Fe.FSet.empty_spec Hin).
@@ -831,8 +843,8 @@ Module CarryFeature (N V F : UsualOrderedType).
     Lemma mem_encodeW : forall J T q,
         C.PackageSet.In q (encodeW J T) <->
         (exists fs, Wide.FeaturedSet.In (fromCore q, fs) T) \/
-        (exists n v fs f, Wide.FeaturedSet.In ((Name.Orig n, v), fs) T /\
-           Wide.FSet.In f fs /\ q = (Name.FeaturePackage n f, v)).
+        (exists n v fs f, Wide.FeaturedSet.In ((ReducedN.Orig n, v), fs) T /\
+           Wide.FSet.In f fs /\ q = (ReducedN.FeaturePackage n f, v)).
     Proof.
       intros J T q; unfold encodeW.
       rewrite C.PackageSet.union_spec, SOe.mem_map, SOe.mem_unionMap; split.
@@ -844,16 +856,17 @@ Module CarryFeature (N V F : UsualOrderedType).
         + cbn beta iota in Hq; destruct (SOfc.empty_in _ Hq).
       - intros [[fs H] | [n [v [fs [f [H [Hf ->]]]]]]].
         + left; exists (fromCore q, fs); split; [exact H | reflexivity].
-        + right; exists ((Name.Orig n, v), fs); split; [exact H |].
+        + right; exists ((ReducedN.Orig n, v), fs); split; [exact H |].
           apply SOfc.mem_map; exists f; split; [exact Hf | reflexivity].
     Qed.
 
     Lemma mem_decodeW : forall J S' h v fs,
         Wide.FeaturedSet.In ((h, v), fs) (decodeW J S') <->
-        (exists n, h = Name.Orig n /\ C.PackageSet.In (Name.Orig n, v) S' /\
+        (exists n, h = ReducedN.Orig n /\
+         C.PackageSet.In (ReducedN.Orig n, v) S' /\
            fs = featsW J n v S') \/
-        (exists n f, h = Name.FeaturePackage n f /\
-           C.PackageSet.In (Name.FeaturePackage n f, v) S' /\
+        (exists n f, h = ReducedN.FeaturePackage n f /\
+           C.PackageSet.In (ReducedN.FeaturePackage n f, v) S' /\
            recognised J n f v = false /\ fs = Wide.FSet.empty).
     Proof.
       intros J S' h v fs; unfold decodeW; rewrite SOdc.mem_filterMap; split.
@@ -864,8 +877,8 @@ Module CarryFeature (N V F : UsualOrderedType).
           unfold fromCore in E; injection E as <- <- <-.
           right; exists n, f; auto.
       - intros [[n [-> [H ->]]] | [n [f [-> [H [Er ->]]]]]].
-        + exists (Name.Orig n, v); split; [exact H | reflexivity].
-        + exists (Name.FeaturePackage n f, v); split; [exact H |].
+        + exists (ReducedN.Orig n, v); split; [exact H | reflexivity].
+        + exists (ReducedN.FeaturePackage n f, v); split; [exact H |].
           cbn beta iota; rewrite Er; reflexivity.
     Qed.
 
@@ -886,7 +899,7 @@ Module CarryFeature (N V F : UsualOrderedType).
           Wide.ParameterisedDependencyRel.In (fromCore q, (hW rec h, (vs, fs)))
             (Wide.inst_depsF (liftR rec I')) /\
           VSub vs ws /\
-          (forall m g, h = Name.FeaturePackage m g -> rec m g = true ->
+          (forall m g, h = ReducedN.FeaturePackage m g -> rec m g = true ->
              Wide.FSet.In g fs).
     Proof.
       intros rec I' [[n | n f] v] h ws He Hq; unfold liftR;
@@ -903,17 +916,18 @@ Module CarryFeature (N V F : UsualOrderedType).
           * intros u Hu; apply mem_embedVSW, mem_liftVS in Hu; exact Hu.
           * intros m' g' E; discriminate E.
         + destruct (rec m g) eqn:Er.
-          * assert (Eh : hW rec (Name.FeaturePackage m g) = Name.Orig m)
+          * assert (Eh : hW rec (ReducedN.FeaturePackage m g) = ReducedN.Orig m)
               by (cbn [hW]; rewrite Er; reflexivity).
             rewrite Eh.
             exists (embedVSW (Lifting.liftVS ws)),
               (embedFSW (Lifting.gatherFs (mainDeps rec I')
-                           (Name.Orig n, v) m ws)).
+                           (ReducedN.Orig n, v) m ws)).
             split; [| split].
             -- apply Wide.ParameterisedDependencyRel.union_spec; left.
                apply SOdf.mem_map.
                exists ((n, v), (m, (Lifting.liftVS ws,
-                 Lifting.gatherFs (mainDeps rec I') (Name.Orig n, v) m ws))).
+                 Lifting.gatherFs (mainDeps rec I') (ReducedN.Orig n, v) m
+                   ws))).
                split; [| reflexivity].
                apply mem_liftDepsF; right; exists g, ws; split; [| auto].
                apply mem_mainDeps; split; [exact He | split; [reflexivity |]].
@@ -922,13 +936,13 @@ Module CarryFeature (N V F : UsualOrderedType).
             -- intros m' g' E _; injection E as <- <-.
                apply mem_embedFSW, Lifting.mem_gatherFs, mem_mainDeps.
                split; [exact He | split; [reflexivity | exact Er]].
-          * assert (Eh : hW rec (Name.FeaturePackage m g) =
-                         Name.FeaturePackage m g)
+          * assert (Eh : hW rec (ReducedN.FeaturePackage m g) =
+                         ReducedN.FeaturePackage m g)
               by (cbn [hW]; rewrite Er; reflexivity).
             rewrite Eh; exists (vsW ws), Wide.FSet.empty; split; [| split].
             -- apply Wide.ParameterisedDependencyRel.union_spec; right.
                apply SOdF.mem_filterMap.
-               exists ((Name.Orig n, v), (Name.FeaturePackage m g, ws)).
+               exists ((ReducedN.Orig n, v), (ReducedN.FeaturePackage m g, ws)).
                split; [exact He |].
                cbn [fst isRec carriedHead]; rewrite Er; reflexivity.
             -- intros u Hu; apply mem_vsW in Hu; exact Hu.
@@ -937,7 +951,8 @@ Module CarryFeature (N V F : UsualOrderedType).
         exists (vsW ws), (snd (snd (carriedHead rec h ws))); split; [| split].
         + apply Wide.ParameterisedDependencyRel.union_spec; right.
           apply SOdF.mem_filterMap.
-          exists ((Name.FeaturePackage n f, v), (h, ws)); split; [exact He |].
+          exists ((ReducedN.FeaturePackage n f, v), (h, ws)); split;
+            [exact He |].
           cbn [fst]; rewrite Hq, <- carriedHead_eq; reflexivity.
         + intros u Hu; apply mem_vsW in Hu; exact Hu.
         + intros m g -> Er; cbn [carriedHead]; rewrite Er; cbn [snd].
@@ -947,16 +962,16 @@ Module CarryFeature (N V F : UsualOrderedType).
     (* A core edge from a recognised feature package, and the additional
        dependency it becomes, unless it only restates its own package. *)
     Lemma introA : forall rec I' n f v h ws,
-        C.DependencyRel.In ((Name.FeaturePackage n f, v), (h, ws))
+        C.DependencyRel.In ((ReducedN.FeaturePackage n f, v), (h, ws))
           (C.inst_deps I') ->
         rec n f = true ->
-        (h = Name.Orig n /\ C.VSet.In v ws) \/
+        (h = ReducedN.Orig n /\ C.VSet.In v ws) \/
         exists vs fs,
           Wide.AdditionalDependencyRel.In
-            (((Name.Orig n, v), f), (hW rec h, (vs, fs)))
+            (((ReducedN.Orig n, v), f), (hW rec h, (vs, fs)))
             (Wide.inst_depsA (liftR rec I')) /\
           VSub vs ws /\
-          (forall m g, h = Name.FeaturePackage m g -> rec m g = true ->
+          (forall m g, h = ReducedN.FeaturePackage m g -> rec m g = true ->
              Wide.FSet.In g fs).
     Proof.
       intros rec I' n f v h ws He Hr; unfold liftR; cbn [Wide.inst_depsA].
@@ -987,21 +1002,21 @@ Module CarryFeature (N V F : UsualOrderedType).
           * intros u Hu; apply mem_embedVSW, mem_liftVS in Hu; exact Hu.
           * intros m' g' E; discriminate E.
       - right; destruct (rec m g) eqn:Er.
-        + assert (Eh : hW rec (Name.FeaturePackage m g) = Name.Orig m)
+        + assert (Eh : hW rec (ReducedN.FeaturePackage m g) = ReducedN.Orig m)
             by (cbn [hW]; rewrite Er; reflexivity).
           assert (Hg : Fe.FSet.In g (Lifting.gatherFs (mainDeps rec I')
-                         (Name.FeaturePackage n f, v) m ws)).
+                         (ReducedN.FeaturePackage n f, v) m ws)).
           { apply Lifting.mem_gatherFs, mem_mainDeps.
             split; [exact He | split; [exact Hr | exact Er]]. }
           rewrite Eh; exists (embedVSW (Lifting.liftVS ws)),
             (embedFSW (Lifting.gatherFs (mainDeps rec I')
-                         (Name.FeaturePackage n f, v) m ws))
+                         (ReducedN.FeaturePackage n f, v) m ws))
           ; split; [| split].
           * apply Wide.AdditionalDependencyRel.union_spec; left.
             apply SOda.mem_map.
             exists (((n, v), f), (m, (Lifting.liftVS ws,
               Lifting.gatherFs (mainDeps rec I')
-                (Name.FeaturePackage n f, v) m ws))).
+                (ReducedN.FeaturePackage n f, v) m ws))).
             split; [| reflexivity].
             apply mem_liftDepsA; split.
             -- apply mem_liftDepsARaw; right; exists g, ws; split; [| auto].
@@ -1013,14 +1028,14 @@ Module CarryFeature (N V F : UsualOrderedType).
           * intros m' g' E _; injection E as <- <-.
             apply mem_embedFSW, Lifting.mem_gatherFs, mem_mainDeps.
             split; [exact He | split; [exact Hr | exact Er]].
-        + assert (Eh : hW rec (Name.FeaturePackage m g) =
-                       Name.FeaturePackage m g)
+        + assert (Eh : hW rec (ReducedN.FeaturePackage m g) =
+                       ReducedN.FeaturePackage m g)
             by (cbn [hW]; rewrite Er; reflexivity).
           rewrite Eh; exists (vsW ws), Wide.FSet.empty; split; [| split].
           * apply Wide.AdditionalDependencyRel.union_spec; right.
             apply SOdA.mem_filterMap.
-            exists ((Name.FeaturePackage n f, v),
-                    (Name.FeaturePackage m g, ws)).
+            exists ((ReducedN.FeaturePackage n f, v),
+                    (ReducedN.FeaturePackage m g, ws)).
             split; [exact He |].
             cbn [isRec]; rewrite Hr, Er; reflexivity.
           * intros u Hu; apply mem_vsW in Hu; exact Hu.
@@ -1030,15 +1045,16 @@ Module CarryFeature (N V F : UsualOrderedType).
     (* Where a dependency of the lift comes from: an edge to a package of W,
        or edges to recognised feature packages of one name. *)
     Definition HeadFrom (rec : Rec) (I' : C.Inst) (q : C.Package.t)
-        (h : Name.t) (vs : Wide.VSet.t) (fs : Wide.FSet.t) : Prop :=
+        (h : ReducedN.t) (vs : Wide.VSet.t) (fs : Wide.FSet.t) : Prop :=
       (exists ws, VSup vs ws /\
          C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') /\
          isW rec h = true /\ forall g, ~ Wide.FSet.In g fs) \/
-      (exists m g0 ws, h = Name.Orig m /\ VSup vs ws /\ rec m g0 = true /\
-         C.DependencyRel.In (q, (Name.FeaturePackage m g0, ws))
+      (exists m g0 ws, h = ReducedN.Orig m /\ VSup vs ws /\ rec m g0 = true /\
+         C.DependencyRel.In (q, (ReducedN.FeaturePackage m g0, ws))
            (C.inst_deps I') /\
          forall g, Wide.FSet.In g fs -> rec m g = true /\
-           exists ws', C.DependencyRel.In (q, (Name.FeaturePackage m g, ws'))
+           exists ws', C.DependencyRel.In
+             (q, (ReducedN.FeaturePackage m g, ws'))
                          (C.inst_deps I')).
 
     Lemma headFrom_carried : forall rec I' q h0 ws h vs fs,
@@ -1102,8 +1118,8 @@ Module CarryFeature (N V F : UsualOrderedType).
     Lemma elimA : forall rec I' p f h vs fs,
         Wide.AdditionalDependencyRel.In ((p, f), (h, (vs, fs)))
           (Wide.inst_depsA (liftR rec I')) ->
-        exists n v, p = (Name.Orig n, v) /\ rec n f = true /\
-          HeadFrom rec I' (Name.FeaturePackage n f, v) h vs fs.
+        exists n v, p = (ReducedN.Orig n, v) /\ rec n f = true /\
+          HeadFrom rec I' (ReducedN.FeaturePackage n f, v) h vs fs.
     Proof.
       intros rec I' p f h vs fs H; unfold liftR in H.
       cbn [Wide.inst_depsA] in H.
@@ -1150,14 +1166,15 @@ Module CarryFeature (N V F : UsualOrderedType).
                 C.PackageSet.In (toCore p) (encodeW (liftR rec I') T))
         by (intros p fs H; apply mem_encodeW; left; exists fs; exact H).
       assert (HF : forall n v fs f,
-                Wide.FeaturedSet.In ((Name.Orig n, v), fs) T ->
+                Wide.FeaturedSet.In ((ReducedN.Orig n, v), fs) T ->
                 Wide.FSet.In f fs ->
-                C.PackageSet.In (Name.FeaturePackage n f, v)
+                C.PackageSet.In (ReducedN.FeaturePackage n f, v)
                   (encodeW (liftR rec I') T))
         by (intros n v fs f H Hf; apply mem_encodeW; right;
             exists n, v, fs, f; auto).
       assert (Hfin : forall h ws vs fs, VSub vs ws ->
-                (forall m g, h = Name.FeaturePackage m g -> rec m g = true ->
+                (forall m g, h = ReducedN.FeaturePackage m g -> rec m g =
+                 true ->
                    Wide.FSet.In g fs) ->
                 (exists v, Wide.VSet.In v vs /\ exists fs',
                    Wide.FSet.Subset fs fs' /\
@@ -1213,8 +1230,8 @@ Module CarryFeature (N V F : UsualOrderedType).
     Definition RecOK (rec : Rec) (I' : C.Inst) : Prop :=
       forall m g, rec m g = true -> RecogP I' m g.
     Definition RootOK (rec : Rec) (I' : C.Inst) : Prop :=
-      forall a b g, C.inst_root I' = (Name.Orig a, b) -> rec a g = true ->
-        ~ C.PackageSet.In (Name.FeaturePackage a g, b) (C.inst_real I').
+      forall a b g, C.inst_root I' = (ReducedN.Orig a, b) -> rec a g = true ->
+        ~ C.PackageSet.In (ReducedN.FeaturePackage a g, b) (C.inst_real I').
 
     Theorem liftR_complete : forall rec I' S', RecOK rec I' -> RootOK rec I' ->
         C.IsResolution I' S' ->
@@ -1223,15 +1240,15 @@ Module CarryFeature (N V F : UsualOrderedType).
       intros rec I' S' Hrec Hroot0 HS.
       pose proof HS as [Hsub Hroot Hdep Huniq].
       assert (Hrg : forall n f v,
-                C.PackageSet.In (Name.FeaturePackage n f, v) S' ->
+                C.PackageSet.In (ReducedN.FeaturePackage n f, v) S' ->
                 recognised (liftR rec I') n f v = rec n f).
       { intros n f v H; destruct (rec n f) eqn:Er.
         - apply recognised_liftR; split; [exact (Hsub _ H) | exact Er].
         - destruct (recognised (liftR rec I') n f v) eqn:E; [| reflexivity].
           apply recognised_liftR in E; destruct E as [_ E]; congruence. }
       assert (Hbase : forall m g w, rec m g = true ->
-                C.PackageSet.In (Name.FeaturePackage m g, w) S' ->
-                C.PackageSet.In (Name.Orig m, w) S').
+                C.PackageSet.In (ReducedN.FeaturePackage m g, w) S' ->
+                C.PackageSet.In (ReducedN.Orig m, w) S').
       { intros m g w Er H; destruct (Hrec _ _ Er) as [Hb _].
         destruct (Hdep _ H _ _ (Hb w (Hsub _ H))) as [u [Hu Hu']].
         apply SOvt.singleton_in in Hu; subst u; exact Hu'. }
@@ -1298,7 +1315,7 @@ Module CarryFeature (N V F : UsualOrderedType).
         destruct p as [h0 v0]; exact (HinS _ _ _ Hp).
       - intros p fs_p Hp f Hf h vs fs Hd.
         destruct (elimA rec I' p f h vs fs Hd) as [n [v [-> [_ Hh]]]].
-        apply (Hhead (Name.FeaturePackage n f, v)); [| exact Hh].
+        apply (Hhead (ReducedN.FeaturePackage n f, v)); [| exact Hh].
         apply mem_decodeW in Hp.
         destruct Hp as [[n' [E [_ ->]]] | [n' [f' [E _]]]];
           [injection E as <- | discriminate E].
@@ -1471,17 +1488,17 @@ Module NatCarry := CarryFeature Nat_as_OT Nat_as_OT Nat_as_OT.
 Module Examples.
   Import NatCarry Fe.Reduction Codec.
 
-  Definition o (n v : nat) : C.Package.t := (Name.Orig n, v).
+  Definition o (n v : nat) : C.Package.t := (ReducedN.Orig n, v).
   Definition fp (n f v : nat) : C.Package.t :=
-    (Name.FeaturePackage n f, v).
+    (ReducedN.FeaturePackage n f, v).
   Definition cvs (l : list nat) : C.VSet.t := C.VSet.ofList l.
   Definition vs (l : list nat) : Fe.VSet.t := Fe.VSet.ofList l.
   Definition fs (l : list nat) : Fe.FSet.t := Fe.FSet.ofList l.
   Definition wvs (l : list nat) : Wide.VSet.t := Wide.VSet.ofList l.
   Definition wfs (l : list nat) : Wide.FSet.t := Wide.FSet.ofList l.
 
-  Definition nameEq (n m : Name.t) : bool :=
-    match Name.compare n m with Eq => true | _ => false end.
+  Definition nameEq (n m : ReducedN.t) : bool :=
+    match ReducedN.compare n m with Eq => true | _ => false end.
   Definition pkgEq (p q : C.Package.t) : bool :=
     nameEq (fst p) (fst q) && Nat.eqb (snd p) (snd q).
 
@@ -1519,10 +1536,10 @@ Module Examples.
   (* (d) A feature package with no edge to its own package: the root needs
      feature 0 of 2 at 1.  Not recognised, so carried. *)
   Definition featD := mkCore [o 1 1; o 2 1; fp 2 0 1]
-    [(o 1 1, (Name.FeaturePackage 2 0, cvs [1]))] (o 1 1).
+    [(o 1 1, (ReducedN.FeaturePackage 2 0, cvs [1]))] (o 1 1).
   Example featD_lift : sameW (Lift.lift tt featD)
     (mkW [o 1 1; o 2 1; fp 2 0 1] []
-       [(o 1 1, (Name.FeaturePackage 2 0, (wvs [1], wfs [])))] []
+       [(o 1 1, (ReducedN.FeaturePackage 2 0, (wvs [1], wfs [])))] []
        (o 1 1)) = true.
   Proof. reflexivity. Qed.
 
@@ -1534,7 +1551,7 @@ Module Examples.
   Definition featE := reduce featRootI.
   Example featE_carried : sameW (Lift.lift tt featE)
     (mkW [o 1 1; fp 1 0 1] []
-       [(fp 1 0 1, (Name.Orig 1, (wvs [1], wfs [])))] [] (o 1 1)) = true.
+       [(fp 1 0 1, (ReducedN.Orig 1, (wvs [1], wfs [])))] [] (o 1 1)) = true.
   Proof. reflexivity. Qed.
 
   (* (v) Another version of the root's name with a feature, in a

@@ -232,7 +232,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
     #[local] Hint Extern 1 => cmp_by NFacts.compare_lt_trans : cmp_opam.
     #[local] Hint Extern 1 => cmp_by VFacts.compare_lt_trans : cmp_opam.
 
-    Module Name.
+    Module ReducedN.
       Inductive name : Type :=
       | Real (n : N.t)
       | Class (k : N.t).
@@ -256,10 +256,10 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_opam. Qed.
-    End Name.
-    Module NameOT := UOTFromCompare Name.
+    End ReducedN.
+    Module ReducedN_OT := UOTFromCompare ReducedN.
 
-    Module Version.
+    Module ReducedV.
       Inductive version : Type :=
       | RV (v : V.t)
       | NV (n : N.t).
@@ -283,13 +283,13 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_opam. Qed.
-    End Version.
-    Module VersionOT := UOTFromCompare Version.
+    End ReducedV.
+    Module ReducedV_OT := UOTFromCompare ReducedV.
 
-    Module PackageFormula := PackageFormula NameOT VersionOT.
+    Module PackageFormula := PackageFormula ReducedN_OT ReducedV_OT.
 
     Definition embedPkg (p : Package.t) : PackageFormula.Package.t :=
-      (Name.Real (fst p), Version.RV (snd p)).
+      (ReducedN.Real (fst p), ReducedV.RV (snd p)).
 
     Module SOpt :=
       SetOps Package PackageFormula.Package PackageSet
@@ -297,7 +297,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
     Definition embedSet (S : PackageSet.t) : PackageFormula.PackageSet.t :=
       SOpt.map embedPkg S.
 
-    Module SOvv := SetOps V VersionOT VSet PackageFormula.VSet.
+    Module SOvv := SetOps V ReducedV_OT VSet PackageFormula.VSet.
 
     Definition pinOKb (P : PackageSet.t) '((n, v) : Package.t) : bool :=
       PackageSet.for_all
@@ -324,12 +324,13 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
 
     Definition versSetBy (Vq : N.t -> VSet.t) (n : N.t) (phi : VFormula)
       : PackageFormula.VSet.t :=
-      SOvv.map Version.RV (VSet.filter (fun v => vfHolds phi v) (Vq n)).
+      SOvv.map ReducedV.RV (VSet.filter (fun v => vfHolds phi v) (Vq n)).
 
     Fixpoint encR (Vq : N.t -> VSet.t) (d : RFormula) :
         PackageFormula.Formula :=
       match d with
-      | RAtom n phi => PackageFormula.FAtom (Name.Real n) (versSetBy Vq n phi)
+      | RAtom n phi =>
+        PackageFormula.FAtom (ReducedN.Real n) (versSetBy Vq n phi)
       | RAnd d1 d2 => PackageFormula.FConj (encR Vq d1) (encR Vq d2)
       | ROr d1 d2 => PackageFormula.FDisj (encR Vq d2) (encR Vq d1)
       end.
@@ -367,7 +368,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
       if defTrue sigma (fst (snd nc))
       then
         Some (PackageFormula.FNeg
-          (PackageFormula.FAtom (Name.Real (fst nc))
+          (PackageFormula.FAtom (ReducedN.Real (fst nc))
              (confVS Vq p (fst nc) (snd (snd nc)))))
       else None.
 
@@ -383,8 +384,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
       SOcf.filterMap
         (fun '(q, k) =>
            if Package.eq_dec q p
-           then Some (PackageFormula.FAtom (Name.Class k)
-                        (PackageFormula.VSet.singleton (Version.NV (fst p))))
+           then Some (PackageFormula.FAtom (ReducedN.Class k)
+                        (PackageFormula.VSet.singleton (ReducedV.NV (fst p))))
            else None)
         cls.
 
@@ -392,26 +393,26 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
       SetOps ConflictClassElt PackageFormula.Package ConflictClassRel
       PackageFormula.PackageSet.
     Definition clsPkg (qk : ConflictClassElt.t) : PackageFormula.Package.t :=
-      (Name.Class (snd qk), Version.NV (fst (fst qk))).
+      (ReducedN.Class (snd qk), ReducedV.NV (fst (fst qk))).
 
     Definition clsPkgs (cls : ConflictClassRel.t) :
         PackageFormula.PackageSet.t :=
       SOcp.map clsPkg cls.
 
     Module SOcv :=
-      SetOps ConflictClassElt VersionOT ConflictClassRel PackageFormula.VSet.
+      SetOps ConflictClassElt ReducedV_OT ConflictClassRel PackageFormula.VSet.
     Definition clsVersions (cls : ConflictClassRel.t) (k : N.t) :
         PackageFormula.VSet.t :=
       SOcv.filterMap
         (fun '(q, k') =>
-           if N.eq_dec k' k then Some (Version.NV (fst q)) else None)
+           if N.eq_dec k' k then Some (ReducedV.NV (fst q)) else None)
         cls.
 
     Definition pindForm (Vq : N.t -> VSet.t) (nvu : Package.t * Y.t)
       : PackageFormula.Formula :=
       PackageFormula.FNeg
-        (PackageFormula.FAtom (Name.Real (fst (fst nvu)))
-           (SOvv.map Version.RV
+        (PackageFormula.FAtom (ReducedN.Real (fst (fst nvu)))
+           (SOvv.map ReducedV.RV
               (VSet.remove (snd (fst nvu)) (Vq (fst (fst nvu)))))).
 
     Definition pindForms (Vq : N.t -> VSet.t) (I : Inst) (p : Package.t)
@@ -426,7 +427,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
     Definition dependeesBy (sigma : Valuation) (Vq : N.t -> VSet.t)
         (I : Inst) (q : PackageFormula.Package.t) : PackageFormulaSet.t :=
       match q with
-      | (Name.Real n, Version.RV v) =>
+      | (ReducedN.Real n, ReducedV.RV v) =>
           PackageFormulaSet.union (SOlf.ofList (depForms sigma Vq I (n, v)))
             (PackageFormulaSet.union (SOlf.ofList (cflForms sigma Vq I (n, v)))
                (PackageFormulaSet.union (clsForms (inst_cls I) (n, v))
@@ -439,11 +440,11 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
       : PackageFormulaSet.t :=
       let R := effRepo sigma I in dependeesBy sigma (Source.versions R) I q.
 
-    Definition versions (sigma : Valuation) (I : Inst) (m : Name.t)
+    Definition versions (sigma : Valuation) (I : Inst) (m : ReducedN.t)
       : PackageFormula.VSet.t :=
       match m with
-      | Name.Real n => SOvv.map Version.RV (srcVersions sigma I n)
-      | Name.Class k => clsVersions (inst_cls I) k
+      | ReducedN.Real n => SOvv.map ReducedV.RV (srcVersions sigma I n)
+      | ReducedN.Class k => clsVersions (inst_cls I) k
       end.
 
     Definition reduceReal (sigma : Valuation) (I : Inst) :
@@ -477,7 +478,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
       PackageFormula.PackageSet PackageSet.
     Definition tryInvPkg (q : PackageFormula.Package.t) : option Package.t :=
       match q with
-      | (Name.Real n, Version.RV v) => Some (n, v)
+      | (ReducedN.Real n, ReducedV.RV v) => Some (n, v)
       | _ => None
       end.
 
@@ -487,7 +488,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
 
     Lemma mem_versSetBy : forall Vq n phi u,
         PackageFormula.VSet.In u (versSetBy Vq n phi) <->
-        exists v, u = Version.RV v /\ VSet.In v (Vq n) /\
+        exists v, u = ReducedV.RV v /\ VSet.In v (Vq n) /\
                   vfHolds phi v = true.
     Proof.
       intros Vq n phi u; unfold versSetBy; rewrite SOvv.mem_map.
@@ -506,7 +507,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
 
     Lemma mem_opamResolution : forall S' n v,
         PackageSet.In (n, v) (opamResolution S') <->
-        PackageFormula.PackageSet.In (Name.Real n, Version.RV v) S'.
+        PackageFormula.PackageSet.In (ReducedN.Real n, ReducedV.RV v) S'.
     Proof.
       intros S' n v; unfold opamResolution; rewrite SOtp.mem_filterMap.
       split.
@@ -514,14 +515,14 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
           destruct o as [m | k]; destruct u as [w | m'];
           simpl in Hf; try discriminate.
         injection Hf as -> ->; exact Hm.
-      - intro H; exists (Name.Real n, Version.RV v); split;
+      - intro H; exists (ReducedN.Real n, ReducedV.RV v); split;
           [exact H | reflexivity].
     Qed.
 
     Lemma mem_clsPkgs : forall cls q,
         PackageFormula.PackageSet.In q (clsPkgs cls) <->
         exists n v k, ConflictClassRel.In ((n, v), k) cls /\
-                      q = (Name.Class k, Version.NV n).
+                      q = (ReducedN.Class k, ReducedV.NV n).
     Proof.
       intros cls q; unfold clsPkgs; rewrite SOcp.mem_map; split.
       - intros [[[n v] k] [Hm ->]]; exists n, v, k; split;
@@ -534,7 +535,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
         PackageFormula.PackageSet.In q (clsSel cls S) <->
         exists n v k, PackageSet.In (n, v) S /\
           ConflictClassRel.In ((n, v), k) cls /\
-                      q = (Name.Class k, Version.NV n).
+                      q = (ReducedN.Class k, ReducedV.NV n).
     Proof.
       intros cls S q; unfold clsSel; rewrite SOcp.mem_map; split.
       - intros [[[n v] k] [Hm ->]]; apply ConflictClassRel.filter_spec' in Hm;
@@ -550,7 +551,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
 
     Lemma mem_clsVersions : forall cls k w,
         PackageFormula.VSet.In w (clsVersions cls k) <->
-        exists n v, ConflictClassRel.In ((n, v), k) cls /\ w = Version.NV n.
+        exists n v, ConflictClassRel.In ((n, v), k) cls /\ w = ReducedV.NV n.
     Proof.
       intros cls k w; unfold clsVersions; rewrite SOcv.mem_filterMap.
       split.
@@ -598,7 +599,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
         PackageFormula.PackageSet.In q (reduceReal sigma I) <->
         (exists p, PackageSet.In p (effRepo sigma I) /\ q = embedPkg p) \/
         (exists n v k, ConflictClassRel.In ((n, v), k) (inst_cls I) /\
-                       q = (Name.Class k, Version.NV n)).
+                       q = (ReducedN.Class k, ReducedV.NV n)).
     Proof.
       intros sigma I q; unfold reduceReal, embedSet.
       rewrite PackageFormula.PackageSet.union_spec, SOpt.mem_map, mem_clsPkgs.
@@ -610,7 +611,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
         (exists p, PackageSet.In p S /\ q = embedPkg p) \/
         (exists n v k, PackageSet.In (n, v) S /\
           ConflictClassRel.In ((n, v), k) cls /\
-                       q = (Name.Class k, Version.NV n)).
+                       q = (ReducedN.Class k, ReducedV.NV n)).
     Proof.
       intros cls S q; unfold coreResolution, embedSet.
       rewrite PackageFormula.PackageSet.union_spec, SOpt.mem_map, mem_clsSel.
@@ -618,7 +619,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
     Qed.
 
     Lemma mem_coreResolution_real : forall cls S n v,
-        PackageFormula.PackageSet.In (Name.Real n, Version.RV v)
+        PackageFormula.PackageSet.In (ReducedN.Real n, ReducedV.RV v)
           (coreResolution cls S) <->
         PackageSet.In (n, v) S.
     Proof.
@@ -641,8 +642,9 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
        coreResolution, so version uniqueness splits two ways rather than
        four. *)
     Lemma coreResolution_at_real : forall cls S n u,
-        PackageFormula.PackageSet.In (Name.Real n, u) (coreResolution cls S) ->
-        exists v, u = Version.RV v /\ PackageSet.In (n, v) S.
+        PackageFormula.PackageSet.In (ReducedN.Real n, u)
+          (coreResolution cls S) ->
+        exists v, u = ReducedV.RV v /\ PackageSet.In (n, v) S.
     Proof.
       intros cls S n u H; apply mem_coreResolution in H.
       destruct H as [[[m w] [Hp He]] | [n' [v' [k [_ [_ He]]]]]];
@@ -652,8 +654,9 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
     Qed.
 
     Lemma coreResolution_at_cls : forall cls S k w,
-        PackageFormula.PackageSet.In (Name.Class k, w) (coreResolution cls S) ->
-        exists n v, w = Version.NV n /\ PackageSet.In (n, v) S /\
+        PackageFormula.PackageSet.In (ReducedN.Class k, w)
+          (coreResolution cls S) ->
+        exists n v, w = ReducedV.NV n /\ PackageSet.In (n, v) S /\
                     ConflictClassRel.In ((n, v), k) cls.
     Proof.
       intros cls S k w H; apply mem_coreResolution in H.
@@ -679,7 +682,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
         + intros [v [Hv Hh]].
           assert (Hvq := HV _ _ Hv).
           apply mem_opamResolution in Hv.
-          exists (Version.RV v); split; [| exact Hv].
+          exists (ReducedV.RV v); split; [| exact Hv].
           apply mem_versSetBy; exists v; split;
             [reflexivity | split; [exact Hvq | exact Hh]].
       - rewrite IHd1, IHd2; reflexivity.
@@ -747,14 +750,14 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
 
     Lemma mem_dependees_real : forall sigma Vq I n v psi,
         PackageFormulaSet.In psi
-          (dependeesBy sigma Vq I (Name.Real n, Version.RV v)) <->
+          (dependeesBy sigma Vq I (ReducedN.Real n, ReducedV.RV v)) <->
         (exists d, In ((n, v), d) (inst_dep I) /\
                     encodeOF sigma Vq d = Some psi) \/
         (exists nc, In ((n, v), nc) (inst_cfl I) /\
                     cflForm sigma Vq (n, v) nc = Some psi) \/
         (exists k, ConflictClassRel.In ((n, v), k) (inst_cls I) /\
-                   psi = PackageFormula.FAtom (Name.Class k)
-                         (PackageFormula.VSet.singleton (Version.NV n))) \/
+                   psi = PackageFormula.FAtom (ReducedN.Class k)
+                         (PackageFormula.VSet.singleton (ReducedV.NV n))) \/
         (PackageSet.In (n, v) (inst_pins I) /\
          exists nvu, In ((n, v), nvu) (inst_pind I) /\
                      psi = pindForm Vq nvu).
@@ -869,14 +872,14 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
       - intros n v Hp m xi phi Hcfl Hg [u [Hu [Hne Hh]]].
         assert (Hs : PackageFormula.Satisfies S
                        (PackageFormula.FNeg
-                          (PackageFormula.FAtom (Name.Real m)
+                          (PackageFormula.FAtom (ReducedN.Real m)
                              (confVS (srcVersions sigma I) (n, v) m phi)))).
         { apply (Hdeps _ _ _ Hp); unfold dependees.
           apply mem_dependees_real; right; left.
           exists (m, (xi, phi)); split; [exact Hcfl |].
           unfold cflForm; cbn [fst snd]; rewrite Hg; reflexivity. }
         cbn [PackageFormula.Satisfies] in Hs; apply Hs; clear Hs.
-        exists (Version.RV u); split; [| apply mem_opamResolution; exact Hu].
+        exists (ReducedV.RV u); split; [| apply mem_opamResolution; exact Hu].
         unfold confVS.
         destruct (N.eq_dec (fst (n, v)) m) as [E | _];
           [contradiction Hne; symmetry; exact E |].
@@ -887,24 +890,25 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
         assert (Hcl : forall m' w,
                    PackageSet.In (m', w) (opamResolution S) ->
                    ConflictClassRel.In ((m', w), k) (inst_cls I) ->
-                   PackageFormula.PackageSet.In (Name.Class k, Version.NV m')
+                   PackageFormula.PackageSet.In
+                     (ReducedN.Class k, ReducedV.NV m')
                      S).
         { intros m' w Hm' Hm'k.
           assert (Hs : PackageFormula.Satisfies S
-                         (PackageFormula.FAtom (Name.Class k)
-                            (PackageFormula.VSet.singleton (Version.NV m')))).
+                         (PackageFormula.FAtom (ReducedN.Class k)
+                            (PackageFormula.VSet.singleton (ReducedV.NV m')))).
           { apply (Hdeps _ _ _ Hm'); unfold dependees.
             apply mem_dependees_real; right; right; left.
             exists k; split; [exact Hm'k | reflexivity]. }
           destruct Hs as [v' [Hv' Hin]].
           apply PackageFormula.VSet.singleton_spec in Hv'; subst v'.
           exact Hin. }
-        assert (E := PackageFormula.res_version_unique _ _ HR (Name.Class k)
+        assert (E := PackageFormula.res_version_unique _ _ HR (ReducedN.Class k)
                        _ _ (Hcl _ _ Hp Hpk) (Hcl _ _ Hq Hqk)).
         injection E as ->.
         apply mem_opamResolution in Hp, Hq.
         assert (E := PackageFormula.res_version_unique _ _ HR
-                       (Name.Real m) _ _ Hp Hq).
+                       (ReducedN.Real m) _ _ Hp Hq).
         injection E as ->; reflexivity.
       - intros [n v] Hp Hpin m u url Hpind u' Hu'.
         assert (Hs : PackageFormula.Satisfies S
@@ -915,7 +919,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
         unfold pindForm in Hs; simpl in Hs.
         destruct (V.eq_dec u' u) as [E | NE]; [exact E |].
         exfalso; apply Hs.
-        exists (Version.RV u'); split;
+        exists (ReducedV.RV u'); split;
           [| apply mem_opamResolution; exact Hu'].
         apply SOvv.mem_map; exists u'; split; [| reflexivity].
         apply VSet.remove_spec; split;
@@ -923,7 +927,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
       - intros n v v' Hv Hv'.
         apply mem_opamResolution in Hv, Hv'.
         assert (E := PackageFormula.res_version_unique _ _ HR
-                       (Name.Real n) _ _ Hv Hv').
+                       (ReducedN.Real n) _ _ Hv Hv').
         injection E as ->; reflexivity.
     Qed.
 
@@ -977,7 +981,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
                      (ex_intro _ u
                         (conj Hm (conj (fun E => Hne (eq_sym E)) Hh)))).
           * cbn [PackageFormula.Satisfies].
-            exists (Version.NV n); split;
+            exists (ReducedV.NV n); split;
               [apply PackageFormula.VSet.singleton_spec; reflexivity |].
             apply mem_coreResolution; right.
             exists n, v, k; split;
@@ -1212,8 +1216,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
       Qed.
 
       Theorem versions_lookupOrig : forall sigma I n,
-          versions sigma I (Name.Real n) =
-          versions sigma (nameSubInst I n) (Name.Real n).
+          versions sigma I (ReducedN.Real n) =
+          versions sigma (nameSubInst I n) (ReducedN.Real n).
       Proof.
         intros sigma I n; simpl; symmetry.
         rewrite (srcVersions_subInst_agree sigma I (nameSubInst I n)
@@ -1232,12 +1236,12 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
              PackageSet.In q (ConflictClass.inst_real J)) ->
           PackageFormula.VSet.In v
             (clsVersions (ConflictClass.inst_cls J) k) <->
-          exists n, v = Version.NV n /\
+          exists n, v = ReducedV.NV n /\
             ConflictClass.Reduction.Reduced.VSet.In
-              (ConflictClass.Reduction.Version.Name n)
+              (ConflictClass.Reduction.ReducedV.OfName n)
               (ConflictClass.Reduction.Reduced.versions
                 (ConflictClass.Reduction.reduceReal J)
-                 (ConflictClass.Reduction.Name.Class k)).
+                 (ConflictClass.Reduction.ReducedN.Class k)).
       Proof.
         intros J k v HR.
         rewrite mem_clsVersions, ConflictClass.Reduction.Locality.versions_cls.
@@ -1256,8 +1260,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
       Qed.
 
       Theorem versions_lookupClass : forall sigma I k,
-          versions sigma I (Name.Class k) =
-          versions sigma (classSubInst I k) (Name.Class k).
+          versions sigma I (ReducedN.Class k) =
+          versions sigma (classSubInst I k) (ReducedN.Class k).
       Proof.
         intros sigma I k; symmetry; cbn [versions classSubInst inst_cls].
         assert (HD : forall q k', ConflictClassRel.In (q, k') (inst_cls I) ->
@@ -1294,8 +1298,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
 
       Lemma versions_class_mono : forall sigma I' I k,
           ConflictClassRel.Subset (inst_cls I') (inst_cls I) ->
-          PackageFormula.VSet.Subset (versions sigma I' (Name.Class k))
-            (versions sigma I (Name.Class k)).
+          PackageFormula.VSet.Subset (versions sigma I' (ReducedN.Class k))
+            (versions sigma I (ReducedN.Class k)).
       Proof.
         intros sigma I' I k HC v; cbn [versions]; rewrite !mem_clsVersions.
         intros [n [u [Hp ->]]]; exists n, u; split;
@@ -1403,7 +1407,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
           PackageFormulaSet.In psi (dependeesBy sigma Vq I q) ->
           PackageFormula.Reduction.NSet.In m
             (PackageFormula.Reduction.Locality.negNames psi) ->
-          exists n, m = Name.Real n.
+          exists n, m = ReducedN.Real n.
       Proof.
         intros sigma Vq I [o u] psi m Hf Hm.
         destruct o as [n' | k]; destruct u as [v | n];
@@ -1434,16 +1438,17 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
 
       Lemma dependees_core : forall sigma I Vq o u,
           PackageFormula.PackageSet.In (o, u) (reduceReal sigma I) ->
-          (forall m, Vq (Name.Real m) = versions sigma I (Name.Real m)) ->
+          (forall m, Vq (ReducedN.Real m) =
+           versions sigma I (ReducedN.Real m)) ->
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDeps (reduce sigma I))
-            (PackageFormula.Reduction.Name.Orig o,
-             PackageFormula.Reduction.Version.Orig u) =
+            (PackageFormula.Reduction.ReducedN.Orig o,
+             PackageFormula.Reduction.ReducedV.Orig u) =
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDepsBy Vq
               (PackageFormula.depEdges (o, u) (dependees sigma I (o, u))))
-            (PackageFormula.Reduction.Name.Orig o,
-             PackageFormula.Reduction.Version.Orig u).
+            (PackageFormula.Reduction.ReducedN.Orig o,
+             PackageFormula.Reduction.ReducedV.Orig u).
       Proof.
         unfold reduce.
         intros sigma I Vq o u Hq HVq.
@@ -1463,7 +1468,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
 
       Theorem dependees_lookupOrigCore : forall sigma I Vq n v,
           PackageSet.In (n, v) (effRepo sigma I) ->
-          (forall m, Vq (Name.Real m) = versions sigma I (Name.Real m)) ->
+          (forall m, Vq (ReducedN.Real m) =
+           versions sigma I (ReducedN.Real m)) ->
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDeps (reduce sigma I))
             (PackageFormula.Reduction.embedPkg (embedPkg (n, v))) =
@@ -1483,8 +1489,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
       Theorem dependees_lookupClassCore : forall sigma I k n,
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDeps (reduce sigma I))
-            (PackageFormula.Reduction.Name.Orig (Name.Class k),
-             PackageFormula.Reduction.Version.Orig n) =
+            (PackageFormula.Reduction.ReducedN.Orig (ReducedN.Class k),
+             PackageFormula.Reduction.ReducedV.Orig n) =
           PackageFormula.Reduction.Reduced.DependeeSet.empty.
       Proof.
         unfold reduce.
@@ -1505,18 +1511,19 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
       Theorem dependees_lookupDisjunctCore : forall sigma I I' Vq q chis i,
           PackageFormula.PackageSet.In q (reduceReal sigma I) ->
           dependees sigma I' q = dependees sigma I q ->
-          (forall m, Vq (Name.Real m) = versions sigma I (Name.Real m)) ->
+          (forall m, Vq (ReducedN.Real m) =
+           versions sigma I (ReducedN.Real m)) ->
           PackageFormula.Reduction.Reduced.PackageSet.In
-            (PackageFormula.Reduction.Name.Disjunct chis, i)
+            (PackageFormula.Reduction.ReducedN.Disjunct chis, i)
             (PackageFormula.Reduction.reduceReal
               (PackageFormula.MkInst (PackageFormula.PackageSet.singleton q)
                  (PackageFormula.depEdges q (dependees sigma I' q)) q)) ->
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDeps (reduce sigma I))
-            (PackageFormula.Reduction.Name.Disjunct chis, i) =
+            (PackageFormula.Reduction.ReducedN.Disjunct chis, i) =
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDepsBy Vq (PackageFormula.depEdges q (dependees sigma I' q)))
-            (PackageFormula.Reduction.Name.Disjunct chis, i).
+            (PackageFormula.Reduction.ReducedN.Disjunct chis, i).
       Proof.
         unfold reduce.
         intros sigma I I' Vq q chis i Hq HI HVq Hin; rewrite HI in Hin |- *.
@@ -1541,13 +1548,13 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
             (reduceReal sigma I)) \/
           (exists p vs,
               PackageFormula.Reduction.Reduced.DependencyRel.In
-                (p, (PackageFormula.Reduction.Name.Orig n, vs))
+                (p, (PackageFormula.Reduction.ReducedN.Orig n, vs))
                 (PackageFormula.Reduction.reduceDeps (reduce sigma I))) ->
           PackageFormula.Reduction.Reduced.versions
             (PackageFormula.Reduction.reduceReal (reduce sigma I))
-            (PackageFormula.Reduction.Name.Orig n) =
+            (PackageFormula.Reduction.ReducedN.Orig n) =
           PackageFormula.Reduction.Reduced.VSet.add
-            PackageFormula.Reduction.Version.Bot
+            PackageFormula.Reduction.ReducedV.Bot
             (PackageFormula.Reduction.embedVS (versions sigma I n)).
       Proof.
         unfold reduce.
@@ -1580,35 +1587,38 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
           (exists v, PackageSet.In (n, v) (effRepo sigma I)) \/
           (exists p vs,
               PackageFormula.Reduction.Reduced.DependencyRel.In
-                (p, (PackageFormula.Reduction.Name.Orig (Name.Real n), vs))
+                (p, (PackageFormula.Reduction.ReducedN.Orig (ReducedN.Real n),
+                     vs))
                 (PackageFormula.Reduction.reduceDeps (reduce sigma I))) ->
           PackageFormula.Reduction.Reduced.versions
             (PackageFormula.Reduction.reduceReal (reduce sigma I))
-            (PackageFormula.Reduction.Name.Orig (Name.Real n)) =
+            (PackageFormula.Reduction.ReducedN.Orig (ReducedN.Real n)) =
           PackageFormula.Reduction.Reduced.VSet.add
-            PackageFormula.Reduction.Version.Bot
+            PackageFormula.Reduction.ReducedV.Bot
             (PackageFormula.Reduction.embedVS
-               (versions sigma (nameSubInst I n) (Name.Real n))).
+               (versions sigma (nameSubInst I n) (ReducedN.Real n))).
       Proof.
         unfold reduce.
         intros sigma I n H; rewrite <- versions_lookupOrig; apply versions_core.
         destruct H as [[v Hv] | H]; [left | right; exact H].
-        exists (Version.RV v); apply mem_reduceReal; left; exists (n, v); split;
+        exists (ReducedV.RV v); apply mem_reduceReal; left; exists (n, v);
+          split;
           [exact Hv | reflexivity].
       Qed.
 
       Theorem versions_lookupClassCore : forall sigma I k,
           (exists p vs,
               PackageFormula.Reduction.Reduced.DependencyRel.In
-                (p, (PackageFormula.Reduction.Name.Orig (Name.Class k), vs))
+                (p, (PackageFormula.Reduction.ReducedN.Orig (ReducedN.Class k),
+                     vs))
                 (PackageFormula.Reduction.reduceDeps (reduce sigma I))) ->
           PackageFormula.Reduction.Reduced.versions
             (PackageFormula.Reduction.reduceReal (reduce sigma I))
-            (PackageFormula.Reduction.Name.Orig (Name.Class k)) =
+            (PackageFormula.Reduction.ReducedN.Orig (ReducedN.Class k)) =
           PackageFormula.Reduction.Reduced.VSet.add
-            PackageFormula.Reduction.Version.Bot
+            PackageFormula.Reduction.ReducedV.Bot
             (PackageFormula.Reduction.embedVS
-               (versions sigma (classSubInst I k) (Name.Class k))).
+               (versions sigma (classSubInst I k) (ReducedN.Class k))).
       Proof.
         unfold reduce.
         intros sigma I k H; rewrite <- versions_lookupClass; apply versions_core.

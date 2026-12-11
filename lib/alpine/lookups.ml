@@ -54,10 +54,10 @@ module type S = sig
       pv : string option;
       rank : int;
       ord : int;
-      v : PackageFormulaReduction.Version.t;
+      v : PackageFormulaReduction.ReducedV.t;
     }
 
-    val v : t -> PackageFormulaReduction.Version.t
+    val v : t -> PackageFormulaReduction.ReducedV.t
     val bot : t
     val pp : Format.formatter -> t -> unit
     val compare : t -> t -> int
@@ -65,15 +65,15 @@ module type S = sig
 
   val tag :
     archive ->
-    PackageFormulaReduction.Name.t ->
-    PackageFormulaReduction.Version.t ->
+    PackageFormulaReduction.ReducedN.t ->
+    PackageFormulaReduction.ReducedV.t ->
     PVersion.t
 
-  val pp_name : Format.formatter -> PackageFormulaReduction.Name.t -> unit
+  val pp_name : Format.formatter -> PackageFormulaReduction.ReducedN.t -> unit
 
   module FormulaLookups :
       module type of
-        Package_formula.Make (Ot.Str) (Reduction.VersionOT) (PackageFormula)
+        Package_formula.Make (Ot.Str) (Reduction.ReducedV_OT) (PackageFormula)
           (PVersion)
           (struct
             let pp_name = pp_name
@@ -477,7 +477,7 @@ module Make () : S = struct
     match f with
     | PackageFormula.FAtom (m, vs) -> (
         match PackageFormula.VSet.elements vs with
-        | [ Reduction.Version.Orig w ] -> Some (m, w)
+        | [ Reduction.ReducedV.Orig w ] -> Some (m, w)
         | _ -> None)
     | _ -> None
 
@@ -516,7 +516,7 @@ module Make () : S = struct
       pv : string option;
       rank : int;
       ord : int;
-      v : PackageFormulaReduction.Version.t;
+      v : PackageFormulaReduction.ReducedV.t;
     }
 
     let v (x : t) = x.v
@@ -526,30 +526,30 @@ module Make () : S = struct
         pv = None;
         rank = 0;
         ord = max_int;
-        v = PackageFormulaReduction.Version.Bot;
+        v = PackageFormulaReduction.ReducedV.Bot;
       }
 
     let pp fmt ({ v; _ } : t) =
       match v with
-      | PackageFormulaReduction.Version.Orig (Reduction.Version.Orig s) ->
+      | PackageFormulaReduction.ReducedV.Orig (Reduction.ReducedV.Orig s) ->
           Format.fprintf fmt "%s" s
-      | PackageFormulaReduction.Version.Orig
-          (Reduction.Version.Prov ((n, w), pv)) ->
+      | PackageFormulaReduction.ReducedV.Orig
+          (Reduction.ReducedV.Prov ((n, w), pv)) ->
           Format.fprintf fmt "provided=%s(%s-%s)" pv n w
-      | PackageFormulaReduction.Version.Idx i ->
+      | PackageFormulaReduction.ReducedV.Idx i ->
           Format.fprintf fmt "%d" (Ot.nat_int i)
-      | PackageFormulaReduction.Version.Bot -> Format.fprintf fmt "⊥"
+      | PackageFormulaReduction.ReducedV.Bot -> Format.fprintf fmt "⊥"
 
     let compare a b =
       match (a.v, b.v) with
-      | ( PackageFormulaReduction.Version.Idx _,
-          PackageFormulaReduction.Version.Idx _ ) ->
+      | ( PackageFormulaReduction.ReducedV.Idx _,
+          PackageFormulaReduction.ReducedV.Idx _ ) ->
           let c = Stdlib.compare a.rank b.rank in
           if c <> 0 then c
           else
             let c = Stdlib.compare b.ord a.ord in
             if c <> 0 then c
-            else -Ot.r2c (PackageFormulaReduction.VersionOT.compare a.v b.v)
+            else -Ot.r2c (PackageFormulaReduction.ReducedV_OT.compare a.v b.v)
       | _ -> (
           match (a.pv, b.pv) with
           | Some x, Some y ->
@@ -562,10 +562,10 @@ module Make () : S = struct
                   let c = Stdlib.compare b.ord a.ord in
                   if c <> 0 then c
                   else
-                    Ot.r2c (PackageFormulaReduction.VersionOT.compare a.v b.v)
+                    Ot.r2c (PackageFormulaReduction.ReducedV_OT.compare a.v b.v)
           | _ ->
               let c =
-                Ot.r2c (PackageFormulaReduction.VersionOT.compare a.v b.v)
+                Ot.r2c (PackageFormulaReduction.ReducedV_OT.compare a.v b.v)
               in
               if c <> 0 then c else Stdlib.compare a.rank b.rank)
   end
@@ -573,11 +573,11 @@ module Make () : S = struct
   let ord_of ar (q : string * string) : int =
     match Hashtbl.find_opt ar.pos q with Some i -> i | None -> max_int
 
-  let tag ar (tn : PackageFormulaReduction.Name.t)
-      (tv : PackageFormulaReduction.Version.t) : PVersion.t =
+  let tag ar (tn : PackageFormulaReduction.ReducedN.t)
+      (tv : PackageFormulaReduction.ReducedV.t) : PVersion.t =
     match (tn, tv) with
-    | ( PackageFormulaReduction.Name.Disjunct (f0 :: _ as fs),
-        PackageFormulaReduction.Version.Idx i )
+    | ( PackageFormulaReduction.ReducedN.Disjunct (f0 :: _ as fs),
+        PackageFormulaReduction.ReducedV.Idx i )
       when lone_provider f0 <> None -> (
         match alt_at fs i with
         | None -> { PVersion.pv = None; rank = 0; ord = max_int; v = tv }
@@ -588,7 +588,7 @@ module Make () : S = struct
               | None -> max_int
             in
             { PVersion.pv = None; rank = alt_rank ar last f; ord; v = tv })
-    | _, PackageFormulaReduction.Version.Orig (Reduction.Version.Prov (q, pv))
+    | _, PackageFormulaReduction.ReducedV.Orig (Reduction.ReducedV.Prov (q, pv))
       ->
         {
           PVersion.pv = Some pv;
@@ -597,8 +597,8 @@ module Make () : S = struct
           v = tv;
         }
     (* a package claiming the name itself offers its own version there *)
-    | ( PackageFormulaReduction.Name.Orig n,
-        PackageFormulaReduction.Version.Orig (Reduction.Version.Orig w) ) ->
+    | ( PackageFormulaReduction.ReducedN.Orig n,
+        PackageFormulaReduction.ReducedV.Orig (Reduction.ReducedV.Orig w) ) ->
         {
           PVersion.pv = Some w;
           rank = prio_of ar (n, w);
@@ -607,10 +607,10 @@ module Make () : S = struct
         }
     | _ -> { PVersion.pv = None; rank = 0; ord = max_int; v = tv }
 
-  let pp_name fmt (n : PackageFormulaReduction.Name.t) =
+  let pp_name fmt (n : PackageFormulaReduction.ReducedN.t) =
     match n with
-    | PackageFormulaReduction.Name.Orig m -> pp_alp_name fmt m
-    | PackageFormulaReduction.Name.Disjunct fs ->
+    | PackageFormulaReduction.ReducedN.Orig m -> pp_alp_name fmt m
+    | PackageFormulaReduction.ReducedN.Disjunct fs ->
         Format.fprintf fmt "<%a>"
           (Format.pp_print_list
              ~pp_sep:(fun fmt () -> Format.fprintf fmt "|")
@@ -618,7 +618,7 @@ module Make () : S = struct
           fs
 
   module FormulaLookups =
-    Package_formula.Make (Ot.Str) (Reduction.VersionOT) (PackageFormula)
+    Package_formula.Make (Ot.Str) (Reduction.ReducedV_OT) (PackageFormula)
       (PVersion)
       (struct
         let pp_name = pp_name
@@ -643,17 +643,17 @@ module Make () : S = struct
 
   let touch ar world st ((tn, tv) : Reduced.Package.t) =
     match (tn, tv) with
-    | ( PackageFormulaReduction.Name.Orig n,
-        PackageFormulaReduction.Version.Orig (Reduction.Version.Orig v) ) ->
+    | ( PackageFormulaReduction.ReducedN.Orig n,
+        PackageFormulaReduction.ReducedV.Orig (Reduction.ReducedV.Orig v) ) ->
         (* Locality.dependees_lookupOrig, the root's included *)
         let q = Reduction.embedPkg (n, v) in
         FormulaLookups.process st q (fun () ->
             dependees (pkg_inst ar world (n, v)) q)
-    | ( PackageFormulaReduction.Name.Orig m,
-        PackageFormulaReduction.Version.Orig (Reduction.Version.Prov (q0, pv)) )
-      ->
+    | ( PackageFormulaReduction.ReducedN.Orig m,
+        PackageFormulaReduction.ReducedV.Orig (Reduction.ReducedV.Prov (q0, pv))
+      ) ->
         (* Locality.dependees_lookupProv: a provides reads no instance *)
-        let q = (m, Reduction.Version.Prov (q0, pv)) in
+        let q = (m, Reduction.ReducedV.Prov (q0, pv)) in
         FormulaLookups.process st q (fun () -> dependees (empty_inst ar) q)
     | _ -> ()
 end

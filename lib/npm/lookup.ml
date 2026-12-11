@@ -73,15 +73,15 @@ module Make (Encoding : Encoding.S) = struct
     (* keyed by the names read rather than by the package reading them, so
        packages that read the same names share one set *)
     repo_of : (string list, Npm.RealPackageSet.t) Hashtbl.t;
-    vcache : (Npm.Name.name, Npm.Version.version list) Hashtbl.t;
+    vcache : (Npm.ReducedN.name, Npm.ReducedV.version list) Hashtbl.t;
     opt_keep : (string * string, bool) Hashtbl.t;
     (* each package's directories as far as the solver has looked: the
        intermediates its granular node and its directories point to, and the
        directory each of its links resolves into *)
-    dirs : ((string * string) * string, Npm.Name.name list) Hashtbl.t;
-    links_into : (Npm.Name.name, Npm.Name.name) Hashtbl.t;
+    dirs : ((string * string) * string, Npm.ReducedN.name list) Hashtbl.t;
+    links_into : (Npm.ReducedN.name, Npm.ReducedN.name) Hashtbl.t;
     raw_tbl : (string * string, Npm_parse.dep list) Hashtbl.t;
-    desc_dirs : (Npm.Name.name, Npm.Name.name) Hashtbl.t;
+    desc_dirs : (Npm.ReducedN.name, Npm.ReducedN.name) Hashtbl.t;
   }
 
   let create ar root =
@@ -205,14 +205,14 @@ module Make (Encoding : Encoding.S) = struct
 
   let own_dependencies st p = List.map (fun d -> (p, d)) (dependencies st p)
 
-  let desc_name st p (m : string * string) : Npm.Name.name option =
+  let desc_name st p (m : string * string) : Npm.ReducedN.name option =
     match
       List.find_opt
         (fun (d : Npm.coq_Dependency) -> d.Npm.d_dir = fst m)
         (active_dependencies st p)
     with
     | Some { Npm.d_name; Npm.d_desc = Some s; _ } when d_name = snd m ->
-        Some (Npm.Name.Desc (fst m, d_name, s))
+        Some (Npm.ReducedN.Desc (fst m, d_name, s))
     | _ -> None
 
   let own_peer_dependencies st p =
@@ -298,40 +298,40 @@ module Make (Encoding : Encoding.S) = struct
      empty.  Their versions only grow (versions_intermediate_mono), which
      the resolver contract allows, so they are asked afresh rather than
      memoized.  Every other name's versions are fixed once asked. *)
-  let grows st (n : Npm.Name.name) =
+  let grows st (n : Npm.ReducedN.name) =
     match n with
-    | Npm.Name.Intermediate (k, _, _) -> k = (fst st.root, fst st.root)
+    | Npm.ReducedN.Intermediate (k, _, _) -> k = (fst st.root, fst st.root)
     | _ -> false
 
-  let versions st (n : Npm.Name.name) : Npm.Version.version list =
+  let versions st (n : Npm.ReducedN.name) : Npm.ReducedV.version list =
     let answer () =
       match n with
-      | Npm.Name.Granular _ ->
+      | Npm.ReducedN.Granular _ ->
           Reduced.VSet.elements (Reduction.versions (gran_sub_inst st) n)
-      | Npm.Name.Intermediate (k, v, m) ->
+      | Npm.ReducedN.Intermediate (k, v, m) ->
           Reduced.VSet.elements
             (Reduction.versions (int_sub_inst st (snd k, v) m) n)
-      | Npm.Name.Sight (k, v, a) ->
+      | Npm.ReducedN.Sight (k, v, a) ->
           Reduced.VSet.elements
             (Reduction.versions (sight_sub_inst st (snd k, v) a) n)
-      | Npm.Name.Link (k, v, m, u, a) ->
+      | Npm.ReducedN.Link (k, v, m, u, a) ->
           Reduced.VSet.elements
             (Reduction.versions (link_sub_inst st (snd k, v) (snd m, u) a) n)
-      | Npm.Name.Desc (_, t, _) ->
+      | Npm.ReducedN.Desc (_, t, _) ->
           Reduced.VSet.elements (Reduction.versions (desc_sub_inst st t) n)
     in
     if grows st n then answer () else Tbl.memo st.vcache n answer
 
   let holder st ((k, v) : (string * string) * string) (a : string) :
-      Npm.Name.name option =
+      Npm.ReducedN.name option =
     let p = (snd k, v) in
     Reduction.holderName (holder_sub_inst st p p) (k, v) a
 
-  let record_dir st (m : Npm.Name.name) =
+  let record_dir st (m : Npm.ReducedN.name) =
     match m with
-    | Npm.Name.Intermediate (k, v, d) ->
+    | Npm.ReducedN.Intermediate (k, v, d) ->
         let l = Tbl.find_list st.dirs (k, v) in
-        if not (List.exists (fun x -> Npm.Name.compare x m = Pac.Eq) l) then begin
+        if not (List.exists (fun x -> Npm.ReducedN.compare x m = Pac.Eq) l) then begin
           Hashtbl.replace st.dirs (k, v) (m :: l);
           match desc_name st (snd k, v) d with
           | Some x -> Hashtbl.add st.desc_dirs x m
@@ -339,11 +339,11 @@ module Make (Encoding : Encoding.S) = struct
         end
     | _ -> ()
 
-  let desc_dirs st (x : Npm.Name.name) = Hashtbl.find_all st.desc_dirs x
+  let desc_dirs st (x : Npm.ReducedN.name) = Hashtbl.find_all st.desc_dirs x
 
-  let record_link st (l : Npm.Name.name) =
+  let record_link st (l : Npm.ReducedN.name) =
     match l with
-    | Npm.Name.Link (k, v, _, _, a) -> (
+    | Npm.ReducedN.Link (k, v, _, _, a) -> (
         match holder st (k, v) a with
         | None -> ()
         | Some h ->
@@ -351,7 +351,7 @@ module Make (Encoding : Encoding.S) = struct
             if
               not
                 (List.exists
-                   (fun x -> Npm.Name.compare x l = Pac.Eq)
+                   (fun x -> Npm.ReducedN.compare x l = Pac.Eq)
                    (Hashtbl.find_all st.links_into h))
             then Hashtbl.add st.links_into h l)
     | _ -> ()
@@ -359,11 +359,11 @@ module Make (Encoding : Encoding.S) = struct
   let dependees st (s : Reduced.Package.t) : Reduced.Dependee.t list =
     let hs =
       match s with
-      | Npm.Name.Granular (k, _), Npm.Version.Orig v ->
+      | Npm.ReducedN.Granular (k, _), Npm.ReducedV.Orig v ->
           Reduction.dependees (pkg_sub_inst st (snd k, v)) s
-      | Npm.Name.Intermediate (k, v, m), Npm.Version.Orig u ->
+      | Npm.ReducedN.Intermediate (k, v, m), Npm.ReducedV.Orig u ->
           Reduction.dependees (peer_sub_inst st (snd k, v) m u) s
-      | Npm.Name.Link (k, v, m, u, _), _ ->
+      | Npm.ReducedN.Link (k, v, m, u, _), _ ->
           Reduction.dependees (holder_sub_inst st (snd k, v) (snd m, u)) s
       | _ -> Reduced.DependeeSet.empty
     in
@@ -375,6 +375,6 @@ module Make (Encoding : Encoding.S) = struct
       hs;
     hs
 
-  let links_into st (h : Npm.Name.name) = Hashtbl.find_all st.links_into h
+  let links_into st (h : Npm.ReducedN.name) = Hashtbl.find_all st.links_into h
   let dirs st p = Tbl.find_list st.dirs p
 end

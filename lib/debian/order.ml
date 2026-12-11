@@ -12,19 +12,19 @@ module Make (S : Apt_reject.SEARCH) = struct
     type nonrec rejection = rejection
 
     let kind : name -> Work_heap.kind = function
-      | MultiarchDebian.Debian.Reduction.Name.Orig _ -> Package
-      | MultiarchDebian.Debian.Reduction.Name.Disjunct _ -> Hard
-      | MultiarchDebian.Debian.Reduction.Name.Soft _ -> Soft
-      | MultiarchDebian.Debian.Reduction.Name.Selector _ -> Alternative
+      | MultiarchDebian.Debian.Reduction.ReducedN.Orig _ -> Package
+      | MultiarchDebian.Debian.Reduction.ReducedN.Disjunct _ -> Hard
+      | MultiarchDebian.Debian.Reduction.ReducedN.Soft _ -> Soft
+      | MultiarchDebian.Debian.Reduction.ReducedN.Selector _ -> Alternative
 
     let clause_atoms = function
-      | MultiarchDebian.Debian.Reduction.Name.Disjunct aset
-      | MultiarchDebian.Debian.Reduction.Name.Soft aset ->
+      | MultiarchDebian.Debian.Reduction.ReducedN.Disjunct aset
+      | MultiarchDebian.Debian.Reduction.ReducedN.Soft aset ->
           (* as ordered_clauses counts them *)
           Some
             (MultiarchDebian.Debian.AtomSet.elements
                (MultiarchDebian.Debian.clauseAtoms aset))
-      | MultiarchDebian.Debian.Reduction.Name.Selector a ->
+      | MultiarchDebian.Debian.Reduction.ReducedN.Selector a ->
           (* a one-alternative Depends has no Disjunct package: the selector
              is the work item *)
           Some [ a ]
@@ -44,18 +44,19 @@ module Make (S : Apt_reject.SEARCH) = struct
             | None -> false)
         | _ -> false
       in
-      match cands_of (MultiarchDebian.Debian.Reduction.Name.Selector a) with
+      match cands_of (MultiarchDebian.Debian.Reduction.ReducedN.Selector a) with
       | [] ->
           List.exists
             (fun (_, w) -> sat (snd a) w && at (fst a) w)
-            (orig_versions (MultiarchDebian.Debian.Reduction.Name.Orig (fst a)))
+            (orig_versions
+               (MultiarchDebian.Debian.Reduction.ReducedN.Orig (fst a)))
       | cs ->
           List.exists
             (fun (pv : PVersion.t) ->
               match pv.PVersion.v with
-              | MultiarchDebian.Debian.Reduction.Version.RefReal w ->
+              | MultiarchDebian.Debian.Reduction.ReducedV.RefReal w ->
                   at (fst a) w
-              | MultiarchDebian.Debian.Reduction.Version.Ref (m, w) -> at m w
+              | MultiarchDebian.Debian.Reduction.ReducedV.Ref (m, w) -> at m w
               | _ -> false)
             cs
 
@@ -66,9 +67,9 @@ module Make (S : Apt_reject.SEARCH) = struct
 
     let at_pkg f n (pv : PVersion.t) =
       match (n, pv.PVersion.v) with
-      | ( MultiarchDebian.Debian.Reduction.Name.Orig
+      | ( MultiarchDebian.Debian.Reduction.ReducedN.Orig
             (m, MultiarchDebian.QAArch b),
-          MultiarchDebian.Debian.Reduction.Version.Orig v ) ->
+          MultiarchDebian.Debian.Reduction.ReducedV.Orig v ) ->
           f ((m, b), v)
       | _ -> []
 
@@ -87,9 +88,9 @@ module Make (S : Apt_reject.SEARCH) = struct
 
     let registered st n (pv : PVersion.t) =
       match (n, pv.PVersion.v) with
-      | ( MultiarchDebian.Debian.Reduction.Name.Orig
+      | ( MultiarchDebian.Debian.Reduction.ReducedN.Orig
             (m, MultiarchDebian.QAArch b),
-          MultiarchDebian.Debian.Reduction.Version.Orig v ) ->
+          MultiarchDebian.Debian.Reduction.ReducedV.Orig v ) ->
           register st ((m, b), v)
       | _ -> ([], [])
 
@@ -97,27 +98,27 @@ module Make (S : Apt_reject.SEARCH) = struct
        package var of a deferred alternative *)
     let continuation n (pv : PVersion.t) =
       match (n, pv.PVersion.v) with
-      | ( ( MultiarchDebian.Debian.Reduction.Name.Disjunct _
-          | MultiarchDebian.Debian.Reduction.Name.Soft _ ),
-          MultiarchDebian.Debian.Reduction.Version.Atom a ) ->
+      | ( ( MultiarchDebian.Debian.Reduction.ReducedN.Disjunct _
+          | MultiarchDebian.Debian.Reduction.ReducedN.Soft _ ),
+          MultiarchDebian.Debian.Reduction.ReducedV.Atom a ) ->
           [ alt_name a ]
       | _ -> []
 
     let forced_to st n (pv : PVersion.t) =
       match (n, pv.PVersion.v) with
-      | ( MultiarchDebian.Debian.Reduction.Name.Disjunct _,
-          MultiarchDebian.Debian.Reduction.Version.Atom a ) ->
+      | ( MultiarchDebian.Debian.Reduction.ReducedN.Disjunct _,
+          MultiarchDebian.Debian.Reduction.ReducedV.Atom a ) ->
           Some (alt_name a)
-      | ( MultiarchDebian.Debian.Reduction.Name.Selector a,
-          MultiarchDebian.Debian.Reduction.Version.RefReal _ )
-      | ( MultiarchDebian.Debian.Reduction.Name.Selector a,
-          MultiarchDebian.Debian.Reduction.Version.Ref _ ) ->
+      | ( MultiarchDebian.Debian.Reduction.ReducedN.Selector a,
+          MultiarchDebian.Debian.Reduction.ReducedV.RefReal _ )
+      | ( MultiarchDebian.Debian.Reduction.ReducedN.Selector a,
+          MultiarchDebian.Debian.Reduction.ReducedV.Ref _ ) ->
           if deferred st a then
             Some
               (match pv.PVersion.v with
-              | MultiarchDebian.Debian.Reduction.Version.Ref (m, _) ->
-                  MultiarchDebian.Debian.Reduction.Name.Orig m
-              | _ -> MultiarchDebian.Debian.Reduction.Name.Orig (fst a))
+              | MultiarchDebian.Debian.Reduction.ReducedV.Ref (m, _) ->
+                  MultiarchDebian.Debian.Reduction.ReducedN.Orig m
+              | _ -> MultiarchDebian.Debian.Reduction.ReducedN.Orig (fst a))
           else None
       | _ -> None
 
@@ -126,25 +127,25 @@ module Make (S : Apt_reject.SEARCH) = struct
        all along *)
     let version_of st n (pv : PVersion.t) =
       match (n, pv.PVersion.v) with
-      | ( MultiarchDebian.Debian.Reduction.Name.Selector a,
-          MultiarchDebian.Debian.Reduction.Version.RefReal w )
+      | ( MultiarchDebian.Debian.Reduction.ReducedN.Selector a,
+          MultiarchDebian.Debian.Reduction.ReducedV.RefReal w )
         when not (deferred st a) ->
-          let on = MultiarchDebian.Debian.Reduction.Name.Orig (fst a) in
-          Some (on, tag on (MultiarchDebian.Debian.Reduction.Version.Orig w))
-      | ( MultiarchDebian.Debian.Reduction.Name.Selector a,
-          MultiarchDebian.Debian.Reduction.Version.Ref (m, w) )
+          let on = MultiarchDebian.Debian.Reduction.ReducedN.Orig (fst a) in
+          Some (on, tag on (MultiarchDebian.Debian.Reduction.ReducedV.Orig w))
+      | ( MultiarchDebian.Debian.Reduction.ReducedN.Selector a,
+          MultiarchDebian.Debian.Reduction.ReducedV.Ref (m, w) )
         when not (deferred st a) ->
-          let on = MultiarchDebian.Debian.Reduction.Name.Orig m in
-          Some (on, tag on (MultiarchDebian.Debian.Reduction.Version.Orig w))
+          let on = MultiarchDebian.Debian.Reduction.ReducedN.Orig m in
+          Some (on, tag on (MultiarchDebian.Debian.Reduction.ReducedV.Orig w))
       | _ -> None
 
     let installs n (pv : PVersion.t) =
       match (n, pv.PVersion.v) with
-      | ( ( MultiarchDebian.Debian.Reduction.Name.Disjunct _
-          | MultiarchDebian.Debian.Reduction.Name.Soft _ ),
-          MultiarchDebian.Debian.Reduction.Version.Atom a ) -> (
+      | ( ( MultiarchDebian.Debian.Reduction.ReducedN.Disjunct _
+          | MultiarchDebian.Debian.Reduction.ReducedN.Soft _ ),
+          MultiarchDebian.Debian.Reduction.ReducedV.Atom a ) -> (
           match alt_name a with
-          | MultiarchDebian.Debian.Reduction.Name.Orig _ as on -> (
+          | MultiarchDebian.Debian.Reduction.ReducedN.Orig _ as on -> (
               match
                 List.filter_map
                   (fun (c, w) -> if sat (snd a) w then Some c else None)
@@ -183,12 +184,13 @@ module Make (S : Apt_reject.SEARCH) = struct
     keep
       (fun (pv : PVersion.t) ->
         match (n, pv.PVersion.v) with
-        | _, MultiarchDebian.Debian.Reduction.Version.Atom a ->
+        | _, MultiarchDebian.Debian.Reduction.ReducedV.Atom a ->
             solutions st (Some assigned) a > 0
-        | ( MultiarchDebian.Debian.Reduction.Name.Selector a,
-            MultiarchDebian.Debian.Reduction.Version.RefReal w ) ->
+        | ( MultiarchDebian.Debian.Reduction.ReducedN.Selector a,
+            MultiarchDebian.Debian.Reduction.ReducedV.RefReal w ) ->
             live_pkg (fst a) w
-        | _, MultiarchDebian.Debian.Reduction.Version.Ref (m, w) -> live_pkg m w
+        | _, MultiarchDebian.Debian.Reduction.ReducedV.Ref (m, w) ->
+            live_pkg m w
         | _ -> true)
       cands
 
@@ -206,11 +208,11 @@ module Make (S : Apt_reject.SEARCH) = struct
         keep
           (fun (pv : PVersion.t) ->
             match pv.PVersion.v with
-            | MultiarchDebian.Debian.Reduction.Version.RefReal w ->
+            | MultiarchDebian.Debian.Reduction.ReducedV.RefReal w ->
                 sat (snd na) w
             (* an explicit :b has no real candidate: b's own package is a
                Ref, providing the name at its version *)
-            | MultiarchDebian.Debian.Reduction.Version.Ref
+            | MultiarchDebian.Debian.Reduction.ReducedV.Ref
                 ((m, MultiarchDebian.QAArch _), w)
               when String.equal m (fst (fst na))
                    &&
@@ -218,7 +220,7 @@ module Make (S : Apt_reject.SEARCH) = struct
                    | MultiarchDebian.QAExplicit _ -> true
                    | _ -> false ->
                 sat (snd na) w
-            | MultiarchDebian.Debian.Reduction.Version.Ref
+            | MultiarchDebian.Debian.Reduction.ReducedV.Ref
                 ((m, MultiarchDebian.QAArch b), w) -> (
                 match stanza ((m, b), w) with
                 | Some stz ->
@@ -241,11 +243,11 @@ module Make (S : Apt_reject.SEARCH) = struct
      atom set. *)
   let admits_bot ~assigned tn =
     match tn with
-    | MultiarchDebian.Debian.Reduction.Name.Orig _ -> (
+    | MultiarchDebian.Debian.Reduction.ReducedN.Orig _ -> (
         match assigned tn with
         | Resolver.Entailed r ->
             Resolver.Ranges.contains
-              (tag tn MultiarchDebian.Debian.Reduction.Version.Bot)
+              (tag tn MultiarchDebian.Debian.Reduction.ReducedV.Bot)
               r
         | _ -> false)
     | _ -> false

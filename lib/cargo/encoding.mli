@@ -34,14 +34,14 @@ module type S = sig
   val site_key : Cargo_parse.dep -> Cargo.Site.t
 
   module PName : sig
-    type t = Cargo.Reduction.Name.t
+    type t = Cargo.Reduction.ReducedN.t
 
     val compare : t -> t -> int
     val pp : Format.formatter -> t -> unit
   end
 
   module PVersion : sig
-    type t = { msrv : bool; v : Cargo.Reduction.Version.t }
+    type t = { msrv : bool; v : Cargo.Reduction.ReducedV.t }
 
     val compare : t -> t -> int
     val pp : Format.formatter -> t -> unit

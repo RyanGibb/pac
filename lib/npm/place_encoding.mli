@@ -38,17 +38,17 @@ module type S = sig
 
   val occ_compare : NpmPlacement.Occupant.t -> NpmPlacement.Occupant.t -> int
 
-  (** the extracted Name and Version orders restated in OCaml; PAC_NPM_CHECKCMP
-      compares every comparison against the extracted one *)
+  (** the extracted ReducedN and ReducedV orders restated in OCaml;
+      PAC_NPM_CHECKCMP compares every comparison against the extracted one *)
   module PName : sig
-    type t = Reduction.Name.t
+    type t = Reduction.ReducedN.t
 
     val compare : t -> t -> int
     val pp : Format.formatter -> t -> unit
   end
 
   module PVersion : sig
-    type t = Reduction.Version.t
+    type t = Reduction.ReducedV.t
 
     val compare : t -> t -> int
     val equal : t -> t -> bool

@@ -42,13 +42,16 @@ module Make (Encoding : Encoding.S) : sig
       as one before it, which the slot rule merged into that one's slot. *)
 
   val tag :
-    state -> Cargo.Reduction.Name.t -> Cargo.Reduction.Version.t -> PVersion.t
+    state ->
+    Cargo.Reduction.ReducedN.t ->
+    Cargo.Reduction.ReducedV.t ->
+    PVersion.t
 
-  val pg_versions : state -> Cargo.Reduction.Name.t -> PVersion.t list
+  val pg_versions : state -> Cargo.Reduction.ReducedN.t -> PVersion.t list
 
   val pg_dependencies :
     state ->
-    Cargo.Reduction.Name.t ->
+    Cargo.Reduction.ReducedN.t ->
     PVersion.t ->
-    (Cargo.Reduction.Name.t * Resolver.Ranges.t) list
+    (Cargo.Reduction.ReducedN.t * Resolver.Ranges.t) list
 end

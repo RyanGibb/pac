@@ -31,14 +31,14 @@ module type S = sig
   val site_key : Cargo_parse.dep -> Cargo.Site.t
 
   module PName : sig
-    type t = Cargo.Reduction.Name.t
+    type t = Cargo.Reduction.ReducedN.t
 
     val compare : t -> t -> int
     val pp : Format.formatter -> t -> unit
   end
 
   module PVersion : sig
-    type t = { msrv : bool; v : Cargo.Reduction.Version.t }
+    type t = { msrv : bool; v : Cargo.Reduction.ReducedV.t }
 
     val compare : t -> t -> int
     val pp : Format.formatter -> t -> unit
@@ -238,41 +238,41 @@ module Make () = struct
             (Cargo.sRange d)))
 
   module PName = struct
-    type t = Cargo.Reduction.Name.t
+    type t = Cargo.Reduction.ReducedN.t
 
-    let compare a b = Ot.r2c (Cargo.Reduction.Name.compare a b)
+    let compare a b = Ot.r2c (Cargo.Reduction.ReducedN.compare a b)
 
     let pp fmt (tn : t) =
       match tn with
-      | Cargo.Reduction.Name.CRoot -> Format.fprintf fmt "root"
-      | Cargo.Reduction.Name.CGranular (n, gr) ->
+      | Cargo.Reduction.ReducedN.CRoot -> Format.fprintf fmt "root"
+      | Cargo.Reduction.ReducedN.CGranular (n, gr) ->
           Format.fprintf fmt "%s@%s" n gr
-      | Cargo.Reduction.Name.CFeaturePackage (n, f, gr) ->
+      | Cargo.Reduction.ReducedN.CFeaturePackage (n, f, gr) ->
           Format.fprintf fmt "%s/%s@%s" n f gr
-      | Cargo.Reduction.Name.CSlot (n, gr, d) ->
+      | Cargo.Reduction.ReducedN.CSlot (n, gr, d) ->
           Format.fprintf fmt "%s@%s->%a%a" n gr pp_site (Cargo.sSite d) pp_req d
-      | Cargo.Reduction.Name.CDecision (n, gr, f, d, feat) ->
+      | Cargo.Reduction.ReducedN.CDecision (n, gr, f, d, feat) ->
           Format.fprintf fmt "<%s@%s/%s=>%a%a/%s>" n gr f pp_site
             (Cargo.sSite d) pp_req d feat
-      | Cargo.Reduction.Name.CClass l -> Format.fprintf fmt "links:%s" l
+      | Cargo.Reduction.ReducedN.CClass l -> Format.fprintf fmt "links:%s" l
   end
 
   module PVersion = struct
-    type t = { msrv : bool; v : Cargo.Reduction.Version.t }
+    type t = { msrv : bool; v : Cargo.Reduction.ReducedV.t }
 
     let compare a b =
       match (a.msrv, b.msrv) with
       | false, true -> -1
       | true, false -> 1
-      | _ -> Ot.r2c (Cargo.Reduction.Version.compare a.v b.v)
+      | _ -> Ot.r2c (Cargo.Reduction.ReducedV.compare a.v b.v)
 
     let pp fmt ({ v; _ } : t) =
       match v with
-      | Cargo.Reduction.Version.WUnit -> Format.fprintf fmt "()"
-      | Cargo.Reduction.Version.WOrig x -> Format.fprintf fmt "%s" x
-      | Cargo.Reduction.Version.WClass gr ->
+      | Cargo.Reduction.ReducedV.WUnit -> Format.fprintf fmt "()"
+      | Cargo.Reduction.ReducedV.WOrig x -> Format.fprintf fmt "%s" x
+      | Cargo.Reduction.ReducedV.WClass gr ->
           Format.fprintf fmt "granularity:%s" gr
-      | Cargo.Reduction.Version.WName n -> PName.pp fmt n
+      | Cargo.Reduction.ReducedV.WName n -> PName.pp fmt n
   end
 
   module Resolver = Pubgrub.Make (PName) (PVersion)

@@ -41,7 +41,7 @@ Module ConflictClass (N V : UsualOrderedType).
     #[local] Hint Extern 1 => cmp_by NFacts.compare_lt_trans : cmp_cls.
     #[local] Hint Extern 1 => cmp_by VFacts.compare_lt_trans : cmp_cls.
 
-    Module Name.
+    Module ReducedN.
       Inductive name : Type :=
       | Orig (n : N.t)
       | Class (k : N.t).
@@ -64,20 +64,20 @@ Module ConflictClass (N V : UsualOrderedType).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_cls. Qed.
-    End Name.
+    End ReducedN.
 
-    Module Version.
+    Module ReducedV.
       Inductive version : Type :=
       | Orig (v : V.t)
-      | Name (n : N.t).
+      | OfName (n : N.t).
       Definition t := version.
 
       Definition compare (x y : t) : comparison :=
         match x, y with
         | Orig v1, Orig v2 => V.compare v1 v2
-        | Orig _, Name _ => Lt
-        | Name _, Orig _ => Gt
-        | Name n1, Name n2 => N.compare n1 n2
+        | Orig _, OfName _ => Lt
+        | OfName _, Orig _ => Gt
+        | OfName n1, OfName n2 => N.compare n1 n2
         end.
 
       Lemma compare_eq_iff : forall x y, compare x y = Eq <-> x = y.
@@ -89,22 +89,22 @@ Module ConflictClass (N V : UsualOrderedType).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_cls. Qed.
-    End Version.
+    End ReducedV.
 
-    Module NameOT := UOTFromCompare Name.
-    Module VersionOT := UOTFromCompare Version.
-    Module Reduced := Core NameOT VersionOT.
+    Module ReducedN_OT := UOTFromCompare ReducedN.
+    Module ReducedV_OT := UOTFromCompare ReducedV.
+    Module Reduced := Core ReducedN_OT ReducedV_OT.
 
     Definition embedPkg (p : Package.t) : Reduced.Package.t :=
-      (Name.Orig (fst p), Version.Orig (snd p)).
+      (ReducedN.Orig (fst p), ReducedV.Orig (snd p)).
 
     Module SOpt := SetOps Package Reduced.Package PackageSet Reduced.PackageSet.
     Definition embedSet (S : PackageSet.t) : Reduced.PackageSet.t :=
         SOpt.map embedPkg S.
 
-    Module SOvt := SetOps V VersionOT VSet Reduced.VSet.
+    Module SOvt := SetOps V ReducedV_OT VSet Reduced.VSet.
     Definition embedVS (vs : VSet.t) : Reduced.VSet.t :=
-        SOvt.map Version.Orig vs.
+        SOvt.map ReducedV.Orig vs.
 
     Module SOit :=
       SetOps ConflictClassElt Reduced.Package ConflictClassRel
@@ -113,7 +113,7 @@ Module ConflictClass (N V : UsualOrderedType).
         Reduced.PackageSet.t :=
       SOit.filterMap (fun '(q, k) =>
           if PackageSet.mem q ps
-          then Some (Name.Class k, Version.Name (fst q))
+          then Some (ReducedN.Class k, ReducedV.OfName (fst q))
           else None)
         Om.
 
@@ -121,7 +121,7 @@ Module ConflictClass (N V : UsualOrderedType).
         Reduced.PackageSet.In p (classPkgs ps Om) <->
         exists n v k, ConflictClassRel.In ((n, v), k) Om /\
           PackageSet.In (n, v) ps /\
-          p = (Name.Class k, Version.Name n).
+          p = (ReducedN.Class k, ReducedV.OfName n).
     Proof.
       intros ps Om p; unfold classPkgs; rewrite SOit.mem_filterMap.
       split.
@@ -144,7 +144,7 @@ Module ConflictClass (N V : UsualOrderedType).
         (exists p, PackageSet.In p (inst_real I) /\ p' = embedPkg p) \/
         (exists n v k, ConflictClassRel.In ((n, v), k) (inst_cls I) /\
           PackageSet.In (n, v) (inst_real I) /\
-           p' = (Name.Class k, Version.Name n)).
+           p' = (ReducedN.Class k, ReducedV.OfName n)).
     Proof.
       intros; unfold reduceReal, embedSet.
       rewrite Reduced.PackageSet.union_spec, SOpt.mem_map, mem_classPkgs;
@@ -156,7 +156,8 @@ Module ConflictClass (N V : UsualOrderedType).
       Reduced.DependencyRel.
     Definition origEdges (D : Source.DependencyRel.t) :
         Reduced.DependencyRel.t :=
-      SOdtd.map (fun '(p, (n, vs)) => (embedPkg p, (Name.Orig n, embedVS vs)))
+      SOdtd.map (fun '(p, (n, vs)) =>
+                 (embedPkg p, (ReducedN.Orig n, embedVS vs)))
         D.
 
     Module SOitd :=
@@ -165,7 +166,8 @@ Module ConflictClass (N V : UsualOrderedType).
     Definition classEdges (Om : ConflictClassRel.t) : Reduced.DependencyRel.t :=
       SOitd.map (fun '(q, k) =>
           (embedPkg q,
-           (Name.Class k, Reduced.VSet.singleton (Version.Name (fst q)))))
+           (ReducedN.Class k,
+            Reduced.VSet.singleton (ReducedV.OfName (fst q)))))
         Om.
 
     Definition reduceDeps (I : Inst) : Reduced.DependencyRel.t :=
@@ -176,7 +178,7 @@ Module ConflictClass (N V : UsualOrderedType).
         forall (D : Source.DependencyRel.t) (y : Reduced.DependencyElt.t),
         Reduced.DependencyRel.In y (origEdges D) <->
         exists p n vs, Source.DependencyRel.In (p, (n, vs)) D /\
-          y = (embedPkg p, (Name.Orig n, embedVS vs)).
+          y = (embedPkg p, (ReducedN.Orig n, embedVS vs)).
     Proof.
       intros D y; unfold origEdges; rewrite SOdtd.mem_map.
       split.
@@ -190,7 +192,7 @@ Module ConflictClass (N V : UsualOrderedType).
         Reduced.DependencyRel.In y (classEdges Om) <->
         exists n v k, ConflictClassRel.In ((n, v), k) Om /\
           y = (embedPkg (n, v),
-               (Name.Class k, Reduced.VSet.singleton (Version.Name n))).
+               (ReducedN.Class k, Reduced.VSet.singleton (ReducedV.OfName n))).
     Proof.
       intros Om y; unfold classEdges; rewrite SOitd.mem_map.
       split.
@@ -203,10 +205,11 @@ Module ConflictClass (N V : UsualOrderedType).
     Lemma mem_reduceDeps : forall I (y : Reduced.DependencyElt.t),
         Reduced.DependencyRel.In y (reduceDeps I) <->
         (exists p n vs, Source.DependencyRel.In (p, (n, vs)) (inst_deps I) /\
-           y = (embedPkg p, (Name.Orig n, embedVS vs))) \/
+           y = (embedPkg p, (ReducedN.Orig n, embedVS vs))) \/
         (exists n v k, ConflictClassRel.In ((n, v), k) (inst_cls I) /\
            y = (embedPkg (n, v),
-                (Name.Class k, Reduced.VSet.singleton (Version.Name n)))).
+                (ReducedN.Class k,
+                 Reduced.VSet.singleton (ReducedV.OfName n)))).
     Proof.
       intros; unfold reduceDeps.
       rewrite Reduced.DependencyRel.union_spec, mem_origEdges, mem_classEdges;
@@ -218,7 +221,7 @@ Module ConflictClass (N V : UsualOrderedType).
 
     Definition tryInvPkg (p : Reduced.Package.t) : option Package.t :=
       match p with
-      | (Name.Orig n, Version.Orig v) => Some (n, v)
+      | (ReducedN.Orig n, ReducedV.Orig v) => Some (n, v)
       | _ => None
       end.
 
@@ -272,11 +275,13 @@ Module ConflictClass (N V : UsualOrderedType).
       assert (Hcls : forall q k,
                  PackageSet.In q (conflictClassResolution S) ->
                  ConflictClassRel.In (q, k) (inst_cls I) ->
-                 Reduced.PackageSet.In (Name.Class k, Version.Name (fst q)) S).
+                 Reduced.PackageSet.In
+                   (ReducedN.Class k, ReducedV.OfName (fst q)) S).
       { intros [n v] k Hq Hc; apply mem_conflictClassResolution in Hq.
         assert (Hd : Reduced.DependencyRel.In
                        (embedPkg (n, v),
-                        (Name.Class k, Reduced.VSet.singleton (Version.Name n)))
+                        (ReducedN.Class k,
+                         Reduced.VSet.singleton (ReducedV.OfName n)))
                        (reduceDeps I))
           by (apply mem_reduceDeps; right; exists n, v, k;
               split; [exact Hc | reflexivity]).
@@ -284,8 +289,8 @@ Module ConflictClass (N V : UsualOrderedType).
         rewrite SOvt.singleton_in in Hw; subst w; exact HwS. }
       assert (Hvu : Source.VersionUnique (conflictClassResolution S)).
       { intros n v v' Hv Hv'; apply mem_conflictClassResolution in Hv, Hv'.
-        assert (E : Version.Orig v = Version.Orig v')
-          by (apply (Huniq (Name.Orig n)); assumption).
+        assert (E : ReducedV.Orig v = ReducedV.Orig v')
+          by (apply (Huniq (ReducedN.Orig n)); assumption).
         injection E as E; exact E. }
       constructor.
       - constructor.
@@ -294,7 +299,7 @@ Module ConflictClass (N V : UsualOrderedType).
         + apply mem_conflictClassResolution; exact Hroot.
         + intros p Hp m vs HD; apply mem_conflictClassResolution in Hp.
           assert (Hd :
-            Reduced.DependencyRel.In (embedPkg p, (Name.Orig m, embedVS vs))
+            Reduced.DependencyRel.In (embedPkg p, (ReducedN.Orig m, embedVS vs))
                          (reduceDeps I))
             by (apply mem_reduceDeps; left; exists p, m, vs;
                 split; [exact HD | reflexivity]).
@@ -305,8 +310,8 @@ Module ConflictClass (N V : UsualOrderedType).
             [exact Hv | apply mem_conflictClassResolution; exact HwS].
         + exact Hvu.
       - intros k [n v] [m u] Hp Hq Hpk Hqk.
-        assert (E : Version.Name n = Version.Name m)
-          by exact (Huniq (Name.Class k) _ _ (Hcls _ k Hp Hpk)
+        assert (E : ReducedV.OfName n = ReducedV.OfName m)
+          by exact (Huniq (ReducedN.Class k) _ _ (Hcls _ k Hp Hpk)
             (Hcls _ k Hq Hqk)).
         injection E as <-.
         rewrite (Hvu n v u Hp Hq); reflexivity.
@@ -342,12 +347,12 @@ Module ConflictClass (N V : UsualOrderedType).
           injection Hyd as -> -> ->.
         + apply embedPkg_mem_real in Hp'.
           destruct (Hdep p Hp' n vs HD) as [v [Hv HvS]].
-          exists (Version.Orig v); split.
+          exists (ReducedV.Orig v); split.
           * unfold embedVS; apply SOvt.mem_map; exists v; auto.
           * apply mem_reduceReal; left; exists (n, v);
               split; [exact HvS | reflexivity].
         + apply embedPkg_mem_real in Hp'.
-          exists (Version.Name m'); split.
+          exists (ReducedV.OfName m'); split.
           * apply SOvt.singleton_in; reflexivity.
           * apply mem_reduceReal; right; exists m', u, k;
               split; [exact Hc | split; [exact Hp' | reflexivity]].
@@ -428,10 +433,10 @@ Module ConflictClass (N V : UsualOrderedType).
          ; inst_cls := classRelAt (inst_cls I) k
          ; inst_root := inst_root I |}.
 
-      Module SOpv := SetOps Package VersionOT PackageSet Reduced.VSet.
+      Module SOpv := SetOps Package ReducedV_OT PackageSet Reduced.VSet.
       Lemma versions_cls : forall I (k : N.t),
-          Reduced.versions (reduceReal I) (Name.Class k) =
-          SOpv.map (fun '(n, _) => Version.Name n)
+          Reduced.versions (reduceReal I) (ReducedN.Class k) =
+          SOpv.map (fun '(n, _) => ReducedV.OfName n)
             (inClass (inst_real I) (inst_cls I) k).
       Proof.
         intros I k; apply Reduced.VSet.ext; intro w.
@@ -445,8 +450,8 @@ Module ConflictClass (N V : UsualOrderedType).
       Qed.
 
       Theorem versions_lookupOrig : forall I (n : N.t),
-          Reduced.versions (reduceReal I) (Name.Orig n) =
-          Reduced.versions (reduceReal (nameSubInst I n)) (Name.Orig n).
+          Reduced.versions (reduceReal I) (ReducedN.Orig n) =
+          Reduced.versions (reduceReal (nameSubInst I n)) (ReducedN.Orig n).
       Proof.
         intros I n; apply Reduced.versions_ext; intro w.
         rewrite !mem_reduceReal; cbn [nameSubInst inst_real inst_cls].
@@ -490,8 +495,8 @@ Module ConflictClass (N V : UsualOrderedType).
       Qed.
 
       Theorem versions_lookupClass : forall I (k : N.t),
-          Reduced.versions (reduceReal I) (Name.Class k) =
-          Reduced.versions (reduceReal (classSubInst I k)) (Name.Class k).
+          Reduced.versions (reduceReal I) (ReducedN.Class k) =
+          Reduced.versions (reduceReal (classSubInst I k)) (ReducedN.Class k).
       Proof.
         intros I k; rewrite !versions_cls.
         cbn [classSubInst inst_real inst_cls]; f_equal.
@@ -500,8 +505,8 @@ Module ConflictClass (N V : UsualOrderedType).
       Qed.
 
       Theorem dependees_lookupClass :
-        forall I (k : N.t) (n : Version.t),
-          Reduced.dependees (reduceDeps I) (Name.Class k, n) =
+        forall I (k : N.t) (n : ReducedV.t),
+          Reduced.dependees (reduceDeps I) (ReducedN.Class k, n) =
           Reduced.DependeeSet.empty.
       Proof.
         intros I k n; apply Reduced.dependees_empty_iff; intros h H.
@@ -512,11 +517,11 @@ Module ConflictClass (N V : UsualOrderedType).
     End Locality.
 
     Module Lifting.
-      Module SOvv := SetOps VersionOT V Reduced.VSet VSet.
+      Module SOvv := SetOps ReducedV_OT V Reduced.VSet VSet.
       Definition decodeVS (ws : Reduced.VSet.t) : VSet.t :=
         SOvv.filterMap (fun w => match w with
-                                 | Version.Orig v => Some v
-                                 | Version.Name _ => None
+                                 | ReducedV.Orig v => Some v
+                                 | ReducedV.OfName _ => None
                                  end) ws.
 
       Lemma decodeVS_embedVS : forall vs, decodeVS (embedVS vs) = vs.
@@ -527,7 +532,7 @@ Module ConflictClass (N V : UsualOrderedType).
           injection E as Eu; subst u.
           unfold embedVS in Hw; apply SOvt.mem_map in Hw.
           destruct Hw as [u [Hu Eu]]; injection Eu as Eu; subst u; exact Hu.
-        - intro H; exists (Version.Orig v); split; [| reflexivity].
+        - intro H; exists (ReducedV.Orig v); split; [| reflexivity].
           unfold embedVS; apply SOvt.mem_map; exists v; auto.
       Qed.
 
@@ -537,7 +542,7 @@ Module ConflictClass (N V : UsualOrderedType).
       Definition tryInvDep (e : Reduced.DependencyElt.t) :
           option Source.DependencyElt.t :=
         match e with
-        | ((Name.Orig n, Version.Orig v), (Name.Orig m, ws)) =>
+        | ((ReducedN.Orig n, ReducedV.Orig v), (ReducedN.Orig m, ws)) =>
             Some ((n, v), (m, decodeVS ws))
         | _ => None
         end.
@@ -545,7 +550,7 @@ Module ConflictClass (N V : UsualOrderedType).
       Definition tryInvClass (e : Reduced.DependencyElt.t) :
           option ConflictClassElt.t :=
         match e with
-        | ((Name.Orig n, Version.Orig v), (Name.Class k, _)) =>
+        | ((ReducedN.Orig n, ReducedV.Orig v), (ReducedN.Class k, _)) =>
             Some ((n, v), k)
         | _ => None
         end.
@@ -590,7 +595,7 @@ Module ConflictClass (N V : UsualOrderedType).
             [| discriminate Hf].
           rewrite decodeVS_embedVS in Hf; injection Hf as Ep En Evs; subst.
           exact HD.
-        - intro HD; exists (embedPkg p, (Name.Orig n, embedVS vs)); split.
+        - intro HD; exists (embedPkg p, (ReducedN.Orig n, embedVS vs)); split.
           + apply mem_reduceDeps; left; exists p, n, vs; auto.
           + destruct p as [m u]; unfold tryInvDep, embedPkg; cbn [fst snd].
             rewrite decodeVS_embedVS; reflexivity.
@@ -608,7 +613,8 @@ Module ConflictClass (N V : UsualOrderedType).
           injection Hf as Ep Ek; subst; exact Hc.
         - intro Hc; destruct p as [m u].
           exists (embedPkg (m, u),
-                  (Name.Class k, Reduced.VSet.singleton (Version.Name m))).
+                  (ReducedN.Class k,
+                   Reduced.VSet.singleton (ReducedV.OfName m))).
           split; [| reflexivity].
           apply mem_reduceDeps; right; exists m, u, k; auto.
       Qed.

@@ -198,8 +198,8 @@ Module VariableFormula (N V : UsualOrderedType)
 
   Module Reduction.
     Module Reduced := FormulaCalculus.Reduction.Reduced.
-    Module Name := FormulaCalculus.Reduction.Name.
-    Module Version := FormulaCalculus.Reduction.Version.
+    Module ReducedN := FormulaCalculus.Reduction.ReducedN.
+    Module ReducedV := FormulaCalculus.Reduction.ReducedV.
     Module NSet := Source.NSet.
 
     Definition liftPkg (p : Package.t) : FormulaCalculus.Package.t :=
@@ -382,7 +382,7 @@ Module VariableFormula (N V : UsualOrderedType)
 
     Definition tryInvPkg (p' : Reduced.Package.t) : option Package.t :=
       match p' with
-      | (Name.Orig (inl m), Version.Orig (inl v)) => Some (m, v)
+      | (ReducedN.Orig (inl m), ReducedV.Orig (inl v)) => Some (m, v)
       | _ => None
       end.
 
@@ -419,7 +419,7 @@ Module VariableFormula (N V : UsualOrderedType)
     Definition assignCand (S : Reduced.PackageSet.t) (x : X.t) : YSet.t :=
       SOty.filterMap (fun p' =>
           match p' with
-          | (Name.Orig (inr x'), Version.Orig (inr y)) =>
+          | (ReducedN.Orig (inr x'), ReducedV.Orig (inr y)) =>
               if X.eq_dec x' x then Some y else None
           | _ => None
           end)
@@ -438,7 +438,7 @@ Module VariableFormula (N V : UsualOrderedType)
 
     Lemma mem_assignCand : forall S x y,
         YSet.In y (assignCand S x) <->
-        Reduced.PackageSet.In (Name.Orig (inr x), Version.Orig (inr y)) S.
+        Reduced.PackageSet.In (ReducedN.Orig (inr x), ReducedV.Orig (inr y)) S.
     Proof.
       intros S x y; unfold assignCand; rewrite SOty.mem_filterMap.
       split.
@@ -446,7 +446,7 @@ Module VariableFormula (N V : UsualOrderedType)
           cbn beta iota in Hin; try discriminate.
         destruct (X.eq_dec x' x) as [-> | NE]; [| discriminate].
         injection Hin as <-; exact Hp'.
-      - intro H; exists (Name.Orig (inr x), Version.Orig (inr y));
+      - intro H; exists (ReducedN.Orig (inr x), ReducedV.Orig (inr y));
           split; [exact H | cbn beta iota].
         destruct (X.eq_dec x x) as [_ | NE];
           [reflexivity | contradiction NE; reflexivity].
@@ -454,7 +454,8 @@ Module VariableFormula (N V : UsualOrderedType)
 
     Lemma assignment_at : forall Y_x S x y,
         Reduced.VersionUnique S ->
-        Reduced.PackageSet.In (Name.Orig (inr x), Version.Orig (inr y)) S ->
+        Reduced.PackageSet.In (ReducedN.Orig (inr x), ReducedV.Orig (inr y))
+          S ->
         assignment Y_x S x = y.
     Proof.
       intros Y_x S x y Huniq Hin; unfold assignment.
@@ -570,7 +571,7 @@ Module VariableFormula (N V : UsualOrderedType)
         cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root]
           in Hsub, Hroot, Hdep.
       assert (Hreal : forall n w,
-                 Reduced.PackageSet.In (Name.Orig n, Version.Orig w) S ->
+                 Reduced.PackageSet.In (ReducedN.Orig n, ReducedV.Orig w) S ->
                  FormulaCalculus.PackageSet.In (n, w) (liftReal Y_x R)).
       { intros n w H.
         exact (FormulaCalculus.Reduction.embedPkg_mem_reduceReal (n, w) _
@@ -698,7 +699,7 @@ Module VariableFormula (N V : UsualOrderedType)
                  YSet.In y (assignCand (coreResolution I S sigma) x) <->
                  y = sigma x).
       { intro y; rewrite mem_assignCand; unfold coreResolution.
-        change (Name.Orig (inr x), Version.Orig (inr y))
+        change (ReducedN.Orig (inr x), ReducedV.Orig (inr y))
           with (FormulaCalculus.Reduction.embedPkg (inr x, inr y)).
         rewrite <- FormulaCalculus.Reduction.mem_packageFormulaResolution,
           FormulaCalculus.Reduction.package_formula_retraction,
@@ -838,13 +839,13 @@ Module VariableFormula (N V : UsualOrderedType)
         forall I (m : N.t) (u : V.t) (n : N.t),
           PackageSet.In (m, u) (inst_real I) ->
           (exists p vs,
-              Reduced.DependencyRel.In (p, (Name.Orig (inl n), vs))
+              Reduced.DependencyRel.In (p, (ReducedN.Orig (inl n), vs))
                 (reduceDeps I)) \/
           n = m ->
-          Reduced.versions (reduceReal I) (Name.Orig (inl n)) =
-          Reduced.VSet.add Version.Bot
+          Reduced.versions (reduceReal I) (ReducedN.Orig (inl n)) =
+          Reduced.VSet.add ReducedV.Bot
             (Reduced.versions (reduceReal (nameSubInst I n))
-               (Name.Orig (inl n))).
+               (ReducedN.Orig (inl n))).
       Proof.
         intros [R D Y_x r] m u n Hr Hreach; unfold nameSubInst;
           cbn [inst_real inst_deps inst_dom inst_root] in *.
@@ -878,8 +879,9 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
 
       Theorem versions_lookupVar : forall I (x : X.t),
-          Reduced.versions (reduceReal I) (Name.Orig (inr x)) =
-          Reduced.versions (reduceReal (varSubInst I x)) (Name.Orig (inr x)).
+          Reduced.versions (reduceReal I) (ReducedN.Orig (inr x)) =
+          Reduced.versions (reduceReal (varSubInst I x))
+            (ReducedN.Orig (inr x)).
       Proof.
         intros [R D Y_x r] x; unfold reduceReal, varSubInst;
           cbn [inst_real inst_deps inst_dom inst_root].
@@ -910,11 +912,11 @@ Module VariableFormula (N V : UsualOrderedType)
                (DependencyRelFibred.tailFibre (inst_deps I) (n, v))) ->
              Vq m = Source.versions (inst_real I) m) ->
           Reduced.dependees (reduceDeps I)
-            (Name.Orig (inl n), Version.Orig (inl v)) =
+            (ReducedN.Orig (inl n), ReducedV.Orig (inl v)) =
           Reduced.dependees
             (reduceDepsBy (inst_dom I) Vq
                (DependencyRelFibred.tailFibre (inst_deps I) (n, v)))
-            (Name.Orig (inl n), Version.Orig (inl v)).
+            (ReducedN.Orig (inl n), ReducedV.Orig (inl v)).
       Proof.
         intros [R D Y_x r] Vq n v HVq; unfold reduceDeps, reduceDepsBy;
           cbn [inst_real inst_deps inst_dom inst_root] in *.
@@ -930,9 +932,9 @@ Module VariableFormula (N V : UsualOrderedType)
 
       Theorem dependees_lookupOrig : forall I n v,
           Reduced.dependees (reduceDeps I)
-            (Name.Orig (inl n), Version.Orig (inl v)) =
+            (ReducedN.Orig (inl n), ReducedV.Orig (inl v)) =
           Reduced.dependees (reduceDeps (pkgSubInst I (n, v)))
-            (Name.Orig (inl n), Version.Orig (inl v)).
+            (ReducedN.Orig (inl n), ReducedV.Orig (inl v)).
       Proof.
         intros [R D Y_x r] n v.
         rewrite (dependees_lookupOrigBy (MkInst R D Y_x r)
@@ -946,15 +948,15 @@ Module VariableFormula (N V : UsualOrderedType)
 
       Theorem dependees_lookupAbsent : forall I n,
           Reduced.dependees (reduceDeps I)
-            (Name.Orig (inl n), Version.Bot) =
+            (ReducedN.Orig (inl n), ReducedV.Bot) =
           Reduced.DependeeSet.empty.
       Proof.
         intros I n;
           apply FormulaCalculus.Reduction.Locality.dependees_lookupAbsent.
       Qed.
 
-      Theorem dependees_lookupVar : forall I x (y : Version.t),
-          Reduced.dependees (reduceDeps I) (Name.Orig (inr x), y) =
+      Theorem dependees_lookupVar : forall I x (y : ReducedV.t),
+          Reduced.dependees (reduceDeps I) (ReducedN.Orig (inr x), y) =
           Reduced.DependeeSet.empty.
       Proof.
         intros I x y; apply Reduced.dependees_empty_iff; intros h H.
@@ -973,9 +975,10 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
 
       Theorem versions_lookupDisjunct : forall I chis,
-          (exists p vs, Reduced.DependencyRel.In (p, (Name.Disjunct chis, vs))
+          (exists p vs,
+           Reduced.DependencyRel.In (p, (ReducedN.Disjunct chis, vs))
                          (reduceDeps I)) ->
-          Reduced.versions (reduceReal I) (Name.Disjunct chis) =
+          Reduced.versions (reduceReal I) (ReducedN.Disjunct chis) =
           FormulaCalculus.Reduction.idxSet (List.length chis).
       Proof.
         intros I chis H;
@@ -983,16 +986,16 @@ Module VariableFormula (N V : UsualOrderedType)
             _ chis H).
       Qed.
 
-      Theorem dependees_lookupDisjunct : forall I chis (i : Version.t),
-          Reduced.PackageSet.In (Name.Disjunct chis, i) (reduceReal I) ->
-          Reduced.dependees (reduceDeps I) (Name.Disjunct chis, i) =
+      Theorem dependees_lookupDisjunct : forall I chis (i : ReducedV.t),
+          Reduced.PackageSet.In (ReducedN.Disjunct chis, i) (reduceReal I) ->
+          Reduced.dependees (reduceDeps I) (ReducedN.Disjunct chis, i) =
           match FormulaCalculus.Reduction.Locality.disjAlt chis i with
           | Some chi =>
               Reduced.dependees
                 (FormulaCalculus.Reduction.encode
                   (liftOracle (inst_dom I) (Source.versions (inst_real I)))
-                   (Name.Disjunct chis, i) chi)
-                (Name.Disjunct chis, i)
+                   (ReducedN.Disjunct chis, i) chi)
+                (ReducedN.Disjunct chis, i)
           | None => Reduced.DependeeSet.empty
           end.
       Proof.
@@ -1011,7 +1014,7 @@ Module VariableFormula (N V : UsualOrderedType)
 
       Theorem dependees_lookupDisjunctBy : forall I R' D' Vq chis i,
           DependencyRel.Subset D' (inst_deps I) ->
-          Reduced.PackageSet.In (Name.Disjunct chis, i)
+          Reduced.PackageSet.In (ReducedN.Disjunct chis, i)
             (reduceReal {| inst_real := R'; inst_deps := D'
                          ; inst_dom := inst_dom I
                          ; inst_root := inst_root I |}) ->
@@ -1021,9 +1024,9 @@ Module VariableFormula (N V : UsualOrderedType)
                  (liftFormula (inst_dom I) psi)) ->
              liftOracle (inst_dom I) Vq m =
              liftOracle (inst_dom I) (Source.versions (inst_real I)) m) ->
-          Reduced.dependees (reduceDeps I) (Name.Disjunct chis, i) =
+          Reduced.dependees (reduceDeps I) (ReducedN.Disjunct chis, i) =
           Reduced.dependees (reduceDepsBy (inst_dom I) Vq D')
-            (Name.Disjunct chis, i).
+            (ReducedN.Disjunct chis, i).
       Proof.
         intros [R D Y_x r] R' D' Vq chis i Hsub Hin HVq.
         unfold reduceDeps, reduceDepsBy, reduceReal in *;

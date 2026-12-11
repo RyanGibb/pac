@@ -15,12 +15,12 @@ Module PDExamples.
 
   Definition g (v : nat) : nat := v.
   Definition gr (n v : nat) : C.Package.t :=
-    (R.Name.Granular n (g v), R.Version.Orig v).
+    (R.ReducedN.Granular n (g v), R.ReducedV.Orig v).
   Definition it (n v m u : nat) : C.Package.t :=
-    (R.Name.Intermediate n v m, R.Version.Orig u).
+    (R.ReducedN.Intermediate n v m, R.ReducedV.Orig u).
 
-  Definition nameEq (n m : R.Name.t) : bool :=
-    match R.Name.compare n m with Eq => true | _ => false end.
+  Definition nameEq (n m : R.ReducedN.t) : bool :=
+    match R.ReducedN.compare n m with Eq => true | _ => false end.
 
   Definition coreOK (I' : C.Inst) (Sl : list C.Package.t) : bool :=
     let SS := C.PackageSet.ofList Sl in
@@ -32,7 +32,7 @@ Module PDExamples.
       (C.DependencyRel.elements (C.inst_deps I')) &&
     forallb (fun p => forallb (fun q =>
         negb (nameEq (fst p) (fst q)) ||
-        match R.Version.compare (snd p) (snd q) with Eq => true | _ => false
+        match R.ReducedV.compare (snd p) (snd q) with Eq => true | _ => false
         end) Sl) Sl.
 
   (* Peer Dependency's conditions in the wider names, likewise. *)
@@ -87,7 +87,7 @@ Module PDExamples.
 
   Definition vs (l : list nat) := PD.VSet.ofList l.
   Definition cvs (l : list nat) :=
-    C.VSet.ofList (map R.Version.Orig l).
+    C.VSet.ofList (map R.ReducedV.Orig l).
 
   Definition mkPD Rl Dl Pl r : PD.Inst :=
     PD.MkInst (PD.PackageSet.ofList Rl) (PD.Source.DependencyRel.ofList Dl)
@@ -152,7 +152,7 @@ Module PDExamples.
      chosen package.  Both sides have {(1,1), (2,1)}, and neither has the
      root alone. *)
   Definition coreK :=
-    mkCore [gr 1 1; gr 2 1] [(gr 1 1, (R.Name.Granular 2 1, cvs [1]))]
+    mkCore [gr 1 1; gr 2 1] [(gr 1 1, (R.ReducedN.Granular 2 1, cvs [1]))]
       (gr 1 1).
   Example K_core : coreOK coreK [gr 1 1; gr 2 1] = true.
   Proof. reflexivity. Qed.
@@ -169,8 +169,8 @@ Module PDExamples.
      names in W, each with its own child. *)
   Definition coreK2 :=
     mkCore [gr 1 1; gr 2 1; gr 2 2]
-      [(gr 1 1, (R.Name.Granular 2 1, cvs [1]));
-       (gr 1 1, (R.Name.Granular 2 2, cvs [2]))] (gr 1 1).
+      [(gr 1 1, (R.ReducedN.Granular 2 1, cvs [1]));
+       (gr 1 1, (R.ReducedN.Granular 2 2, cvs [2]))] (gr 1 1).
   Example K2_core : coreOK coreK2 [gr 1 1; gr 2 1; gr 2 2] = true.
   Proof. reflexivity. Qed.
   Example K2_dec : decOK (lift coreK2) [gr 1 1; gr 2 1; gr 2 2] =
@@ -184,9 +184,9 @@ Module PDExamples.
      real.  The dependency is carried; both sides take 2 at 1 only. *)
   Definition coreC :=
     mkCore [gr 1 1; it 1 1 2 1; it 1 1 2 2; gr 2 1; gr 2 2]
-      [(gr 1 1, (R.Name.Intermediate 1 1 2, cvs [1; 2]));
-       (it 1 1 2 1, (R.Name.Granular 2 1, cvs [1]));
-       (it 1 1 2 2, (R.Name.Granular 9 9, cvs [9]))] (gr 1 1).
+      [(gr 1 1, (R.ReducedN.Intermediate 1 1 2, cvs [1; 2]));
+       (it 1 1 2 1, (R.ReducedN.Granular 2 1, cvs [1]));
+       (it 1 1 2 2, (R.ReducedN.Granular 9 9, cvs [9]))] (gr 1 1).
   Example c_dec : decOK (lift coreC) [gr 1 1; it 1 1 2 1; gr 2 1] =
     true.
   Proof. reflexivity. Qed.
@@ -205,21 +205,21 @@ Module PDExamples.
     it 2 1 5 1; it 2 1 6 1; it 2 1 6 2; it 2 2 5 1; it 2 2 6 1; it 2 2 6 2;
     gr 5 1; gr 6 1; gr 6 2].
   Definition pEdges (dead : nat) :=
-    [(gr 1 1, (R.Name.Intermediate 1 1 2, cvs [1; 2]));
-     (it 1 1 2 1, (R.Name.Granular 2 1, cvs [1]));
-     (it 1 1 2 2, (R.Name.Granular 2 2, cvs [2]));
-     (gr 2 1, (R.Name.Intermediate 2 1 5, cvs [1]));
-     (gr 2 1, (R.Name.Intermediate 2 1 6, cvs [1; 2]));
-     (gr 2 2, (R.Name.Intermediate 2 2 5, cvs [1]));
-     (gr 2 2, (R.Name.Intermediate 2 2 6, cvs [1; 2]));
-     (it 2 1 5 1, (R.Name.Granular 5 1, cvs [1]));
-     (it 2 1 6 1, (R.Name.Granular 6 1, cvs [1]));
-     (it 2 1 6 2, (R.Name.Granular 6 2, cvs [2]));
-     (it 2 2 5 1, (R.Name.Granular 5 1, cvs [1]));
-     (it 2 2 6 1, (R.Name.Granular 6 1, cvs [1]));
-     (it 2 2 6 2, (R.Name.Granular 6 2, cvs [2]));
-     (it 2 1 5 1, (R.Name.Intermediate 2 1 6, cvs [1]));
-     (gr 2 dead, (R.Name.Intermediate 2 dead 7, cvs [1]))].
+    [(gr 1 1, (R.ReducedN.Intermediate 1 1 2, cvs [1; 2]));
+     (it 1 1 2 1, (R.ReducedN.Granular 2 1, cvs [1]));
+     (it 1 1 2 2, (R.ReducedN.Granular 2 2, cvs [2]));
+     (gr 2 1, (R.ReducedN.Intermediate 2 1 5, cvs [1]));
+     (gr 2 1, (R.ReducedN.Intermediate 2 1 6, cvs [1; 2]));
+     (gr 2 2, (R.ReducedN.Intermediate 2 2 5, cvs [1]));
+     (gr 2 2, (R.ReducedN.Intermediate 2 2 6, cvs [1; 2]));
+     (it 2 1 5 1, (R.ReducedN.Granular 5 1, cvs [1]));
+     (it 2 1 6 1, (R.ReducedN.Granular 6 1, cvs [1]));
+     (it 2 1 6 2, (R.ReducedN.Granular 6 2, cvs [2]));
+     (it 2 2 5 1, (R.ReducedN.Granular 5 1, cvs [1]));
+     (it 2 2 6 1, (R.ReducedN.Granular 6 1, cvs [1]));
+     (it 2 2 6 2, (R.ReducedN.Granular 6 2, cvs [2]));
+     (it 2 1 5 1, (R.ReducedN.Intermediate 2 1 6, cvs [1]));
+     (gr 2 dead, (R.ReducedN.Intermediate 2 dead 7, cvs [1]))].
   Definition pA := mkCore pReal (pEdges 2) (gr 1 1).
   Definition pB := mkCore pReal (pEdges 1) (gr 1 1).
   Definition resA :=
@@ -247,13 +247,14 @@ Module PDExamples.
      The lift carries only that edge and (9,9). *)
   Definition coreF :=
     C.MkInst (C.PackageSet.add (gr 9 9) (C.inst_real coreA))
-      (C.DependencyRel.add (gr 1 1, (R.Name.Granular 9 9, cvs [9]))
+      (C.DependencyRel.add (gr 1 1, (R.ReducedN.Granular 9 9, cvs [9]))
          (C.inst_deps coreA)) (gr 1 1).
   Definition liftF : W.Inst :=
     let J := S.embedW pdA in
     W.MkInst (W.PackageSet.add (S.fromCore (gr 9 9)) (W.inst_real J))
       (W.Source.DependencyRel.add
-         (e (1, 1), (S.NW.Carried (R.Name.Granular 9 9), SC.carryVS (cvs [9])))
+         (e (1, 1), (S.NW.Carried (R.ReducedN.Granular 9 9),
+                     SC.carryVS (cvs [9])))
          (W.inst_deps J))
       (W.inst_peers J) (S.granW g) (W.inst_root J).
   Example F_lift : sameW (lift coreF) liftF = true.
@@ -299,9 +300,10 @@ Module PDExamples.
     C.MkInst
       (C.PackageSet.add (it 1 1 2 3)
          (C.PackageSet.add (it 4 1 2 3) (C.inst_real I')))
-      (C.DependencyRel.add (it 1 1 2 3, (R.Name.Intermediate 1 1 3, cvs [1]))
+      (C.DependencyRel.add
+       (it 1 1 2 3, (R.ReducedN.Intermediate 1 1 3, cvs [1]))
          (C.DependencyRel.add
-            (it 4 1 2 3, (R.Name.Intermediate 4 1 3, cvs [1; 2]))
+            (it 4 1 2 3, (R.ReducedN.Intermediate 4 1 3, cvs [1; 2]))
             (C.inst_deps I')))
       (C.inst_root I').
   Example M_lift :
@@ -326,9 +328,10 @@ Module PDExamples.
   (* (O) Another ecosystem's name, entering through Orig: (1,1) needs
      Orig 5 at 3 or 4.  The lift carries the name and its edge; both
      sides take one version of it, never both. *)
-  Definition o5 (v : nat) : C.Package.t := (R.Name.Orig 5, R.Version.Orig v).
+  Definition o5 (v : nat) : C.Package.t :=
+    (R.ReducedN.Orig 5, R.ReducedV.Orig v).
   Definition coreO :=
-    mkCore [gr 1 1; o5 3; o5 4] [(gr 1 1, (R.Name.Orig 5, cvs [3; 4]))]
+    mkCore [gr 1 1; o5 3; o5 4] [(gr 1 1, (R.ReducedN.Orig 5, cvs [3; 4]))]
       (gr 1 1).
   Example O_core : coreOK coreO [gr 1 1; o5 3] = true.
   Proof. reflexivity. Qed.

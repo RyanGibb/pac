@@ -23,14 +23,14 @@ module type S = sig
   val xrange : Npm_version.range -> Npm.coq_Range
 
   module PName : sig
-    type t = Npm.Name.name
+    type t = Npm.ReducedN.name
 
     val compare : t -> t -> int
     val pp : Format.formatter -> t -> unit
   end
 
   module PVersion : sig
-    type t = Npm.Version.version
+    type t = Npm.ReducedV.version
 
     val compare : t -> t -> int
     val equal : t -> t -> bool

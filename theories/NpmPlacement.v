@@ -465,12 +465,12 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
       Theorem versions_lookupLocation : forall I I' depth l a,
           Placement.Reduction.Locality.Reached (tr I) depth
-            (Placement.Reduction.Name.Location l a) ->
+            (Placement.Reduction.ReducedN.Location l a) ->
           AgreesAtKey I' I a ->
           Placement.Reduction.Reduced.versions (reduceReal I depth)
-            (Placement.Reduction.Name.Location l a) =
+            (Placement.Reduction.ReducedN.Location l a) =
           Placement.Reduction.versions (nameInst I') depth
-            (Placement.Reduction.Name.Location l a).
+            (Placement.Reduction.ReducedN.Location l a).
       Proof.
         intros I I' depth l a H Ha; unfold reduceReal.
         rewrite (Placement.Reduction.Locality.versions_lookupLocation
@@ -485,12 +485,12 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
       Theorem versions_lookupWalk : forall I I' depth l a,
           Placement.Reduction.Locality.Reached (tr I) depth
-            (Placement.Reduction.Name.Walk l a) ->
+            (Placement.Reduction.ReducedN.Walk l a) ->
           AgreesAtKey I' I a ->
           Placement.Reduction.Reduced.versions (reduceReal I depth)
-            (Placement.Reduction.Name.Walk l a) =
+            (Placement.Reduction.ReducedN.Walk l a) =
           Placement.Reduction.versions (nameInst I') depth
-            (Placement.Reduction.Name.Walk l a).
+            (Placement.Reduction.ReducedN.Walk l a).
       Proof.
         intros I I' depth l a H Ha; unfold reduceReal.
         rewrite (Placement.Reduction.Locality.versions_lookupWalk _ _ _ _ H).
@@ -513,13 +513,13 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
       Theorem versions_lookupLocation_sub : forall I I' depth l a,
           Placement.Reduction.Locality.Reached (tr I) depth
-            (Placement.Reduction.Name.Location l a) ->
+            (Placement.Reduction.ReducedN.Location l a) ->
           SubAtKey I' I a ->
           Placement.Reduction.Reduced.VSet.Subset
             (Placement.Reduction.versions (nameInst I') depth
-               (Placement.Reduction.Name.Location l a))
+               (Placement.Reduction.ReducedN.Location l a))
             (Placement.Reduction.Reduced.versions (reduceReal I depth)
-               (Placement.Reduction.Name.Location l a)).
+               (Placement.Reduction.ReducedN.Location l a)).
       Proof.
         intros I I' depth l a H Ha w.
         rewrite (versions_lookupLocation I I depth l a H
@@ -532,13 +532,13 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
       Theorem versions_lookupWalk_sub : forall I I' depth l a,
           Placement.Reduction.Locality.Reached (tr I) depth
-            (Placement.Reduction.Name.Walk l a) ->
+            (Placement.Reduction.ReducedN.Walk l a) ->
           SubAtKey I' I a ->
           Placement.Reduction.Reduced.VSet.Subset
             (Placement.Reduction.versions (nameInst I') depth
-               (Placement.Reduction.Name.Walk l a))
+               (Placement.Reduction.ReducedN.Walk l a))
             (Placement.Reduction.Reduced.versions (reduceReal I depth)
-               (Placement.Reduction.Name.Walk l a)).
+               (Placement.Reduction.ReducedN.Walk l a)).
       Proof.
         intros I I' depth l a H Ha w.
         rewrite (versions_lookupWalk I I depth l a H (fun m v => iff_refl _)).
@@ -551,7 +551,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
       Definition atomOf (l : Placement.Location.t) (e : Edge)
           (vs : Placement.VSet.t)
           : Placement.Reduction.Reduced.Dependee.t :=
-        (Placement.Reduction.Name.Walk l (e_dir e),
+        (Placement.Reduction.ReducedN.Walk l (e_dir e),
          Placement.Reduction.optAccept (e_optional e)
            (Placement.land (e_peer e) l) vs).
 
@@ -589,10 +589,10 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
       Theorem dependees_lookupWalk : forall I depth l a w,
           Placement.Reduction.Reduced.PackageSet.In
-            (Placement.Reduction.Name.Walk l a, w)
+            (Placement.Reduction.ReducedN.Walk l a, w)
             (reduceReal I depth) ->
           Placement.Reduction.Reduced.dependees (reduceDeps I depth)
-            (Placement.Reduction.Name.Walk l a, w) =
+            (Placement.Reduction.ReducedN.Walk l a, w) =
           Placement.Reduction.dependees
             {| Placement.inst_real := Placement.PackageSet.empty
              ; Placement.inst_deps := Placement.Source.DependencyRel.empty
@@ -600,7 +600,7 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
              ; Placement.inst_optDeps := Placement.Source.DependencyRel.empty
              ; Placement.inst_optPeers := Placement.Source.DependencyRel.empty
              ; Placement.inst_root := Placement.inst_root (tr I) |}
-            (Placement.Reduction.Name.Walk l a, w).
+            (Placement.Reduction.ReducedN.Walk l a, w).
       Proof.
         intros I depth l a w H.
         exact (Placement.Reduction.Locality.dependees_lookupWalk _ _ _ _ _ H).
@@ -608,8 +608,8 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
       Theorem dependees_lookupAbsent : forall I depth l a,
           Placement.Reduction.Reduced.dependees (reduceDeps I depth)
-            (Placement.Reduction.Name.Location l a,
-              Placement.Reduction.Version.Bot) =
+            (Placement.Reduction.ReducedN.Location l a,
+              Placement.Reduction.ReducedV.Bot) =
           Placement.Reduction.Reduced.DependeeSet.empty.
       Proof. intros;
         apply Placement.Reduction.Locality.dependees_lookupAbsent. Qed.
@@ -685,12 +685,12 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
       Lemma dependees_occupantAtomsOccupant : forall I depth l a o,
           Placement.Reduction.Reduced.PackageSet.In
-            (Placement.Reduction.Name.Location l a,
-              Placement.Reduction.Version.Occupant o)
+            (Placement.Reduction.ReducedN.Location l a,
+              Placement.Reduction.ReducedV.Occupant o)
             (reduceReal I depth) ->
           Placement.Reduction.Reduced.dependees (reduceDeps I depth)
-            (Placement.Reduction.Name.Location l a,
-              Placement.Reduction.Version.Occupant o) =
+            (Placement.Reduction.ReducedN.Location l a,
+              Placement.Reduction.ReducedV.Occupant o) =
           occupantAtoms I (a :: l) o.
       Proof.
         intros I depth l a o H; unfold reduceDeps.
@@ -816,12 +816,12 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
 
       Theorem dependees_lookupOccupant : forall I depth l a m v,
           Placement.Reduction.Reduced.PackageSet.In
-            (Placement.Reduction.Name.Location l a,
-             Placement.Reduction.Version.Occupant (Occupant.Reg m v))
+            (Placement.Reduction.ReducedN.Location l a,
+             Placement.Reduction.ReducedV.Occupant (Occupant.Reg m v))
             (reduceReal I depth) ->
           Placement.Reduction.Reduced.dependees (reduceDeps I depth)
-            (Placement.Reduction.Name.Location l a,
-             Placement.Reduction.Version.Occupant (Occupant.Reg m v)) =
+            (Placement.Reduction.ReducedN.Location l a,
+             Placement.Reduction.ReducedV.Occupant (Occupant.Reg m v)) =
           Placement.Reduction.dependees
             (tr (MkInst
                    (RealPackageSet.filter
@@ -855,8 +855,8 @@ Module NpmPlacement (N V : UsualOrderedType) (SemverMatch : SemverMatch V).
                            (NEqb.eqb
                               (ovrName I (p_dir theta) (p_name theta)) m))
                       (inst_rootPeers I))))
-            (Placement.Reduction.Name.Location l a,
-             Placement.Reduction.Version.Occupant (Occupant.Reg m v)).
+            (Placement.Reduction.ReducedN.Location l a,
+             Placement.Reduction.ReducedV.Occupant (Occupant.Reg m v)).
       Proof.
         intros I depth l a m v H.
         rewrite (dependees_occupantAtomsOccupant I depth l a _ H).

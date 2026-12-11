@@ -5,9 +5,9 @@ module type SEARCH = sig
   module PVersion : sig
     type t = {
       pos : int;
-      v : Tables.MultiarchDebian.Debian.Reduction.Version.t;
+      v : Tables.MultiarchDebian.Debian.Reduction.ReducedV.t;
       tgt : (string * Tables.MultiarchDebian.coq_ReducedQualifier) option;
-      name : Tables.MultiarchDebian.Debian.Reduction.Name.t;
+      name : Tables.MultiarchDebian.Debian.Reduction.ReducedN.t;
     }
 
     val compare : t -> t -> int
@@ -26,24 +26,24 @@ module type SEARCH = sig
   val tables : Tables.tables
 
   val tag :
-    Tables.MultiarchDebian.Debian.Reduction.Name.t ->
-    Tables.MultiarchDebian.Debian.Reduction.Version.t ->
+    Tables.MultiarchDebian.Debian.Reduction.ReducedN.t ->
+    Tables.MultiarchDebian.Debian.Reduction.ReducedV.t ->
     PVersion.t
 
   val cands_of :
-    Tables.MultiarchDebian.Debian.Reduction.Name.t -> PVersion.t list
+    Tables.MultiarchDebian.Debian.Reduction.ReducedN.t -> PVersion.t list
 
   val dependees_of :
-    Tables.MultiarchDebian.Debian.Reduction.Name.t ->
-    Tables.MultiarchDebian.Debian.Reduction.Version.t ->
-    (Tables.MultiarchDebian.Debian.Reduction.Name.t * PVersion.t list) list
+    Tables.MultiarchDebian.Debian.Reduction.ReducedN.t ->
+    Tables.MultiarchDebian.Debian.Reduction.ReducedV.t ->
+    (Tables.MultiarchDebian.Debian.Reduction.ReducedN.t * PVersion.t list) list
 
-  val has_ref : Tables.MultiarchDebian.Debian.Reduction.Name.t -> bool
+  val has_ref : Tables.MultiarchDebian.Debian.Reduction.ReducedN.t -> bool
 
   val free_of :
     assigned:
-      (Tables.MultiarchDebian.Debian.Reduction.Name.t -> Resolver.selection) ->
-    Tables.MultiarchDebian.Debian.Reduction.Name.t ->
+      (Tables.MultiarchDebian.Debian.Reduction.ReducedN.t -> Resolver.selection) ->
+    Tables.MultiarchDebian.Debian.Reduction.ReducedN.t ->
     PVersion.t list ->
     PVersion.t list
 
@@ -54,7 +54,7 @@ module Make (S : SEARCH) : sig
   open S
   open Tables
 
-  type name = MultiarchDebian.Debian.Reduction.Name.t
+  type name = MultiarchDebian.Debian.Reduction.ReducedN.t
   type assigned = name -> Resolver.selection
 
   type state

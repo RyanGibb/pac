@@ -151,7 +151,7 @@ Module Debian (N V : UsualOrderedType).
     #[local] Hint Extern 1 =>
       cmp_by ConflictEltFacts.compare_lt_trans : cmp_deb.
 
-    Module Name.
+    Module ReducedN.
       Inductive name : Type :=
       | Orig (n : N.t)
       | Disjunct (as_ : Clause.t)
@@ -180,7 +180,7 @@ Module Debian (N V : UsualOrderedType).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_deb. Qed.
-    End Name.
+    End ReducedN.
 
     Module ProviderVersion := PairUOT N V.
     Module ProviderVersionFacts := UOTCompareFacts ProviderVersion.
@@ -190,7 +190,7 @@ Module Debian (N V : UsualOrderedType).
     #[local] Hint Extern 1 =>
       cmp_by ProviderVersionFacts.compare_lt_trans : cmp_deb.
 
-    Module Version.
+    Module ReducedV.
       Inductive version : Type :=
       | Orig (v : V.t)
       | Atom (a : Atom.t)
@@ -228,15 +228,15 @@ Module Debian (N V : UsualOrderedType).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_deb. Qed.
-    End Version.
+    End ReducedV.
 
-    Module NameOT := UOTFromCompare Name.
-    Module VersionOT := UOTFromCompare Version.
-    Module Reduced := Core NameOT VersionOT.
+    Module ReducedN_OT := UOTFromCompare ReducedN.
+    Module ReducedV_OT := UOTFromCompare ReducedV.
+    Module Reduced := Core ReducedN_OT ReducedV_OT.
 
-    Module SOvw := SetOps V VersionOT VSet Reduced.VSet.
+    Module SOvw := SetOps V ReducedV_OT VSet Reduced.VSet.
     Definition embedVS (vs : VSet.t) : Reduced.VSet.t :=
-      SOvw.map Version.Orig vs.
+      SOvw.map ReducedV.Orig vs.
 
     Definition evalAt (R : PackageSet.t) (a : Atom.t) : VSet.t :=
       VersionFormula.eval (aform a) (Source.versions R (aname a)).
@@ -264,24 +264,24 @@ Module Debian (N V : UsualOrderedType).
         rewrite NEqb.eqb_refl; cbn [andb]; exact Hm.
     Qed.
 
-    Module SOew := SetOps ProvidesElt VersionOT ProvidesRel Reduced.VSet.
+    Module SOew := SetOps ProvidesElt ReducedV_OT ProvidesRel Reduced.VSet.
     Definition selectorVersions (R : PackageSet.t) (Pi : ProvidesRel.t)
         (a : Atom.t) :
         Reduced.VSet.t :=
       Reduced.VSet.union
-        (SOvw.map (fun u => Version.RefReal u) (evalAt R a))
+        (SOvw.map (fun u => ReducedV.RefReal u) (evalAt R a))
         (SOew.filterMap (fun e =>
              if andb (NEqb.eqb (fst (snd e)) (aname a))
                   (vtMatchb (snd (snd e)) (aform a))
-             then Some (Version.Ref (fst (fst e)) (snd (fst e)))
+             then Some (ReducedV.Ref (fst (fst e)) (snd (fst e)))
              else None)
            Pi).
 
     Definition dependee (R : PackageSet.t) (Pi : ProvidesRel.t) (a : Atom.t) :
-        Name.t * Reduced.VSet.t :=
+        ReducedN.t * Reduced.VSet.t :=
       if provb Pi a
-      then (Name.Selector a, selectorVersions R Pi a)
-      else (Name.Orig (aname a), embedVS (evalAt R a)).
+      then (ReducedN.Selector a, selectorVersions R Pi a)
+      else (ReducedN.Orig (aname a), embedVS (evalAt R a)).
 
     Module NSet := Source.NSet.
     Module SOan := SetOps Atom N AtomSet NSet.
@@ -294,12 +294,12 @@ Module Debian (N V : UsualOrderedType).
     Module SOrn := SetOps Package N PackageSet NSet.
     Definition repoNames (R : PackageSet.t) : NSet.t := SOrn.map fst R.
 
-    Module SOaw := SetOps Atom VersionOT AtomSet Reduced.VSet.
+    Module SOaw := SetOps Atom ReducedV_OT AtomSet Reduced.VSet.
     Definition versionsDisj (as_ : Clause.t) : Reduced.VSet.t :=
-      SOaw.map (fun a => Version.Atom a) (clauseAtoms as_).
+      SOaw.map (fun a => ReducedV.Atom a) (clauseAtoms as_).
 
     Definition versionsSoft (as_ : Clause.t) : Reduced.VSet.t :=
-      Reduced.VSet.add Version.Zero (versionsDisj as_).
+      Reduced.VSet.add ReducedV.Zero (versionsDisj as_).
 
     Definition allClauses (D Dopt : DependencyRel.t) : DependencyRel.t :=
         DependencyRel.union D Dopt.
@@ -307,7 +307,7 @@ Module Debian (N V : UsualOrderedType).
     Definition complement (R : PackageSet.t) (Pi : ProvidesRel.t)
         (a : Atom.t) (m : N.t)
       : Reduced.VSet.t :=
-      Reduced.VSet.add Version.Bot
+      Reduced.VSet.add ReducedV.Bot
         (embedVS (VSet.filter (fun u => negb (matchb Pi (m, u) a))
                     (Source.versions R m))).
 
@@ -324,18 +324,18 @@ Module Debian (N V : UsualOrderedType).
       SOnd.filterMap
         (fun m =>
            if NEqb.eqb m (fst p) then None
-           else Some (Name.Orig m, complement R Pi a m))
+           else Some (ReducedN.Orig m, complement R Pi a m))
         (confNames R Pi a).
 
-    Definition versions (I : Inst) (m : Name.t) : Reduced.VSet.t :=
+    Definition versions (I : Inst) (m : ReducedN.t) : Reduced.VSet.t :=
       match m with
-      | Name.Orig n =>
+      | ReducedN.Orig n =>
           let vs := Source.versions (inst_real I) n in
           if VSet.is_empty vs then Reduced.VSet.empty
-          else Reduced.VSet.add Version.Bot (embedVS vs)
-      | Name.Disjunct as_ => versionsDisj as_
-      | Name.Soft as_ => versionsSoft as_
-      | Name.Selector a => selectorVersions (inst_real I) (inst_prov I) a
+          else Reduced.VSet.add ReducedV.Bot (embedVS vs)
+      | ReducedN.Disjunct as_ => versionsDisj as_
+      | ReducedN.Soft as_ => versionsSoft as_
+      | ReducedN.Selector a => selectorVersions (inst_real I) (inst_prov I) a
       end.
 
     Module SOde :=
@@ -345,7 +345,7 @@ Module Debian (N V : UsualOrderedType).
     Definition dependees (I : Inst) (p : Reduced.Package.t) :
         Reduced.DependeeSet.t :=
       match p with
-      | (Name.Orig n, Version.Orig v) =>
+      | (ReducedN.Orig n, ReducedV.Orig v) =>
           Reduced.DependeeSet.union
             (SOde.filterMap (fun c =>
                  if Package.eq_dec (fst c) (n, v)
@@ -355,13 +355,14 @@ Module Debian (N V : UsualOrderedType).
                                Some (dependee (inst_real I) (inst_prov I) a)
                            | None => None
                            end
-                      else Some (Name.Disjunct (snd c), versionsDisj (snd c))
+                      else Some (ReducedN.Disjunct (snd c),
+                                 versionsDisj (snd c))
                  else None)
                (inst_deps I))
             (Reduced.DependeeSet.union
                (SOde.filterMap (fun c =>
                     if Package.eq_dec (fst c) (n, v)
-                    then Some (Name.Soft (snd c), versionsSoft (snd c))
+                    then Some (ReducedN.Soft (snd c), versionsSoft (snd c))
                     else None)
                   (inst_rec I))
                (SOge.unionMap (fun e =>
@@ -369,21 +370,21 @@ Module Debian (N V : UsualOrderedType).
                     then confEdges (inst_real I) (inst_prov I) (n, v) (snd e)
                     else Reduced.DependeeSet.empty)
                   (inst_conf I)))
-      | (Name.Disjunct _, Version.Atom a) =>
+      | (ReducedN.Disjunct _, ReducedV.Atom a) =>
           Reduced.DependeeSet.singleton (dependee (inst_real I) (inst_prov I) a)
-      | (Name.Soft _, Version.Atom a) =>
+      | (ReducedN.Soft _, ReducedV.Atom a) =>
           Reduced.DependeeSet.singleton (dependee (inst_real I) (inst_prov I) a)
-      | (Name.Selector _, Version.Ref m w) =>
+      | (ReducedN.Selector _, ReducedV.Ref m w) =>
           Reduced.DependeeSet.singleton
-            (Name.Orig m, Reduced.VSet.singleton (Version.Orig w))
-      | (Name.Selector a, Version.RefReal u) =>
+            (ReducedN.Orig m, Reduced.VSet.singleton (ReducedV.Orig w))
+      | (ReducedN.Selector a, ReducedV.RefReal u) =>
           Reduced.DependeeSet.singleton
-            (Name.Orig (aname a), Reduced.VSet.singleton (Version.Orig u))
+            (ReducedN.Orig (aname a), Reduced.VSet.singleton (ReducedV.Orig u))
       | _ => Reduced.DependeeSet.empty
       end.
 
     Definition embedPkg (p : Package.t) : Reduced.Package.t :=
-      (Name.Orig (fst p), Version.Orig (snd p)).
+      (ReducedN.Orig (fst p), ReducedV.Orig (snd p)).
 
     Module SOrp := SetOps Package Reduced.Package PackageSet Reduced.PackageSet.
     Definition realOrig (R : PackageSet.t) : Reduced.PackageSet.t :=
@@ -391,7 +392,8 @@ Module Debian (N V : UsualOrderedType).
 
     Module SOap := SetOps Atom Reduced.Package AtomSet Reduced.PackageSet.
     Definition disjunctAtoms (as_ : Clause.t) : Reduced.PackageSet.t :=
-      SOap.map (fun a => (Name.Disjunct as_, Version.Atom a)) (clauseAtoms as_).
+      SOap.map (fun a => (ReducedN.Disjunct as_, ReducedV.Atom a))
+        (clauseAtoms as_).
 
     Module SOcp :=
       SetOps DependencyElt Reduced.Package DependencyRel Reduced.PackageSet.
@@ -403,18 +405,20 @@ Module Debian (N V : UsualOrderedType).
         D.
 
     Definition softAtoms (as_ : Clause.t) : Reduced.PackageSet.t :=
-      SOap.map (fun a => (Name.Soft as_, Version.Atom a)) (clauseAtoms as_).
+      SOap.map (fun a => (ReducedN.Soft as_, ReducedV.Atom a))
+        (clauseAtoms as_).
 
     Definition realSoft (Dopt : DependencyRel.t) : Reduced.PackageSet.t :=
       SOcp.unionMap (fun '(_, as_) =>
-          Reduced.PackageSet.add (Name.Soft as_, Version.Zero) (softAtoms as_))
+          Reduced.PackageSet.add (ReducedN.Soft as_, ReducedV.Zero)
+            (softAtoms as_))
         Dopt.
 
     Module SOwp :=
-      SetOps VersionOT Reduced.Package Reduced.VSet Reduced.PackageSet.
+      SetOps ReducedV_OT Reduced.Package Reduced.VSet Reduced.PackageSet.
     Definition selectorVers (a : Atom.t) (vs : Reduced.VSet.t) :
         Reduced.PackageSet.t :=
-      SOwp.map (fun v => (Name.Selector a, v)) vs.
+      SOwp.map (fun v => (ReducedN.Selector a, v)) vs.
 
     Definition selectorAtoms (R : PackageSet.t) (Pi : ProvidesRel.t)
         (as_ : Clause.t) :
@@ -432,7 +436,7 @@ Module Debian (N V : UsualOrderedType).
 
     Module SOnt := SetOps N Reduced.Package NSet Reduced.PackageSet.
     Definition absentPkgs (ns : NSet.t) : Reduced.PackageSet.t :=
-      SOnt.map (fun n => (Name.Orig n, Version.Bot)) ns.
+      SOnt.map (fun n => (ReducedN.Orig n, ReducedV.Bot)) ns.
 
     Definition reduceReal (I : Inst) : Reduced.PackageSet.t :=
       Reduced.PackageSet.union (realOrig (inst_real I))
@@ -462,9 +466,9 @@ Module Debian (N V : UsualOrderedType).
     Lemma mem_selectorVersions :
         forall R Pi (n : N.t) (phi : VersionFormula.Formula) u',
         Reduced.VSet.In u' (selectorVersions R Pi (n, phi)) <->
-        (exists u, VSet.In u (evalAt R (n, phi)) /\ u' = Version.RefReal u) \/
+        (exists u, VSet.In u (evalAt R (n, phi)) /\ u' = ReducedV.RefReal u) \/
         (exists m w v, ProvidesRel.In ((m, w), (n, v)) Pi /\
-           vtMatchb v phi = true /\ u' = Version.Ref m w).
+           vtMatchb v phi = true /\ u' = ReducedV.Ref m w).
     Proof.
       intros R Pi n phi u'; unfold selectorVersions; cbn [aname aform fst snd].
       rewrite Reduced.VSet.union_spec, SOvw.mem_map, SOew.mem_filterMap.
@@ -519,14 +523,14 @@ Module Debian (N V : UsualOrderedType).
 
     Lemma mem_absentPkgs : forall ns (p : Reduced.Package.t),
         Reduced.PackageSet.In p (absentPkgs ns) <->
-        exists n, NSet.In n ns /\ p = (Name.Orig n, Version.Bot).
+        exists n, NSet.In n ns /\ p = (ReducedN.Orig n, ReducedV.Bot).
     Proof. intros ns p; unfold absentPkgs; apply SOnt.mem_map. Qed.
 
-    Lemma mem_complement : forall R Pi a m (u' : Version.t),
+    Lemma mem_complement : forall R Pi a m (u' : ReducedV.t),
         Reduced.VSet.In u' (complement R Pi a m) <->
-        u' = Version.Bot \/
+        u' = ReducedV.Bot \/
         exists u, PackageSet.In (m, u) R /\ matchb Pi (m, u) a = false /\
-                  u' = Version.Orig u.
+                  u' = ReducedV.Orig u.
     Proof.
       intros R Pi a m u'; unfold complement.
       rewrite SOvw.add_in; unfold embedVS; rewrite SOvw.mem_map.
@@ -570,7 +574,7 @@ Module Debian (N V : UsualOrderedType).
       forall R Pi (n : N.t) (v : V.t) a (h : Reduced.Dependee.t),
         Reduced.DependeeSet.In h (confEdges R Pi (n, v) a) <->
         exists m, NSet.In m (confNames R Pi a) /\ m <> n /\
-                   h = (Name.Orig m, complement R Pi a m).
+                   h = (ReducedN.Orig m, complement R Pi a m).
     Proof.
       intros R Pi n v a h; unfold confEdges; cbv zeta; cbn [fst].
       assert (HN : confNames R (ProvidesRelFibred.nodeFibre Pi (aname a)) a =
@@ -602,7 +606,8 @@ Module Debian (N V : UsualOrderedType).
 
     Lemma mem_realOrig : forall R p,
         Reduced.PackageSet.In p (realOrig R) <->
-        exists n v, PackageSet.In (n, v) R /\ p = (Name.Orig n, Version.Orig v).
+        exists n v, PackageSet.In (n, v) R /\ p =
+          (ReducedN.Orig n, ReducedV.Orig v).
     Proof.
       intros R p; unfold realOrig; rewrite SOrp.mem_map.
       split.
@@ -614,7 +619,7 @@ Module Debian (N V : UsualOrderedType).
     Lemma mem_disjunctAtoms : forall as_ p,
         Reduced.PackageSet.In p (disjunctAtoms as_) <->
         exists a, AtomSet.In a (clauseAtoms as_) /\
-          p = (Name.Disjunct as_, Version.Atom a).
+          p = (ReducedN.Disjunct as_, ReducedV.Atom a).
     Proof.
       intros as_ p; unfold disjunctAtoms; rewrite SOap.mem_map; tauto.
     Qed.
@@ -624,7 +629,7 @@ Module Debian (N V : UsualOrderedType).
         exists p as_, DependencyRel.In (p, as_) D /\
           (2 <=? AtomSet.cardinal (clauseAtoms as_)) = true /\
           exists a, AtomSet.In a (clauseAtoms as_) /\
-            q = (Name.Disjunct as_, Version.Atom a).
+            q = (ReducedN.Disjunct as_, ReducedV.Atom a).
     Proof.
       intros D q; unfold realDisjunct; rewrite SOcp.mem_unionMap.
       split.
@@ -638,8 +643,8 @@ Module Debian (N V : UsualOrderedType).
 
     Lemma mem_versionsSoft : forall as_ v,
         Reduced.VSet.In v (versionsSoft as_) <->
-        v = Version.Zero \/
-        exists a, AtomSet.In a (clauseAtoms as_) /\ v = Version.Atom a.
+        v = ReducedV.Zero \/
+        exists a, AtomSet.In a (clauseAtoms as_) /\ v = ReducedV.Atom a.
     Proof.
       intros as_ v; unfold versionsSoft, versionsDisj.
       rewrite SOvw.add_in, SOaw.mem_map; reflexivity.
@@ -648,7 +653,7 @@ Module Debian (N V : UsualOrderedType).
     Lemma mem_softAtoms : forall as_ p,
         Reduced.PackageSet.In p (softAtoms as_) <->
         exists a, AtomSet.In a (clauseAtoms as_) /\
-          p = (Name.Soft as_, Version.Atom a).
+          p = (ReducedN.Soft as_, ReducedV.Atom a).
     Proof.
       intros as_ p; unfold softAtoms; rewrite SOap.mem_map; tauto.
     Qed.
@@ -656,9 +661,9 @@ Module Debian (N V : UsualOrderedType).
     Lemma mem_realSoft : forall Dopt q,
         Reduced.PackageSet.In q (realSoft Dopt) <->
         exists p as_, DependencyRel.In (p, as_) Dopt /\
-          (q = (Name.Soft as_, Version.Zero) \/
+          (q = (ReducedN.Soft as_, ReducedV.Zero) \/
            exists a, AtomSet.In a (clauseAtoms as_) /\
-             q = (Name.Soft as_, Version.Atom a)).
+             q = (ReducedN.Soft as_, ReducedV.Atom a)).
     Proof.
       intros Dopt q; unfold realSoft; rewrite SOcp.mem_unionMap.
       split.
@@ -671,7 +676,7 @@ Module Debian (N V : UsualOrderedType).
 
     Lemma mem_selectorVers : forall a vs p,
         Reduced.PackageSet.In p (selectorVers a vs) <->
-        exists v, Reduced.VSet.In v vs /\ p = (Name.Selector a, v).
+        exists v, Reduced.VSet.In v vs /\ p = (ReducedN.Selector a, v).
     Proof.
       intros a vs p; unfold selectorVers; rewrite SOwp.mem_map; tauto.
     Qed.
@@ -680,7 +685,7 @@ Module Debian (N V : UsualOrderedType).
         Reduced.PackageSet.In p (selectorAtoms R Pi as_) <->
         exists a, AtomSet.In a (clauseAtoms as_) /\ provb Pi a = true /\
           exists v, Reduced.VSet.In v (selectorVersions R Pi a) /\
-            p = (Name.Selector a, v).
+            p = (ReducedN.Selector a, v).
     Proof.
       intros R Pi as_ p; unfold selectorAtoms; rewrite SOap.mem_unionMap_if.
       split; intros [a [Ha [Hp Hy]]]; exists a; rewrite mem_selectorVers in *;
@@ -692,7 +697,7 @@ Module Debian (N V : UsualOrderedType).
         exists p as_, DependencyRel.In (p, as_) D /\
           exists a, AtomSet.In a (clauseAtoms as_) /\ provb Pi a = true /\
             exists v, Reduced.VSet.In v (selectorVersions R Pi a) /\
-              q = (Name.Selector a, v).
+              q = (ReducedN.Selector a, v).
     Proof.
       intros R D Pi q; unfold realSelector; rewrite SOcp.mem_unionMap.
       split; [intros [[p as_] [Hc Hy]] | intros [p [as_ [Hc Hy]]];
@@ -701,9 +706,10 @@ Module Debian (N V : UsualOrderedType).
     Qed.
 
     Lemma versions_orig_spec : forall I n v',
-        Reduced.VSet.In v' (versions I (Name.Orig n)) <->
-        (exists v, PackageSet.In (n, v) (inst_real I) /\ v' = Version.Orig v) \/
-        ((exists v, PackageSet.In (n, v) (inst_real I)) /\ v' = Version.Bot).
+        Reduced.VSet.In v' (versions I (ReducedN.Orig n)) <->
+        (exists v, PackageSet.In (n, v) (inst_real I) /\ v' =
+         ReducedV.Orig v) \/
+        ((exists v, PackageSet.In (n, v) (inst_real I)) /\ v' = ReducedV.Bot).
     Proof.
       intros I n v'; cbn [versions].
       destruct (VSet.is_empty (Source.versions (inst_real I) n)) eqn:He.
@@ -724,7 +730,7 @@ Module Debian (N V : UsualOrderedType).
           exists v; split; [apply Source.mem_versions; exact Hv | reflexivity].
     Qed.
 
-    Lemma mem_reduceReal : forall I (n : Name.t) (v : Version.t),
+    Lemma mem_reduceReal : forall I (n : ReducedN.t) (v : ReducedV.t),
         Reduced.PackageSet.In (n, v) (reduceReal I) ->
           Reduced.VSet.In v (versions I n).
     Proof.
@@ -766,7 +772,7 @@ Module Debian (N V : UsualOrderedType).
 
     Definition tryInvPkg (p : Reduced.Package.t) : option Package.t :=
       match p with
-      | (Name.Orig n, Version.Orig v) => Some (n, v)
+      | (ReducedN.Orig n, ReducedV.Orig v) => Some (n, v)
       | _ => None
       end.
 
@@ -797,18 +803,18 @@ Module Debian (N V : UsualOrderedType).
 
     Lemma dependees_orig_spec : forall I (n : N.t) (v : V.t) h,
         Reduced.DependeeSet.In h
-          (dependees I (Name.Orig n, Version.Orig v)) <->
+          (dependees I (ReducedN.Orig n, ReducedV.Orig v)) <->
         (exists as_, DependencyRel.In ((n, v), as_) (inst_deps I) /\
            (((AtomSet.cardinal (clauseAtoms as_) =? 1) = true /\
              exists a, AtomSet.min_elt (clauseAtoms as_) = Some a /\
                h = dependee (inst_real I) (inst_prov I) a) \/
             ((AtomSet.cardinal (clauseAtoms as_) =? 1) = false /\
-             h = (Name.Disjunct as_, versionsDisj as_)))) \/
+             h = (ReducedN.Disjunct as_, versionsDisj as_)))) \/
         (exists as_, DependencyRel.In ((n, v), as_) (inst_rec I) /\
-           h = (Name.Soft as_, versionsSoft as_)) \/
+           h = (ReducedN.Soft as_, versionsSoft as_)) \/
         (exists a m, ConflictRel.In ((n, v), a) (inst_conf I) /\
            NSet.In m (confNames (inst_real I) (inst_prov I) a) /\ m <> n /\
-           h = (Name.Orig m, complement (inst_real I) (inst_prov I) a m)).
+           h = (ReducedN.Orig m, complement (inst_real I) (inst_prov I) a m)).
     Proof.
       intros I n v h; cbn [dependees].
       rewrite !Reduced.DependeeSet.union_spec, !SOde.mem_filterMap,
@@ -855,32 +861,32 @@ Module Debian (N V : UsualOrderedType).
 
     Lemma dependees_disjunct_spec : forall I as_ a h,
         Reduced.DependeeSet.In h
-          (dependees I (Name.Disjunct as_, Version.Atom a)) <->
+          (dependees I (ReducedN.Disjunct as_, ReducedV.Atom a)) <->
         h = dependee (inst_real I) (inst_prov I) a.
     Proof. intros; apply SOde.singleton_in. Qed.
 
     Lemma dependees_soft_spec : forall I as_ a h,
         Reduced.DependeeSet.In h
-          (dependees I (Name.Soft as_, Version.Atom a)) <->
+          (dependees I (ReducedN.Soft as_, ReducedV.Atom a)) <->
         h = dependee (inst_real I) (inst_prov I) a.
     Proof. intros; apply SOde.singleton_in. Qed.
 
     Lemma dependees_soft_escape : forall I as_,
-        dependees I (Name.Soft as_, Version.Zero) =
+        dependees I (ReducedN.Soft as_, ReducedV.Zero) =
         Reduced.DependeeSet.empty.
     Proof. reflexivity. Qed.
 
     Lemma dependees_selector_spec : forall I a (m : N.t) (w : V.t) h,
         Reduced.DependeeSet.In h
-          (dependees I (Name.Selector a, Version.Ref m w)) <->
-        h = (Name.Orig m, Reduced.VSet.singleton (Version.Orig w)).
+          (dependees I (ReducedN.Selector a, ReducedV.Ref m w)) <->
+        h = (ReducedN.Orig m, Reduced.VSet.singleton (ReducedV.Orig w)).
     Proof. intros; apply SOde.singleton_in. Qed.
 
     Lemma dependees_selector_real_spec :
       forall I (n : N.t) (phi : VersionFormula.Formula) (u : V.t) h,
         Reduced.DependeeSet.In h
-          (dependees I (Name.Selector (n, phi), Version.RefReal u)) <->
-        h = (Name.Orig n, Reduced.VSet.singleton (Version.Orig u)).
+          (dependees I (ReducedN.Selector (n, phi), ReducedV.RefReal u)) <->
+        h = (ReducedN.Orig n, Reduced.VSet.singleton (ReducedV.Orig u)).
     Proof. intros; apply SOde.singleton_in. Qed.
 
     Lemma cardinal_in : forall as_ (a : Atom.t),
@@ -911,7 +917,7 @@ Module Debian (N V : UsualOrderedType).
         unfold dependee in Hedge.
         destruct (provb (inst_prov I) (n, phi)) eqn:Hpb; rewrite ?Hpb in Hedge.
         - assert (Hd : Reduced.DependencyRel.In
-              (p, (Name.Selector (n, phi),
+              (p, (ReducedN.Selector (n, phi),
                    selectorVersions (inst_real I) (inst_prov I) (n, phi)))
               (reduceDeps I))
             by (apply mem_reduceDeps; split; [exact HpReal | exact Hedge]).
@@ -919,13 +925,13 @@ Module Debian (N V : UsualOrderedType).
           apply mem_selectorVersions in Hv.
           destruct Hv as [[u [Hu ->]] | [m0 [u0 [v' [Hin [Hv' ->]]]]]].
           + assert (Hedge2 : Reduced.DependeeSet.In
-                (Name.Orig n, Reduced.VSet.singleton (Version.Orig u))
+                (ReducedN.Orig n, Reduced.VSet.singleton (ReducedV.Orig u))
                 (dependees I
-                   (Name.Selector (n, phi), Version.RefReal u)))
+                   (ReducedN.Selector (n, phi), ReducedV.RefReal u)))
               by (apply dependees_selector_real_spec; reflexivity).
             assert (Hd2 : Reduced.DependencyRel.In
-                ((Name.Selector (n, phi), Version.RefReal u),
-                 (Name.Orig n, Reduced.VSet.singleton (Version.Orig u)))
+                ((ReducedN.Selector (n, phi), ReducedV.RefReal u),
+                 (ReducedN.Orig n, Reduced.VSet.singleton (ReducedV.Orig u)))
                 (reduceDeps I))
               by (apply mem_reduceDeps; split;
                   [apply Hsub; exact HvS | exact Hedge2]).
@@ -938,13 +944,13 @@ Module Debian (N V : UsualOrderedType).
                 apply VSet.filter_spec' in Hu.
               destruct Hu as [_ Hh]; exact Hh. }
           + assert (Hedge2 : Reduced.DependeeSet.In
-                (Name.Orig m0, Reduced.VSet.singleton (Version.Orig u0))
+                (ReducedN.Orig m0, Reduced.VSet.singleton (ReducedV.Orig u0))
                 (dependees I
-                   (Name.Selector (n, phi), Version.Ref m0 u0)))
+                   (ReducedN.Selector (n, phi), ReducedV.Ref m0 u0)))
               by (apply dependees_selector_spec; reflexivity).
             assert (Hd2 : Reduced.DependencyRel.In
-                ((Name.Selector (n, phi), Version.Ref m0 u0),
-                 (Name.Orig m0, Reduced.VSet.singleton (Version.Orig u0)))
+                ((ReducedN.Selector (n, phi), ReducedV.Ref m0 u0),
+                 (ReducedN.Orig m0, Reduced.VSet.singleton (ReducedV.Orig u0)))
                 (reduceDeps I))
               by (apply mem_reduceDeps; split;
                   [apply Hsub; exact HvS | exact Hedge2]).
@@ -954,7 +960,7 @@ Module Debian (N V : UsualOrderedType).
             { apply mem_debianResolution; exact Hv2S. }
             { right; exists v'; split; [exact Hin | exact Hv']. }
         - assert (Hd : Reduced.DependencyRel.In
-              (p, (Name.Orig n, embedVS (evalAt (inst_real I) (n, phi))))
+              (p, (ReducedN.Orig n, embedVS (evalAt (inst_real I) (n, phi))))
               (reduceDeps I))
             by (apply mem_reduceDeps; split; [exact HpReal | exact Hedge]).
           destruct (Hdep _ HpS _ _ Hd) as [v [Hv HvS]].
@@ -972,7 +978,7 @@ Module Debian (N V : UsualOrderedType).
         apply Hsub in Hp.
         rewrite (surjective_pairing p).
         assert (Hv := mem_reduceReal I
-                        (Name.Orig (fst p)) (Version.Orig (snd p)) Hp).
+                        (ReducedN.Orig (fst p)) (ReducedV.Orig (snd p)) Hp).
         apply versions_orig_spec in Hv.
         destruct Hv as [[v [HvR Hv]] | [_ Hv]]; [| discriminate Hv].
         injection Hv as Hv; subst v.
@@ -1005,14 +1011,14 @@ Module Debian (N V : UsualOrderedType).
             apply SOap.elements_in.
             rewrite He; left; reflexivity.
         + assert (Hedge :
-            Reduced.DependeeSet.In (Name.Disjunct as_, versionsDisj as_)
+            Reduced.DependeeSet.In (ReducedN.Disjunct as_, versionsDisj as_)
                             (dependees I (embedPkg p))).
           { apply (dependees_orig_spec I (fst p) (snd p)).
             left; exists as_; split.
             - rewrite <- (surjective_pairing p); exact HA.
             - right; split; [exact Hcard | reflexivity]. }
           assert (Hd : Reduced.DependencyRel.In
-                         (embedPkg p, (Name.Disjunct as_, versionsDisj as_))
+                         (embedPkg p, (ReducedN.Disjunct as_, versionsDisj as_))
                          (reduceDeps I))
             by (apply mem_reduceDeps; split;
                 [apply Hsub; exact Hp | exact Hedge]).
@@ -1022,10 +1028,10 @@ Module Debian (N V : UsualOrderedType).
           assert (Hedge2 : Reduced.DependeeSet.In
                              (dependee (inst_real I) (inst_prov I) a)
                              (dependees I
-                                (Name.Disjunct as_, Version.Atom a)))
+                                (ReducedN.Disjunct as_, ReducedV.Atom a)))
             by (apply dependees_disjunct_spec; reflexivity).
           destruct
-            (Hdependee (Name.Disjunct as_, Version.Atom a) a HvS Hedge2)
+            (Hdependee (ReducedN.Disjunct as_, ReducedV.Atom a) a HvS Hedge2)
             as [q [HqS HqM]].
           exists a; split; [apply mem_clauseAtoms; exact HaA |].
           exists q; split; assumption.
@@ -1033,7 +1039,8 @@ Module Debian (N V : UsualOrderedType).
         apply mem_debianResolution in Hp.
         apply mem_debianResolution in HqS.
         destruct (N.eq_dec m n) as [-> | Hne].
-        { assert (E := Huniq (Name.Orig n) (Version.Orig u) (Version.Orig v)
+        { assert (E :=
+                  Huniq (ReducedN.Orig n) (ReducedV.Orig u) (ReducedV.Orig v)
                          HqS Hp).
           injection E as E; apply Hqp; rewrite E; reflexivity. }
         assert (Hmb : matchb (inst_prov I) (m, u) a = true)
@@ -1046,28 +1053,28 @@ Module Debian (N V : UsualOrderedType).
         assert (Hqn : NSet.In m (confNames (inst_real I) (inst_prov I) a))
           by (apply mem_confNames; exists u; auto).
         assert (Hedge : Reduced.DependeeSet.In
-                          (Name.Orig m,
+                          (ReducedN.Orig m,
                            complement (inst_real I) (inst_prov I) a m)
                           (dependees I (embedPkg (n, v)))).
         { apply (dependees_orig_spec I n v).
           right; right; exists a, m; auto 6. }
         assert (Hd : Reduced.DependencyRel.In
                        (embedPkg (n, v),
-                        (Name.Orig m,
+                        (ReducedN.Orig m,
                          complement (inst_real I) (inst_prov I) a m))
                        (reduceDeps I))
           by (apply mem_reduceDeps; split;
               [apply Hsub; exact Hp | exact Hedge]).
         destruct (Hdep _ Hp _ _ Hd) as [u' [Hu' Hu'S]].
-        assert (E := Huniq (Name.Orig m) u' (Version.Orig u) Hu'S HqS);
+        assert (E := Huniq (ReducedN.Orig m) u' (ReducedV.Orig u) Hu'S HqS);
           subst u'.
         apply mem_complement in Hu'.
         destruct Hu' as [Hu' | [u' [_ [Hmu' E]]]]; [discriminate Hu' |].
         injection E as <-; congruence.
       - intros n v v' Hv Hv'.
         apply mem_debianResolution in Hv; apply mem_debianResolution in Hv'.
-        assert (H := Huniq (Name.Orig n)
-                       (Version.Orig v) (Version.Orig v') Hv Hv').
+        assert (H := Huniq (ReducedN.Orig n)
+                       (ReducedV.Orig v) (ReducedV.Orig v') Hv Hv').
         injection H as H; exact H.
     Qed.
 
@@ -1089,12 +1096,12 @@ Module Debian (N V : UsualOrderedType).
     Definition rmatchb '((m, u) : Package.t) (a : Atom.t) : bool :=
       andb (NEqb.eqb m (aname a)) (VersionFormula.satisfiesb u (aform a)).
 
-    Definition chosenVersion '((m, w) : Package.t) (a : Atom.t) : Version.t :=
-      if rmatchb (m, w) a then Version.RefReal w else Version.Ref m w.
+    Definition chosenVersion '((m, w) : Package.t) (a : Atom.t) : ReducedV.t :=
+      if rmatchb (m, w) a then ReducedV.RefReal w else ReducedV.Ref m w.
 
     Definition chooseSatisfier (Pi : ProvidesRel.t) (S : PackageSet.t)
         (a : Atom.t) :
-        option Version.t :=
+        option ReducedV.t :=
       match sat Pi S a with
       | Some q => Some (chosenVersion q a)
       | None => None
@@ -1106,17 +1113,17 @@ Module Debian (N V : UsualOrderedType).
       SOap.filterMap (fun a =>
           if provb Pi a
           then match chooseSatisfier Pi S a with
-               | Some v => Some (Name.Selector a, v)
+               | Some v => Some (ReducedN.Selector a, v)
                | None => None
                end
           else None)
         (clauseAtoms as_).
 
     Definition cwSoft (Pi : ProvidesRel.t) (S : PackageSet.t) (as_ : Clause.t) :
-        Version.t :=
+        ReducedV.t :=
       match satClause Pi S as_ with
-      | Some a => Version.Atom a
-      | None => Version.Zero
+      | Some a => ReducedV.Atom a
+      | None => ReducedV.Zero
       end.
 
     Definition coreResolution (I : Inst) (S : PackageSet.t) :
@@ -1127,7 +1134,8 @@ Module Debian (N V : UsualOrderedType).
                 if andb (PackageSet.mem (fst c) S)
                      (2 <=? AtomSet.cardinal (clauseAtoms (snd c)))
                 then match satClause (inst_prov I) S (snd c) with
-                     | Some a => Some (Name.Disjunct (snd c), Version.Atom a)
+                     | Some a => Some
+                       (ReducedN.Disjunct (snd c), ReducedV.Atom a)
                      | None => None
                      end
                 else None)
@@ -1135,7 +1143,8 @@ Module Debian (N V : UsualOrderedType).
            (Reduced.PackageSet.union
               (SOcp.filterMap (fun c =>
                    if PackageSet.mem (fst c) S
-                   then Some (Name.Soft (snd c), cwSoft (inst_prov I) S (snd c))
+                   then Some (ReducedN.Soft (snd c),
+                              cwSoft (inst_prov I) S (snd c))
                    else None)
                  (inst_rec I))
               (Reduced.PackageSet.union
@@ -1206,7 +1215,8 @@ Module Debian (N V : UsualOrderedType).
     Lemma mem_cwSelector : forall Pi S as_ p,
         Reduced.PackageSet.In p (cwSelector Pi S as_) <->
         exists a, AtomSet.In a (clauseAtoms as_) /\ provb Pi a = true /\
-          exists v, chooseSatisfier Pi S a = Some v /\ p = (Name.Selector a, v).
+          exists v, chooseSatisfier Pi S a = Some v /\ p =
+            (ReducedN.Selector a, v).
     Proof.
       intros Pi S as_ p; unfold cwSelector.
       rewrite SOap.mem_filterMap.
@@ -1233,24 +1243,24 @@ Module Debian (N V : UsualOrderedType).
     Inductive CoreMem (I : Inst) (S : PackageSet.t) :
         Reduced.Package.t -> Prop :=
     | CoreReal : forall n v, PackageSet.In (n, v) S ->
-        CoreMem I S (Name.Orig n, Version.Orig v)
+        CoreMem I S (ReducedN.Orig n, ReducedV.Orig v)
     | CoreDisjunct : forall p as_ a, DependencyRel.In (p, as_) (inst_deps I) ->
         PackageSet.mem p S = true ->
         (2 <=? AtomSet.cardinal (clauseAtoms as_)) = true ->
         AtomSet.min_elt (satAtoms (inst_prov I) S as_) = Some a ->
-        CoreMem I S (Name.Disjunct as_, Version.Atom a)
+        CoreMem I S (ReducedN.Disjunct as_, ReducedV.Atom a)
     | CoreSoft : forall p as_, DependencyRel.In (p, as_) (inst_rec I) ->
         PackageSet.mem p S = true ->
-        CoreMem I S (Name.Soft as_, cwSoft (inst_prov I) S as_)
+        CoreMem I S (ReducedN.Soft as_, cwSoft (inst_prov I) S as_)
     | CoreSelector : forall p as_ a v,
         DependencyRel.In (p, as_) (allClauses (inst_deps I) (inst_rec I)) ->
         PackageSet.mem p S = true -> AtomSet.In a (clauseAtoms as_) ->
         provb (inst_prov I) a = true ->
         chooseSatisfier (inst_prov I) S a = Some v ->
-        CoreMem I S (Name.Selector a, v)
+        CoreMem I S (ReducedN.Selector a, v)
     | CoreAbsent : forall n u, PackageSet.In (n, u) (inst_real I) ->
         (forall v, ~ PackageSet.In (n, v) S) ->
-        CoreMem I S (Name.Orig n, Version.Bot).
+        CoreMem I S (ReducedN.Orig n, ReducedV.Bot).
 
     Lemma mem_coreResolution : forall I S q,
         Reduced.PackageSet.In q (coreResolution I S) <->
@@ -1350,7 +1360,7 @@ Module Debian (N V : UsualOrderedType).
               assert (Hpb2 : provb (inst_prov I) (n, phi) = true)
                 by (apply provb_iff; exists (m, u), v; split; assumption).
               congruence. }
-          exists (Version.Orig u); split.
+          exists (ReducedV.Orig u); split.
           + unfold embedVS; apply SOvw.mem_map;
               exists u; split; [| reflexivity].
             unfold evalAt, VersionFormula.eval; apply VSet.filter_spec'.
@@ -1420,7 +1430,7 @@ Module Debian (N V : UsualOrderedType).
                   exact (Hmin a Hsat). }
               assert (Hmin1 := AtomSet.min_elt_spec1 Hmin).
               apply mem_satAtoms in Hmin1; destruct Hmin1 as [Ha'A _].
-              exists (Version.Atom a'); split.
+              exists (ReducedV.Atom a'); split.
               - unfold versionsDisj; apply SOaw.mem_map; exists a'; split;
                   [exact Ha'A | reflexivity].
               - apply mem_coreResolution; eapply CoreDisjunct;
@@ -1436,7 +1446,7 @@ Module Debian (N V : UsualOrderedType).
           * injection Heq as -> ->.
             destruct (Source.hasNameb S m) eqn:Hh.
             { apply Source.hasNameb_true in Hh; destruct Hh as [u Hu].
-              exists (Version.Orig u); split.
+              exists (ReducedV.Orig u); split.
               - apply mem_complement; right; exists u.
                 split; [apply Hsub; exact Hu |]; split; [| reflexivity].
                 destruct (matchb (inst_prov I) (m, u) a0) eqn:Hm; [| exact Hm].
@@ -1446,7 +1456,7 @@ Module Debian (N V : UsualOrderedType).
                 apply matchb_iff; exact Hm.
               - apply mem_coreResolution, CoreReal; exact Hu. }
             { assert (Hnone := proj1 (Source.hasNameb_false S m) Hh).
-              exists Version.Bot; split; [apply mem_complement; left; reflexivity |].
+              exists ReducedV.Bot; split; [apply mem_complement; left; reflexivity |].
               apply mem_confNames in Hqn; destruct Hqn as [u [HuR _]].
               apply mem_coreResolution; exact (CoreAbsent I S m u HuR Hnone). }
         + apply dependees_disjunct_spec in Hout; rename Hout into Heq.
@@ -1480,13 +1490,13 @@ Module Debian (N V : UsualOrderedType).
             injection Hout as -> ->.
             apply andb_prop in Hr; destruct Hr as [Hn _].
             apply NEqb.eqb_true_iff in Hn; cbn [aname fst] in Hn.
-            exists (Version.Orig w); split.
+            exists (ReducedV.Orig w); split.
             { apply Reduced.VSet.singleton_spec; reflexivity. }
             { rewrite <- Hn; apply mem_coreResolution, CoreReal.
               exact Hq0S. }
           * apply dependees_selector_spec in Hout.
             injection Hout as -> ->.
-            exists (Version.Orig w); split.
+            exists (ReducedV.Orig w); split.
             { apply Reduced.VSet.singleton_spec; reflexivity. }
             { apply mem_coreResolution, CoreReal; exact Hq0S. }
         + cbn [dependees] in Hout; exfalso; exact (SOde.empty_in _ Hout).
@@ -1674,19 +1684,20 @@ Module Debian (N V : UsualOrderedType).
       Module ConflictRelFibred :=
         FibredRel Package Atom ConflictElt ConflictRel.
       Theorem versions_lookupOrig : forall I (n : N.t),
-          versions I (Name.Orig n) =
+          versions I (ReducedN.Orig n) =
           versions
             (MkInst (PackageSetFibred.tailFibre (inst_real I) n)
               DependencyRel.empty DependencyRel.empty
                ProvidesRel.empty ConflictRel.empty (inst_root I))
-            (Name.Orig n).
+            (ReducedN.Orig n).
       Proof.
         intros I n; cbn [versions inst_real]; rewrite versions_tailFibre.
         reflexivity.
       Qed.
 
       Theorem dependees_lookupAbsent : forall I (n : N.t),
-          dependees I (Name.Orig n, Version.Bot) = Reduced.DependeeSet.empty.
+          dependees I (ReducedN.Orig n, ReducedV.Bot) =
+            Reduced.DependeeSet.empty.
       Proof. intros; reflexivity. Qed.
 
       Definition providerNames (Pi : ProvidesRel.t) (n : N.t) : NSet.t :=
@@ -1751,7 +1762,7 @@ Module Debian (N V : UsualOrderedType).
       Qed.
 
       Theorem dependees_lookupOrig : forall I (n : N.t) (v : V.t),
-          dependees I (Name.Orig n, Version.Orig v) =
+          dependees I (ReducedN.Orig n, ReducedV.Orig v) =
           let ms :=
             readNames (inst_prov I) (inst_deps I) (inst_conf I) (n, v) in
           dependees
@@ -1762,7 +1773,7 @@ Module Debian (N V : UsualOrderedType).
                   (ProvidesRelFibred.tailFibre (inst_prov I) (n, v)))
                (ConflictRelFibred.tailFibre (inst_conf I) (n, v))
                (inst_root I))
-            (Name.Orig n, Version.Orig v).
+            (ReducedN.Orig n, ReducedV.Orig v).
       Proof.
         intros I n v; cbv zeta; apply Reduced.DependeeSet.ext; intro h.
         set (ms := readNames (inst_prov I) (inst_deps I) (inst_conf I) (n, v)).
@@ -1898,36 +1909,36 @@ Module Debian (N V : UsualOrderedType).
       Qed.
 
       Theorem versions_lookupDisjunct : forall I (as_ : Clause.t),
-          versions I (Name.Disjunct as_) = versionsDisj as_.
+          versions I (ReducedN.Disjunct as_) = versionsDisj as_.
       Proof. intros; reflexivity. Qed.
 
       Theorem dependees_lookupDisjunct :
         forall I (as_ : Clause.t) (n : N.t) (phi : VersionFormula.Formula),
-          dependees I (Name.Disjunct as_, Version.Atom (n, phi)) =
+          dependees I (ReducedN.Disjunct as_, ReducedV.Atom (n, phi)) =
           dependees
             (MkInst (PackageSetFibred.tailFibre (inst_real I) n)
               DependencyRel.empty DependencyRel.empty
                (ProvidesRelFibred.nodeFibre (inst_prov I) n) ConflictRel.empty
                  (inst_root I))
-            (Name.Disjunct as_, Version.Atom (n, phi)).
+            (ReducedN.Disjunct as_, ReducedV.Atom (n, phi)).
       Proof.
         intros I as_ n phi; cbn [dependees inst_real inst_prov].
         rewrite dependee_filter; reflexivity.
       Qed.
 
       Theorem versions_lookupSoft : forall I (as_ : Clause.t),
-          versions I (Name.Soft as_) = versionsSoft as_.
+          versions I (ReducedN.Soft as_) = versionsSoft as_.
       Proof. intros; reflexivity. Qed.
 
       Theorem dependees_lookupSoft :
         forall I (as_ : Clause.t) (n : N.t) (phi : VersionFormula.Formula),
-          dependees I (Name.Soft as_, Version.Atom (n, phi)) =
+          dependees I (ReducedN.Soft as_, ReducedV.Atom (n, phi)) =
           dependees
             (MkInst (PackageSetFibred.tailFibre (inst_real I) n)
               DependencyRel.empty DependencyRel.empty
                (ProvidesRelFibred.nodeFibre (inst_prov I) n) ConflictRel.empty
                  (inst_root I))
-            (Name.Soft as_, Version.Atom (n, phi)).
+            (ReducedN.Soft as_, ReducedV.Atom (n, phi)).
       Proof.
         intros I as_ n phi; cbn [dependees inst_real inst_prov].
         rewrite dependee_filter; reflexivity.
@@ -1935,28 +1946,28 @@ Module Debian (N V : UsualOrderedType).
 
       Theorem versions_lookupSelector :
         forall I (n : N.t) (phi : VersionFormula.Formula),
-          versions I (Name.Selector (n, phi)) =
+          versions I (ReducedN.Selector (n, phi)) =
           versions
             (MkInst (PackageSetFibred.tailFibre (inst_real I) n)
               DependencyRel.empty DependencyRel.empty
                (ProvidesRelFibred.nodeFibre (inst_prov I) n) ConflictRel.empty
                  (inst_root I))
-            (Name.Selector (n, phi)).
+            (ReducedN.Selector (n, phi)).
       Proof.
         intros I n phi; cbn [versions inst_real inst_prov].
         symmetry; apply selectorVersions_filter.
       Qed.
 
       Theorem dependees_lookupSelector :
-        forall I (n : N.t) (phi : VersionFormula.Formula) (v : Version.t),
-          dependees I (Name.Selector (n, phi), v) =
+        forall I (n : N.t) (phi : VersionFormula.Formula) (v : ReducedV.t),
+          dependees I (ReducedN.Selector (n, phi), v) =
           match v with
-          | Version.Ref m w =>
+          | ReducedV.Ref m w =>
               Reduced.DependeeSet.singleton
-                (Name.Orig m, Reduced.VSet.singleton (Version.Orig w))
-          | Version.RefReal u =>
+                (ReducedN.Orig m, Reduced.VSet.singleton (ReducedV.Orig w))
+          | ReducedV.RefReal u =>
               Reduced.DependeeSet.singleton
-                (Name.Orig n, Reduced.VSet.singleton (Version.Orig u))
+                (ReducedN.Orig n, Reduced.VSet.singleton (ReducedV.Orig u))
           | _ => Reduced.DependeeSet.empty
           end.
       Proof. intros I n phi v; destruct v; reflexivity. Qed.

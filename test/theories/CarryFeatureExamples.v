@@ -19,7 +19,7 @@ Module FeExamples.
         negb (nameEq (fst p) (fst q)) || Nat.eqb (snd p) (snd q)) Sl) Sl.
 
   (* W's, likewise: a package with the list of its features. *)
-  Definition provides (Sl : list (C.Package.t * list nat)) (n : Name.t)
+  Definition provides (Sl : list (C.Package.t * list nat)) (n : ReducedN.t)
       (ws : Wide.VSet.t) (need : Wide.FSet.t) : bool :=
     existsb (fun '((m, w), l) =>
         nameEq n m && Wide.VSet.mem w ws && Wide.FSet.subset need (wfs l))
@@ -92,9 +92,9 @@ Module FeExamples.
   (* (b) No synthetic name: (1,1) needs 2 at 1.  Both sides have
      {(1,1), (2,1)}, with no features. *)
   Definition featB := mkCore [o 1 1; o 2 1]
-    [(o 1 1, (Name.Orig 2, cvs [1]))] (o 1 1).
+    [(o 1 1, (ReducedN.Orig 2, cvs [1]))] (o 1 1).
   Example featB_lift : sameW (Lift.lift tt featB)
-    (mkW [o 1 1; o 2 1] [] [(o 1 1, (Name.Orig 2, (wvs [1], wfs [])))] []
+    (mkW [o 1 1; o 2 1] [] [(o 1 1, (ReducedN.Orig 2, (wvs [1], wfs [])))] []
        (o 1 1)) = true.
   Proof. reflexivity. Qed.
   Example featB_core : coreOK featB [o 1 1; o 2 1] = true.
@@ -110,15 +110,15 @@ Module FeExamples.
      Feature name (2, 0) is not recognised, so its package is carried as
      the root, with its edges.  Both sides have one resolution. *)
   Definition featC := mkCore [o 1 1; o 2 1; fp 2 0 1]
-    [(fp 2 0 1, (Name.Orig 2, cvs [1]));
-     (fp 2 0 1, (Name.Orig 1, cvs [1]))]
+    [(fp 2 0 1, (ReducedN.Orig 2, cvs [1]));
+     (fp 2 0 1, (ReducedN.Orig 1, cvs [1]))]
     (fp 2 0 1).
   Definition featCres : list (C.Package.t * list nat) :=
     [(fp 2 0 1, []); (o 1 1, []); (o 2 1, [])].
   Example featC_lift : sameW (Lift.lift tt featC)
     (mkW [o 1 1; o 2 1; fp 2 0 1] []
-       [(fp 2 0 1, (Name.Orig 2, (wvs [1], wfs [])));
-        (fp 2 0 1, (Name.Orig 1, (wvs [1], wfs [])))] [] (fp 2 0 1))
+       [(fp 2 0 1, (ReducedN.Orig 2, (wvs [1], wfs [])));
+        (fp 2 0 1, (ReducedN.Orig 1, (wvs [1], wfs [])))] [] (fp 2 0 1))
     = true.
   Proof. reflexivity. Qed.
   Example featC_core : coreOK featC [o 1 1; o 2 1; fp 2 0 1] = true.
@@ -160,16 +160,16 @@ Module FeExamples.
   (* (m) One feature name recognised, another carried, from one root:
      (2, 0) has its edge to its own package, (3, 0) does not. *)
   Definition featM := mkCore [o 1 1; o 2 1; o 3 1; fp 2 0 1; fp 3 0 1]
-    [(o 1 1, (Name.FeaturePackage 2 0, cvs [1]));
-     (o 1 1, (Name.FeaturePackage 3 0, cvs [1]));
-     (fp 2 0 1, (Name.Orig 2, cvs [1]))] (o 1 1).
+    [(o 1 1, (ReducedN.FeaturePackage 2 0, cvs [1]));
+     (o 1 1, (ReducedN.FeaturePackage 3 0, cvs [1]));
+     (fp 2 0 1, (ReducedN.Orig 2, cvs [1]))] (o 1 1).
   Definition featMres : list (C.Package.t * list nat) :=
     [(o 1 1, []); (o 2 1, [0]); (fp 3 0 1, [])].
   Definition featMcore := [o 1 1; o 2 1; fp 2 0 1; fp 3 0 1].
   Example featM_lift : sameW (Lift.lift tt featM)
     (mkW [o 1 1; o 2 1; o 3 1; fp 3 0 1] [(o 2 1, 0)]
-       [(o 1 1, (Name.Orig 2, (wvs [1], wfs [0])));
-        (o 1 1, (Name.FeaturePackage 3 0, (wvs [1], wfs [])))] []
+       [(o 1 1, (ReducedN.Orig 2, (wvs [1], wfs [0])));
+        (o 1 1, (ReducedN.FeaturePackage 3 0, (wvs [1], wfs [])))] []
        (o 1 1)) = true.
   Proof. reflexivity. Qed.
   Example featM_core : coreOK featM featMcore = true.
@@ -191,20 +191,20 @@ Module FeExamples.
      one in W.  Merged, one dependency needs 2 at {1} with feature 0, and
      the codec carries the resolution over. *)
   Definition featN := mkCore [o 1 1; o 2 1; o 2 2; fp 2 0 1]
-    [(o 1 1, (Name.Orig 2, cvs [1; 2]));
-     (o 1 1, (Name.FeaturePackage 2 0, cvs [1]));
-     (fp 2 0 1, (Name.Orig 2, cvs [1]))] (o 1 1).
+    [(o 1 1, (ReducedN.Orig 2, cvs [1; 2]));
+     (o 1 1, (ReducedN.FeaturePackage 2 0, cvs [1]));
+     (fp 2 0 1, (ReducedN.Orig 2, cvs [1]))] (o 1 1).
   Definition featNres : list (C.Package.t * list nat) :=
     [(o 1 1, []); (o 2 1, [0])].
   Definition featNcore := [o 1 1; o 2 1; fp 2 0 1].
   Example featN_lift : sameW (Lift.lift tt featN)
     (mkW [o 1 1; o 2 1; o 2 2] [(o 2 1, 0)]
-       [(o 1 1, (Name.Orig 2, (wvs [1; 2], wfs [])));
-        (o 1 1, (Name.Orig 2, (wvs [1], wfs [0])))] [] (o 1 1)) = true.
+       [(o 1 1, (ReducedN.Orig 2, (wvs [1; 2], wfs [])));
+        (o 1 1, (ReducedN.Orig 2, (wvs [1], wfs [0])))] [] (o 1 1)) = true.
   Proof. reflexivity. Qed.
   Example featN_merged : sameW (Wide.Merge.merge (Lift.lift tt featN))
     (mkW [o 1 1; o 2 1; o 2 2] [(o 2 1, 0)]
-       [(o 1 1, (Name.Orig 2, (wvs [1], wfs [0])))] [] (o 1 1)) = true.
+       [(o 1 1, (ReducedN.Orig 2, (wvs [1], wfs [0])))] [] (o 1 1)) = true.
   Proof. reflexivity. Qed.
   Example featN_core : coreOK featN featNcore = true.
   Proof. reflexivity. Qed.

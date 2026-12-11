@@ -17,11 +17,11 @@ module Make () = struct
      spanning adjacent versions of one stretch stays exact. *)
   let same_stretch (a : PVersion.t) (b : PVersion.t) =
     match (a, b) with
-    | ( Reduction.Version.Occupant (NpmPlacement.Occupant.Reg (m, _)),
-        Reduction.Version.Occupant (NpmPlacement.Occupant.Reg (m', _)) ) ->
+    | ( Reduction.ReducedV.Occupant (NpmPlacement.Occupant.Reg (m, _)),
+        Reduction.ReducedV.Occupant (NpmPlacement.Occupant.Reg (m', _)) ) ->
         String.equal m m'
-    | ( Reduction.Version.Found (l, NpmPlacement.Occupant.Reg (m, _)),
-        Reduction.Version.Found (l', NpmPlacement.Occupant.Reg (m', _)) ) ->
+    | ( Reduction.ReducedV.Found (l, NpmPlacement.Occupant.Reg (m, _)),
+        Reduction.ReducedV.Found (l', NpmPlacement.Occupant.Reg (m', _)) ) ->
         String.equal m m' && l = l'
     | _ -> false
 
@@ -88,9 +88,9 @@ module Make () = struct
               (lazy
                 (let k =
                    match m with
-                   | Reduction.Name.Location (l, a)
+                   | Reduction.ReducedN.Location (l, a)
                      when List.length l < Place_lookup.depth st ->
-                       Reduction.Name.Location ([], a)
+                       Reduction.ReducedN.Location ([], a)
                    | _ -> m
                  in
                  index_of indices k (Place_lookup.versions st m)))
@@ -159,8 +159,8 @@ module Make () = struct
     in
     let q =
       Reduced.rootQuery
-        ( Reduction.Name.Root root,
-          Reduction.Version.Occupant NpmPlacement.Occupant.Proj )
+        ( Reduction.ReducedN.Root root,
+          Reduction.ReducedV.Occupant NpmPlacement.Occupant.Proj )
     in
     match
       Reduced.check versions dependees q (Reduced.PackageSet.ofList sol)
@@ -185,9 +185,9 @@ module Make () = struct
         ~dense:(fun _ -> same_stretch)
         ~vers:(Place_lookup.versions st) ~deps:(dependencies st asked)
         [
-          ( Reduction.Name.Root (fst root),
+          ( Reduction.ReducedN.Root (fst root),
             Resolver.Ranges.of_list
-              [ Reduction.Version.Occupant NpmPlacement.Occupant.Proj ] );
+              [ Reduction.ReducedV.Occupant NpmPlacement.Occupant.Proj ] );
         ]
     in
     h.Pac_common.Order.finish ();
@@ -212,7 +212,7 @@ module Make () = struct
               (fun ((m, vs) : Reduced.Dependee.t) ->
                 (m, Reduced.VSet.elements vs))
               (Place_lookup.dependees st p))
-          [ Reduction.Name.Root (fst root) ]
+          [ Reduction.ReducedN.Root (fst root) ]
       with
       | c -> Pac_common.Core.print ~pp_name:PName.pp ~pp_version:PVersion.pp c
       | exception Archive.Fetch_failed e ->

@@ -80,7 +80,7 @@ module type S = sig
     tables ->
     MultiarchDebian.Package.t ->
     (bool
-    * MultiarchDebian.Debian.Reduction.Name.t
+    * MultiarchDebian.Debian.Reduction.ReducedN.t
     * MultiarchDebian.Debian.Atom.t list)
     list
 
@@ -92,7 +92,7 @@ module type S = sig
   val pp_atom : Format.formatter -> MultiarchDebian.Debian.Atom.t -> unit
 
   module PName : sig
-    type t = MultiarchDebian.Debian.Reduction.Name.t
+    type t = MultiarchDebian.Debian.Reduction.ReducedN.t
 
     val compare : t -> t -> int
     val pp : Format.formatter -> t -> unit
@@ -210,7 +210,7 @@ module Make (AP : ARCH) : S = struct
     oc_cache :
       ( MultiarchDebian.Package.t,
         (bool
-        * MultiarchDebian.Debian.Reduction.Name.t
+        * MultiarchDebian.Debian.Reduction.ReducedN.t
         * MultiarchDebian.Debian.Atom.t list)
         list )
       Hashtbl.t;
@@ -371,7 +371,7 @@ module Make (AP : ARCH) : S = struct
      the atom, which the caller decides. *)
   let ordered_clauses tables (p : MultiarchDebian.Package.t) :
       (bool
-      * MultiarchDebian.Debian.Reduction.Name.t
+      * MultiarchDebian.Debian.Reduction.ReducedN.t
       * MultiarchDebian.Debian.Atom.t list)
       list =
     match Hashtbl.find_opt tables.oc_cache p with
@@ -394,13 +394,15 @@ module Make (AP : ARCH) : S = struct
               List.map
                 (fun alts ->
                   mk false
-                    (fun s -> MultiarchDebian.Debian.Reduction.Name.Disjunct s)
+                    (fun s ->
+                      MultiarchDebian.Debian.Reduction.ReducedN.Disjunct s)
                     alts)
                 (deps_of stz)
               @ List.map
                   (fun alts ->
                     mk true
-                      (fun s -> MultiarchDebian.Debian.Reduction.Name.Soft s)
+                      (fun s ->
+                        MultiarchDebian.Debian.Reduction.ReducedN.Soft s)
                       alts)
                   (recs_of stz)
         in
@@ -441,18 +443,19 @@ module Make (AP : ARCH) : S = struct
   let pp_atom fmt (m, f) = Format.fprintf fmt "%a (%a)" pp_mname m pp_formula f
 
   module PName = struct
-    type t = MultiarchDebian.Debian.Reduction.Name.t
+    type t = MultiarchDebian.Debian.Reduction.ReducedN.t
 
     let compare a b =
-      Pac_common.Ot.r2c (MultiarchDebian.Debian.Reduction.NameOT.compare a b)
+      Pac_common.Ot.r2c
+        (MultiarchDebian.Debian.Reduction.ReducedN_OT.compare a b)
 
     let pp fmt = function
-      | MultiarchDebian.Debian.Reduction.Name.Orig m -> pp_mname fmt m
-      | MultiarchDebian.Debian.Reduction.Name.Disjunct _ ->
+      | MultiarchDebian.Debian.Reduction.ReducedN.Orig m -> pp_mname fmt m
+      | MultiarchDebian.Debian.Reduction.ReducedN.Disjunct _ ->
           Format.fprintf fmt "<alts>"
-      | MultiarchDebian.Debian.Reduction.Name.Soft _ ->
+      | MultiarchDebian.Debian.Reduction.ReducedN.Soft _ ->
           Format.fprintf fmt "<rec>"
-      | MultiarchDebian.Debian.Reduction.Name.Selector a ->
+      | MultiarchDebian.Debian.Reduction.ReducedN.Selector a ->
           Format.fprintf fmt "<sel %a>" pp_atom a
 
     let pp_core fmt n =
@@ -462,9 +465,9 @@ module Make (AP : ARCH) : S = struct
           pp_atom
       in
       match n with
-      | MultiarchDebian.Debian.Reduction.Name.Disjunct a ->
+      | MultiarchDebian.Debian.Reduction.ReducedN.Disjunct a ->
           Format.fprintf fmt "<alts %a>" alts a
-      | MultiarchDebian.Debian.Reduction.Name.Soft a ->
+      | MultiarchDebian.Debian.Reduction.ReducedN.Soft a ->
           Format.fprintf fmt "<rec %a>" alts a
       | _ -> pp fmt n
   end

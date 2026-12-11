@@ -219,7 +219,7 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
     #[local] Hint Extern 1 => cmp_by ClauseFacts.compare_antisym : cmp_cplx.
     #[local] Hint Extern 1 => cmp_by ClauseFacts.compare_lt_trans : cmp_cplx.
 
-    Module Name.
+    Module ReducedN.
       Inductive name : Type :=
       | Root
       | Var (x : X.t)
@@ -248,9 +248,9 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_cplx. Qed.
-    End Name.
+    End ReducedN.
 
-    Module Version.
+    Module ReducedV.
       Inductive version : Type :=
       | Eps
       | Truth (b : bool)
@@ -279,32 +279,32 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
       Lemma compare_lt_trans : forall x y z,
           compare x y = Lt -> compare y z = Lt -> compare x z = Lt.
       Proof. cmp_lt_trans cmp_cplx. Qed.
-    End Version.
+    End ReducedV.
 
-    Module NameOT := UOTFromCompare Name.
-    Module VersionOT := UOTFromCompare Version.
-    Module Reduced := Core NameOT VersionOT.
+    Module ReducedN_OT := UOTFromCompare ReducedN.
+    Module ReducedV_OT := UOTFromCompare ReducedV.
+    Module Reduced := Core ReducedN_OT ReducedV_OT.
 
-    Definition root : Reduced.Package.t := (Name.Root, Version.Eps).
+    Definition root : Reduced.Package.t := (ReducedN.Root, ReducedV.Eps).
 
     Definition clauseReal (c : ClauseOT.t) : list Reduced.Package.t :=
       List.flat_map
-        (fun '((x, b) as l) => (Name.Var x, Version.Truth true) ::
-                  (Name.Var x, Version.Truth false) ::
-                  (Name.Clause c, Version.Lit l) :: nil)
+        (fun '((x, b) as l) => (ReducedN.Var x, ReducedV.Truth true) ::
+                  (ReducedN.Var x, ReducedV.Truth false) ::
+                  (ReducedN.Clause c, ReducedV.Lit l) :: nil)
         (lits c).
 
     Definition reduceReal (cs : list ClauseOT.t) : Reduced.PackageSet.t :=
       Reduced.PackageSet.ofList (root :: List.flat_map clauseReal cs).
 
     Definition litVersions (c : ClauseOT.t) : Reduced.VSet.t :=
-      Reduced.VSet.ofList (List.map Version.Lit (lits c)).
+      Reduced.VSet.ofList (List.map ReducedV.Lit (lits c)).
 
     Definition clauseDeps (c : ClauseOT.t) : list Reduced.DependencyElt.t :=
-      (root, (Name.Clause c, litVersions c)) ::
+      (root, (ReducedN.Clause c, litVersions c)) ::
       List.map
-        (fun '((x, b) as l) => ((Name.Clause c, Version.Lit l),
-                   (Name.Var x, Reduced.VSet.singleton (Version.Truth b))))
+        (fun '((x, b) as l) => ((ReducedN.Clause c, ReducedV.Lit l),
+                   (ReducedN.Var x, Reduced.VSet.singleton (ReducedV.Truth b))))
         (lits c).
 
     Definition reduceDeps (cs : list ClauseOT.t) : Reduced.DependencyRel.t :=
@@ -314,8 +314,8 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
         Reduced.PackageSet.In p (reduceReal cs) <->
         p = root \/
         exists c x b, List.In c cs /\ List.In (x, b) (lits c) /\
-          ((exists b', p = (Name.Var x, Version.Truth b')) \/
-           p = (Name.Clause c, Version.Lit (x, b))).
+          ((exists b', p = (ReducedN.Var x, ReducedV.Truth b')) \/
+           p = (ReducedN.Clause c, ReducedV.Lit (x, b))).
     Proof.
       intros cs p; unfold reduceReal.
       rewrite Reduced.PackageSet.mem_ofList; cbn [List.In];
@@ -336,7 +336,7 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
 
     Lemma mem_litVersions : forall c v,
         Reduced.VSet.In v (litVersions c) <->
-        exists l, List.In l (lits c) /\ v = Version.Lit l.
+        exists l, List.In l (lits c) /\ v = ReducedV.Lit l.
     Proof.
       intros c v; unfold litVersions.
       rewrite Reduced.VSet.mem_ofList, List.in_map_iff.
@@ -346,10 +346,10 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
     Lemma mem_reduceDeps : forall cs (e : Reduced.DependencyElt.t),
         Reduced.DependencyRel.In e (reduceDeps cs) <->
         exists c, List.In c cs /\
-          (e = (root, (Name.Clause c, litVersions c)) \/
+          (e = (root, (ReducedN.Clause c, litVersions c)) \/
            exists x b, List.In (x, b) (lits c) /\
-             e = ((Name.Clause c, Version.Lit (x, b)),
-                  (Name.Var x, Reduced.VSet.singleton (Version.Truth b)))).
+             e = ((ReducedN.Clause c, ReducedV.Lit (x, b)),
+                  (ReducedN.Var x, Reduced.VSet.singleton (ReducedV.Truth b)))).
     Proof.
       intros cs e; unfold reduceDeps.
       rewrite Reduced.DependencyRel.mem_ofList, List.in_flat_map.
@@ -376,17 +376,17 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
     Qed.
 
     Definition assignment (S : Reduced.PackageSet.t) (x : X.t) : bool :=
-      Reduced.PackageSet.mem (Name.Var x, Version.Truth true) S.
+      Reduced.PackageSet.mem (ReducedN.Var x, ReducedV.Truth true) S.
 
     Lemma assignment_spec : forall S x b,
         Reduced.VersionUnique S ->
-          Reduced.PackageSet.In (Name.Var x, Version.Truth b) S ->
+          Reduced.PackageSet.In (ReducedN.Var x, ReducedV.Truth b) S ->
         assignment S x = b.
     Proof.
       intros S x b Huniq Hin; unfold assignment.
       destruct b; [apply Reduced.PackageSet.mem_spec; exact Hin |].
       destruct (Reduced.PackageSet.mem
-        (Name.Var x, Version.Truth true) S) eqn:E;
+        (ReducedN.Var x, ReducedV.Truth true) S) eqn:E;
         [| reflexivity].
       apply Reduced.PackageSet.mem_spec in E.
       discriminate (Huniq _ _ _ E Hin).
@@ -400,11 +400,12 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
       intros cs S [_ Hroot Hdep Huniq] c Hc.
       unfold cnf in Hc; apply List.in_map_iff in Hc.
       destruct Hc as [c0 [<- Hc0]].
-      destruct (Hdep _ Hroot (Name.Clause c0) (litVersions c0)) as [w [Hw HwS]].
+      destruct (Hdep _ Hroot (ReducedN.Clause c0) (litVersions c0)) as
+        [w [Hw HwS]].
       { apply mem_reduceDeps; exists c0; split; [exact Hc0 | left; reflexivity]. }
       apply mem_litVersions in Hw; destruct Hw as [[x b] [Hl ->]].
-      destruct (Hdep _ HwS (Name.Var x)
-                  (Reduced.VSet.singleton (Version.Truth b)))
+      destruct (Hdep _ HwS (ReducedN.Var x)
+                  (Reduced.VSet.singleton (ReducedV.Truth b)))
         as [w [Hw HwS']].
       { apply mem_reduceDeps; exists c0; split; [exact Hc0 |].
         right; exists x, b; split; [exact Hl | reflexivity]. }
@@ -455,10 +456,11 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
       Reduced.PackageSet.ofList
         (root ::
          List.flat_map
-           (fun c => (Name.Clause c, Version.Lit (firstSatisfied sigma c)) ::
+           (fun c => (ReducedN.Clause c,
+                      ReducedV.Lit (firstSatisfied sigma c)) ::
                      List.map
-                       (fun l => (Name.Var (fst l),
-                                  Version.Truth (sigma (fst l))))
+                       (fun l => (ReducedN.Var (fst l),
+                                  ReducedV.Truth (sigma (fst l))))
                        (lits c))
            cs).
 
@@ -466,9 +468,9 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
         Reduced.PackageSet.In p (coreResolution cs sigma) <->
         p = root \/
         exists c, List.In c cs /\
-          (p = (Name.Clause c, Version.Lit (firstSatisfied sigma c)) \/
+          (p = (ReducedN.Clause c, ReducedV.Lit (firstSatisfied sigma c)) \/
            exists x b, List.In (x, b) (lits c) /\
-             p = (Name.Var x, Version.Truth (sigma x))).
+             p = (ReducedN.Var x, ReducedV.Truth (sigma x))).
     Proof.
       intros sigma cs p; unfold coreResolution.
       rewrite Reduced.PackageSet.mem_ofList; cbn [List.In];
@@ -503,7 +505,7 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
       - apply mem_coreResolution; left; reflexivity.
       - intros p Hp n vs Hd; apply mem_reduceDeps in Hd.
         destruct Hd as [c [Hc [E | [x [b [Hl E]]]]]]; injection E as -> -> ->.
-        + exists (Version.Lit (firstSatisfied sigma c)); split.
+        + exists (ReducedV.Lit (firstSatisfied sigma c)); split.
           * apply mem_litVersions; exists (firstSatisfied sigma c).
             split; [apply firstSatisfied_in | reflexivity].
           * apply mem_coreResolution; right; exists c.
@@ -515,11 +517,11 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
           assert (Hs : LitSat sigma (x, b)).
           { rewrite El; apply firstSatisfied_sat, Hsat.
             unfold cnf; apply List.in_map; exact Hc. }
-          exists (Version.Truth b).
+          exists (ReducedV.Truth b).
           split; [apply Reduced.VSet.singleton_spec; reflexivity |].
           apply mem_coreResolution; right; exists c; split; [exact Hc |].
           right; exists x, b; split; [exact Hl |].
-          assert (Et : Version.Truth (sigma x) = Version.Truth b)
+          assert (Et : ReducedV.Truth (sigma x) = ReducedV.Truth b)
             by (f_equal; exact Hs).
           rewrite Et; reflexivity.
       - intros n v v' Hv Hv'; apply mem_coreResolution in Hv, Hv'.

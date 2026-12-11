@@ -13,7 +13,7 @@ Module CarryVirtual (N V : UsualOrderedType).
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus Vt.AsReduction.
     Import Vt.Reduction.
-    Module Wide := Virtual NameOT VersionOT.
+    Module Wide := Virtual ReducedN_OT ReducedV_OT.
     Module W := Wide.AsReduction.
     Module PEqb := UOTEqb Vt.Package.
 
@@ -23,16 +23,16 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     (* An instance of Virtual, read in the wider names. *)
     Definition embedPkgW (p : Vt.Package.t) : Wide.Package.t :=
-      (Name.Orig (fst p), Version.Orig (snd p)).
+      (ReducedN.Orig (fst p), ReducedV.Orig (snd p)).
 
     Definition embedTop (v : Vt.VTop) : Wide.VTop :=
       match v with
-      | Vt.VTVal u => Wide.VTVal (Version.Orig u)
+      | Vt.VTVal u => Wide.VTVal (ReducedV.Orig u)
       | Vt.VTTop => Wide.VTTop
       end.
 
     Module SOsw := SetOps Vt.Package Wide.Package Vt.PackageSet Wide.PackageSet.
-    Module SOvw := SetOps V VersionOT Vt.VSet Wide.VSet.
+    Module SOvw := SetOps V ReducedV_OT Vt.VSet Wide.VSet.
     Module SOdw := SetOps Vt.Source.DependencyElt Wide.Source.DependencyElt
       Vt.Source.DependencyRel Wide.Source.DependencyRel.
     Module SOpw := SetOps Vt.ProvidesElt Wide.ProvidesElt Vt.ProvidesRel
@@ -43,16 +43,19 @@ Module CarryVirtual (N V : UsualOrderedType).
     Definition embedSW (S : Vt.PackageSet.t) : Wide.PackageSet.t :=
       SOsw.map embedPkgW S.
     Definition embedVSW (vs : Vt.VSet.t) : Wide.VSet.t :=
-      SOvw.map Version.Orig vs.
+      SOvw.map ReducedV.Orig vs.
     Definition embedDepsW (D : Vt.Source.DependencyRel.t) :
         Wide.Source.DependencyRel.t :=
-      SOdw.map (fun '(p, (n, vs)) => (embedPkgW p, (Name.Orig n, embedVSW vs)))
+      SOdw.map (fun '(p, (n, vs)) =>
+                (embedPkgW p, (ReducedN.Orig n, embedVSW vs)))
         D.
     Definition embedProvW (Pi : Vt.ProvidesRel.t) : Wide.ProvidesRel.t :=
-      SOpw.map (fun '(q, (n, v)) => (embedPkgW q, (Name.Orig n, embedTop v)))
+      SOpw.map (fun '(q, (n, v)) =>
+                (embedPkgW q, (ReducedN.Orig n, embedTop v)))
         Pi.
     Definition embedRhoW (rho : Vt.ProviderRel.t) : Wide.ProviderRel.t :=
-      SOrw.map (fun '(q, (n, p)) => (embedPkgW q, (Name.Orig n, embedPkgW p)))
+      SOrw.map (fun '(q, (n, p)) =>
+                (embedPkgW q, (ReducedN.Orig n, embedPkgW p)))
         rho.
 
     Definition embedW (I : Vt.Inst) : Wide.Inst :=
@@ -62,7 +65,7 @@ Module CarryVirtual (N V : UsualOrderedType).
     (* The original part of an instance of W, read back as Virtual over N
        and V: what the reduction's encode and decode act on. *)
     Module SOws := SetOps Wide.Package Vt.Package Wide.PackageSet Vt.PackageSet.
-    Module SOwv := SetOps VersionOT V Wide.VSet Vt.VSet.
+    Module SOwv := SetOps ReducedV_OT V Wide.VSet Vt.VSet.
     Module SOwd := SetOps Wide.Source.DependencyElt Vt.Source.DependencyElt
       Wide.Source.DependencyRel Vt.Source.DependencyRel.
     Module SOwp := SetOps Wide.ProvidesElt Vt.ProvidesElt Wide.ProvidesRel
@@ -75,11 +78,11 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     Definition backVS (ws : Wide.VSet.t) : Vt.VSet.t :=
       SOwv.filterMap (fun w =>
-          match w with Version.Orig u => Some u | _ => None end) ws.
+          match w with ReducedV.Orig u => Some u | _ => None end) ws.
 
     Definition backTop (v : Wide.VTop) : option Vt.VTop :=
       match v with
-      | Wide.VTVal (Version.Orig u) => Some (Vt.VTVal u)
+      | Wide.VTVal (ReducedV.Orig u) => Some (Vt.VTVal u)
       | Wide.VTTop => Some Vt.VTTop
       | _ => None
       end.
@@ -88,21 +91,21 @@ Module CarryVirtual (N V : UsualOrderedType).
         Vt.Source.DependencyRel.t :=
       SOwd.filterMap (fun '(p, (n, ws)) =>
           match tryInvPkg p, n with
-          | Some p', Name.Orig m => Some (p', (m, backVS ws))
+          | Some p', ReducedN.Orig m => Some (p', (m, backVS ws))
           | _, _ => None
           end) D.
 
     Definition backProv (Pi : Wide.ProvidesRel.t) : Vt.ProvidesRel.t :=
       SOwp.filterMap (fun '(q, (n, v)) =>
           match tryInvPkg q, n, backTop v with
-          | Some q', Name.Orig m, Some v' => Some (q', (m, v'))
+          | Some q', ReducedN.Orig m, Some v' => Some (q', (m, v'))
           | _, _, _ => None
           end) Pi.
 
     Definition backRho (rho : Wide.ProviderRel.t) : Vt.ProviderRel.t :=
       SOwr.filterMap (fun '(q, (n, p)) =>
           match tryInvPkg q, n, tryInvPkg p with
-          | Some q', Name.Orig m, Some p' => Some (q', (m, p'))
+          | Some q', ReducedN.Orig m, Some p' => Some (q', (m, p'))
           | _, _, _ => None
           end) rho.
 
@@ -114,7 +117,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         C.PackageSet.t :=
       SOdp.filterMap (fun '(p, (n, vs)) =>
           if andb (Vt.PackageSet.mem p S) (provb Pi n vs)
-          then Some (Name.Selector p n, chooseSelector S rho Pi p n vs)
+          then Some (ReducedN.Selector p n, chooseSelector S rho Pi p n vs)
           else None) D.
 
     Definition providersOf (D : Vt.Source.DependencyRel.t)
@@ -153,7 +156,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         Wide.PackageSet.t * Wide.ProviderRel.t :=
       (SOd'.filterMap (fun q =>
            match q with
-           | (Name.Selector p n, _) =>
+           | (ReducedN.Selector p n, _) =>
                if recognised J p n then None else Some (fromCore q)
            | _ => Some (fromCore q)
            end) S',
@@ -178,12 +181,12 @@ Module CarryVirtual (N V : UsualOrderedType).
     Proof. intros [n v]; reflexivity. Qed.
 
     Lemma mem_backVS : forall ws u,
-        Vt.VSet.In u (backVS ws) <-> Wide.VSet.In (Version.Orig u) ws.
+        Vt.VSet.In u (backVS ws) <-> Wide.VSet.In (ReducedV.Orig u) ws.
     Proof.
       intros ws u; unfold backVS; rewrite SOwv.mem_filterMap; split.
       - intros [[u0 | m w v] [H E]]; cbn beta iota in E; [| discriminate E].
         injection E as ->; exact H.
-      - intro H; exists (Version.Orig u); split; [exact H | reflexivity].
+      - intro H; exists (ReducedV.Orig u); split; [exact H | reflexivity].
     Qed.
 
     Lemma backVS_embed : forall vs, backVS (embedVSW vs) = vs.
@@ -218,7 +221,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         cbn beta iota in Hf; rewrite tryInvPkg_embedW in Hf.
         injection Hf as E1 E2 E3; rewrite backVS_embed in E3; subst.
         exact Hin.
-      - intro Hin; exists (embedPkgW p, (Name.Orig n, embedVSW vs)); split.
+      - intro Hin; exists (embedPkgW p, (ReducedN.Orig n, embedVSW vs)); split.
         + apply SOdw.mem_map; exists (p, (n, vs)); split;
             [exact Hin | reflexivity].
         + cbn beta iota; rewrite tryInvPkg_embedW, backVS_embed; reflexivity.
@@ -233,7 +236,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         injection E as E1 E2 E3; subst q' n' v'.
         cbn beta iota in Hf; rewrite tryInvPkg_embedW, backTop_embed in Hf.
         injection Hf as E1 E2 E3; subst; exact Hin.
-      - intro Hin; exists (embedPkgW q, (Name.Orig n, embedTop v)); split.
+      - intro Hin; exists (embedPkgW q, (ReducedN.Orig n, embedTop v)); split.
         + apply SOpw.mem_map; exists (q, (n, v)); split;
             [exact Hin | reflexivity].
         + cbn beta iota; rewrite tryInvPkg_embedW, backTop_embed; reflexivity.
@@ -248,7 +251,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         injection E as E1 E2 E3; subst q' n' p'.
         cbn beta iota in Hf; rewrite !tryInvPkg_embedW in Hf.
         injection Hf as E1 E2 E3; subst; exact Hin.
-      - intro Hin; exists (embedPkgW q, (Name.Orig n, embedPkgW p)); split.
+      - intro Hin; exists (embedPkgW q, (ReducedN.Orig n, embedPkgW p)); split.
         + apply SOrw.mem_map; exists (q, (n, p)); split;
             [exact Hin | reflexivity].
         + cbn beta iota; rewrite !tryInvPkg_embedW; reflexivity.
@@ -465,20 +468,20 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     Definition origVS (ws : C.VSet.t) : Vt.VSet.t :=
       Lifting.SOtv.filterMap (fun w =>
-          match w with Version.Orig u => Some u | _ => None end) ws.
+          match w with ReducedV.Orig u => Some u | _ => None end) ws.
 
-    Module SOcp := SetOps VersionOT Vt.ProvidesElt C.VSet Vt.ProvidesRel.
+    Module SOcp := SetOps ReducedV_OT Vt.ProvidesElt C.VSet Vt.ProvidesRel.
     Definition provsOf (n : N.t) (ws : C.VSet.t) : Vt.ProvidesRel.t :=
       SOcp.filterMap (fun w =>
           match w with
-          | Version.Provider m u v => Some ((m, u), (n, v))
+          | ReducedV.Provider m u v => Some ((m, u), (n, v))
           | _ => None
           end) ws.
 
     Definition liftProv (D' : C.DependencyRel.t) : Vt.ProvidesRel.t :=
       Lifting.SOlp.unionMap (fun e =>
           match e with
-          | ((Name.Orig a, Version.Orig b), (Name.Selector p n, ws)) =>
+          | ((ReducedN.Orig a, ReducedV.Orig b), (ReducedN.Selector p n, ws)) =>
               if PEqb.eqb p (a, b) then provsOf n ws
               else Vt.ProvidesRel.empty
           | _ => Vt.ProvidesRel.empty
@@ -488,29 +491,29 @@ Module CarryVirtual (N V : UsualOrderedType).
         (n : N.t) : bool :=
       C.DependencyRel.exists_ (fun '(q, (h, _)) =>
           match q, h with
-          | (Name.Orig a, Version.Orig b), Name.Selector p' n' =>
+          | (ReducedN.Orig a, ReducedV.Orig b), ReducedN.Selector p' n' =>
               PEqb.eqb (a, b) p && PEqb.eqb p' p && NEqb.eqb n' n
           | _, _ => false
           end) D'.
 
     Definition droppedb (D' : C.DependencyRel.t) (q : C.Package.t) : bool :=
       match q with
-      | (Name.Selector p n, _) => hasOwnb D' p n
+      | (ReducedN.Selector p n, _) => hasOwnb D' p n
       | _ => false
       end.
 
-    Definition selTarget (n : N.t) (w : Version.t) : Vt.Package.t :=
+    Definition selTarget (n : N.t) (w : ReducedV.t) : Vt.Package.t :=
       match w with
-      | Version.Orig u => (n, u)
-      | Version.Provider m u _ => (m, u)
+      | ReducedV.Orig u => (n, u)
+      | ReducedV.Provider m u _ => (m, u)
       end.
 
     Definition cpeqb (a b : C.Package.t) : bool :=
       match C.Package.compare a b with Eq => true | _ => false end.
-    Definition nameIsb (h : Name.t) (a : N.t) : bool :=
-      match h with Name.Orig a' => NEqb.eqb a' a | _ => false end.
-    Definition verIsb (w : Version.t) (b : V.t) : bool :=
-      match w with Version.Orig b' => VEqb.eqb b' b | _ => false end.
+    Definition nameIsb (h : ReducedN.t) (a : N.t) : bool :=
+      match h with ReducedN.Orig a' => NEqb.eqb a' a | _ => false end.
+    Definition verIsb (w : ReducedV.t) (b : V.t) : bool :=
+      match w with ReducedV.Orig b' => VEqb.eqb b' b | _ => false end.
 
     (* A selector package with the reduction's edges: each needs the
        package it selects, and one needs nothing else that is real. *)
@@ -518,11 +521,11 @@ Module CarryVirtual (N V : UsualOrderedType).
         (s : C.Package.t) (t : Vt.Package.t) : bool :=
       C.DependencyRel.for_all (fun '(q, (h, ws)) =>
           negb (cpeqb q s) ||
-          (nameIsb h (fst t) && C.VSet.mem (Version.Orig (snd t)) ws)) D' &&
+          (nameIsb h (fst t) && C.VSet.mem (ReducedV.Orig (snd t)) ws)) D' &&
       C.DependencyRel.exists_ (fun '(q, (h, ws)) =>
           cpeqb q s && nameIsb h (fst t) &&
           C.VSet.for_all (fun w =>
-              negb (C.PackageSet.mem (Name.Orig (fst t), w) R') ||
+              negb (C.PackageSet.mem (ReducedN.Orig (fst t), w) R') ||
               verIsb w (snd t)) ws) D'.
 
     (* An own selector edge offers what the dependency would in Virtual:
@@ -534,21 +537,22 @@ Module CarryVirtual (N V : UsualOrderedType).
       Vt.ProvidesRel.for_all (fun '((m, u), (n', v)) =>
           negb (NEqb.eqb n' n && Vt.memTopb v (Lifting.liftVS ws) &&
                 C.PackageSet.mem (embedPkg (m, u)) R') ||
-          (C.VSet.mem (Version.Provider m u v) ws &&
-           C.PackageSet.mem (Name.Selector p n, Version.Provider m u v) R'))
+          (C.VSet.mem (ReducedV.Provider m u v) ws &&
+           C.PackageSet.mem (ReducedN.Selector p n, ReducedV.Provider m u v)
+             R'))
         Pi &&
       Vt.VSet.for_all (fun u =>
           negb (C.PackageSet.mem (embedPkg (n, u)) R') ||
-          (C.VSet.mem (Version.Orig u) ws &&
-           C.PackageSet.mem (Name.Selector p n, Version.Orig u) R'))
+          (C.VSet.mem (ReducedV.Orig u) ws &&
+           C.PackageSet.mem (ReducedN.Selector p n, ReducedV.Orig u) R'))
         (Lifting.liftVS ws) &&
       C.VSet.for_all (fun w =>
-          negb (C.PackageSet.mem (Name.Selector p n, w) R') ||
-          selOKb R' D' (Name.Selector p n, w) (selTarget n w)) ws.
+          negb (C.PackageSet.mem (ReducedN.Selector p n, w) R') ||
+          selOKb R' D' (ReducedN.Selector p n, w) (selTarget n w)) ws.
 
     Definition hasProvb (ws : C.VSet.t) : bool :=
       C.VSet.exists_ (fun w =>
-          match w with Version.Provider _ _ _ => true | _ => false end) ws.
+          match w with ReducedV.Provider _ _ _ => true | _ => false end) ws.
 
     (* An edge into a selector name is its source's own, admits a provider,
        and, from a real source, offers what Virtual would.  An edge into an
@@ -557,18 +561,18 @@ Module CarryVirtual (N V : UsualOrderedType).
     Definition edgeOKb (R' : C.PackageSet.t) (D' : C.DependencyRel.t)
         (Pi : Vt.ProvidesRel.t) (e : C.DependencyElt.t) : bool :=
       match e with
-      | (q, (Name.Selector p n, ws)) =>
+      | (q, (ReducedN.Selector p n, ws)) =>
           match q with
-          | (Name.Orig a, Version.Orig b) => PEqb.eqb (a, b) p
+          | (ReducedN.Orig a, ReducedV.Orig b) => PEqb.eqb (a, b) p
           | _ => false
           end &&
           hasProvb ws &&
           (negb (C.PackageSet.mem (embedPkg p) R') || ownOKb R' D' Pi p n ws)
-      | (q, (Name.Orig m, ws)) =>
+      | (q, (ReducedN.Orig m, ws)) =>
           droppedb D' q || negb (provb Pi m (origVS ws))
       end.
 
-    Module SOcv := SetOps VersionOT VersionOT C.VSet Wide.VSet.
+    Module SOcv := SetOps ReducedV_OT ReducedV_OT C.VSet Wide.VSet.
     Definition cvW (ws : C.VSet.t) : Wide.VSet.t := SOcv.map (fun w => w) ws.
 
     Module SOcd := SetOps C.DependencyElt Wide.Source.DependencyElt
@@ -593,7 +597,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         rewrite Ea in E; discriminate E.
     Qed.
 
-    Lemma nameIsb_iff : forall h a, nameIsb h a = true <-> h = Name.Orig a.
+    Lemma nameIsb_iff : forall h a, nameIsb h a = true <-> h = ReducedN.Orig a.
     Proof.
       intros [a' | p n] a; cbn [nameIsb].
       - rewrite NEqb.eqb_true_iff; split; intro E;
@@ -601,7 +605,7 @@ Module CarryVirtual (N V : UsualOrderedType).
       - split; intro E; discriminate E.
     Qed.
 
-    Lemma verIsb_iff : forall w b, verIsb w b = true <-> w = Version.Orig b.
+    Lemma verIsb_iff : forall w b, verIsb w b = true <-> w = ReducedV.Orig b.
     Proof.
       intros [b' | m u v] b; cbn [verIsb].
       - rewrite VEqb.eqb_true_iff; split; intro E;
@@ -610,12 +614,12 @@ Module CarryVirtual (N V : UsualOrderedType).
     Qed.
 
     Lemma mem_origVS : forall ws u,
-        Vt.VSet.In u (origVS ws) <-> C.VSet.In (Version.Orig u) ws.
+        Vt.VSet.In u (origVS ws) <-> C.VSet.In (ReducedV.Orig u) ws.
     Proof.
       intros ws u; unfold origVS; rewrite Lifting.SOtv.mem_filterMap; split.
       - intros [[u0 | m w v] [H E]]; cbn beta iota in E; [| discriminate E].
         injection E as ->; exact H.
-      - intro H; exists (Version.Orig u); split; [exact H | reflexivity].
+      - intro H; exists (ReducedV.Orig u); split; [exact H | reflexivity].
     Qed.
 
     Lemma origVS_embedVS : forall vs, origVS (embedVS vs) = vs.
@@ -647,7 +651,7 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     Lemma mem_embedVSW : forall vs w,
         Wide.VSet.In w (embedVSW vs) <-> exists u, Vt.VSet.In u vs /\
-          w = Version.Orig u.
+          w = ReducedV.Orig u.
     Proof. intros; unfold embedVSW; apply SOvw.mem_map. Qed.
 
     Lemma memTop_embed : forall v vs,
@@ -670,20 +674,20 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     Lemma mem_provsOf : forall n ws m u n' v,
         Vt.ProvidesRel.In ((m, u), (n', v)) (provsOf n ws) <->
-        n' = n /\ C.VSet.In (Version.Provider m u v) ws.
+        n' = n /\ C.VSet.In (ReducedV.Provider m u v) ws.
     Proof.
       intros n ws m u n' v; unfold provsOf; rewrite SOcp.mem_filterMap; split.
       - intros [[u0 | m0 w0 v0] [H E]]; cbn beta iota in E; [discriminate E |].
         injection E as E1 E2 E3 E4; subst; split; [reflexivity | exact H].
-      - intros [-> H]; exists (Version.Provider m u v); split;
+      - intros [-> H]; exists (ReducedV.Provider m u v); split;
           [exact H | reflexivity].
     Qed.
 
     Lemma mem_liftProv : forall D' m u n v,
         Vt.ProvidesRel.In ((m, u), (n, v)) (liftProv D') <->
         exists p ws,
-          C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws)) D' /\
-          C.VSet.In (Version.Provider m u v) ws.
+          C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws)) D' /\
+          C.VSet.In (ReducedV.Provider m u v) ws.
     Proof.
       intros D' m u n v; unfold liftProv; rewrite Lifting.SOlp.mem_unionMap.
       split.
@@ -696,7 +700,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         apply mem_provsOf in Hin; destruct Hin as [-> Hw].
         exists (a, b), ws; split; [exact He | exact Hw].
       - intros [[a b] [ws [He Hw]]].
-        exists (embedPkg (a, b), (Name.Selector (a, b) n, ws)).
+        exists (embedPkg (a, b), (ReducedN.Selector (a, b) n, ws)).
         split; [exact He |].
         cbn beta iota delta [embedPkg]; rewrite PEqb.eqb_refl.
         apply mem_provsOf; auto.
@@ -705,7 +709,7 @@ Module CarryVirtual (N V : UsualOrderedType).
     Lemma mem_embedProvW : forall Pi q n v,
         Wide.ProvidesRel.In (q, (n, v)) (embedProvW Pi) <->
         exists m u n0 v0, Vt.ProvidesRel.In ((m, u), (n0, v0)) Pi /\
-          q = embedPkgW (m, u) /\ n = Name.Orig n0 /\ v = embedTop v0.
+          q = embedPkgW (m, u) /\ n = ReducedN.Orig n0 /\ v = embedTop v0.
     Proof.
       intros Pi q n v; unfold embedProvW; rewrite SOpw.mem_map; split.
       - intros [[[m u] [n0 v0]] [Hin E]]; cbn beta iota in E.
@@ -717,7 +721,7 @@ Module CarryVirtual (N V : UsualOrderedType).
     Lemma mem_embedRhoW : forall X q n p,
         Wide.ProviderRel.In (q, (n, p)) (embedRhoW X) <->
         exists m u n0 p0, Vt.ProviderRel.In ((m, u), (n0, p0)) X /\
-          q = embedPkgW (m, u) /\ n = Name.Orig n0 /\ p = embedPkgW p0.
+          q = embedPkgW (m, u) /\ n = ReducedN.Orig n0 /\ p = embedPkgW p0.
     Proof.
       intros X q n p; unfold embedRhoW; rewrite SOrw.mem_map; split.
       - intros [[[m u] [n0 p0]] [Hin E]]; cbn beta iota in E.
@@ -736,7 +740,8 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     Lemma mem_backRho : forall rho m u n p,
         Vt.ProviderRel.In ((m, u), (n, p)) (backRho rho) <->
-        Wide.ProviderRel.In (embedPkg (m, u), (Name.Orig n, embedPkg p)) rho.
+        Wide.ProviderRel.In (embedPkg (m, u), (ReducedN.Orig n, embedPkg p))
+          rho.
     Proof.
       intros rho m u n p; unfold backRho; rewrite SOwr.mem_filterMap; split.
       - intros [[q [n' p']] [Hin Hf]]; cbn beta iota in Hf.
@@ -746,7 +751,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         injection Hf as E3 E4 E5; subst.
         apply tryInvPkg_some in E1; apply tryInvPkg_some in E2; subst.
         exact Hin.
-      - intro Hin; exists (embedPkg (m, u), (Name.Orig n, embedPkg p)).
+      - intro Hin; exists (embedPkg (m, u), (ReducedN.Orig n, embedPkg p)).
         split; [exact Hin |]; cbn beta iota.
         rewrite !tryInvPkg_embed; reflexivity.
     Qed.
@@ -755,7 +760,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         C.PackageSet.In q (selectorsOf D Pi S rho) <->
         exists p n vs, Vt.Source.DependencyRel.In (p, (n, vs)) D /\
           Vt.PackageSet.In p S /\ Prov Pi n vs /\
-          q = (Name.Selector p n, chooseSelector S rho Pi p n vs).
+          q = (ReducedN.Selector p n, chooseSelector S rho Pi p n vs).
     Proof.
       intros D Pi S rho q; unfold selectorsOf; rewrite SOdp.mem_filterMap.
       split.
@@ -775,7 +780,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         exists vs, Vt.Source.DependencyRel.In (p, (n, vs)) D /\
           exists v, Vt.MemTop v vs /\ Vt.ProvidesRel.In ((m, w), (n, v)) Pi /\
             C.PackageSet.In (embedPkg p) S /\
-            C.PackageSet.In (Name.Selector p n, Version.Provider m w v) S.
+            C.PackageSet.In (ReducedN.Selector p n, ReducedV.Provider m w v) S.
     Proof.
       intros D Pi S m w p n; unfold providersOf; rewrite SOdr.mem_unionMap.
       split.
@@ -790,7 +795,8 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     Definition HasOwn (D' : C.DependencyRel.t) (p : Vt.Package.t) (n : N.t) :
         Prop :=
-      exists ws, C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws)) D'.
+      exists ws, C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws))
+        D'.
 
     Lemma hasOwnb_iff : forall D' p n, hasOwnb D' p n = true <-> HasOwn D' p n.
     Proof.
@@ -801,23 +807,24 @@ Module CarryVirtual (N V : UsualOrderedType).
         rewrite !andb_true_iff, !PEqb.eqb_true_iff, NEqb.eqb_true_iff in Hb.
         destruct Hb as [[E1 ->] ->]; injection E1 as -> ->.
         exists ws; exact He.
-      - intros [ws He]; exists (embedPkg (a, b), (Name.Selector (a, b) n, ws)).
+      - intros [ws He];
+        exists (embedPkg (a, b), (ReducedN.Selector (a, b) n, ws)).
         split; [exact He |]; cbn beta iota delta [embedPkg].
         rewrite !PEqb.eqb_refl, NEqb.eqb_refl; reflexivity.
     Qed.
 
     Lemma embed_fst_snd : forall t : Vt.Package.t,
-        embedPkg t = (Name.Orig (fst t), Version.Orig (snd t)).
+        embedPkg t = (ReducedN.Orig (fst t), ReducedV.Orig (snd t)).
     Proof. intros [a b]; reflexivity. Qed.
 
     Definition SelectorOK (R' : C.PackageSet.t) (D' : C.DependencyRel.t)
         (s : C.Package.t) (t : Vt.Package.t) : Prop :=
       (forall h ws, C.DependencyRel.In (s, (h, ws)) D' ->
-         h = Name.Orig (fst t) /\ C.VSet.In (Version.Orig (snd t)) ws) /\
-      (exists ws, C.DependencyRel.In (s, (Name.Orig (fst t), ws)) D' /\
+         h = ReducedN.Orig (fst t) /\ C.VSet.In (ReducedV.Orig (snd t)) ws) /\
+      (exists ws, C.DependencyRel.In (s, (ReducedN.Orig (fst t), ws)) D' /\
          forall w, C.VSet.In w ws ->
-           C.PackageSet.In (Name.Orig (fst t), w) R' ->
-           w = Version.Orig (snd t)).
+           C.PackageSet.In (ReducedN.Orig (fst t), w) R' ->
+           w = ReducedV.Orig (snd t)).
 
     Lemma selOKb_iff : forall R' D' s t,
         selOKb R' D' s t = true <-> SelectorOK R' D' s t.
@@ -843,11 +850,12 @@ Module CarryVirtual (N V : UsualOrderedType).
         destruct (H1 h ws He) as [-> Hw].
         rewrite andb_true_iff, nameIsb_iff, C.VSet.mem_spec; auto.
       - destruct H2 as [ws [He Hp]].
-        exists (s, (Name.Orig (fst t), ws)); split; [exact He |]; cbv beta iota.
+        exists (s, (ReducedN.Orig (fst t), ws)); split; [exact He |];
+          cbv beta iota.
         rewrite (proj2 (cpeqb_iff s s) eq_refl),
           (proj2 (nameIsb_iff _ _) eq_refl); cbn [andb].
         apply C.VSet.for_all_spec'; intros w Hw; cbv beta; apply orb_true_iff.
-        destruct (C.PackageSet.mem (Name.Orig (fst t), w) R') eqn:E;
+        destruct (C.PackageSet.mem (ReducedN.Orig (fst t), w) R') eqn:E;
           [right | left; first [reflexivity | apply negb_true_iff; assumption]].
         apply verIsb_iff; apply Hp; [exact Hw | apply C.PackageSet.mem_spec;
                                        exact E].
@@ -859,15 +867,15 @@ Module CarryVirtual (N V : UsualOrderedType).
       (forall m u v, Vt.ProvidesRel.In ((m, u), (n, v)) Pi ->
          Vt.MemTop v (Lifting.liftVS ws) ->
          C.PackageSet.In (embedPkg (m, u)) R' ->
-         C.VSet.In (Version.Provider m u v) ws /\
-         C.PackageSet.In (Name.Selector p n, Version.Provider m u v) R') /\
+         C.VSet.In (ReducedV.Provider m u v) ws /\
+         C.PackageSet.In (ReducedN.Selector p n, ReducedV.Provider m u v) R') /\
       (forall u, Vt.VSet.In u (Lifting.liftVS ws) ->
          C.PackageSet.In (embedPkg (n, u)) R' ->
-         C.VSet.In (Version.Orig u) ws /\
-         C.PackageSet.In (Name.Selector p n, Version.Orig u) R') /\
+         C.VSet.In (ReducedV.Orig u) ws /\
+         C.PackageSet.In (ReducedN.Selector p n, ReducedV.Orig u) R') /\
       (forall w, C.VSet.In w ws ->
-         C.PackageSet.In (Name.Selector p n, w) R' ->
-         SelectorOK R' D' (Name.Selector p n, w) (selTarget n w)).
+         C.PackageSet.In (ReducedN.Selector p n, w) R' ->
+         SelectorOK R' D' (ReducedN.Selector p n, w) (selTarget n w)).
 
     Lemma ownOKb_iff : forall R' D' Pi p n ws,
         ownOKb R' D' Pi p n ws = true <-> OwnOK R' D' Pi p n ws.
@@ -912,7 +920,7 @@ Module CarryVirtual (N V : UsualOrderedType).
           rewrite andb_true_iff, C.VSet.mem_spec, C.PackageSet.mem_spec.
           split; assumption.
         + intros w Hw; cbv beta; apply orb_true_iff.
-          destruct (C.PackageSet.mem (Name.Selector p n, w) R') eqn:E;
+          destruct (C.PackageSet.mem (ReducedN.Selector p n, w) R') eqn:E;
             [right
             | left; first [reflexivity | apply negb_true_iff; assumption]].
           apply selOKb_iff; apply H3;
@@ -921,29 +929,29 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     Lemma hasProvb_iff : forall ws,
         hasProvb ws = true <->
-        exists m u v, C.VSet.In (Version.Provider m u v) ws.
+        exists m u v, C.VSet.In (ReducedV.Provider m u v) ws.
     Proof.
       intro ws; unfold hasProvb; rewrite C.VSet.exists_spec'; split.
       - intros [[u | m u v] [Hw Hb]]; cbv beta iota in Hb;
           [discriminate Hb | exists m, u, v; exact Hw].
-      - intros (m & u & v & Hw); exists (Version.Provider m u v).
+      - intros (m & u & v & Hw); exists (ReducedV.Provider m u v).
         split; [exact Hw | reflexivity].
     Qed.
 
     Definition EdgeOK (R' : C.PackageSet.t) (D' : C.DependencyRel.t)
         (Pi : Vt.ProvidesRel.t) (e : C.DependencyElt.t) : Prop :=
       match e with
-      | (q, (Name.Selector p n, ws)) =>
+      | (q, (ReducedN.Selector p n, ws)) =>
           q = embedPkg p /\
-          (exists m u v, C.VSet.In (Version.Provider m u v) ws) /\
+          (exists m u v, C.VSet.In (ReducedV.Provider m u v) ws) /\
           (C.PackageSet.In (embedPkg p) R' -> OwnOK R' D' Pi p n ws)
-      | (q, (Name.Orig m, ws)) =>
+      | (q, (ReducedN.Orig m, ws)) =>
           droppedb D' q = false -> ~ Prov Pi m (origVS ws)
       end.
 
     Lemma isEmbedb_iff : forall (q : C.Package.t) p,
         match q with
-        | (Name.Orig a, Version.Orig b) => PEqb.eqb (a, b) p
+        | (ReducedN.Orig a, ReducedV.Orig b) => PEqb.eqb (a, b) p
         | _ => false
         end = true <-> q = embedPkg p.
     Proof.
@@ -981,8 +989,8 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     (* The provides an edge admits make it a provided dependency. *)
     Lemma prov_own : forall D' p n ws m u v,
-        C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws)) D' ->
-        C.VSet.In (Version.Provider m u v) ws ->
+        C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws)) D' ->
+        C.VSet.In (ReducedV.Provider m u v) ws ->
         Prov (liftProv D') n (Lifting.liftVS ws).
     Proof.
       intros D' p n ws m u v He Hw; exists (m, u), v; split.
@@ -992,7 +1000,7 @@ Module CarryVirtual (N V : UsualOrderedType).
     Qed.
 
     Lemma memTop_liftVS : forall ws m u v,
-        C.VSet.In (Version.Provider m u v) ws ->
+        C.VSet.In (ReducedV.Provider m u v) ws ->
         Vt.MemTop v (Lifting.liftVS ws).
     Proof.
       intros ws m u [x |] Hw; [cbn [Vt.MemTop] | exact Logic.I].
@@ -1002,7 +1010,7 @@ Module CarryVirtual (N V : UsualOrderedType).
     (* Round-Trip. *)
 
     Lemma own_reduce : forall I p n ws,
-        C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws))
+        C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws))
           (reduceDeps I) <->
         exists vs, Vt.Source.DependencyRel.In (p, (n, vs)) (Vt.inst_deps I) /\
           Prov (Vt.inst_prov I) n vs /\
@@ -1015,7 +1023,8 @@ Module CarryVirtual (N V : UsualOrderedType).
     Qed.
 
     Lemma orig_reduce : forall I p n ws,
-        C.DependencyRel.In (embedPkg p, (Name.Orig n, ws)) (reduceDeps I) <->
+        C.DependencyRel.In (embedPkg p, (ReducedN.Orig n, ws))
+          (reduceDeps I) <->
         exists vs, Vt.Source.DependencyRel.In (p, (n, vs)) (Vt.inst_deps I) /\
           ~ Prov (Vt.inst_prov I) n vs /\ ws = embedVS vs.
     Proof.
@@ -1083,14 +1092,14 @@ Module CarryVirtual (N V : UsualOrderedType).
           inversion He; subst.
           split; [reflexivity | apply C.VSet.singleton_spec; reflexivity].
         + inversion Hs as [| | p0 n0 vs0 u0 HD0 Hb0 Hu0 HR0]; subst.
-          exists (C.VSet.singleton (Version.Orig u)); split.
+          exists (C.VSet.singleton (ReducedV.Orig u)); split.
           * apply mem_reduceDeps; eapply DepsDirect; eassumption.
           * intros w' Hw' _; apply C.VSet.singleton_spec in Hw'; exact Hw'.
         + intros h ws He; apply mem_reduceDeps in He.
           inversion He; subst.
           split; [reflexivity | apply C.VSet.singleton_spec; reflexivity].
         + inversion Hs as [| p0 n0 vs0 m0 u0 v0 HD0 HP0 Hm0 |]; subst.
-          exists (C.VSet.singleton (Version.Orig u)); split.
+          exists (C.VSet.singleton (ReducedV.Orig u)); split.
           * apply mem_reduceDeps; eapply DepsProvider; eassumption.
           * intros w' Hw' _; apply C.VSet.singleton_spec in Hw'; exact Hw'.
     Qed.
@@ -1130,7 +1139,7 @@ Module CarryVirtual (N V : UsualOrderedType).
     Definition droppedX (rec : N.t -> bool) (D' : C.DependencyRel.t)
         (q : C.Package.t) : bool :=
       match q with
-      | (Name.Selector p n, _) => rec n && hasOwnb D' p n
+      | (ReducedN.Selector p n, _) => rec n && hasOwnb D' p n
       | _ => false
       end.
 
@@ -1142,10 +1151,10 @@ Module CarryVirtual (N V : UsualOrderedType).
         Wide.Source.DependencyRel.t :=
       SOcd.filterMap (fun e =>
           match e with
-          | ((Name.Orig a, Version.Orig b), (Name.Selector p n, ws)) =>
+          | ((ReducedN.Orig a, ReducedV.Orig b), (ReducedN.Selector p n, ws)) =>
               if PEqb.eqb p (a, b) && rec n
               then Some (embedPkgW p,
-                         (Name.Orig n, embedVSW (Lifting.liftVS ws)))
+                         (ReducedN.Orig n, embedVSW (Lifting.liftVS ws)))
               else Some (carryEdge e)
           | (q, _) => if droppedX rec D' q then None else Some (carryEdge e)
           end) D'.
@@ -1167,7 +1176,7 @@ Module CarryVirtual (N V : UsualOrderedType).
     Definition selNames (D' : C.DependencyRel.t) : NS.t :=
       SOdn.filterMap (fun e =>
           match e with
-          | (_, (Name.Selector _ n, _)) => Some n
+          | (_, (ReducedN.Selector _ n, _)) => Some n
           | _ => None
           end) D'.
 
@@ -1177,12 +1186,12 @@ Module CarryVirtual (N V : UsualOrderedType).
         (r' : C.Package.t) (n : N.t) : bool :=
       C.DependencyRel.for_all (fun e =>
           match e with
-          | (_, (Name.Selector _ n', _)) =>
+          | (_, (ReducedN.Selector _ n', _)) =>
               negb (NEqb.eqb n' n) || edgeOKb R' D' (liftProv D') e
           | _ => true
           end) D' &&
       match r' with
-      | (Name.Selector p n', _) => negb (NEqb.eqb n' n && hasOwnb D' p n')
+      | (ReducedN.Selector p n', _) => negb (NEqb.eqb n' n && hasOwnb D' p n')
       | _ => true
       end.
 
@@ -1191,7 +1200,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         (n : N.t) : bool :=
       C.DependencyRel.for_all (fun e =>
           match e with
-          | (q, (Name.Orig m, ws)) =>
+          | (q, (ReducedN.Orig m, ws)) =>
               negb (NEqb.eqb m n) || droppedX rec D' q ||
               negb (provb (liftProv D') m (origVS ws))
           | _ => true
@@ -1217,9 +1226,9 @@ Module CarryVirtual (N V : UsualOrderedType).
     Definition OwnFINX (rec : N.t -> bool) (I' : C.Inst) : Prop :=
       forall p n ws ws', rec n = true ->
         C.PackageSet.In (embedPkg p) (C.inst_real I') ->
-        C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws))
+        C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws))
           (C.inst_deps I') ->
-        C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws'))
+        C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws'))
           (C.inst_deps I') ->
         ws = ws'.
 
@@ -1227,13 +1236,14 @@ Module CarryVirtual (N V : UsualOrderedType).
     Definition GoodX (rec : N.t -> bool) (I' : C.Inst) : Prop :=
       forall n, rec n = true ->
         (forall q p ws,
-           C.DependencyRel.In (q, (Name.Selector p n, ws)) (C.inst_deps I') ->
+           C.DependencyRel.In (q, (ReducedN.Selector p n, ws))
+             (C.inst_deps I') ->
            EdgeOK (C.inst_real I') (C.inst_deps I')
-             (liftProv (C.inst_deps I')) (q, (Name.Selector p n, ws))) /\
-        (forall p w, C.inst_root I' = (Name.Selector p n, w) ->
+             (liftProv (C.inst_deps I')) (q, (ReducedN.Selector p n, ws))) /\
+        (forall p w, C.inst_root I' = (ReducedN.Selector p n, w) ->
            hasOwnb (C.inst_deps I') p n = false) /\
         (forall q ws,
-           C.DependencyRel.In (q, (Name.Orig n, ws)) (C.inst_deps I') ->
+           C.DependencyRel.In (q, (ReducedN.Orig n, ws)) (C.inst_deps I') ->
            droppedX rec (C.inst_deps I') q = false ->
            ~ Prov (liftProv (C.inst_deps I')) n (origVS ws)).
 
@@ -1258,7 +1268,7 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     Lemma droppedX_iff : forall rec D' q,
         droppedX rec D' q = true <->
-        exists p n w, q = (Name.Selector p n, w) /\ rec n = true /\
+        exists p n w, q = (ReducedN.Selector p n, w) /\ rec n = true /\
           HasOwn D' p n.
     Proof.
       intros rec D' [[a | p n] w]; cbn [droppedX].
@@ -1290,12 +1300,12 @@ Module CarryVirtual (N V : UsualOrderedType).
     Lemma mem_liftDepsX : forall rec D' q h ws,
         Wide.Source.DependencyRel.In (q, (h, ws)) (liftDepsX rec D') <->
         (exists p n ws0,
-           C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws0)) D' /\
-           rec n = true /\ q = embedPkgW p /\ h = Name.Orig n /\
+           C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws0)) D' /\
+           rec n = true /\ q = embedPkgW p /\ h = ReducedN.Orig n /\
            ws = embedVSW (Lifting.liftVS ws0)) \/
         (exists ws0, C.DependencyRel.In (q, (h, ws0)) D' /\ ws = cvW ws0 /\
            droppedX rec D' q = false /\
-           (forall p n, q = embedPkg p -> h = Name.Selector p n ->
+           (forall p n, q = embedPkg p -> h = ReducedN.Selector p n ->
               rec n = false)).
     Proof.
       intros rec D' q h ws; unfold liftDepsX; rewrite SOcd.mem_filterMap.
@@ -1337,7 +1347,8 @@ Module CarryVirtual (N V : UsualOrderedType).
           intros [c d] n' E _; discriminate E.
       - intros [(p & n & ws0 & He & Hr & -> & -> & ->)
                | (ws0 & He & -> & Hd & Hown)].
-        + exists (embedPkg p, (Name.Selector p n, ws0)); split; [exact He |].
+        + exists (embedPkg p, (ReducedN.Selector p n, ws0)); split;
+          [exact He |].
           destruct p as [a b]; cbn beta iota delta [embedPkg].
           rewrite PEqb.eqb_refl, Hr; reflexivity.
         + exists (q, (h, ws0)); split; [exact He |].
@@ -1355,9 +1366,9 @@ Module CarryVirtual (N V : UsualOrderedType).
         Vt.Source.DependencyRel.In (p, (n, vs))
           (backDeps (liftDepsX rec D')) <->
         (exists ws0,
-           C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws0)) D' /\
+           C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws0)) D' /\
            rec n = true /\ vs = Lifting.liftVS ws0) \/
-        (exists ws, C.DependencyRel.In (embedPkg p, (Name.Orig n, ws)) D' /\
+        (exists ws, C.DependencyRel.In (embedPkg p, (ReducedN.Orig n, ws)) D' /\
            vs = origVS ws).
     Proof.
       intros rec D' p n vs; unfold backDeps; rewrite SOwd.mem_filterMap.
@@ -1376,10 +1387,11 @@ Module CarryVirtual (N V : UsualOrderedType).
           apply backVS_embed.
         + subst ws; right; exists ws0; split; [exact He | apply backVS_cvW].
       - intros [(ws0 & He & Hr & ->) | (ws & He & ->)].
-        + exists (embedPkgW p, (Name.Orig n, embedVSW (Lifting.liftVS ws0))).
+        + exists (embedPkgW p,
+                  (ReducedN.Orig n, embedVSW (Lifting.liftVS ws0))).
           split; [apply mem_liftDepsX; left; exists p, n, ws0; auto |].
           cbn beta iota; rewrite tryInvPkg_embedW, backVS_embed; reflexivity.
-        + exists (embedPkg p, (Name.Orig n, cvW ws)); split.
+        + exists (embedPkg p, (ReducedN.Orig n, cvW ws)); split.
           * apply mem_liftDepsX; right; exists ws.
             split; [exact He | split; [reflexivity |]].
             split; [apply droppedX_embed | intros p' n' _ E; discriminate E].
@@ -1406,8 +1418,8 @@ Module CarryVirtual (N V : UsualOrderedType).
     Qed.
 
     Lemma prov_ownX : forall rec D' p n ws m u v, rec n = true ->
-        C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws)) D' ->
-        C.VSet.In (Version.Provider m u v) ws ->
+        C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws)) D' ->
+        C.VSet.In (ReducedV.Provider m u v) ws ->
         Prov (liftProvX rec D') n (Lifting.liftVS ws).
     Proof.
       intros rec D' p n ws m u v Hr He Hw; apply provX_iff.
@@ -1489,18 +1501,18 @@ Module CarryVirtual (N V : UsualOrderedType).
         by (intros p Hp; apply mem_backS in Hp; exact (proj1 (Hreal _ Hp))).
       assert (Hown : forall p n ws, rec n = true ->
           Wide.PackageSet.In (embedPkg p) S ->
-          C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws)) D' ->
+          C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws)) D' ->
           forall c, c = chooseSelector (backS S) (backRho rho)
                           (liftProvX rec D') p n (Lifting.liftVS ws) ->
-          C.VSet.In c ws /\ C.PackageSet.In (Name.Selector p n, c) R' /\
-          SelectorOK R' D' (Name.Selector p n, c) (selTarget n c) /\
+          C.VSet.In c ws /\ C.PackageSet.In (ReducedN.Selector p n, c) R' /\
+          SelectorOK R' D' (ReducedN.Selector p n, c) (selTarget n c) /\
           Wide.PackageSet.In (embedPkg (selTarget n c)) S).
       { intros p n ws Hr Hp He c Ec.
         destruct (HG n Hr) as [H1 _].
         destruct (H1 _ _ _ He) as [_ [_ Ho]].
         destruct (Ho (proj1 (Hreal _ Hp))) as [HoP [HoO HoS]].
         assert (Hd : Wide.Source.DependencyRel.In
-                  (embedPkgW p, (Name.Orig n, embedVSW (Lifting.liftVS ws)))
+                  (embedPkgW p, (ReducedN.Orig n, embedVSW (Lifting.liftVS ws)))
                   (liftDepsX rec D'))
           by (apply mem_liftDepsX; left; exists p, n, ws; auto).
         assert (HpW : Wide.PackageSet.In (embedPkgW p) S)
@@ -1541,7 +1553,8 @@ Module CarryVirtual (N V : UsualOrderedType).
           Vt.Source.DependencyRel.In (p, (n, vs))
             (backDeps (liftDepsX rec D')) ->
           Prov (liftProvX rec D') n vs ->
-          exists ws, C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws)) D'
+          exists ws, C.DependencyRel.In
+            (embedPkg p, (ReducedN.Selector p n, ws)) D'
             /\ rec n = true /\ vs = Lifting.liftVS ws).
       { intros p n vs Hd Hb; apply mem_backDeps_liftDepsX in Hd.
         destruct Hd as [H | (ws & He & ->)]; [exact H |].
@@ -1554,9 +1567,9 @@ Module CarryVirtual (N V : UsualOrderedType).
                 (backS S) (backRho rho))) <->
           Wide.PackageSet.In q S \/
           exists p n ws,
-            C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws)) D' /\
+            C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws)) D' /\
             rec n = true /\ Wide.PackageSet.In (embedPkg p) S /\
-            q = (Name.Selector p n,
+            q = (ReducedN.Selector p n,
                  chooseSelector (backS S) (backRho rho) (liftProvX rec D') p n
                    (Lifting.liftVS ws))).
       { intro q; rewrite C.PackageSet.union_spec, SOe.mem_map,
@@ -1584,7 +1597,8 @@ Module CarryVirtual (N V : UsualOrderedType).
       - intros q Hq h ws He; apply Hmem in Hq.
         destruct Hq as [Hq | (p & n & ws0 & He0 & Hr0 & Hp & ->)].
         + destruct h as [m | p n].
-          * assert (Hd : Wide.Source.DependencyRel.In (q, (Name.Orig m, cvW ws))
+          * assert (Hd :
+                    Wide.Source.DependencyRel.In (q, (ReducedN.Orig m, cvW ws))
                       (liftDepsX rec D')).
             { apply mem_liftDepsX; right; exists ws.
               split; [exact He | split; [reflexivity |]].
@@ -1609,7 +1623,8 @@ Module CarryVirtual (N V : UsualOrderedType).
                eexists; split; [exact Hc |].
                apply Hmem; right; exists p, n, ws; auto.
             -- assert (Hd : Wide.Source.DependencyRel.In
-                        (q, (Name.Selector p n, cvW ws)) (liftDepsX rec D')).
+                        (q, (ReducedN.Selector p n, cvW ws))
+                          (liftDepsX rec D')).
                { apply mem_liftDepsX; right; exists ws.
                  split; [exact He | split; [reflexivity |]].
                  split; [exact (proj2 (Hreal _ Hq)) |].
@@ -1624,7 +1639,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         + destruct (Hown p n ws0 Hr0 Hp He0 _ eq_refl)
             as [_ [_ [[Hall _] HtS]]].
           destruct (Hall h ws He) as [-> Hw].
-          exists (Version.Orig (snd (selTarget n
+          exists (ReducedV.Orig (snd (selTarget n
             (chooseSelector (backS S) (backRho rho) (liftProvX rec D') p n
                (Lifting.liftVS ws0))))); split; [exact Hw |].
           apply Hmem; left; rewrite <- embed_fst_snd; exact HtS.
@@ -1633,13 +1648,13 @@ Module CarryVirtual (N V : UsualOrderedType).
           destruct H2 as [H2 | (p2 & n2 & ws2 & He2 & Hr2 & Hp2 & E2)].
         + exact (Huniq _ _ _ H1 H2).
         + exfalso; injection E2 as -> _.
-          assert (Hd : droppedX rec D' (Name.Selector p2 n2, w) = true)
+          assert (Hd : droppedX rec D' (ReducedN.Selector p2 n2, w) = true)
             by (apply droppedX_iff; exists p2, n2, w; split;
                 [reflexivity | split; [exact Hr2 | exists ws2; exact He2]]).
           pose proof (proj2 (Hreal _ H1)) as Hf.
           cbn [droppedX] in Hd, Hf; congruence.
         + exfalso; injection E1 as -> _.
-          assert (Hd : droppedX rec D' (Name.Selector p1 n1, w') = true)
+          assert (Hd : droppedX rec D' (ReducedN.Selector p1 n1, w') = true)
             by (apply droppedX_iff; exists p1, n1, w'; split;
                 [reflexivity | split; [exact Hr1 | exists ws1; exact He1]]).
           pose proof (proj2 (Hreal _ H2)) as Hf.
@@ -1666,9 +1681,9 @@ Module CarryVirtual (N V : UsualOrderedType).
       cbn [C.inst_real C.inst_deps C.inst_root] in Hsub, HrS, Hdep.
       assert (Hsel : forall p n ws, rec n = true ->
           C.PackageSet.In (embedPkg p) S' ->
-          C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws)) D' ->
+          C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws)) D' ->
           exists w, C.VSet.In w ws /\
-            C.PackageSet.In (Name.Selector p n, w) S' /\
+            C.PackageSet.In (ReducedN.Selector p n, w) S' /\
             C.PackageSet.In (embedPkg (selTarget n w)) S').
       { intros p n ws Hr Hp He.
         destruct (Hdep _ Hp _ _ He) as [w [Hw HwS]].
@@ -1692,11 +1707,11 @@ Module CarryVirtual (N V : UsualOrderedType).
         + rewrite embedPkgW_embedPkg in HqS.
           destruct (Hsel p n ws0 Hr HqS He) as [w [Hw [HwS Ht]]].
           destruct w as [u | m u v]; cbn [selTarget] in Ht.
-          * left; exists (Version.Orig u); split.
+          * left; exists (ReducedV.Orig u); split.
             -- apply mem_embedVSW; exists u; split; [| reflexivity].
                apply Lifting.mem_liftVS; left; exact Hw.
             -- apply Hfst; split; [exact Ht | reflexivity].
-          * right; exists (Name.Orig m), (Version.Orig u).
+          * right; exists (ReducedN.Orig m), (ReducedV.Orig u).
             split; [apply Hfst; split; [exact Ht | reflexivity] |].
             assert (HP : Vt.ProvidesRel.In ((m, u), (n, v)) (liftProvX rec D')).
             { apply mem_liftProvX; split; [exact Hr |].
@@ -1760,21 +1775,22 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     Lemma mem_selNames : forall D' n,
         NS.In n (selNames D') <->
-        exists q p ws, C.DependencyRel.In (q, (Name.Selector p n, ws)) D'.
+        exists q p ws, C.DependencyRel.In (q, (ReducedN.Selector p n, ws)) D'.
     Proof.
       intros D' n; unfold selNames; rewrite SOdn.mem_filterMap; split.
       - intros [[q [[m | p n'] ws]] [He Hf]]; cbn beta iota in Hf;
           [discriminate Hf |].
         injection Hf as ->; exists q, p, ws; exact He.
-      - intros (q & p & ws & He); exists (q, (Name.Selector p n, ws)).
+      - intros (q & p & ws & He); exists (q, (ReducedN.Selector p n, ws)).
         split; [exact He | reflexivity].
     Qed.
 
     Lemma localb_iff : forall R' D' r' n,
         localb R' D' r' n = true <->
-        (forall q p ws, C.DependencyRel.In (q, (Name.Selector p n, ws)) D' ->
-           EdgeOK R' D' (liftProv D') (q, (Name.Selector p n, ws))) /\
-        (forall p w, r' = (Name.Selector p n, w) -> hasOwnb D' p n = false).
+        (forall q p ws,
+         C.DependencyRel.In (q, (ReducedN.Selector p n, ws)) D' ->
+           EdgeOK R' D' (liftProv D') (q, (ReducedN.Selector p n, ws))) /\
+        (forall p w, r' = (ReducedN.Selector p n, w) -> hasOwnb D' p n = false).
     Proof.
       intros R' D' r' n; unfold localb.
       rewrite andb_true_iff, C.DependencyRel.for_all_spec'.
@@ -1797,7 +1813,7 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     Lemma origOKb_iff : forall rec D' n,
         origOKb rec D' n = true <->
-        (forall q ws, C.DependencyRel.In (q, (Name.Orig n, ws)) D' ->
+        (forall q ws, C.DependencyRel.In (q, (ReducedN.Orig n, ws)) D' ->
            droppedX rec D' q = false -> ~ Prov (liftProv D') n (origVS ws)).
     Proof.
       intros rec D' n; unfold origOKb; rewrite C.DependencyRel.for_all_spec'.
@@ -1929,7 +1945,7 @@ Module CarryVirtual (N V : UsualOrderedType).
       assert (Hdrop : forall p n vs w,
           Vt.Source.DependencyRel.In (p, (n, vs)) (Vt.inst_deps I) ->
           Prov (Vt.inst_prov I) n vs ->
-          droppedX rec (reduceDeps I) (Name.Selector p n, w) = true).
+          droppedX rec (reduceDeps I) (ReducedN.Selector p n, w) = true).
       { intros p n vs w HD Hb; cbn [droppedX].
         pose proof (hasOwn_reduce I p n vs HD Hb) as Eh; rewrite Eh.
         rewrite (Hrec p n (proj1 (hasOwnb_iff _ _ _) Eh)); reflexivity. }
@@ -2052,11 +2068,11 @@ Module CarryVirtual (N V : UsualOrderedType).
     Lemma goodX_orig_mono : forall (X Y : N.t -> bool) I' n,
         (forall m, X m = true -> Y m = true) ->
         (forall q ws,
-           C.DependencyRel.In (q, (Name.Orig n, ws)) (C.inst_deps I') ->
+           C.DependencyRel.In (q, (ReducedN.Orig n, ws)) (C.inst_deps I') ->
            droppedX X (C.inst_deps I') q = false ->
            ~ Prov (liftProv (C.inst_deps I')) n (origVS ws)) ->
         forall q ws,
-          C.DependencyRel.In (q, (Name.Orig n, ws)) (C.inst_deps I') ->
+          C.DependencyRel.In (q, (ReducedN.Orig n, ws)) (C.inst_deps I') ->
           droppedX Y (C.inst_deps I') q = false ->
           ~ Prov (liftProv (C.inst_deps I')) n (origVS ws).
     Proof.
@@ -2071,7 +2087,7 @@ Module CarryVirtual (N V : UsualOrderedType).
         exists X : N.t -> bool, X n = true /\ GoodX X I' /\
           forall m, X m = true ->
             exists q p ws,
-              C.DependencyRel.In (q, (Name.Selector p m, ws))
+              C.DependencyRel.In (q, (ReducedN.Selector p m, ws))
                 (C.inst_deps I').
     Proof.
       intros I' n; split.
@@ -2102,7 +2118,7 @@ Module CarryVirtual (N V : UsualOrderedType).
     Lemma mem_lift_real : forall c I' q,
         Wide.PackageSet.In q (Wide.inst_real (lift c I')) <->
         C.PackageSet.In q (C.inst_real I') /\
-        ~ (exists p n w, q = (Name.Selector p n, w) /\
+        ~ (exists p n w, q = (ReducedN.Selector p n, w) /\
              recN I' n = true /\
              HasOwn (C.inst_deps I') p n).
     Proof.
@@ -2115,17 +2131,17 @@ Module CarryVirtual (N V : UsualOrderedType).
         Wide.Source.DependencyRel.In (q, (h, ws))
           (Wide.inst_deps (lift c I')) <->
         (exists p n ws0,
-           C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws0))
+           C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws0))
              (C.inst_deps I') /\
            recN I' n = true /\ q = embedPkgW p /\
-           h = Name.Orig n /\ ws = embedVSW (Lifting.liftVS ws0)) \/
+           h = ReducedN.Orig n /\ ws = embedVSW (Lifting.liftVS ws0)) \/
         (exists ws0,
            C.DependencyRel.In (q, (h, ws0)) (C.inst_deps I') /\
            ws = cvW ws0 /\
-           ~ (exists p n w, q = (Name.Selector p n, w) /\
+           ~ (exists p n w, q = (ReducedN.Selector p n, w) /\
                 recN I' n = true /\
                 HasOwn (C.inst_deps I') p n) /\
-           ~ (exists p n, h = Name.Selector p n /\ recN I' n = true)).
+           ~ (exists p n, h = ReducedN.Selector p n /\ recN I' n = true)).
     Proof.
       intros c I' q h ws; unfold lift, liftX; cbn [Wide.inst_deps].
       pose proof (recN_good I') as HG.
@@ -2147,11 +2163,11 @@ Module CarryVirtual (N V : UsualOrderedType).
     Lemma mem_lift_prov : forall c I' q h v,
         Wide.ProvidesRel.In (q, (h, v)) (Wide.inst_prov (lift c I')) <->
         exists p n ws m u v0,
-          C.DependencyRel.In (embedPkg p, (Name.Selector p n, ws))
+          C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws))
             (C.inst_deps I') /\
-          C.VSet.In (Version.Provider m u v0) ws /\
+          C.VSet.In (ReducedV.Provider m u v0) ws /\
           recN I' n = true /\
-          q = embedPkgW (m, u) /\ h = Name.Orig n /\ v = embedTop v0.
+          q = embedPkgW (m, u) /\ h = ReducedN.Orig n /\ v = embedTop v0.
     Proof.
       intros c I' q h v; unfold lift, liftX; cbn [Wide.inst_prov].
       rewrite mem_embedProvW; split.
@@ -2227,7 +2243,7 @@ Module BadSource.
   Lemma edge : forall a, a = 1 \/ a = 2 ->
     C.DependencyRel.In
       (R.embedPkg p0,
-       (R.Name.Selector p0 1,
+       (R.ReducedN.Selector p0 1,
         R.selectorVersions (Vt.inst_real Ibad) (Vt.inst_prov Ibad) 1
           (Vt.VSet.singleton a)))
       (R.reduceDeps Ibad).
@@ -2245,7 +2261,7 @@ Module BadSource.
     C.VSet.In u
       (R.selectorVersions (Vt.inst_real Ibad) (Vt.inst_prov Ibad) 1
          (Vt.VSet.singleton a)) ->
-    u = R.Version.Provider 2 0 (Vt.VTVal a).
+    u = R.ReducedV.Provider 2 0 (Vt.VTVal a).
   Proof.
     intros a u Ha Hu; apply R.mem_selectorVersions in Hu.
     destruct Hu as [(m & w & v & HP & Hm & ->) | (u' & Hu' & HR & ->)].
@@ -2273,17 +2289,17 @@ End BadSource.
 Module Examples.
   Import NatCarry Vt.Reduction Codec.
 
-  Definition o (n v : nat) : C.Package.t := (Name.Orig n, Version.Orig v).
-  Definition sel (p : nat * nat) (n : nat) (w : Version.t) : C.Package.t :=
-    (Name.Selector p n, w).
-  Definition ov (u : nat) : Version.t := Version.Orig u.
-  Definition pv (m w v : nat) : Version.t :=
-    Version.Provider m w (Vt.VTVal v).
+  Definition o (n v : nat) : C.Package.t := (ReducedN.Orig n, ReducedV.Orig v).
+  Definition sel (p : nat * nat) (n : nat) (w : ReducedV.t) : C.Package.t :=
+    (ReducedN.Selector p n, w).
+  Definition ov (u : nat) : ReducedV.t := ReducedV.Orig u.
+  Definition pv (m w v : nat) : ReducedV.t :=
+    ReducedV.Provider m w (Vt.VTVal v).
 
-  Definition nameEq (n m : Name.t) : bool :=
-    match Name.compare n m with Eq => true | _ => false end.
-  Definition verEq (v w : Version.t) : bool :=
-    match Version.compare v w with Eq => true | _ => false end.
+  Definition nameEq (n m : ReducedN.t) : bool :=
+    match ReducedN.compare n m with Eq => true | _ => false end.
+  Definition verEq (v w : ReducedV.t) : bool :=
+    match ReducedV.compare v w with Eq => true | _ => false end.
   Definition pkgEq (p q : C.Package.t) : bool :=
     nameEq (fst p) (fst q) && verEq (snd p) (snd q).
 
@@ -2299,7 +2315,7 @@ Module Examples.
   Definition mkCore Rl Dl r : C.Inst :=
     C.MkInst (C.PackageSet.ofList Rl) (C.DependencyRel.ofList Dl) r.
   Definition vs (l : list nat) := Vt.VSet.ofList l.
-  Definition cvs (l : list Version.t) := C.VSet.ofList l.
+  Definition cvs (l : list ReducedV.t) := C.VSet.ofList l.
 
   (* (a) A reduction: (1,10) needs 5 at 1, provided by (2,20) and also real
      as (5,1), and needs 3 at 30, which nothing provides.  The lift gives
@@ -2318,19 +2334,19 @@ Module Examples.
      3 is carried. *)
   Definition hCore := mkCore
     [o 1 10; o 2 20; o 3 4; sel (1, 10) 5 (pv 2 20 1); sel (7, 7) 3 (ov 4)]
-    [(o 1 10, (Name.Selector (1, 10) 5, cvs [pv 2 20 1]));
-     (sel (1, 10) 5 (pv 2 20 1), (Name.Orig 2, cvs [ov 20]));
-     (o 1 10, (Name.Selector (7, 7) 3, cvs [ov 4]));
-     (sel (7, 7) 3 (ov 4), (Name.Orig 3, cvs [ov 4]))] (o 1 10).
+    [(o 1 10, (ReducedN.Selector (1, 10) 5, cvs [pv 2 20 1]));
+     (sel (1, 10) 5 (pv 2 20 1), (ReducedN.Orig 2, cvs [ov 20]));
+     (o 1 10, (ReducedN.Selector (7, 7) 3, cvs [ov 4]));
+     (sel (7, 7) 3 (ov 4), (ReducedN.Orig 3, cvs [ov 4]))] (o 1 10).
   Definition hJ := Lift.lift tt hCore.
   Definition hExpected : Wide.Inst :=
     Wide.MkInst
       (Wide.PackageSet.ofList [o 1 10; o 2 20; o 3 4; sel (7, 7) 3 (ov 4)])
       (Wide.Source.DependencyRel.ofList
-         [(o 1 10, (Name.Orig 5, Wide.VSet.ofList [ov 1]));
-          (o 1 10, (Name.Selector (7, 7) 3, Wide.VSet.ofList [ov 4]));
-          (sel (7, 7) 3 (ov 4), (Name.Orig 3, Wide.VSet.ofList [ov 4]))])
-      (Wide.ProvidesRel.ofList [(o 2 20, (Name.Orig 5, Wide.VTVal (ov 1)))])
+         [(o 1 10, (ReducedN.Orig 5, Wide.VSet.ofList [ov 1]));
+          (o 1 10, (ReducedN.Selector (7, 7) 3, Wide.VSet.ofList [ov 4]));
+          (sel (7, 7) 3 (ov 4), (ReducedN.Orig 3, Wide.VSet.ofList [ov 4]))])
+      (Wide.ProvidesRel.ofList [(o 2 20, (ReducedN.Orig 5, Wide.VTVal (ov 1)))])
       (o 1 10).
   Example h_lift : sameW hJ hExpected = true.
   Proof. reflexivity. Qed.
@@ -2345,7 +2361,8 @@ Module Examples.
   Example e_lift :
     negb (Lift.recN (C.AsCalculus.merge eCore) 1) &&
     Wide.Source.DependencyRel.mem
-      (o 0 0, (Name.Selector (0, 0) 1, Wide.VSet.empty)) (Wide.inst_deps eJ) &&
+      (o 0 0, (ReducedN.Selector (0, 0) 1, Wide.VSet.empty))
+        (Wide.inst_deps eJ) &&
     Wide.ProvidesRel.is_empty (Wide.inst_prov eJ) = true.
   Proof. reflexivity. Qed.
 End Examples.

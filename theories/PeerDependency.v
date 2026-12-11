@@ -61,8 +61,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
     Qed.
 
     Module Reduced := Concurrent.Reduction.Reduced.
-    Module Name := Concurrent.Reduction.Name.
-    Module Version := Concurrent.Reduction.Version.
+    Module ReducedN := Concurrent.Reduction.ReducedN.
+    Module ReducedV := Concurrent.Reduction.ReducedV.
     Module SOvtp := Concurrent.Reduction.SOvtp.
 
     Module SOetp :=
@@ -74,7 +74,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           if Package.eq_dec q (o, u)
           then if hasDepOnb D (n, v) m
                then SOvtp.map (fun w =>
-                        (Name.Intermediate n v m, Version.Orig w))
+                        (ReducedN.Intermediate n v m, ReducedV.Orig w))
                       ws
                else Reduced.PackageSet.empty
           else Reduced.PackageSet.empty)
@@ -89,7 +89,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
     Definition reduceRealIntermediate (D : Source.DependencyRel.t) :
         Reduced.PackageSet.t :=
       SOdtp.unionMap (fun '((n, v), (m, vs)) =>
-          SOvtp.map (fun u => (Name.Intermediate n v m, Version.Orig u)) vs)
+          SOvtp.map (fun u => (ReducedN.Intermediate n v m, ReducedV.Orig u))
+            vs)
         D.
 
     Definition reduceRealPeer (D : Source.DependencyRel.t)
@@ -110,8 +111,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       SOetd.filterMap (fun '(q, (m, ws)) =>
           if Package.eq_dec q (o, u)
           then if hasDepOnb D (n, v) m
-               then Some ((Name.Intermediate n v o, Version.Orig u),
-                          (Name.Intermediate n v m,
+               then Some ((ReducedN.Intermediate n v o, ReducedV.Orig u),
+                          (ReducedN.Intermediate n v m,
                            Concurrent.Reduction.embedVS ws))
                else None
           else None)
@@ -128,8 +129,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         (g : V.t -> G.t) :
         Reduced.DependencyRel.t :=
       SOdtd.map (fun '((n, v), (m, vs)) =>
-          ((Name.Granular n (g v), Version.Orig v),
-           (Name.Intermediate n v m, Concurrent.Reduction.embedVS vs)))
+          ((ReducedN.Granular n (g v), ReducedV.Orig v),
+           (ReducedN.Intermediate n v m, Concurrent.Reduction.embedVS vs)))
         D.
 
     Definition reduceDepsIntermediateToDep (D : Source.DependencyRel.t)
@@ -137,9 +138,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         Reduced.DependencyRel.t :=
       SOdtd.unionMap (fun '((n, v), (m, vs)) =>
           SOvtd.map (fun u =>
-              ((Name.Intermediate n v m, Version.Orig u),
-               (Name.Granular m (g u),
-                 Reduced.VSet.singleton (Version.Orig u))))
+              ((ReducedN.Intermediate n v m, ReducedV.Orig u),
+               (ReducedN.Granular m (g u),
+                 Reduced.VSet.singleton (ReducedV.Orig u))))
             vs)
         D.
 
@@ -160,9 +161,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       SOdpp.unionMap (fun '((n, v), (m, vs)) =>
           SOvpp.filterMap (fun u =>
               if andb (Reduced.PackageSet.mem
-                         (Name.Intermediate n v m, Version.Orig u) S)
+                         (ReducedN.Intermediate n v m, ReducedV.Orig u) S)
                    (Reduced.PackageSet.mem
-                      (Name.Granular n (inst_gran I v), Version.Orig v) S)
+                      (ReducedN.Granular n (inst_gran I v), ReducedV.Orig v) S)
               then Some ((m, u), (n, v))
               else None)
             vs)
@@ -173,8 +174,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         exists vs, Source.DependencyRel.In ((n, v), (m, vs)) (inst_deps I) /\
           VSet.In u vs /\
           Reduced.PackageSet.In
-            (Name.Granular n (inst_gran I v), Version.Orig v) S /\
-          Reduced.PackageSet.In (Name.Intermediate n v m, Version.Orig u) S.
+            (ReducedN.Granular n (inst_gran I v), ReducedV.Orig v) S /\
+          Reduced.PackageSet.In (ReducedN.Intermediate n v m, ReducedV.Orig u)
+            S.
     Proof.
       intros I S m u n v; unfold parents; rewrite SOdpp.mem_unionMap.
       split.
@@ -194,7 +196,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         Reduced.PackageSet.In p (reduceRealIntermediate D) <->
         exists n v m vs u,
           Source.DependencyRel.In ((n, v), (m, vs)) D /\ VSet.In u vs /\
-          p = (Name.Intermediate n v m, Version.Orig u).
+          p = (ReducedN.Intermediate n v m, ReducedV.Orig u).
     Proof.
       intros D p; unfold reduceRealIntermediate; rewrite SOdtp.mem_unionMap.
       split.
@@ -211,7 +213,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         exists m ws w,
           PeerDependencyRel.In ((o, u), (m, ws)) Th /\
             hasDepOnb D (n, v) m = true /\
-          VSet.In w ws /\ p = (Name.Intermediate n v m, Version.Orig w).
+          VSet.In w ws /\ p = (ReducedN.Intermediate n v m, ReducedV.Orig w).
     Proof.
       intros D Th n v o u p; unfold peerReals; rewrite SOetp.mem_unionMap.
       split.
@@ -232,7 +234,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         exists u m ws w,
           VSet.In u us /\ PeerDependencyRel.In ((o, u), (m, ws)) Th /\
           hasDepOnb D (n, v) m = true /\ VSet.In w ws /\
-          p = (Name.Intermediate n v m, Version.Orig w).
+          p = (ReducedN.Intermediate n v m, ReducedV.Orig w).
     Proof.
       intros D Th n v o us p; unfold peerRealsOfVS;
         rewrite SOvtp.mem_unionMap.
@@ -251,7 +253,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           Source.DependencyRel.In ((n, v), (o, us)) D /\ VSet.In u us /\
           PeerDependencyRel.In ((o, u), (m, ws)) Th /\
             hasDepOnb D (n, v) m = true /\
-          VSet.In w ws /\ p = (Name.Intermediate n v m, Version.Orig w).
+          VSet.In w ws /\ p = (ReducedN.Intermediate n v m, ReducedV.Orig w).
     Proof.
       intros D Th p; unfold reduceRealPeer; rewrite SOdtp.mem_unionMap.
       split.
@@ -270,15 +272,15 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         (Th : PeerDependencyRel.t)
         (g : V.t -> G.t) : Reduced.Package.t -> Prop :=
     | PkgEmbed : forall n v, PackageSet.In (n, v) R ->
-        ReducedPkg R D Th g (Name.Granular n (g v), Version.Orig v)
+        ReducedPkg R D Th g (ReducedN.Granular n (g v), ReducedV.Orig v)
     | PkgIntermediate : forall n v m vs u,
         Source.DependencyRel.In ((n, v), (m, vs)) D -> VSet.In u vs ->
-        ReducedPkg R D Th g (Name.Intermediate n v m, Version.Orig u)
+        ReducedPkg R D Th g (ReducedN.Intermediate n v m, ReducedV.Orig u)
     | PkgPeer : forall n v m vs o us u ws w,
         Source.DependencyRel.In ((n, v), (m, vs)) D ->
         Source.DependencyRel.In ((n, v), (o, us)) D -> VSet.In u us ->
         PeerDependencyRel.In ((o, u), (m, ws)) Th -> VSet.In w ws ->
-        ReducedPkg R D Th g (Name.Intermediate n v m, Version.Orig w).
+        ReducedPkg R D Th g (ReducedN.Intermediate n v m, ReducedV.Orig w).
 
     Lemma mem_reduceReal : forall I q,
         Reduced.PackageSet.In q (reduceReal I) <->
@@ -318,8 +320,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         Reduced.DependencyRel.In y (reduceDepsDepToIntermediate D g) <->
         exists n v m vs,
           Source.DependencyRel.In ((n, v), (m, vs)) D /\
-          y = ((Name.Granular n (g v), Version.Orig v),
-               (Name.Intermediate n v m, Concurrent.Reduction.embedVS vs)).
+          y = ((ReducedN.Granular n (g v), ReducedV.Orig v),
+               (ReducedN.Intermediate n v m, Concurrent.Reduction.embedVS vs)).
     Proof.
       intros D g y; unfold reduceDepsDepToIntermediate; rewrite SOdtd.mem_map.
       split.
@@ -333,9 +335,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         Reduced.DependencyRel.In y (reduceDepsIntermediateToDep D g) <->
         exists n v m vs u,
           Source.DependencyRel.In ((n, v), (m, vs)) D /\ VSet.In u vs /\
-          y = ((Name.Intermediate n v m, Version.Orig u),
-               (Name.Granular m (g u),
-                Reduced.VSet.singleton (Version.Orig u))).
+          y = ((ReducedN.Intermediate n v m, ReducedV.Orig u),
+               (ReducedN.Granular m (g u),
+                Reduced.VSet.singleton (ReducedV.Orig u))).
     Proof.
       intros D g y; unfold reduceDepsIntermediateToDep;
         rewrite SOdtd.mem_unionMap.
@@ -353,8 +355,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         exists m ws,
           PeerDependencyRel.In ((o, u), (m, ws)) Th /\
             hasDepOnb D (n, v) m = true /\
-          y = ((Name.Intermediate n v o, Version.Orig u),
-               (Name.Intermediate n v m, Concurrent.Reduction.embedVS ws)).
+          y = ((ReducedN.Intermediate n v o, ReducedV.Orig u),
+               (ReducedN.Intermediate n v m, Concurrent.Reduction.embedVS ws)).
     Proof.
       intros D Th n v o u y; unfold peerEdges; rewrite SOetd.mem_filterMap.
       split.
@@ -373,8 +375,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         exists u m ws,
           VSet.In u us /\ PeerDependencyRel.In ((o, u), (m, ws)) Th /\
           hasDepOnb D (n, v) m = true /\
-          y = ((Name.Intermediate n v o, Version.Orig u),
-               (Name.Intermediate n v m, Concurrent.Reduction.embedVS ws)).
+          y = ((ReducedN.Intermediate n v o, ReducedV.Orig u),
+               (ReducedN.Intermediate n v m, Concurrent.Reduction.embedVS ws)).
     Proof.
       intros D Th n v o us y; unfold peerEdgesOfVS;
         rewrite SOvtd.mem_unionMap.
@@ -393,8 +395,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           Source.DependencyRel.In ((n, v), (o, us)) D /\ VSet.In u us /\
           PeerDependencyRel.In ((o, u), (m, ws)) Th /\
             hasDepOnb D (n, v) m = true /\
-          y = ((Name.Intermediate n v o, Version.Orig u),
-               (Name.Intermediate n v m, Concurrent.Reduction.embedVS ws)).
+          y = ((ReducedN.Intermediate n v o, ReducedV.Orig u),
+               (ReducedN.Intermediate n v m, Concurrent.Reduction.embedVS ws)).
     Proof.
       intros D Th y; unfold reduceDepsPeer; rewrite SOdtd.mem_unionMap.
       split.
@@ -414,20 +416,21 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
     | EdgeDepToIntermediate : forall n v m vs,
         Source.DependencyRel.In ((n, v), (m, vs)) D ->
         ReducedEdge D Th g
-          ((Name.Granular n (g v), Version.Orig v),
-           (Name.Intermediate n v m, Concurrent.Reduction.embedVS vs))
+          ((ReducedN.Granular n (g v), ReducedV.Orig v),
+           (ReducedN.Intermediate n v m, Concurrent.Reduction.embedVS vs))
     | EdgeIntermediateToDep : forall n v m vs u,
         Source.DependencyRel.In ((n, v), (m, vs)) D -> VSet.In u vs ->
         ReducedEdge D Th g
-          ((Name.Intermediate n v m, Version.Orig u),
-           (Name.Granular m (g u), Reduced.VSet.singleton (Version.Orig u)))
+          ((ReducedN.Intermediate n v m, ReducedV.Orig u),
+           (ReducedN.Granular m (g u),
+            Reduced.VSet.singleton (ReducedV.Orig u)))
     | EdgePeer : forall n v m vs o us u ws,
         Source.DependencyRel.In ((n, v), (m, vs)) D ->
         Source.DependencyRel.In ((n, v), (o, us)) D -> VSet.In u us ->
         PeerDependencyRel.In ((o, u), (m, ws)) Th ->
         ReducedEdge D Th g
-          ((Name.Intermediate n v o, Version.Orig u),
-           (Name.Intermediate n v m, Concurrent.Reduction.embedVS ws)).
+          ((ReducedN.Intermediate n v o, ReducedV.Orig u),
+           (ReducedN.Intermediate n v m, Concurrent.Reduction.embedVS ws)).
 
     Lemma mem_reduceDeps : forall I y,
         Reduced.DependencyRel.In y (reduceDeps I) <->
@@ -457,17 +460,18 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
     Lemma mem_reduceDeps_dep_to_intermediate : forall I n v m vs,
         Source.DependencyRel.In ((n, v), (m, vs)) (inst_deps I) ->
         Reduced.DependencyRel.In
-          ((Name.Granular n (inst_gran I v), Version.Orig v),
-           (Name.Intermediate n v m, Concurrent.Reduction.embedVS vs))
+          ((ReducedN.Granular n (inst_gran I v), ReducedV.Orig v),
+           (ReducedN.Intermediate n v m, Concurrent.Reduction.embedVS vs))
           (reduceDeps I).
     Proof. intros; apply mem_reduceDeps, EdgeDepToIntermediate; assumption. Qed.
 
     Lemma mem_reduceDeps_intermediate_to_dep : forall I n v m vs u,
         Source.DependencyRel.In ((n, v), (m, vs)) (inst_deps I) ->
         VSet.In u vs ->
-        Reduced.DependencyRel.In ((Name.Intermediate n v m, Version.Orig u),
-                     (Name.Granular m (inst_gran I u),
-                      Reduced.VSet.singleton (Version.Orig u)))
+        Reduced.DependencyRel.In
+          ((ReducedN.Intermediate n v m, ReducedV.Orig u),
+                     (ReducedN.Granular m (inst_gran I u),
+                      Reduced.VSet.singleton (ReducedV.Orig u)))
           (reduceDeps I).
     Proof.
       intros; apply mem_reduceDeps; eapply EdgeIntermediateToDep; eassumption.
@@ -478,8 +482,10 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         VSet.In u us ->
         PeerDependencyRel.In ((o, u), (m, ws)) (inst_peers I) ->
         (exists vs, Source.DependencyRel.In ((n, v), (m, vs)) (inst_deps I)) ->
-        Reduced.DependencyRel.In ((Name.Intermediate n v o, Version.Orig u),
-                     (Name.Intermediate n v m, Concurrent.Reduction.embedVS ws))
+        Reduced.DependencyRel.In
+          ((ReducedN.Intermediate n v o, ReducedV.Orig u),
+                     (ReducedN.Intermediate n v m,
+                      Concurrent.Reduction.embedVS ws))
           (reduceDeps I).
     Proof.
       intros I n v o us m ws u HD Hou HTh [vs Hpar].
@@ -574,7 +580,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
              then SOvtp.filterMap (fun u =>
                       if andb (PackageSet.mem (m, u) S)
                            (ParentRel.mem ((m, u), (n, v)) pi)
-                      then Some (Name.Intermediate n v m, Version.Orig u)
+                      then Some (ReducedN.Intermediate n v m, ReducedV.Orig u)
                       else None)
                     vs
              else Reduced.PackageSet.empty)
@@ -584,12 +590,12 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         (D : Source.DependencyRel.t)
         (g : V.t -> G.t) : Reduced.Package.t -> Prop :=
     | CoreGranular : forall n v, PackageSet.In (n, v) S ->
-        CorePkg S pi D g (Name.Granular n (g v), Version.Orig v)
+        CorePkg S pi D g (ReducedN.Granular n (g v), ReducedV.Orig v)
     | CoreIntermediate : forall n v m vs u,
         Source.DependencyRel.In ((n, v), (m, vs)) D -> PackageSet.In (n, v) S ->
         PackageSet.In (m, u) S -> VSet.In u vs ->
         ParentRel.In ((m, u), (n, v)) pi ->
-        CorePkg S pi D g (Name.Intermediate n v m, Version.Orig u).
+        CorePkg S pi D g (ReducedN.Intermediate n v m, ReducedV.Orig u).
 
     Lemma mem_coreResolution : forall I S pi (q : Reduced.Package.t),
         Reduced.PackageSet.In q (coreResolution I S pi) <->
@@ -618,7 +624,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
     Lemma mem_coreResolution_granular : forall I S pi n v,
         PackageSet.In (n, v) S ->
         Reduced.PackageSet.In
-          (Name.Granular n (inst_gran I v), Version.Orig v)
+          (ReducedN.Granular n (inst_gran I v), ReducedV.Orig v)
           (coreResolution I S pi).
     Proof. intros; apply mem_coreResolution, CoreGranular; assumption. Qed.
 
@@ -626,7 +632,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         Source.DependencyRel.In ((n, v), (m, vs)) (inst_deps I) ->
         PackageSet.In (n, v) S -> PackageSet.In (m, u) S -> VSet.In u vs ->
         ParentRel.In ((m, u), (n, v)) pi ->
-        Reduced.PackageSet.In (Name.Intermediate n v m, Version.Orig u)
+        Reduced.PackageSet.In (ReducedN.Intermediate n v m, ReducedV.Orig u)
           (coreResolution I S pi).
     Proof. intros; apply mem_coreResolution; econstructor; eassumption. Qed.
 
@@ -652,18 +658,18 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         destruct Hq as [n v Hnv | n v m vs u HD Hnv Hmu Hu Hpi].
         + inversion Hd as [n' v' m' vs' HD' | |]; subst.
           destruct (Hpc _ Hnv _ _ HD') as [u [Huv [HmuS Hpiu]]].
-          exists (Version.Orig u); split.
+          exists (ReducedV.Orig u); split.
           { unfold Concurrent.Reduction.embedVS; apply SOvcv.mem_map;
               exists u; split; [exact Huv | reflexivity]. }
           { exact (mem_coreResolution_intermediate I S pi n v m' vs' u
                      HD' Hnv HmuS Huv Hpiu). }
         + inversion Hd as [| n' v' m' vs' u' HD' Hu'
                           | m''' u' m' vs2 o us0 u0 ws' HD2 HD1 Hu0 HTh]; subst.
-          * exists (Version.Orig u); split.
+          * exists (ReducedV.Orig u); split.
             { apply SOvcv.singleton_in; reflexivity. }
             { exact (mem_coreResolution_granular I S pi m u Hmu). }
           * destruct (Hpc _ Hnv _ _ HD2) as [w [Hw [HmwS Hpiw]]].
-            exists (Version.Orig w); split.
+            exists (ReducedV.Orig w); split.
             { unfold Concurrent.Reduction.embedVS;
                 apply SOvcv.mem_map; exists w;
                 split; [| reflexivity].
@@ -841,9 +847,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
          ; inst_root := inst_root I |}.
 
       Theorem versions_lookupGranular : forall I (n : N.t) (w : G.t),
-          Reduced.versions (reduceReal I) (Name.Granular n w) =
+          Reduced.versions (reduceReal I) (ReducedN.Granular n w) =
           Reduced.versions (reduceReal (granularSubInst I n w))
-            (Name.Granular n w).
+            (ReducedN.Granular n w).
       Proof.
         intros I n w; apply Reduced.versions_ext; intro v.
         rewrite !mem_reduceReal;
@@ -855,9 +861,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
 
       Theorem dependees_lookupGranular : forall I n v,
           Reduced.dependees (reduceDeps I)
-            (Name.Granular n (inst_gran I v), Version.Orig v) =
+            (ReducedN.Granular n (inst_gran I v), ReducedV.Orig v) =
           Reduced.dependees (reduceDeps (pkgSubInst I (n, v)))
-            (Name.Granular n (inst_gran I v), Version.Orig v).
+            (ReducedN.Granular n (inst_gran I v), ReducedV.Orig v).
       Proof.
         intros I n v; apply Reduced.dependees_ext; intros [m vs'].
         split; [| intro H; exact (reduceDeps_mono I (pkgSubInst I (n, v)) _
@@ -871,9 +877,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       Qed.
 
       Theorem versions_lookupIntermediate : forall I n v o,
-          Reduced.versions (reduceReal I) (Name.Intermediate n v o) =
+          Reduced.versions (reduceReal I) (ReducedN.Intermediate n v o) =
           Reduced.versions (reduceReal (intermediateSubInst I (n, v) o))
-            (Name.Intermediate n v o).
+            (ReducedN.Intermediate n v o).
       Proof.
         intros I n v o; apply Reduced.versions_ext; intro u'.
         rewrite !mem_reduceReal;
@@ -901,10 +907,10 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
 
       Theorem dependees_lookupIntermediate : forall I n v o u,
           Reduced.dependees (reduceDeps I)
-            (Name.Intermediate n v o, Version.Orig u) =
+            (ReducedN.Intermediate n v o, ReducedV.Orig u) =
           Reduced.dependees
             (reduceDeps (intermediatePkgSubInst I (n, v) (o, u)))
-            (Name.Intermediate n v o, Version.Orig u).
+            (ReducedN.Intermediate n v o, ReducedV.Orig u).
       Proof.
         intros I n v o u; apply Reduced.dependees_ext; intros [m vs].
         split; [| intro H;
@@ -930,7 +936,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
 
       Theorem dependees_lookupIntermediateGran : forall I n v o (w : G.t),
           Reduced.dependees (reduceDeps I)
-            (Name.Intermediate n v o, Version.Gran w) =
+            (ReducedN.Intermediate n v o, ReducedV.Gran w) =
           Reduced.DependeeSet.empty.
       Proof.
         intros I n v o w; apply Reduced.dependees_empty_iff;
@@ -939,7 +945,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       Qed.
 
       Theorem versions_lookupOrig : forall I n,
-          Reduced.versions (reduceReal I) (Name.Orig n) = Reduced.VSet.empty.
+          Reduced.versions (reduceReal I) (ReducedN.Orig n) =
+            Reduced.VSet.empty.
       Proof.
         intros I n; apply Reduced.VSet.ext; intro y.
         rewrite Reduced.mem_versions, mem_reduceReal; split; intro H;
@@ -947,7 +954,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       Qed.
 
       Theorem dependees_lookupOrig : forall I n y,
-          Reduced.dependees (reduceDeps I) (Name.Orig n, y) =
+          Reduced.dependees (reduceDeps I) (ReducedN.Orig n, y) =
           Reduced.DependeeSet.empty.
       Proof.
         intros I n y; apply Reduced.dependees_empty_iff; intros [m vs] H.
@@ -955,7 +962,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       Qed.
 
       Theorem reduceDeps_not_orig : forall I q n vs,
-          ~ Reduced.DependencyRel.In (q, (Name.Orig n, vs)) (reduceDeps I).
+          ~ Reduced.DependencyRel.In (q, (ReducedN.Orig n, vs)) (reduceDeps I).
       Proof. intros I q n vs H; apply mem_reduceDeps in H; inversion H. Qed.
 
     End Locality.
@@ -978,7 +985,7 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       Definition tryInvDep (e : Reduced.DependencyElt.t) :
           option Source.DependencyElt.t :=
         match e with
-        | ((Name.Granular _ _, _), (Name.Intermediate n v m, ws)) =>
+        | ((ReducedN.Granular _ _, _), (ReducedN.Intermediate n v m, ws)) =>
             Some ((n, v), (m, CL.decodeVS ws))
         | _ => None
         end.
@@ -986,8 +993,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       Definition tryInvPeer (e : Reduced.DependencyElt.t) :
           option PeerDependencyElt.t :=
         match e with
-        | ((Name.Intermediate _ _ o, Version.Orig u),
-           (Name.Intermediate _ _ m, ws)) =>
+        | ((ReducedN.Intermediate _ _ o, ReducedV.Orig u),
+           (ReducedN.Intermediate _ _ m, ws)) =>
             Some ((o, u), (m, CL.decodeVS ws))
         | _ => None
         end.
@@ -1034,8 +1041,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           rewrite CL.decodeVS_embedVS in Hf; injection Hf as -> -> -> ->.
           exact HD.
         - intro HD.
-          exists ((Name.Granular n (inst_gran I v), Version.Orig v),
-                  (Name.Intermediate n v m, Concurrent.Reduction.embedVS vs)).
+          exists ((ReducedN.Granular n (inst_gran I v), ReducedV.Orig v),
+                  (ReducedN.Intermediate n v m,
+                   Concurrent.Reduction.embedVS vs)).
           split; [apply mem_reduceDeps, EdgeDepToIntermediate; exact HD |].
           unfold tryInvDep; cbn beta iota.
           rewrite CL.decodeVS_embedVS; reflexivity.
@@ -1056,8 +1064,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           exact HTh.
         - intro HTh.
           destruct (Hground o u m ws HTh) as (n & v & us & HD & Hu & ws' & HDm).
-          exists ((Name.Intermediate n v o, Version.Orig u),
-                  (Name.Intermediate n v m, Concurrent.Reduction.embedVS ws)).
+          exists ((ReducedN.Intermediate n v o, ReducedV.Orig u),
+                  (ReducedN.Intermediate n v m,
+                   Concurrent.Reduction.embedVS ws)).
           split; [apply mem_reduceDeps;
                   exact (EdgePeer _ _ _ n v m ws' o us u ws HDm HD Hu HTh) |].
           unfold tryInvPeer; cbn beta iota.

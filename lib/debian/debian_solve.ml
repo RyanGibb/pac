@@ -97,10 +97,11 @@ module Make (AP : Tables.ARCH) = struct
     Pac_common.Tbl.memo sel_cache mn (fun () ->
         sel_preimages_uncached tables mn)
 
-  let versions sel_cache tables (n' : MultiarchDebian.Debian.Reduction.Name.t) =
+  let versions sel_cache tables
+      (n' : MultiarchDebian.Debian.Reduction.ReducedN.t) =
     match n' with
-    | MultiarchDebian.Debian.Reduction.Name.Orig (n, MultiarchDebian.QAArch b)
-      ->
+    | MultiarchDebian.Debian.Reduction.ReducedN.Orig
+        (n, MultiarchDebian.QAArch b) ->
         let vs =
           MultiarchDebian.Debian.Source.versions
             (MultiarchDebian.Reduction.reduceReal (ma_real_at tables (n, b)))
@@ -110,25 +111,26 @@ module Make (AP : Tables.ARCH) = struct
           MultiarchDebian.Debian.Reduction.Reduced.VSet.empty
         else
           MultiarchDebian.Debian.Reduction.Reduced.VSet.add
-            MultiarchDebian.Debian.Reduction.Version.Bot
+            MultiarchDebian.Debian.Reduction.ReducedV.Bot
             (MultiarchDebian.Debian.Reduction.embedVS vs)
-    | MultiarchDebian.Debian.Reduction.Name.Orig _ ->
+    | MultiarchDebian.Debian.Reduction.ReducedN.Orig _ ->
         (* embedPkg introduces only QAArch names, so an explicit-qualifier,
            :any or group pseudo-name has no real package *)
         MultiarchDebian.Debian.Reduction.Reduced.VSet.empty
-    | MultiarchDebian.Debian.Reduction.Name.Disjunct aset ->
+    | MultiarchDebian.Debian.Reduction.ReducedN.Disjunct aset ->
         MultiarchDebian.Debian.Reduction.versionsDisj aset
-    | MultiarchDebian.Debian.Reduction.Name.Soft aset ->
+    | MultiarchDebian.Debian.Reduction.ReducedN.Soft aset ->
         MultiarchDebian.Debian.Reduction.versionsSoft aset
-    | MultiarchDebian.Debian.Reduction.Name.Selector a ->
+    | MultiarchDebian.Debian.Reduction.ReducedN.Selector a ->
         let r, pi = sel_preimages sel_cache tables (fst a) in
         MultiarchDebian.Debian.Reduction.selectorVersions r pi a
 
   let dependees sel_cache tables
       (s : MultiarchDebian.Debian.Reduction.Reduced.Package.t) =
     match s with
-    | ( MultiarchDebian.Debian.Reduction.Name.Orig (n, MultiarchDebian.QAArch b),
-        MultiarchDebian.Debian.Reduction.Version.Orig v ) ->
+    | ( MultiarchDebian.Debian.Reduction.ReducedN.Orig
+          (n, MultiarchDebian.QAArch b),
+        MultiarchDebian.Debian.Reduction.ReducedV.Orig v ) ->
         let p = ((n, b), v) in
         let m = atom_names_of tables p @ conflict_names tables p in
         let r_ma = ma_group_of_names tables m in
@@ -154,25 +156,25 @@ module Make (AP : Tables.ARCH) = struct
             inst_root = p;
           }
           s
-    | ( ( MultiarchDebian.Debian.Reduction.Name.Disjunct _
-        | MultiarchDebian.Debian.Reduction.Name.Soft _ ),
-        MultiarchDebian.Debian.Reduction.Version.Atom a ) ->
+    | ( ( MultiarchDebian.Debian.Reduction.ReducedN.Disjunct _
+        | MultiarchDebian.Debian.Reduction.ReducedN.Soft _ ),
+        MultiarchDebian.Debian.Reduction.ReducedV.Atom a ) ->
         let r, pi = sel_preimages sel_cache tables (fst a) in
         MultiarchDebian.Debian.Reduction.Reduced.DependeeSet.singleton
           (MultiarchDebian.Debian.Reduction.dependee r pi a)
-    | ( MultiarchDebian.Debian.Reduction.Name.Selector _,
-        MultiarchDebian.Debian.Reduction.Version.Ref (m, w) ) ->
+    | ( MultiarchDebian.Debian.Reduction.ReducedN.Selector _,
+        MultiarchDebian.Debian.Reduction.ReducedV.Ref (m, w) ) ->
         MultiarchDebian.Debian.Reduction.Reduced.DependeeSet.singleton
-          ( MultiarchDebian.Debian.Reduction.Name.Orig m,
+          ( MultiarchDebian.Debian.Reduction.ReducedN.Orig m,
             MultiarchDebian.Debian.Reduction.Reduced.VSet.singleton
-              (MultiarchDebian.Debian.Reduction.Version.Orig w) )
-    | ( MultiarchDebian.Debian.Reduction.Name.Selector a,
-        MultiarchDebian.Debian.Reduction.Version.RefReal w ) ->
+              (MultiarchDebian.Debian.Reduction.ReducedV.Orig w) )
+    | ( MultiarchDebian.Debian.Reduction.ReducedN.Selector a,
+        MultiarchDebian.Debian.Reduction.ReducedV.RefReal w ) ->
         MultiarchDebian.Debian.Reduction.Reduced.DependeeSet.singleton
-          ( MultiarchDebian.Debian.Reduction.Name.Orig
+          ( MultiarchDebian.Debian.Reduction.ReducedN.Orig
               (MultiarchDebian.Debian.aname a),
             MultiarchDebian.Debian.Reduction.Reduced.VSet.singleton
-              (MultiarchDebian.Debian.Reduction.Version.Orig w) )
+              (MultiarchDebian.Debian.Reduction.ReducedV.Orig w) )
     | _ ->
         (* empty by dependees' catch-all, or, at a pseudo-name, because no
            reduced clause hangs there *)
@@ -254,7 +256,7 @@ module Make (AP : Tables.ARCH) = struct
     val tables : tables
 
     val versions :
-      MultiarchDebian.Debian.Reduction.Name.t ->
+      MultiarchDebian.Debian.Reduction.ReducedN.t ->
       MultiarchDebian.Debian.Reduction.Reduced.VSet.t
 
     val dependencies :
@@ -270,9 +272,9 @@ module Make (AP : Tables.ARCH) = struct
          selector's. *)
       type t = {
         pos : int;
-        v : MultiarchDebian.Debian.Reduction.Version.t;
+        v : MultiarchDebian.Debian.Reduction.ReducedV.t;
         tgt : (string * MultiarchDebian.coq_ReducedQualifier) option;
-        name : MultiarchDebian.Debian.Reduction.Name.t;
+        name : MultiarchDebian.Debian.Reduction.ReducedN.t;
       }
 
       (* the package a selector candidate installs: a RefReal is a version
@@ -280,10 +282,10 @@ module Make (AP : Tables.ARCH) = struct
       let sel_pkg (pv : t) =
         match (pv.tgt, pv.v) with
         | ( Some (n, MultiarchDebian.QAArch b),
-            MultiarchDebian.Debian.Reduction.Version.RefReal w ) ->
+            MultiarchDebian.Debian.Reduction.ReducedV.RefReal w ) ->
             Some ((n, b), w)
         | ( Some _,
-            MultiarchDebian.Debian.Reduction.Version.Ref
+            MultiarchDebian.Debian.Reduction.ReducedV.Ref
               ((m, MultiarchDebian.QAArch c), w) ) ->
             Some ((m, c), w)
         | _ -> None
@@ -295,33 +297,33 @@ module Make (AP : Tables.ARCH) = struct
          candidates in apt's provider order.  The escape below every
          alternative, so a soft disjunct tries them all.  Absence greatest,
          so a name nothing requires is decided absent.  The escape's rank
-         contradicts VersionOT's safely: only one name's candidates are
-         compared, and Version.Zero shares a name with Version.Atom only in
-         the soft disjunct. *)
+         contradicts ReducedV_OT's safely: only one name's candidates are
+         compared, and ReducedV.Zero shares a name with ReducedV.Atom only
+         in the soft disjunct. *)
       let compare (a : t) (b : t) =
         let fallback () =
           Pac_common.Ot.r2c
-            (MultiarchDebian.Debian.Reduction.VersionOT.compare a.v b.v)
+            (MultiarchDebian.Debian.Reduction.ReducedV_OT.compare a.v b.v)
         in
         match (a.v, b.v) with
-        | ( MultiarchDebian.Debian.Reduction.Version.Orig x,
-            MultiarchDebian.Debian.Reduction.Version.Orig y ) ->
+        | ( MultiarchDebian.Debian.Reduction.ReducedV.Orig x,
+            MultiarchDebian.Debian.Reduction.ReducedV.Orig y ) ->
             Version.Debian.compare x y
-        | ( MultiarchDebian.Debian.Reduction.Version.Atom _,
-            MultiarchDebian.Debian.Reduction.Version.Atom _ ) ->
+        | ( MultiarchDebian.Debian.Reduction.ReducedV.Atom _,
+            MultiarchDebian.Debian.Reduction.ReducedV.Atom _ ) ->
             (* leftmost alternative first: lower position = greater version *)
             let c = Stdlib.compare b.pos a.pos in
             if c <> 0 then c else fallback ()
-        | ( MultiarchDebian.Debian.Reduction.Version.Zero,
-            MultiarchDebian.Debian.Reduction.Version.Atom _ ) ->
+        | ( MultiarchDebian.Debian.Reduction.ReducedV.Zero,
+            MultiarchDebian.Debian.Reduction.ReducedV.Atom _ ) ->
             -1
-        | ( MultiarchDebian.Debian.Reduction.Version.Atom _,
-            MultiarchDebian.Debian.Reduction.Version.Zero ) ->
+        | ( MultiarchDebian.Debian.Reduction.ReducedV.Atom _,
+            MultiarchDebian.Debian.Reduction.ReducedV.Zero ) ->
             1
-        | ( ( MultiarchDebian.Debian.Reduction.Version.RefReal _
-            | MultiarchDebian.Debian.Reduction.Version.Ref _ ),
-            ( MultiarchDebian.Debian.Reduction.Version.RefReal _
-            | MultiarchDebian.Debian.Reduction.Version.Ref _ ) ) -> (
+        | ( ( MultiarchDebian.Debian.Reduction.ReducedV.RefReal _
+            | MultiarchDebian.Debian.Reduction.ReducedV.Ref _ ),
+            ( MultiarchDebian.Debian.Reduction.ReducedV.RefReal _
+            | MultiarchDebian.Debian.Reduction.ReducedV.Ref _ ) ) -> (
             (* a RefReal and its package's own provide are one version to
                apt, and the fallback puts the RefReal first *)
             match (a.tgt, sel_pkg a, sel_pkg b) with
@@ -338,35 +340,35 @@ module Make (AP : Tables.ARCH) = struct
           | _ -> w
         in
         match (name, v) with
-        | ( MultiarchDebian.Debian.Reduction.Name.Orig m,
-            MultiarchDebian.Debian.Reduction.Version.Orig v ) ->
+        | ( MultiarchDebian.Debian.Reduction.ReducedN.Orig m,
+            MultiarchDebian.Debian.Reduction.ReducedV.Orig v ) ->
             Format.fprintf fmt "%s" (at m v)
-        | _, MultiarchDebian.Debian.Reduction.Version.Orig v ->
+        | _, MultiarchDebian.Debian.Reduction.ReducedV.Orig v ->
             Format.fprintf fmt "%s" v
-        | _, MultiarchDebian.Debian.Reduction.Version.Atom a ->
+        | _, MultiarchDebian.Debian.Reduction.ReducedV.Atom a ->
             Format.fprintf fmt "alt:%a" pp_atom a
-        | _, MultiarchDebian.Debian.Reduction.Version.Ref (m, w) ->
+        | _, MultiarchDebian.Debian.Reduction.ReducedV.Ref (m, w) ->
             Format.fprintf fmt "ref:%a=%s" pp_mname m (at m w)
-        | _, MultiarchDebian.Debian.Reduction.Version.RefReal w ->
+        | _, MultiarchDebian.Debian.Reduction.ReducedV.RefReal w ->
             Format.fprintf fmt "real:%s"
               (match tgt with Some m -> at m w | None -> w)
-        | _, MultiarchDebian.Debian.Reduction.Version.Zero ->
+        | _, MultiarchDebian.Debian.Reduction.ReducedV.Zero ->
             Format.fprintf fmt "0"
-        | _, MultiarchDebian.Debian.Reduction.Version.Bot ->
+        | _, MultiarchDebian.Debian.Reduction.ReducedV.Bot ->
             Format.fprintf fmt "⊥"
     end
 
     (* a Disjunct or Soft name holds the clause its candidates are
        alternatives of, and a Selector the atom its candidates provide, so
        the tag is set here *)
-    let tag (n' : MultiarchDebian.Debian.Reduction.Name.t)
-        (v : MultiarchDebian.Debian.Reduction.Version.t) : PVersion.t =
+    let tag (n' : MultiarchDebian.Debian.Reduction.ReducedN.t)
+        (v : MultiarchDebian.Debian.Reduction.ReducedV.t) : PVersion.t =
       match (n', v) with
-      | ( ( MultiarchDebian.Debian.Reduction.Name.Disjunct aset
-          | MultiarchDebian.Debian.Reduction.Name.Soft aset ),
-          MultiarchDebian.Debian.Reduction.Version.Atom a ) ->
+      | ( ( MultiarchDebian.Debian.Reduction.ReducedN.Disjunct aset
+          | MultiarchDebian.Debian.Reduction.ReducedN.Soft aset ),
+          MultiarchDebian.Debian.Reduction.ReducedV.Atom a ) ->
           { PVersion.pos = atom_pos aset a; v; tgt = None; name = n' }
-      | MultiarchDebian.Debian.Reduction.Name.Selector a, _ ->
+      | MultiarchDebian.Debian.Reduction.ReducedN.Selector a, _ ->
           { PVersion.pos = 0; v; tgt = Some (fst a); name = n' }
       | _ -> { PVersion.pos = 0; v; tgt = None; name = n' }
 
@@ -386,11 +388,11 @@ module Make (AP : Tables.ARCH) = struct
           List.exists (fun v -> PVersion.compare u v = 0) tvs
       | Resolver.Entailed r -> (
           match tn with
-          | MultiarchDebian.Debian.Reduction.Name.Selector _ -> false
+          | MultiarchDebian.Debian.Reduction.ReducedN.Selector _ -> false
           | _ ->
               (not
                  (Resolver.Ranges.contains
-                    (tag tn MultiarchDebian.Debian.Reduction.Version.Bot)
+                    (tag tn MultiarchDebian.Debian.Reduction.ReducedV.Bot)
                     r))
               && List.exists (fun v -> Resolver.Ranges.contains v r) tvs)
 
@@ -398,15 +400,16 @@ module Make (AP : Tables.ARCH) = struct
        (Orig (aname a), Orig w) *)
     let sel_assigned ~assigned a (pv : PVersion.t) =
       let at m w =
-        assigned_among ~assigned (MultiarchDebian.Debian.Reduction.Name.Orig m)
+        assigned_among ~assigned
+          (MultiarchDebian.Debian.Reduction.ReducedN.Orig m)
           [
-            tag (MultiarchDebian.Debian.Reduction.Name.Orig m)
-              (MultiarchDebian.Debian.Reduction.Version.Orig w);
+            tag (MultiarchDebian.Debian.Reduction.ReducedN.Orig m)
+              (MultiarchDebian.Debian.Reduction.ReducedV.Orig w);
           ]
       in
       match pv.PVersion.v with
-      | MultiarchDebian.Debian.Reduction.Version.Ref (m, w) -> at m w
-      | MultiarchDebian.Debian.Reduction.Version.RefReal w -> at (fst a) w
+      | MultiarchDebian.Debian.Reduction.ReducedV.Ref (m, w) -> at m w
+      | MultiarchDebian.Debian.Reduction.ReducedV.RefReal w -> at (fst a) w
       | _ -> false
 
     let cands_tbl = Hashtbl.create 4096
@@ -417,7 +420,7 @@ module Make (AP : Tables.ARCH) = struct
             (MultiarchDebian.Debian.Reduction.Reduced.VSet.elements
                (I.versions n)))
 
-    let dependees_of n (v : MultiarchDebian.Debian.Reduction.Version.t) =
+    let dependees_of n (v : MultiarchDebian.Debian.Reduction.ReducedV.t) =
       MultiarchDebian.Debian.Reduction.Reduced.DependeeSet.elements
         (I.dependencies (n, v))
       |> List.map (fun (tn, tvs) ->
@@ -429,7 +432,7 @@ module Make (AP : Tables.ARCH) = struct
       List.exists
         (fun (pv : PVersion.t) ->
           match pv.PVersion.v with
-          | MultiarchDebian.Debian.Reduction.Version.Ref _ -> true
+          | MultiarchDebian.Debian.Reduction.ReducedV.Ref _ -> true
           | _ -> false)
         (cands_of n)
 
@@ -444,16 +447,16 @@ module Make (AP : Tables.ARCH) = struct
             assigned_among ~assigned tn tvs
             ||
             match tn with
-            | MultiarchDebian.Debian.Reduction.Name.Selector a ->
+            | MultiarchDebian.Debian.Reduction.ReducedN.Selector a ->
                 List.exists (sel_assigned ~assigned a) tvs
             | _ -> false)
           (dependees_of n pv.PVersion.v)
       in
       match n with
-      | MultiarchDebian.Debian.Reduction.Name.Selector a ->
+      | MultiarchDebian.Debian.Reduction.ReducedN.Selector a ->
           List.filter (sel_assigned ~assigned a) cands
-      | MultiarchDebian.Debian.Reduction.Name.Disjunct _
-      | MultiarchDebian.Debian.Reduction.Name.Soft _ ->
+      | MultiarchDebian.Debian.Reduction.ReducedN.Disjunct _
+      | MultiarchDebian.Debian.Reduction.ReducedN.Soft _ ->
           List.filter alt_assigned cands
       | _ -> []
 
@@ -482,17 +485,17 @@ module Make (AP : Tables.ARCH) = struct
     let root_cands (n, acc) =
       let accepted (pv : PVersion.t) =
         match (pv.PVersion.v, acc) with
-        | MultiarchDebian.Debian.Reduction.Version.Orig _, Args.Any -> true
-        | MultiarchDebian.Debian.Reduction.Version.Orig w, Args.Only x -> (
+        | MultiarchDebian.Debian.Reduction.ReducedV.Orig _, Args.Any -> true
+        | MultiarchDebian.Debian.Reduction.ReducedV.Orig w, Args.Only x -> (
             match n with
             | m, MultiarchDebian.QAArch b ->
                 String.equal (shown I.tables ((m, b), w)) x
             | _ -> String.equal w x)
         | _ -> false
       in
-      ( MultiarchDebian.Debian.Reduction.Name.Orig n,
+      ( MultiarchDebian.Debian.Reduction.ReducedN.Orig n,
         List.filter accepted
-          (cands_of (MultiarchDebian.Debian.Reduction.Name.Orig n)) )
+          (cands_of (MultiarchDebian.Debian.Reduction.ReducedN.Orig n)) )
 
     let root q =
       let n, cs = root_cands q in
@@ -554,7 +557,8 @@ module Make (AP : Tables.ARCH) = struct
         (bucket n, String.length n, n, not (String.equal b AP.native), b)
       in
       List.map
-        (fun ((m, _) as q) -> (MultiarchDebian.Debian.Reduction.Name.Orig m, q))
+        (fun ((m, _) as q) ->
+          (MultiarchDebian.Debian.Reduction.ReducedN.Orig m, q))
         query
       |> List.stable_sort (fun (_, a) (_, b) -> compare (key a) (key b))
       |> List.map fst
@@ -606,7 +610,7 @@ module Make (AP : Tables.ARCH) = struct
            ~dependees:(fun (n, (pv : Search.PVersion.t)) ->
              Search.dependees_of n pv.Search.PVersion.v)
            (List.map
-              (fun (n, _) -> MultiarchDebian.Debian.Reduction.Name.Orig n)
+              (fun (n, _) -> MultiarchDebian.Debian.Reduction.ReducedN.Orig n)
               query))
     in
     (r, core)

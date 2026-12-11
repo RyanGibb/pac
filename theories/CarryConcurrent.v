@@ -22,8 +22,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus CN.AsReduction.
     Import CN.Reduction.
-    Module NW := TaggedUOT N NameOT.
-    Module VW := TaggedUOT V VersionOT.
+    Module NW := TaggedUOT N ReducedN_OT.
+    Module VW := TaggedUOT V ReducedV_OT.
     Module GW := SumUOT G UnitOT.
     Module Wide := Concurrent NW VW GW.
     Module W := Wide.AsReduction.
@@ -55,7 +55,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
       match p with
       | (NW.Orig n, VW.Orig v) =>
           match Wide.inst_gran J (VW.Orig v) with
-          | inl w => Some (Name.Granular n w, Version.Orig v)
+          | inl w => Some (ReducedN.Granular n w, ReducedV.Orig v)
           | inr _ => None
           end
       | (NW.Carried k, VW.Carried y) => Some (k, y)
@@ -138,7 +138,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
                 | inl w =>
                     if Wide.PackageSet.mem (NW.Orig m, y) S &&
                        Wide.ParentRel.mem ((NW.Orig m, y), fst e) pi
-                    then Some (Name.Intermediate n v m, Version.Gran w)
+                    then Some (ReducedN.Intermediate n v m, ReducedV.Gran w)
                     else None
                 | inr _ => None
                 end) (snd (snd e))
@@ -159,11 +159,11 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Definition decodePkg (J : Wide.Inst) (q : C.Package.t) :
         option Wide.Package.t :=
       match q with
-      | (Name.Granular n w, Version.Orig v) =>
+      | (ReducedN.Granular n w, ReducedV.Orig v) =>
           if Wide.PackageSet.mem (origW n v) (Wide.inst_real J) &&
              GWEqb.eqb (inl w) (Wide.inst_gran J (VW.Orig v))
           then Some (origW n v) else Some (fromCore q)
-      | (Name.Intermediate n v m, _) =>
+      | (ReducedN.Intermediate n v m, _) =>
           if recognisedInt J n v m then None else Some (fromCore q)
       | _ => Some (fromCore q)
       end.
@@ -179,7 +179,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         (e : Wide.Source.DependencyElt.t) (y : VW.t) : bool :=
       match splitSrc J e, Wide.inst_gran J y with
       | Some (n, v, m), inl w =>
-          C.PackageSet.mem (Name.Intermediate n v m, Version.Gran w) S'
+          C.PackageSet.mem (ReducedN.Intermediate n v m, ReducedV.Gran w) S'
       | _, _ => true
       end.
 
@@ -471,8 +471,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
 
   Module Lift <: K.IsCarryingLift.
     Import CN.Reduction Codec.
-    Module KEqb := UOTEqb NameOT.
-    Module WEqb := UOTEqb VersionOT.
+    Module KEqb := UOTEqb ReducedN_OT.
+    Module WEqb := UOTEqb ReducedV_OT.
 
     (* Equality of core packages by components: PairUOT's eq_dec rewrites
        with an opaque proof, and would not reduce under reflexivity. *)
@@ -483,17 +483,17 @@ Module CarryConcurrent (N V G : UsualOrderedType).
        its granularity, or q's own intermediate.  A Concurrent package has
        one parent version per name, so an original name is read as original
        only where each source fills one slot for it. *)
-    Definition slotOf (q : C.Package.t) (k : Name.t) :
+    Definition slotOf (q : C.Package.t) (k : ReducedN.t) :
         option (N.t * option G.t) :=
       match k with
-      | Name.Granular m w => Some (m, Some w)
-      | Name.Intermediate n v m =>
+      | ReducedN.Granular m w => Some (m, Some w)
+      | ReducedN.Intermediate n v m =>
           match q with
-          | (Name.Granular n' _, Version.Orig v') =>
+          | (ReducedN.Granular n' _, ReducedV.Orig v') =>
               if NEqb.eqb n n' && VEqb.eqb v v' then Some (m, None) else None
           | _ => None
           end
-      | Name.Orig _ => None
+      | ReducedN.Orig _ => None
       end.
 
     Definition slotEqb (a b : option G.t) : bool :=
@@ -510,9 +510,9 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         (D' : C.DependencyRel.t) (m : N.t) : bool :=
       C.PackageSet.for_all (fun q =>
           match q with
-          | (Name.Granular m' w, Version.Orig v) =>
+          | (ReducedN.Granular m' w, ReducedV.Orig v) =>
               negb (NEqb.eqb m' m) || granEqb w (g v)
-          | (Name.Granular m' _, Version.Gran _) => negb (NEqb.eqb m' m)
+          | (ReducedN.Granular m' _, ReducedV.Gran _) => negb (NEqb.eqb m' m)
           | _ => true
           end) R' &&
       C.DependencyRel.for_all (fun e1 => C.DependencyRel.for_all (fun e2 =>
@@ -526,16 +526,16 @@ Module CarryConcurrent (N V G : UsualOrderedType).
 
     Definition intoInt (n : N.t) (v : V.t) (m : N.t) (e : C.DependencyElt.t) :
         bool :=
-      KEqb.eqb (fst (snd e)) (Name.Intermediate n v m).
+      KEqb.eqb (fst (snd e)) (ReducedN.Intermediate n v m).
 
     Definition fromIntAt (n : N.t) (v : V.t) (m : N.t) (w : G.t)
         (e : C.DependencyElt.t) : bool :=
-      qeqb (fst e) (Name.Intermediate n v m, Version.Gran w).
+      qeqb (fst e) (ReducedN.Intermediate n v m, ReducedV.Gran w).
 
     Definition ownSrc (g : V.t -> G.t) (n : N.t) (v : V.t) (q : C.Package.t) :
         bool :=
       match q with
-      | (Name.Granular n' w, Version.Orig v') =>
+      | (ReducedN.Granular n' w, ReducedV.Orig v') =>
           NEqb.eqb n n' && VEqb.eqb v v' && granEqb w (g v)
       | _ => false
       end.
@@ -543,12 +543,12 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     (* The intermediate at w can meet every edge into its name. *)
     Definition admW (R' : C.PackageSet.t) (D' : C.DependencyRel.t)
         (n : N.t) (v : V.t) (m : N.t) (w : G.t) : bool :=
-      C.PackageSet.mem (Name.Intermediate n v m, Version.Gran w) R' &&
+      C.PackageSet.mem (ReducedN.Intermediate n v m, ReducedV.Gran w) R' &&
       C.DependencyRel.for_all (fun e =>
-          negb (intoInt n v m e) || C.VSet.mem (Version.Gran w) (snd (snd e)))
+          negb (intoInt n v m e) || C.VSet.mem (ReducedV.Gran w) (snd (snd e)))
         D'.
 
-    Module SOvw := SetOps VersionOT VW C.VSet Wide.VSet.
+    Module SOvw := SetOps ReducedV_OT VW C.VSet Wide.VSet.
     Module SOtw := SetOps C.DependencyElt VW C.DependencyRel Wide.VSet.
 
     (* The original versions of a granular name at w: the others name no
@@ -557,8 +557,9 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         Wide.VSet.t :=
       SOvw.filterMap (fun y =>
           match y with
-          | Version.Orig u => if granEqb (g u) w then Some (VW.Orig u) else None
-          | Version.Gran _ => None
+          | ReducedV.Orig u => if granEqb (g u) w then Some (VW.Orig u)
+            else None
+          | ReducedV.Gran _ => None
           end) ws.
 
     Definition carriedVS (ws : C.VSet.t) : Wide.VSet.t :=
@@ -574,12 +575,12 @@ Module CarryConcurrent (N V G : UsualOrderedType).
               admW R' D' n v m (g u) &&
               C.DependencyRel.for_all (fun e =>
                   negb (fromIntAt n v m (g u) e) ||
-                  C.VSet.mem (Version.Orig u) (snd (snd e))) D'
+                  C.VSet.mem (ReducedV.Orig u) (snd (snd e))) D'
           | VW.Carried _ => false
           end)
         (SOtw.unionMap (fun e =>
             match fst e with
-            | (Name.Intermediate n' v' m', Version.Gran w) =>
+            | (ReducedN.Intermediate n' v' m', ReducedV.Gran w) =>
                 if NEqb.eqb n n' && VEqb.eqb v v' && NEqb.eqb m m'
                 then origsAt g w (snd (snd e)) else Wide.VSet.empty
             | _ => Wide.VSet.empty
@@ -600,18 +601,18 @@ Module CarryConcurrent (N V G : UsualOrderedType).
           (qeqb (fst e1) (fst e2) && ownSrc g n v (fst e1))) D') D' &&
       C.PackageSet.for_all (fun q =>
           match q with
-          | (Name.Intermediate n' v' m', Version.Orig _) =>
+          | (ReducedN.Intermediate n' v' m', ReducedV.Orig _) =>
               negb (NEqb.eqb n n' && VEqb.eqb v v' && NEqb.eqb m m')
-          | (Name.Intermediate n' v' m', Version.Gran w) =>
+          | (ReducedN.Intermediate n' v' m', ReducedV.Gran w) =>
               negb (NEqb.eqb n n' && VEqb.eqb v v' && NEqb.eqb m m' &&
                     admW R' D' n v m w) ||
               (C.DependencyRel.exists_ (fromIntAt n v m w) D' &&
                C.DependencyRel.for_all (fun e =>
                    negb (fromIntAt n v m w e) ||
-                   KEqb.eqb (fst (snd e)) (Name.Granular m w)) D')
+                   KEqb.eqb (fst (snd e)) (ReducedN.Granular m w)) D')
           | _ => true
           end) R' &&
-      negb (KEqb.eqb (fst r') (Name.Intermediate n v m)) &&
+      negb (KEqb.eqb (fst r') (ReducedN.Intermediate n v m)) &&
       Wide.Reduction.isSplitb (granW g) (fanVS g R' D' n v m).
 
     (* Read as original only at g's granularity, so that the reading is
@@ -619,7 +620,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Definition readPkg (g : V.t -> G.t) (R' : C.PackageSet.t)
         (D' : C.DependencyRel.t) (q : C.Package.t) : Wide.Package.t :=
       match q with
-      | (Name.Granular n w, Version.Orig v) =>
+      | (ReducedN.Granular n w, ReducedV.Orig v) =>
           if recName g R' D' n && granEqb w (g v) then origW n v
           else fromCore q
       | _ => fromCore q
@@ -628,7 +629,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Definition isRecInt (g : V.t -> G.t) (R' : C.PackageSet.t)
         (D' : C.DependencyRel.t) (r' : C.Package.t) (q : C.Package.t) : bool :=
       match fst q with
-      | Name.Intermediate n v m => recInt g R' D' r' n v m
+      | ReducedN.Intermediate n v m => recInt g R' D' r' n v m
       | _ => false
       end.
 
@@ -638,17 +639,17 @@ Module CarryConcurrent (N V G : UsualOrderedType).
       if isRecInt g R' D' r' q then None else Some (readPkg g R' D' q).
 
     Definition tgtW (g : V.t -> G.t) (R' : C.PackageSet.t)
-        (D' : C.DependencyRel.t) (r' : C.Package.t) (k : Name.t)
+        (D' : C.DependencyRel.t) (r' : C.Package.t) (k : ReducedN.t)
         (ws : C.VSet.t) : NW.t * Wide.VSet.t :=
       match k with
-      | Name.Granular m w =>
+      | ReducedN.Granular m w =>
           if recName g R' D' m then (NW.Orig m, origsAt g w ws)
           else (NW.Carried k, carriedVS ws)
-      | Name.Intermediate n v m =>
+      | ReducedN.Intermediate n v m =>
           if recInt g R' D' r' n v m then (NW.Orig m, fanVS g R' D' n v m)
           else if C.VSet.is_empty ws then (NW.Orig m, Wide.VSet.empty)
           else (NW.Carried k, carriedVS ws)
-      | Name.Orig _ => (NW.Carried k, carriedVS ws)
+      | ReducedN.Orig _ => (NW.Carried k, carriedVS ws)
       end.
 
     Definition liftDep (g : V.t -> G.t) (R' : C.PackageSet.t)
@@ -685,14 +686,16 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
 
     Lemma slotOf_own : forall n w0 v m,
-        slotOf (Name.Granular n w0, Version.Orig v) (Name.Intermediate n v m) =
+        slotOf (ReducedN.Granular n w0, ReducedV.Orig v)
+          (ReducedN.Intermediate n v m) =
         Some (m, None).
     Proof.
       intros; cbn [slotOf]; rewrite NEqb.eqb_refl, VEqb.eqb_refl; reflexivity.
     Qed.
 
     Lemma ownSrc_spec : forall g n v q,
-        ownSrc g n v q = true <-> q = (Name.Granular n (g v), Version.Orig v).
+        ownSrc g n v q = true <-> q =
+          (ReducedN.Granular n (g v), ReducedV.Orig v).
     Proof.
       intros g n v [[n0 | n' w0 | a b c] [v' | y]]; cbn [ownSrc];
         try (split; [discriminate | intro E; discriminate E]).
@@ -704,13 +707,13 @@ Module CarryConcurrent (N V G : UsualOrderedType).
 
     Lemma mem_origsAt : forall g w ws y,
         Wide.VSet.In y (origsAt g w ws) <->
-        exists u, y = VW.Orig u /\ g u = w /\ C.VSet.In (Version.Orig u) ws.
+        exists u, y = VW.Orig u /\ g u = w /\ C.VSet.In (ReducedV.Orig u) ws.
     Proof.
       intros g w ws y; unfold origsAt; rewrite SOvw.mem_filterMap; split.
       - intros [[u | w'] [H E]]; cbv beta iota in E; [| discriminate E].
         destruct (granEqb (g u) w) eqn:B; [| discriminate E].
         apply granEqb_iff in B; injection E as <-; exists u; auto.
-      - intros [u [-> [Hg H]]]; exists (Version.Orig u); split; [exact H |].
+      - intros [u [-> [Hg H]]]; exists (ReducedV.Orig u); split; [exact H |].
         cbv beta iota; rewrite (proj2 (granEqb_iff _ _) Hg); reflexivity.
     Qed.
 
@@ -745,12 +748,12 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
 
     Lemma intoInt_iff : forall n v m e,
-        intoInt n v m e = true <-> fst (snd e) = Name.Intermediate n v m.
+        intoInt n v m e = true <-> fst (snd e) = ReducedN.Intermediate n v m.
     Proof. intros; apply KEqb.eqb_true_iff. Qed.
 
     Lemma fromIntAt_iff : forall n v m w e,
         fromIntAt n v m w e = true <->
-        fst e = (Name.Intermediate n v m, Version.Gran w).
+        fst e = (ReducedN.Intermediate n v m, ReducedV.Gran w).
     Proof. intros; apply qeqb_iff. Qed.
 
     Section LiftAt.
@@ -760,8 +763,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Definition Lft : Wide.Inst := liftAt g R' D' r'.
 
     Definition RecNameP (m : N.t) : Prop :=
-      (forall w y, C.PackageSet.In (Name.Granular m w, y) R' ->
-         exists v, y = Version.Orig v /\ w = g v)
+      (forall w y, C.PackageSet.In (ReducedN.Granular m w, y) R' ->
+         exists v, y = ReducedV.Orig v /\ w = g v)
       /\
       (forall q k1 ws1 k2 ws2 s1 s2,
          C.DependencyRel.In (q, (k1, ws1)) D' ->
@@ -806,9 +809,10 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
 
     Definition AdmW (n : N.t) (v : V.t) (m : N.t) (w : G.t) : Prop :=
-      C.PackageSet.In (Name.Intermediate n v m, Version.Gran w) R' /\
-      forall q ws, C.DependencyRel.In (q, (Name.Intermediate n v m, ws)) D' ->
-        C.VSet.In (Version.Gran w) ws.
+      C.PackageSet.In (ReducedN.Intermediate n v m, ReducedV.Gran w) R' /\
+      forall q ws,
+        C.DependencyRel.In (q, (ReducedN.Intermediate n v m, ws)) D' ->
+        C.VSet.In (ReducedV.Gran w) ws.
 
     Lemma admW_spec : forall n v m w,
         admW R' D' n v m w = true <-> AdmW n v m w.
@@ -830,11 +834,11 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         Wide.VSet.In y (fanVS g R' D' n v m) <->
         exists u, y = VW.Orig u /\ AdmW n v m (g u) /\
           (exists k ws, C.DependencyRel.In
-             ((Name.Intermediate n v m, Version.Gran (g u)), (k, ws)) D' /\
-             C.VSet.In (Version.Orig u) ws) /\
+             ((ReducedN.Intermediate n v m, ReducedV.Gran (g u)), (k, ws)) D' /\
+             C.VSet.In (ReducedV.Orig u) ws) /\
           (forall k ws, C.DependencyRel.In
-             ((Name.Intermediate n v m, Version.Gran (g u)), (k, ws)) D' ->
-             C.VSet.In (Version.Orig u) ws).
+             ((ReducedN.Intermediate n v m, ReducedV.Gran (g u)), (k, ws)) D' ->
+             C.VSet.In (ReducedV.Orig u) ws).
     Proof.
       intros n v m y; unfold fanVS; rewrite Wide.VSet.filter_spec',
         SOtw.mem_unionMap; split.
@@ -856,7 +860,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         rewrite (proj2 (qeqb_iff _ _) eq_refl) in Hf; cbn [negb orb] in Hf.
         apply C.VSet.mem_spec; exact Hf.
       - intros [u [-> [Ha [[k [ws [He Hu]]] Hall]]]]; split.
-        + exists ((Name.Intermediate n v m, Version.Gran (g u)), (k, ws)).
+        + exists ((ReducedN.Intermediate n v m, ReducedV.Gran (g u)), (k, ws)).
           split; [exact He |]; cbv beta iota; cbn [fst snd].
           rewrite !NEqb.eqb_refl, VEqb.eqb_refl; cbn [andb].
           apply mem_origsAt; exists u; auto.
@@ -872,20 +876,20 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Definition RecIntP (n : N.t) (v : V.t) (m : N.t) : Prop :=
       RecNameP n /\ RecNameP m /\
       (exists q ws,
-         C.DependencyRel.In (q, (Name.Intermediate n v m, ws)) D') /\
+         C.DependencyRel.In (q, (ReducedN.Intermediate n v m, ws)) D') /\
       (forall q1 ws1 q2 ws2,
-         C.DependencyRel.In (q1, (Name.Intermediate n v m, ws1)) D' ->
-         C.DependencyRel.In (q2, (Name.Intermediate n v m, ws2)) D' ->
-         q1 = q2 /\ q1 = (Name.Granular n (g v), Version.Orig v)) /\
+         C.DependencyRel.In (q1, (ReducedN.Intermediate n v m, ws1)) D' ->
+         C.DependencyRel.In (q2, (ReducedN.Intermediate n v m, ws2)) D' ->
+         q1 = q2 /\ q1 = (ReducedN.Granular n (g v), ReducedV.Orig v)) /\
       (forall u,
-         ~ C.PackageSet.In (Name.Intermediate n v m, Version.Orig u) R') /\
+         ~ C.PackageSet.In (ReducedN.Intermediate n v m, ReducedV.Orig u) R') /\
       (forall w, AdmW n v m w ->
          (exists k ws, C.DependencyRel.In
-            ((Name.Intermediate n v m, Version.Gran w), (k, ws)) D') /\
+            ((ReducedN.Intermediate n v m, ReducedV.Gran w), (k, ws)) D') /\
          (forall k ws, C.DependencyRel.In
-            ((Name.Intermediate n v m, Version.Gran w), (k, ws)) D' ->
-            k = Name.Granular m w)) /\
-      fst r' <> Name.Intermediate n v m /\
+            ((ReducedN.Intermediate n v m, ReducedV.Gran w), (k, ws)) D' ->
+            k = ReducedN.Granular m w)) /\
+      fst r' <> ReducedN.Intermediate n v m /\
       Wide.Reduction.IsSplit (granW g) (fanVS g R' D' n v m).
 
     Lemma recInt_spec : forall n v m,
@@ -925,7 +929,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
       - intros (Hn & Hm & He & H1 & HR & HA & Hr & Hs).
         refine (conj (conj (conj (conj (conj (conj Hn Hm) _) _) _) Hr) Hs).
         + destruct He as [q [ws Hq]].
-          exists (q, (Name.Intermediate n v m, ws)); split;
+          exists (q, (ReducedN.Intermediate n v m, ws)); split;
             [exact Hq | apply intoInt_iff; reflexivity].
         + intros [q1 [k1 ws1]] E1; cbv beta.
           apply C.DependencyRel.for_all_spec'; intros [q2 [k2 ws2]] E2.
@@ -951,7 +955,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
             destruct (HA w Ha) as [[k [ws Hk]] Hall]; cbn [negb orb].
             apply andb_true_iff; split.
             -- apply C.DependencyRel.exists_spec'.
-               exists ((Name.Intermediate n v m, Version.Gran w), (k, ws)).
+               exists ((ReducedN.Intermediate n v m, ReducedV.Gran w), (k, ws)).
                split; [exact Hk | apply fromIntAt_iff; reflexivity].
             -- apply C.DependencyRel.for_all_spec'; intros [q [k' ws']] Hq'.
                destruct (fromIntAt n v m w (q, (k', ws'))) eqn:F;
@@ -962,10 +966,10 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
 
     Lemma readPkg_cases : forall q,
-        (exists n v, q = (Name.Granular n (g v), Version.Orig v) /\
+        (exists n v, q = (ReducedN.Granular n (g v), ReducedV.Orig v) /\
            RecNameP n /\ readPkg g R' D' q = origW n v) \/
         (readPkg g R' D' q = fromCore q /\
-         forall n v, q = (Name.Granular n (g v), Version.Orig v) ->
+         forall n v, q = (ReducedN.Granular n (g v), ReducedV.Orig v) ->
            ~ RecNameP n).
     Proof.
       intros [[n0 | n w | a b c] [v | y]]; cbn [readPkg];
@@ -996,7 +1000,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
 
     Lemma readPkg_origW : forall n v, RecNameP n ->
-        readPkg g R' D' (Name.Granular n (g v), Version.Orig v) = origW n v.
+        readPkg g R' D' (ReducedN.Granular n (g v), ReducedV.Orig v) =
+          origW n v.
     Proof.
       intros n v H; cbn [readPkg]; rewrite (proj2 (recName_spec n) H).
       rewrite (proj2 (granEqb_iff _ _) eq_refl); reflexivity.
@@ -1007,7 +1012,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Proof. intros; apply readPkg_origW; assumption. Qed.
 
     Lemma readPkg_orig : forall q m y, readPkg g R' D' q = (NW.Orig m, y) ->
-        exists u, q = (Name.Granular m (g u), Version.Orig u) /\
+        exists u, q = (ReducedN.Granular m (g u), ReducedV.Orig u) /\
           y = VW.Orig u /\ RecNameP m.
     Proof.
       intros q m y E; destruct (readPkg_cases q) as
@@ -1028,7 +1033,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
 
     Lemma isRecInt_spec : forall q, isRecInt g R' D' r' q = true <->
-        exists n v m y, q = (Name.Intermediate n v m, y) /\ RecIntP n v m.
+        exists n v m y, q = (ReducedN.Intermediate n v m, y) /\ RecIntP n v m.
     Proof.
       intros [[a0 | a b | n v m] y]; cbn [isRecInt fst];
         try (split; [discriminate
@@ -1069,8 +1074,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         C.DependencyRel.In (q, (k, ws)) D' ->
         splitSrc Lft (readPkg g R' D' q, tgtW g R' D' r' k ws) =
           Some (n, v, m) ->
-        RecIntP n v m /\ k = Name.Intermediate n v m /\
-        q = (Name.Granular n (g v), Version.Orig v) /\
+        RecIntP n v m /\ k = ReducedN.Intermediate n v m /\
+        q = (ReducedN.Granular n (g v), ReducedV.Orig v) /\
         tgtW g R' D' r' k ws = (NW.Orig m, fanVS g R' D' n v m).
     Proof.
       intros q k ws n v m He H.
@@ -1117,11 +1122,11 @@ Module CarryConcurrent (N V G : UsualOrderedType).
       - intro H; pose proof H as H'.
         destruct H' as (Hn & _ & [q [ws He]] & H1 & _ & _ & _ & Hs).
         destruct (H1 _ _ _ _ He He) as [_ ->].
-        exists (readPkg g R' D' (Name.Granular n (g v), Version.Orig v),
-                tgtW g R' D' r' (Name.Intermediate n v m) ws).
+        exists (readPkg g R' D' (ReducedN.Granular n (g v), ReducedV.Orig v),
+                tgtW g R' D' r' (ReducedN.Intermediate n v m) ws).
         split; [apply mem_depsL;
-                exists (Name.Granular n (g v), Version.Orig v),
-                  (Name.Intermediate n v m), ws; auto |].
+                exists (ReducedN.Granular n (g v), ReducedV.Orig v),
+                  (ReducedN.Intermediate n v m), ws; auto |].
         rewrite readPkg_origW by exact Hn; cbn [tgtW].
         rewrite (proj2 (recInt_spec n v m) H); unfold origW.
         cbn [splitSrc]; unfold Lft, liftAt; cbn [Wide.inst_gran].
@@ -1142,7 +1147,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         apply granEqb_iff in Ew; subst w.
         destruct (recName g R' D' n) eqn:E.
         + rewrite (proj2 (Wide.PackageSet.mem_spec _ _)); [reflexivity |].
-          apply mem_realL; exists (Name.Granular n (g v0), Version.Orig v0).
+          apply mem_realL;
+            exists (ReducedN.Granular n (g v0), ReducedV.Orig v0).
           split; [exact Hq | split; [reflexivity |]].
           symmetry; apply readPkg_origW, recName_spec; exact E.
         + destruct (Wide.PackageSet.mem (origW n v0) (Wide.inst_real Lft))
@@ -1199,7 +1205,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
 
     Lemma tgtW_rec : forall n v m ws, RecIntP n v m ->
-        tgtW g R' D' r' (Name.Intermediate n v m) ws =
+        tgtW g R' D' r' (ReducedN.Intermediate n v m) ws =
         (NW.Orig m, fanVS g R' D' n v m).
     Proof.
       intros n v m ws H; cbn [tgtW]; rewrite (proj2 (recInt_spec n v m) H).
@@ -1230,9 +1236,9 @@ Module CarryConcurrent (N V G : UsualOrderedType).
 
     Lemma tgtW_orig : forall k ws m vs y,
         tgtW g R' D' r' k ws = (NW.Orig m, vs) -> Wide.VSet.In y vs ->
-        (exists w, k = Name.Granular m w /\ RecNameP m /\
+        (exists w, k = ReducedN.Granular m w /\ RecNameP m /\
            vs = origsAt g w ws) \/
-        (exists n v, k = Name.Intermediate n v m /\ RecIntP n v m /\
+        (exists n v, k = ReducedN.Intermediate n v m /\ RecIntP n v m /\
            vs = fanVS g R' D' n v m).
     Proof.
       intros [k0 | m0 w | n v m0] ws m vs y E Hy; cbn [tgtW] in E;
@@ -1253,13 +1259,13 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         (exists p, Wide.PackageSet.In p S /\ toCore Lft p = Some q) \/
         (exists n v m u ws,
            RecIntP n v m /\
-           C.DependencyRel.In ((Name.Granular n (g v), Version.Orig v),
-                               (Name.Intermediate n v m, ws)) D' /\
+           C.DependencyRel.In ((ReducedN.Granular n (g v), ReducedV.Orig v),
+                               (ReducedN.Intermediate n v m, ws)) D' /\
            Wide.PackageSet.In (origW n v) S /\
            Wide.VSet.In (VW.Orig u) (fanVS g R' D' n v m) /\
            Wide.PackageSet.In (origW m u) S /\
            Wide.ParentRel.In ((NW.Orig m, VW.Orig u), origW n v) pi /\
-           q = (Name.Intermediate n v m, Version.Gran (g u))).
+           q = (ReducedN.Intermediate n v m, ReducedV.Gran (g u))).
     Proof.
       intros S pi q H; unfold encodeW' in H.
       rewrite C.PackageSet.union_spec, SOe.mem_filterMap, SOdc.mem_unionMap
@@ -1299,13 +1305,13 @@ Module CarryConcurrent (N V G : UsualOrderedType).
 
     Lemma encode_int : forall S pi n v m u ws,
         RecIntP n v m ->
-        C.DependencyRel.In ((Name.Granular n (g v), Version.Orig v),
-                            (Name.Intermediate n v m, ws)) D' ->
+        C.DependencyRel.In ((ReducedN.Granular n (g v), ReducedV.Orig v),
+                            (ReducedN.Intermediate n v m, ws)) D' ->
         Wide.PackageSet.In (origW n v) S ->
         Wide.VSet.In (VW.Orig u) (fanVS g R' D' n v m) ->
         Wide.PackageSet.In (origW m u) S ->
         Wide.ParentRel.In ((NW.Orig m, VW.Orig u), origW n v) pi ->
-        C.PackageSet.In (Name.Intermediate n v m, Version.Gran (g u))
+        C.PackageSet.In (ReducedN.Intermediate n v m, ReducedV.Gran (g u))
           (encodeW' Lft S pi).
     Proof.
       intros S pi n v m u ws Hri He Hs0 Hy Hmu Hpi.
@@ -1313,8 +1319,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
       unfold encodeW'; apply C.PackageSet.union_spec; right.
       apply SOdc.mem_unionMap.
       exists (origW n v, (NW.Orig m, fanVS g R' D' n v m)); split.
-      - apply mem_depsL; exists (Name.Granular n (g v), Version.Orig v),
-          (Name.Intermediate n v m), ws.
+      - apply mem_depsL; exists (ReducedN.Granular n (g v), ReducedV.Orig v),
+          (ReducedN.Intermediate n v m), ws.
         split; [exact He | split; [reflexivity |]].
         rewrite readPkg_origW, tgtW_rec by assumption; reflexivity.
       - unfold intermediatesW; rewrite splitSrc_rec by exact Hri.
@@ -1370,7 +1376,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
             exact (encode_left _ _ _ _ Hny eq_refl).
           * destruct (recName g R' D' m) eqn:Rm; injection Et as <- <-.
             -- apply mem_origsAt in Hy; destruct Hy as (u & -> & Hgu & Hu).
-               subst w; exists (Version.Orig u); split; [exact Hu |].
+               subst w; exists (ReducedV.Orig u); split; [exact Hu |].
                exact (encode_left _ _ _ _ Hny eq_refl).
             -- apply mem_carriedVS in Hy; destruct Hy as (y0 & -> & Hy0).
                exists y0; split; [exact Hy0 |].
@@ -1379,7 +1385,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
             -- injection Et as <- <-; apply recInt_spec in Ri.
                pose proof Hy as Hy'; apply mem_fanVS in Hy'.
                destruct Hy' as (u & -> & Ha & _ & _).
-               exists (Version.Gran (g u)); split;
+               exists (ReducedV.Gran (g u)); split;
                  [exact (proj2 Ha q ws He) |].
                pose proof Ri as (Hn & _ & _ & H1 & _).
                destruct (H1 _ _ _ _ He He) as [_ ->].
@@ -1395,7 +1401,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
           injection E as <-.
           pose proof Hri as (_ & _ & _ & _ & _ & HA & _).
           destruct (HA (g u) Ha) as [_ Htg]; rewrite (Htg _ _ He).
-          exists (Version.Orig u); split; [exact (Hall _ _ He) |].
+          exists (ReducedV.Orig u); split; [exact (Hall _ _ He) |].
           exact (encode_left _ _ _ _ Hmu eq_refl).
       - intros k y1 y2 H1 H2.
         apply mem_encodeL in H1, H2.
@@ -1431,31 +1437,31 @@ Module CarryConcurrent (N V G : UsualOrderedType).
                  [rewrite Eg; reflexivity | exact Hn2].
             -- destruct (proj1 Hn2 _ _ Hq1) as [v [Ev _]]; discriminate Ev.
           * unfold fromCore in Hp1, Hp2; cbn [fst snd] in Hp1, Hp2.
-            destruct (VersionOT.eq_dec y1 y2) as [-> | Hne];
+            destruct (ReducedV_OT.eq_dec y1 y2) as [-> | Hne];
               [reflexivity | exfalso].
             refine (Wgran (NW.Carried k) (VW.Carried y1) (VW.Carried y2)
                       Hp1 Hp2 _ eq_refl).
             intro E; injection E as E; exact (Hne E).
         + destruct (Htc _ _ Hp1 Ht1) as (_ & B1 & _).
-          assert (Hk : k = Name.Intermediate n' v' m') by congruence.
+          assert (Hk : k = ReducedN.Intermediate n' v' m') by congruence.
           assert (Hb : isRecInt g R' D' r' (k, y1) = true)
             by (apply isRecInt_spec; exists n', v', m', y1;
                 rewrite Hk; auto).
           congruence.
         + destruct (Htc _ _ Hp2 Ht2) as (_ & B2 & _).
-          assert (Hk : k = Name.Intermediate n v m) by congruence.
+          assert (Hk : k = ReducedN.Intermediate n v m) by congruence.
           assert (Hb : isRecInt g R' D' r' (k, y2) = true)
             by (apply isRecInt_spec; exists n, v, m, y2; rewrite Hk; auto).
           congruence.
         + injection E1 as -> ->.
-          assert (n' = n /\ v' = v /\ m' = m /\ y2 = Version.Gran (g u2))
+          assert (n' = n /\ v' = v /\ m' = m /\ y2 = ReducedV.Gran (g u2))
             as (-> & -> & -> & ->) by (injection E2; auto).
           pose proof (Wfun _ _ _ _ Hpi1 Hpi2) as E'; congruence.
     Qed.
 
     Lemma intOK_rec : forall S' n v m u, RecIntP n v m ->
         intOK Lft S' (origW n v, (NW.Orig m, fanVS g R' D' n v m)) (VW.Orig u) =
-        C.PackageSet.mem (Name.Intermediate n v m, Version.Gran (g u)) S'.
+        C.PackageSet.mem (ReducedN.Intermediate n v m, ReducedV.Gran (g u)) S'.
     Proof.
       intros; unfold intOK; rewrite splitSrc_rec by assumption; reflexivity.
     Qed.
@@ -1516,7 +1522,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         destruct (Ccl _ Hq _ _ He) as (z & Hz & Hkz).
         destruct k as [k0 | m w | n v m]; cbn [tgtW] in Et.
         + injection Et as <- <-.
-          exact (Hcar q (Name.Orig k0) ws z Hq B He eq_refl Hz Hkz
+          exact (Hcar q (ReducedN.Orig k0) ws z Hq B He eq_refl Hz Hkz
                    eq_refl eq_refl).
         + destruct (recName g R' D' m) eqn:Rm.
           * injection Et as <- <-; apply recName_spec in Rm.
@@ -1530,7 +1536,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
             apply mem_decodeParL.
             exists (readPkg g R' D' q, (NW.Orig m, origsAt g (g u) ws)),
               (VW.Orig u).
-            split; [apply mem_depsL; exists q, (Name.Granular m (g u)), ws;
+            split; [apply mem_depsL; exists q, (ReducedN.Granular m (g u)), ws;
                     cbn [tgtW]; rewrite (proj2 (recName_spec m) Rm); auto |].
             split; [apply mem_origsAt; exists u; auto |].
             split; [apply Hin; assumption |].
@@ -1538,7 +1544,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
             split; [unfold intOK; rewrite splitSrc_origsAt; reflexivity
                    | reflexivity].
           * injection Et as <- <-.
-            apply (Hcar q (Name.Granular m w) ws z Hq B He); try assumption.
+            apply (Hcar q (ReducedN.Granular m w) ws z Hq B He); try assumption.
             -- cbn [tgtW]; rewrite Rm; reflexivity.
             -- reflexivity.
             -- destruct z; cbn [readPkg]; [rewrite Rm |]; reflexivity.
@@ -1561,7 +1567,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
             assert (Hy : Wide.VSet.In (VW.Orig u) (fanVS g R' D' n v m)).
             { apply mem_fanVS; exists u; split; [reflexivity |].
               split; [exact Ha |].
-              split; [exists (Name.Granular m (g u)), ws1; auto |].
+              split; [exists (ReducedN.Granular m (g u)), ws1; auto |].
               intros k' ws' He'; pose proof (Htg _ _ He') as Ek'; subst k'.
               destruct (Ccl _ Hkz _ _ He') as (z' & Hz' & Hkz').
               rewrite (Cuniq _ _ _ Hkz' Hkz1) in Hz'; exact Hz'. }
@@ -1572,11 +1578,12 @@ Module CarryConcurrent (N V G : UsualOrderedType).
               apply Hin; [exact Hkz1 | reflexivity]. }
             split; [exact Hmu |].
             apply mem_decodeParL.
-            exists (readPkg g R' D' (Name.Granular n (g v), Version.Orig v),
+            exists (readPkg g R' D'
+                    (ReducedN.Granular n (g v), ReducedV.Orig v),
                     (NW.Orig m, fanVS g R' D' n v m)), (VW.Orig u).
             split; [apply mem_depsL;
-                    exists (Name.Granular n (g v), Version.Orig v),
-                      (Name.Intermediate n v m), ws;
+                    exists (ReducedN.Granular n (g v), ReducedV.Orig v),
+                      (ReducedN.Intermediate n v m), ws;
                     rewrite tgtW_rec by assumption; auto |].
             split; [exact Hy |].
             split; [apply Hin; [exact Hq | reflexivity] |].
@@ -1588,7 +1595,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
             -- apply C.VSet.is_empty_iff in Em; subst ws.
                destruct (C.VSet.empty_spec Hz).
             -- injection Et as <- <-.
-               apply (Hcar q (Name.Intermediate n v m) ws z Hq B He);
+               apply (Hcar q (ReducedN.Intermediate n v m) ws z Hq B He);
                  try assumption;
                  [cbn [tgtW]; rewrite Ri, Em; reflexivity | reflexivity].
       - intros n' y1 y2 p H1 H2.
@@ -1621,20 +1628,20 @@ Module CarryConcurrent (N V G : UsualOrderedType).
             destruct Hx1 as (u1' & E1 & G1 & _),
               Hx2 as (u2' & E2 & G2 & _).
             injection E1 as <-; injection E2 as <-; injection Ew as <-.
-            assert (Version.Orig u1 = Version.Orig u2) as Eu
-              by (apply (Cuniq (Name.Granular m (g u1))); [exact Hc1 |];
+            assert (ReducedV.Orig u1 = ReducedV.Orig u2) as Eu
+              by (apply (Cuniq (ReducedN.Granular m (g u1))); [exact Hc1 |];
                   rewrite G1, <- G2; exact Hc2).
             congruence.
           * pose proof Rb as (_ & _ & _ & H1 & _).
             destruct (H1 _ _ _ _ He2 He2) as [_ Eq0].
-            assert (Hs : slotOf q1 (Name.Intermediate nb vb m) =
+            assert (Hs : slotOf q1 (ReducedN.Intermediate nb vb m) =
                          Some (m, None))
               by (rewrite Eq0; apply slotOf_own).
             pose proof (proj2 Hm _ _ _ _ _ _ _ He1 He2 eq_refl Hs) as C1.
             discriminate C1.
           * pose proof Ra as (_ & _ & _ & H1 & _).
             destruct (H1 _ _ _ _ He1 He1) as [_ Eq0].
-            assert (Hs : slotOf q1 (Name.Intermediate na va m) =
+            assert (Hs : slotOf q1 (ReducedN.Intermediate na va m) =
                          Some (m, None))
               by (rewrite Eq0; apply slotOf_own).
             pose proof (proj2 Hm _ _ _ _ _ _ _ He1 He2 Hs eq_refl) as C1.
@@ -1648,11 +1655,11 @@ Module CarryConcurrent (N V G : UsualOrderedType).
             rewrite readPkg_origW in Hi1, Hi2 by exact (proj1 Ra).
             rewrite intOK_rec in Hi1, Hi2 by exact Ra.
             apply C.PackageSet.mem_spec in Hi1, Hi2.
-            assert (Version.Gran (g u1) = Version.Gran (g u2)) as Ew
+            assert (ReducedV.Gran (g u1) = ReducedV.Gran (g u2)) as Ew
               by exact (Cuniq _ _ _ Hi1 Hi2).
             injection Ew as Ew.
-            assert (Version.Orig u1 = Version.Orig u2) as Eu
-              by (apply (Cuniq (Name.Granular m (g u1))); [exact Hc1 |];
+            assert (ReducedV.Orig u1 = ReducedV.Orig u2) as Eu
+              by (apply (Cuniq (ReducedN.Granular m (g u1))); [exact Hc1 |];
                   rewrite Ew; exact Hc2).
             congruence.
         + symmetry in Er1, Er2; apply readPkg_carried in Er1, Er2.
@@ -1667,8 +1674,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
           destruct Er1 as (u1 & -> & -> & _).
           destruct Er2 as (u2 & -> & -> & _).
           cbn [granW] in Hg; injection Hg as Hg.
-          assert (Version.Orig u1 = Version.Orig u2) as Eu
-            by (apply (Cuniq (Name.Granular m (g u1))); [exact Hc1 |];
+          assert (ReducedV.Orig u1 = ReducedV.Orig u2) as Eu
+            by (apply (Cuniq (ReducedN.Granular m (g u1))); [exact Hc1 |];
                 rewrite Hg; exact Hc2).
           apply Hne; congruence.
         + symmetry in Er1, Er2; apply readPkg_carried in Er1, Er2.
@@ -1687,12 +1694,12 @@ Module CarryConcurrent (N V G : UsualOrderedType).
 
     Lemma mem_embedVS : forall vs y,
         C.VSet.In y (embedVS vs) <->
-        exists u, CN.VSet.In u vs /\ y = Version.Orig u.
+        exists u, CN.VSet.In u vs /\ y = ReducedV.Orig u.
     Proof. intros; apply SOvcv.mem_map. Qed.
 
     Lemma mem_gransOfVS : forall g vs y,
         C.VSet.In y (gransOfVS g vs) <->
-        exists u, CN.VSet.In u vs /\ y = Version.Gran (g u).
+        exists u, CN.VSet.In u vs /\ y = ReducedV.Gran (g u).
     Proof. intros; apply SOvcv.mem_map. Qed.
 
     Lemma red_edge : forall q k ws,
@@ -1700,21 +1707,22 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         (exists n v m vs u, q = embedPkg (CN.inst_gran I) (n, v) /\
            CN.Source.DependencyRel.In ((n, v), (m, vs)) (CN.inst_deps I) /\
            IsDirect (CN.inst_gran I) vs /\ CN.VSet.In u vs /\
-           k = Name.Granular m (CN.inst_gran I u) /\ ws = embedVS vs) \/
+           k = ReducedN.Granular m (CN.inst_gran I u) /\ ws = embedVS vs) \/
         (exists n v m vs, q = embedPkg (CN.inst_gran I) (n, v) /\
            CN.Source.DependencyRel.In ((n, v), (m, vs)) (CN.inst_deps I) /\
-           IsSplit (CN.inst_gran I) vs /\ k = Name.Intermediate n v m /\
+           IsSplit (CN.inst_gran I) vs /\ k = ReducedN.Intermediate n v m /\
            ws = gransOfVS (CN.inst_gran I) vs) \/
         (exists n v m vs u,
-           q = (Name.Intermediate n v m, Version.Gran (CN.inst_gran I u)) /\
+           q = (ReducedN.Intermediate n v m,
+                ReducedV.Gran (CN.inst_gran I u)) /\
            CN.Source.DependencyRel.In ((n, v), (m, vs)) (CN.inst_deps I) /\
            IsSplit (CN.inst_gran I) vs /\ CN.VSet.In u vs /\
-           k = Name.Granular m (CN.inst_gran I u) /\
+           k = ReducedN.Granular m (CN.inst_gran I u) /\
            ws = embedVS (filterGran (CN.inst_gran I) u vs)) \/
         (exists n v m, q = embedPkg (CN.inst_gran I) (n, v) /\
            CN.Source.DependencyRel.In ((n, v), (m, CN.VSet.empty))
              (CN.inst_deps I) /\
-           k = Name.Intermediate n v m /\ ws = C.VSet.empty).
+           k = ReducedN.Intermediate n v m /\ ws = C.VSet.empty).
     Proof.
       intros q k ws H; apply mem_reduceDeps in H.
       inversion H as [n v m vs u HD Hd Hu | n v m vs HD Hs
@@ -1726,11 +1734,11 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
 
     Lemma int_real : forall n v m y,
-        C.PackageSet.In (Name.Intermediate n v m, y) (reduceReal I) ->
+        C.PackageSet.In (ReducedN.Intermediate n v m, y) (reduceReal I) ->
         exists vs u,
           CN.Source.DependencyRel.In ((n, v), (m, vs)) (CN.inst_deps I) /\
           IsSplit (CN.inst_gran I) vs /\ CN.VSet.In u vs /\
-          y = Version.Gran (CN.inst_gran I u).
+          y = ReducedV.Gran (CN.inst_gran I u).
     Proof.
       intros n v m y H; apply mem_reduceReal in H.
       inversion H as [| n' v' m' vs u HD Hs Hu]; subst; exists vs, u; auto.
@@ -1751,7 +1759,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
                  s = Some (CN.inst_gran I u)) \/
               ((IsSplit (CN.inst_gran I) vs \/ vs = CN.VSet.empty) /\
                s = None))) \/
-          (exists n v w, q = (Name.Intermediate n v m, Version.Gran w) /\
+          (exists n v w, q = (ReducedN.Intermediate n v m, ReducedV.Gran w) /\
              s = Some w)).
       { intros q k ws s' He Hs; apply red_edge in He.
         destruct He as [(n & v & m' & vs & u & -> & HD & Hd & Hu & -> & ->) |
@@ -1789,7 +1797,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
 
     Lemma into_int : forall q n v m ws,
-        C.DependencyRel.In (q, (Name.Intermediate n v m, ws)) (reduceDeps I) ->
+        C.DependencyRel.In (q, (ReducedN.Intermediate n v m, ws))
+          (reduceDeps I) ->
         q = embedPkg (CN.inst_gran I) (n, v) /\
         ((exists vs,
             CN.Source.DependencyRel.In ((n, v), (m, vs)) (CN.inst_deps I) /\
@@ -1808,12 +1817,13 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
 
     Lemma from_int : forall n v m w k ws,
-        C.DependencyRel.In ((Name.Intermediate n v m, Version.Gran w), (k, ws))
+        C.DependencyRel.In
+          ((ReducedN.Intermediate n v m, ReducedV.Gran w), (k, ws))
           (reduceDeps I) ->
         exists vs u,
           CN.Source.DependencyRel.In ((n, v), (m, vs)) (CN.inst_deps I) /\
           IsSplit (CN.inst_gran I) vs /\ CN.VSet.In u vs /\
-          w = CN.inst_gran I u /\ k = Name.Granular m (CN.inst_gran I u) /\
+          w = CN.inst_gran I u /\ k = ReducedN.Granular m (CN.inst_gran I u) /\
           ws = embedVS (filterGran (CN.inst_gran I) u vs).
     Proof.
       intros n v m w k ws H; apply red_edge in H.
@@ -1854,7 +1864,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
           * rewrite <- (Hfun _ _ _ _ HD' HD) in Hu.
             destruct (CN.VSet.empty_spec Hu).
         + split.
-          * exists (Name.Granular m (CN.inst_gran I u)),
+          * exists (ReducedN.Granular m (CN.inst_gran I u)),
               (embedVS (filterGran (CN.inst_gran I) u vs)); split;
               [apply mem_reduceDeps, EdgeSplitFanout; assumption |].
             apply mem_embedVS; exists u; split; [| reflexivity].
@@ -1887,7 +1897,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
       - intros w [Hr _]; apply int_real in Hr.
         destruct Hr as (vs' & u & HD' & Hs' & Hu & E); injection E as ->.
         split.
-        + exists (Name.Granular m (CN.inst_gran I u)),
+        + exists (ReducedN.Granular m (CN.inst_gran I u)),
             (embedVS (filterGran (CN.inst_gran I) u vs')).
           apply mem_reduceDeps, EdgeSplitFanout; assumption.
         + intros k ws He; apply from_int in He.
@@ -2003,7 +2013,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
           destruct (CN.VSet.is_empty vs) eqn:Em.
           * apply CN.VSet.is_empty_iff in Em; subst vs.
             exists (embedPkg (CN.inst_gran I) (n, v)),
-              (Name.Intermediate n v m), C.VSet.empty.
+              (ReducedN.Intermediate n v m), C.VSet.empty.
             split; [apply mem_reduceDeps, EdgeEmpty; exact HD |].
             split; [reflexivity |].
             rewrite readPkg_embed by apply recName_reduce.
@@ -2019,7 +2029,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
             destruct (isSplitb (CN.inst_gran I) vs) eqn:Hs.
             -- apply isSplitb_iff in Hs.
                exists (embedPkg (CN.inst_gran I) (n, v)),
-                 (Name.Intermediate n v m),
+                 (ReducedN.Intermediate n v m),
                  (gransOfVS (CN.inst_gran I) vs).
                split; [apply mem_reduceDeps, EdgeSplitEntry; assumption |].
                split; [reflexivity |].
@@ -2028,7 +2038,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
                rewrite (fanVS_reduce _ _ _ _ HD Hs); reflexivity.
             -- apply isSplitb_false_iff in Hs.
                exists (embedPkg (CN.inst_gran I) (n, v)),
-                 (Name.Granular m (CN.inst_gran I u)),
+                 (ReducedN.Granular m (CN.inst_gran I u)),
                  (embedVS vs).
                split; [apply mem_reduceDeps, EdgeDirect; assumption |].
                split; [reflexivity |].
@@ -2109,23 +2119,23 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         Wide.Source.DependencyRel.In (p, (a, vs))
           (Wide.inst_deps (lift x (C.MkInst R' D' r'))) <->
         exists q k ws, C.DependencyRel.In (q, (k, ws)) D' /\
-          (forall n v m, fst q = Name.Intermediate n v m ->
+          (forall n v m, fst q = ReducedN.Intermediate n v m ->
              ~ RecIntP x R' D' r' n v m) /\
           p = readPkg x R' D' q /\
-          ((exists m w, k = Name.Granular m w /\ RecNameP x R' D' m /\
+          ((exists m w, k = ReducedN.Granular m w /\ RecNameP x R' D' m /\
               a = NW.Orig m /\ vs = origsAt x w ws) \/
-           (exists m w, k = Name.Granular m w /\ ~ RecNameP x R' D' m /\
+           (exists m w, k = ReducedN.Granular m w /\ ~ RecNameP x R' D' m /\
               a = NW.Carried k /\ vs = carriedVS ws) \/
-           (exists n v m, k = Name.Intermediate n v m /\
+           (exists n v m, k = ReducedN.Intermediate n v m /\
               RecIntP x R' D' r' n v m /\ a = NW.Orig m /\
               vs = fanVS x R' D' n v m) \/
-           (exists n v m, k = Name.Intermediate n v m /\
+           (exists n v m, k = ReducedN.Intermediate n v m /\
               ~ RecIntP x R' D' r' n v m /\ ws = C.VSet.empty /\
               a = NW.Orig m /\ vs = Wide.VSet.empty) \/
-           (exists n v m, k = Name.Intermediate n v m /\
+           (exists n v m, k = ReducedN.Intermediate n v m /\
               ~ RecIntP x R' D' r' n v m /\ ws <> C.VSet.empty /\
               a = NW.Carried k /\ vs = carriedVS ws) \/
-           (exists n0, k = Name.Orig n0 /\ a = NW.Carried k /\
+           (exists n0, k = ReducedN.Orig n0 /\ a = NW.Carried k /\
               vs = carriedVS ws)).
     Proof.
       intros x R' D' r' p a vs; unfold lift; cbn [C.inst_real C.inst_deps
@@ -2206,12 +2216,12 @@ Module Examples.
 
   Definition e (n v : nat) : C.Package.t := embedPkg g (n, v).
   Definition i (n v m w : nat) : C.Package.t :=
-    (Name.Intermediate n v m, Version.Gran w).
-  Definition gn (m w : nat) : Name.t := Name.Granular m w.
+    (ReducedN.Intermediate n v m, ReducedV.Gran w).
+  Definition gn (m w : nat) : ReducedN.t := ReducedN.Granular m w.
   Definition orv (l : list nat) : C.VSet.t :=
-    C.VSet.ofList (map Version.Orig l).
+    C.VSet.ofList (map ReducedV.Orig l).
   Definition grv (l : list nat) : C.VSet.t :=
-    C.VSet.ofList (map Version.Gran l).
+    C.VSet.ofList (map ReducedV.Gran l).
   Definition sv (l : list nat) : CN.VSet.t := CN.VSet.ofList l.
 
   (* W packages and version sets. *)
@@ -2219,7 +2229,7 @@ Module Examples.
   Definition cr (q : C.Package.t) : Wide.Package.t := fromCore q.
   Definition ov (l : list nat) : Wide.VSet.t :=
     Wide.VSet.ofList (map VW.Orig l).
-  Definition cv (l : list Version.t) : Wide.VSet.t :=
+  Definition cv (l : list ReducedV.t) : Wide.VSet.t :=
     Wide.VSet.ofList (map VW.Carried l).
 
   Definition wNameEq (n m : NW.t) : bool :=
@@ -2266,25 +2276,26 @@ Module Examples.
      granularity 2 has no edge, so choosing it needs no version of 2.
      They are carried, with the root's edge into them and their edges. *)
   Definition Dd := mkCore [e 1 10; i 1 10 2 1; i 1 10 2 2; e 2 10]
-    [(e 1 10, (Name.Intermediate 1 10 2, grv [1; 2]));
+    [(e 1 10, (ReducedN.Intermediate 1 10 2, grv [1; 2]));
      (i 1 10 2 1, (gn 2 1, orv [10]))] (e 1 10).
   Example d_lift : sameW (L Dd)
     (mkW [o 1 10; cr (i 1 10 2 1); cr (i 1 10 2 2); o 2 10]
-       [(o 1 10, (NW.Carried (Name.Intermediate 1 10 2),
-                  cv [Version.Gran 1; Version.Gran 2]));
+       [(o 1 10, (NW.Carried (ReducedN.Intermediate 1 10 2),
+                  cv [ReducedV.Gran 1; ReducedV.Gran 2]));
         (cr (i 1 10 2 1), (NW.Orig 2, ov [10]))] (o 1 10)) = true.
   Proof. reflexivity. Qed.
 
   (* (o) Another ecosystem's name 2 enters the core as Orig 2, beside this
      one's granular name (2, 2).  The lift carries it, so the two stay
      apart in W, and 2 is still read as original. *)
-  Definition Oo := mkCore [e 1 10; e 2 20; (Name.Orig 2, Version.Orig 20)]
+  Definition Oo := mkCore [e 1 10; e 2 20; (ReducedN.Orig 2, ReducedV.Orig 20)]
     [(e 1 10, (gn 2 2, orv [20]));
-     (e 1 10, (Name.Orig 2, orv [20]))] (e 1 10).
+     (e 1 10, (ReducedN.Orig 2, orv [20]))] (e 1 10).
   Example o_lift : sameW (L Oo)
-    (mkW [o 1 10; o 2 20; cr (Name.Orig 2, Version.Orig 20)]
+    (mkW [o 1 10; o 2 20; cr (ReducedN.Orig 2, ReducedV.Orig 20)]
        [(o 1 10, (NW.Orig 2, ov [20]));
-        (o 1 10, (NW.Carried (Name.Orig 2), cv [Version.Orig 20]))] (o 1 10))
+        (o 1 10, (NW.Carried (ReducedN.Orig 2), cv [ReducedV.Orig 20]))]
+          (o 1 10))
     = true.
   Proof. reflexivity. Qed.
 End Examples.

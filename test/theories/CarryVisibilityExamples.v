@@ -14,7 +14,7 @@ Module CodecExamples.
       (Vis.PublicDependencyRel.ofList [((1, 0), 2)]) (0, 0).
   Definition eS := Vis.PackageSet.ofList [(0, 0); (1, 0); (2, 0)].
   Definition ePi := Vis.ParentRel.ofList [((1, 0), (0, 0)); ((2, 0), (1, 0))].
-  Definition o20 : C.Package.t := (Name.Occurrence 2 (0, 0), 0).
+  Definition o20 : C.Package.t := (ReducedN.Occurrence 2 (0, 0), 0).
 
   Example enc_I : C.PackageSet.mem o20 (coreResolution eI eS ePi) = true.
   Proof. vm_compute; reflexivity. Qed.
@@ -30,8 +30,8 @@ End CodecExamples.
 Module VisExamples.
   Import NatCarry Vis.Reduction Codec Examples.
 
-  Definition nameEq (n m : Name.t) : bool :=
-    match Name.compare n m with Eq => true | _ => false end.
+  Definition nameEq (n m : ReducedN.t) : bool :=
+    match ReducedN.compare n m with Eq => true | _ => false end.
   Definition tagEq (n m : TagOT.t) : bool :=
     match TagOT.compare n m with Eq => true | _ => false end.
 
@@ -141,7 +141,7 @@ Module VisExamples.
   Definition gCore :=
     mkCore [occ 0 r0 0; (xN, 1); occ 7 r0 0]
       [(occ 0 r0 0, (xN, cvs [1]));
-       ((xN, 1), (Name.Occurrence 7 r0, cvs [0]))]
+       ((xN, 1), (ReducedN.Occurrence 7 r0, cvs [0]))]
       (occ 0 r0 0).
   Example g_image : Lift.imageb r0 gCore = false.
   Proof. vm_compute; reflexivity. Qed.
@@ -154,7 +154,7 @@ Module VisExamples.
   Definition nCore (v : nat) :=
     mkCore [occ 0 r0 0; (xN, 1)]
       [(occ 0 r0 0, (xN, cvs [1]));
-       ((xN, 1), (Name.Occurrence 0 r0, cvs [v]))] (occ 0 r0 0).
+       ((xN, 1), (ReducedN.Occurrence 0 r0, cvs [v]))] (occ 0 r0 0).
   Example n_core : coreOK (nCore 5) [occ 0 r0 0; (xN, 1)] = false.
   Proof. vm_compute; reflexivity. Qed.
   Example o_dec : decOK (lift (nCore 0)) (nCore 0) [occ 0 r0 0; (xN, 1)]
@@ -165,7 +165,7 @@ Module VisExamples.
      at r0; an Occurrence at another origin; and the root's name at
      another version. *)
   Definition tX :=
-    mkCore [(xN, 0); occ 0 r0 0] [((xN, 0), (Name.Occurrence 0 r0,
+    mkCore [(xN, 0); occ 0 r0 0] [((xN, 0), (ReducedN.Occurrence 0 r0,
                                              cvs [0]))] (xN, 0).
   Example tX_dec : decOK (lift tX) tX [(xN, 0); occ 0 r0 0] = true.
   Proof. vm_compute; reflexivity. Qed.
@@ -177,11 +177,11 @@ Module VisExamples.
   (* (x) (a)'s core, with the root also needing another ecosystem's name
      7 at 1 or 2.  It fails the image test, so everything is carried, the
      Orig name among the rest. *)
-  Definition x7 (v : nat) : C.Package.t := (Name.Orig 7, v).
+  Definition x7 (v : nat) : C.Package.t := (ReducedN.Orig 7, v).
   Definition xCore :=
     C.MkInst (C.PackageSet.add (x7 1) (C.PackageSet.add (x7 2)
                 (C.inst_real aCore)))
-      (C.DependencyRel.add (occ 0 r0 0, (Name.Orig 7, cvs [1; 2]))
+      (C.DependencyRel.add (occ 0 r0 0, (ReducedN.Orig 7, cvs [1; 2]))
          (C.inst_deps aCore))
       (C.inst_root aCore).
   Example x_image : Lift.imageb r0 xCore = false.

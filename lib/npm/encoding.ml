@@ -27,14 +27,14 @@ module type S = sig
   val xrange : Npm_version.range -> Npm.coq_Range
 
   module PName : sig
-    type t = Npm.Name.name
+    type t = Npm.ReducedN.name
 
     val compare : t -> t -> int
     val pp : Format.formatter -> t -> unit
   end
 
   module PVersion : sig
-    type t = Npm.Version.version
+    type t = Npm.ReducedV.version
 
     val compare : t -> t -> int
     val equal : t -> t -> bool
@@ -68,9 +68,9 @@ module Make () = struct
     List.map (fun cs -> List.map xcomp cs) rg
 
   module PName = struct
-    type t = Npm.Name.name
+    type t = Npm.ReducedN.name
 
-    let compare a b = Ot.r2c (Npm.Name.compare a b)
+    let compare a b = Ot.r2c (Npm.ReducedN.compare a b)
 
     let pp_key fmt ((a, t) : string * string) =
       if a = t then Format.fprintf fmt "%s" a
@@ -78,26 +78,28 @@ module Make () = struct
 
     let pp fmt (n : t) =
       match n with
-      | Npm.Name.Granular (k, w) -> Format.fprintf fmt "%a@%s" pp_key k w
-      | Npm.Name.Intermediate (k, v, m) ->
+      | Npm.ReducedN.Granular (k, w) -> Format.fprintf fmt "%a@%s" pp_key k w
+      | Npm.ReducedN.Intermediate (k, v, m) ->
           Format.fprintf fmt "<%a@%s=>%a>" pp_key k v pp_key m
-      | Npm.Name.Sight (k, v, a) -> Format.fprintf fmt "<%a@%s^%s>" pp_key k v a
-      | Npm.Name.Link (k, v, m, u, a) ->
+      | Npm.ReducedN.Sight (k, v, a) ->
+          Format.fprintf fmt "<%a@%s^%s>" pp_key k v a
+      | Npm.ReducedN.Link (k, v, m, u, a) ->
           Format.fprintf fmt "<%a@%s=>%a@%s^%s>" pp_key k v pp_key m u a
-      | Npm.Name.Desc (a, t, s) -> Format.fprintf fmt "<%a@%s>" pp_key (a, t) s
+      | Npm.ReducedN.Desc (a, t, s) ->
+          Format.fprintf fmt "<%a@%s>" pp_key (a, t) s
   end
 
   module PVersion = struct
-    type t = Npm.Version.version
+    type t = Npm.ReducedV.version
 
-    let compare a b = Ot.r2c (Npm.Version.compare a b)
+    let compare a b = Ot.r2c (Npm.ReducedV.compare a b)
     let equal a b = compare a b = 0
 
     let pp fmt (v : t) =
       match v with
-      | Npm.Version.Orig v -> Format.fprintf fmt "%s" v
-      | Npm.Version.Bot -> Format.fprintf fmt "⊥"
-      | Npm.Version.Free -> Format.fprintf fmt "∗"
+      | Npm.ReducedV.Orig v -> Format.fprintf fmt "%s" v
+      | Npm.ReducedV.Bot -> Format.fprintf fmt "⊥"
+      | Npm.ReducedV.Free -> Format.fprintf fmt "∗"
   end
 
   module Resolver = Pubgrub.Make (PName) (PVersion)

@@ -33,14 +33,14 @@ module type S = sig
   val occ_compare : NpmPlacement.Occupant.t -> NpmPlacement.Occupant.t -> int
 
   module PName : sig
-    type t = Reduction.Name.t
+    type t = Reduction.ReducedN.t
 
     val compare : t -> t -> int
     val pp : Format.formatter -> t -> unit
   end
 
   module PVersion : sig
-    type t = Reduction.Version.t
+    type t = Reduction.ReducedV.t
 
     val compare : t -> t -> int
     val equal : t -> t -> bool
@@ -106,7 +106,7 @@ module Make () = struct
     String.concat "/"
       (List.concat_map (fun k -> [ "node_modules"; k ]) (List.rev l))
 
-  (* The extracted Name and Version orders restated: PubGrub compares
+  (* The extracted ReducedN and ReducedV orders restated: PubGrub compares
      versions under every range operation, and the extracted ones measure a
      path's length in unary each time.  [check] compares against them. *)
   let check = Sys.getenv_opt "PAC_NPM_CHECKCMP" <> None
@@ -133,56 +133,58 @@ module Make () = struct
         match String.compare m m' with 0 -> IVer.compare v v' | c -> c)
 
   module PName = struct
-    type t = Reduction.Name.t
+    type t = Reduction.ReducedN.t
 
     let rank = function
-      | Reduction.Name.Orig _ -> 0
-      | Reduction.Name.Root _ -> 1
-      | Reduction.Name.Location _ -> 2
-      | Reduction.Name.Walk _ -> 3
+      | Reduction.ReducedN.Orig _ -> 0
+      | Reduction.ReducedN.Root _ -> 1
+      | Reduction.ReducedN.Location _ -> 2
+      | Reduction.ReducedN.Walk _ -> 3
 
     let fast (a : t) (b : t) =
       match (a, b) with
-      | Reduction.Name.Orig a1, Reduction.Name.Orig a2
-      | Reduction.Name.Root a1, Reduction.Name.Root a2 ->
+      | Reduction.ReducedN.Orig a1, Reduction.ReducedN.Orig a2
+      | Reduction.ReducedN.Root a1, Reduction.ReducedN.Root a2 ->
           String.compare a1 a2
-      | Reduction.Name.Location (l1, a1), Reduction.Name.Location (l2, a2)
-      | Reduction.Name.Walk (l1, a1), Reduction.Name.Walk (l2, a2) -> (
+      | ( Reduction.ReducedN.Location (l1, a1),
+          Reduction.ReducedN.Location (l2, a2) )
+      | Reduction.ReducedN.Walk (l1, a1), Reduction.ReducedN.Walk (l2, a2) -> (
           match path_compare l1 l2 with 0 -> String.compare a1 a2 | c -> c)
       | _ -> Int.compare (rank a) (rank b)
 
-    let compare = checked "name" fast Reduction.NameOT.compare
+    let compare = checked "name" fast Reduction.ReducedN_OT.compare
 
     let pp fmt (n : t) =
       let p l = match l with [] -> "ε" | _ -> path_string l in
       match n with
-      | Reduction.Name.Orig a -> Format.fprintf fmt "%s" a
-      | Reduction.Name.Root _ -> Format.fprintf fmt "<ε>"
-      | Reduction.Name.Location (l, a) -> Format.fprintf fmt "<%s,%s>" (p l) a
-      | Reduction.Name.Walk (l, a) -> Format.fprintf fmt "<%s⇑%s>" (p l) a
+      | Reduction.ReducedN.Orig a -> Format.fprintf fmt "%s" a
+      | Reduction.ReducedN.Root _ -> Format.fprintf fmt "<ε>"
+      | Reduction.ReducedN.Location (l, a) ->
+          Format.fprintf fmt "<%s,%s>" (p l) a
+      | Reduction.ReducedN.Walk (l, a) -> Format.fprintf fmt "<%s⇑%s>" (p l) a
   end
 
   module PVersion = struct
-    type t = Reduction.Version.t
+    type t = Reduction.ReducedV.t
 
     let rank = function
-      | Reduction.Version.Occupant _ -> 0
-      | Reduction.Version.Found _ -> 1
-      | Reduction.Version.Bot -> 2
+      | Reduction.ReducedV.Occupant _ -> 0
+      | Reduction.ReducedV.Found _ -> 1
+      | Reduction.ReducedV.Bot -> 2
 
     (* a shallower location is greater *)
     let fast (a : t) (b : t) =
       match (a, b) with
-      | Reduction.Version.Occupant x, Reduction.Version.Occupant y ->
+      | Reduction.ReducedV.Occupant x, Reduction.ReducedV.Occupant y ->
           occ_compare x y
-      | Reduction.Version.Found (l1, x), Reduction.Version.Found (l2, y) -> (
+      | Reduction.ReducedV.Found (l1, x), Reduction.ReducedV.Found (l2, y) -> (
           match Int.compare (List.length l2) (List.length l1) with
           | 0 -> (
               match path_compare l1 l2 with 0 -> occ_compare x y | c -> c)
           | c -> c)
       | _ -> Int.compare (rank a) (rank b)
 
-    let compare = checked "version" fast Reduction.VersionOT.compare
+    let compare = checked "version" fast Reduction.ReducedV_OT.compare
     let equal a b = compare a b = 0
 
     let pp_occ fmt = function
@@ -192,11 +194,11 @@ module Make () = struct
 
     let pp fmt (v : t) =
       match v with
-      | Reduction.Version.Occupant x -> pp_occ fmt x
-      | Reduction.Version.Found ([], x) -> Format.fprintf fmt "(ε,%a)" pp_occ x
-      | Reduction.Version.Found (l, x) ->
+      | Reduction.ReducedV.Occupant x -> pp_occ fmt x
+      | Reduction.ReducedV.Found ([], x) -> Format.fprintf fmt "(ε,%a)" pp_occ x
+      | Reduction.ReducedV.Found (l, x) ->
           Format.fprintf fmt "(%s,%a)" (path_string l) pp_occ x
-      | Reduction.Version.Bot -> Format.fprintf fmt "⊥"
+      | Reduction.ReducedV.Bot -> Format.fprintf fmt "⊥"
   end
 
   module Resolver = Pubgrub.Make (PName) (PVersion)

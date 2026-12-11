@@ -18,7 +18,7 @@ Module CarryVisibility (N V : UsualOrderedType).
   Module C := Vis.Reduction.Reduced.
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus AsReduction.
-    Module TagOT := TaggedUOT N NameOT.
+    Module TagOT := TaggedUOT N ReducedN_OT.
     Module Wide := Visibility TagOT V.
     Module W := Wide.AsReduction.
 
@@ -80,11 +80,11 @@ Module CarryVisibility (N V : UsualOrderedType).
         (embPub (inst_pub I)) (embedPkg (inst_root I)).
 
     (* The origin J's root names: for embedW I, I's root. *)
-    Definition nameOrigin (x : Name.t) (v : V.t) : Package.t :=
+    Definition nameOrigin (x : ReducedN.t) (v : V.t) : Package.t :=
       match x with
-      | Name.Orig n => (n, v)
-      | Name.Occurrence _ q | Name.Intermediate _ _ _ q => q
-      | Name.Agreement n v _ => (n, v)
+      | ReducedN.Orig n => (n, v)
+      | ReducedN.Occurrence _ q | ReducedN.Intermediate _ _ _ q => q
+      | ReducedN.Agreement n v _ => (n, v)
       end.
     Definition rootOf (J : Wide.Inst) : Package.t :=
       match Wide.inst_root J with
@@ -202,17 +202,18 @@ Module CarryVisibility (N V : UsualOrderedType).
     (* A core name in the reduction's image of I0: an Occurrence at one of
        its origins of a name it mentions, or the Intermediate or Agreement
        of one of its dependencies. *)
-    Definition recogI (I0 : Inst) (x : Name.t) : bool :=
+    Definition recogI (I0 : Inst) (x : ReducedN.t) : bool :=
       match x with
-      | Name.Orig _ => false
-      | Name.Occurrence n q => PackageSet.mem q (origins I0) && mentions I0 n
-      | Name.Intermediate n v m q =>
+      | ReducedN.Orig _ => false
+      | ReducedN.Occurrence n q =>
+        PackageSet.mem q (origins I0) && mentions I0 n
+      | ReducedN.Intermediate n v m q =>
           PackageSet.mem q (origins I0) &&
           Lifting.carriesb (inst_deps I0) (n, v) m
-      | Name.Agreement n v m => Lifting.carriesb (inst_deps I0) (n, v) m
+      | ReducedN.Agreement n v m => Lifting.carriesb (inst_deps I0) (n, v) m
       end.
 
-    Definition recogName (J : Wide.Inst) (x : Name.t) : bool :=
+    Definition recogName (J : Wide.Inst) (x : ReducedN.t) : bool :=
       recogI (unembed J) x.
 
     Module SOdw := SetOps Wide.Source.DependencyElt Wide.ParentElt
@@ -1505,7 +1506,7 @@ Module CarryVisibility (N V : UsualOrderedType).
     (* The root, read off the core's root: the inverse of embedRoot. *)
     Definition rootOfCore (r' : C.Package.t) : option Package.t :=
       match r' with
-      | (Name.Occurrence n q, v) =>
+      | (ReducedN.Occurrence n q, v) =>
           if PackageEqb.eqb q (n, v) then Some q else None
       | _ => None
       end.
@@ -1600,22 +1601,22 @@ Module CarryVisibility (N V : UsualOrderedType).
     (* The image lift's components by membership. *)
     Lemma mem_liftReal : forall R' n v,
         PackageSet.In (n, v) (Lifting.liftReal R') <->
-        exists q, C.PackageSet.In (Name.Occurrence n q, v) R'.
+        exists q, C.PackageSet.In (ReducedN.Occurrence n q, v) R'.
     Proof.
       intros R' n v; unfold Lifting.liftReal.
       rewrite Lifting.SOtp.mem_filterMap; split.
       - intros [[x w] [Hx Hf]]; cbn beta iota in Hf.
         destruct x as [| n' q | | ]; try discriminate Hf.
         injection Hf as E1 E2; subst; exists q; exact Hx.
-      - intros [q Hq]; exists (Name.Occurrence n q, v).
+      - intros [q Hq]; exists (ReducedN.Occurrence n q, v).
         split; [exact Hq | reflexivity].
     Qed.
 
     Lemma mem_carriedDeps : forall D' n v m vs,
         Source.DependencyRel.In ((n, v), (m, vs)) (Lifting.carriedDeps D')
         <-> exists q n' v' q' ws,
-          C.DependencyRel.In ((Name.Occurrence n q, v),
-            (Name.Intermediate n' v' m q', ws)) D' /\
+          C.DependencyRel.In ((ReducedN.Occurrence n q, v),
+            (ReducedN.Intermediate n' v' m q', ws)) D' /\
           vs = Lifting.decodeVS ws.
     Proof.
       intros D' n v m vs; unfold Lifting.carriedDeps.
@@ -1626,20 +1627,21 @@ Module CarryVisibility (N V : UsualOrderedType).
         injection Hf as E1 E2 E3 E4; subst.
         exists q, n2, v2, q2, ws; split; [exact He | reflexivity].
       - intros (q & n' & v' & q' & ws & He & ->).
-        exists ((Name.Occurrence n q, v), (Name.Intermediate n' v' m q', ws)).
+        exists ((ReducedN.Occurrence n q, v),
+                (ReducedN.Intermediate n' v' m q', ws)).
         split; [exact He | reflexivity].
     Qed.
 
     Lemma soleb_spec : forall r R',
         Lifting.soleb r R' = true <->
-        forall n q v, C.PackageSet.In (Name.Occurrence n q, v) R' -> q = r.
+        forall n q v, C.PackageSet.In (ReducedN.Occurrence n q, v) R' -> q = r.
     Proof.
       intros r R'; unfold Lifting.soleb.
       rewrite Bool.negb_true_iff, <- Bool.not_true_iff_false,
         C.PackageSet.exists_spec'; split.
       - intros H n q v Hq; destruct (PackageEqb.eqb q r) eqn:E;
           [apply PackageEqb.eqb_true_iff; exact E |].
-        exfalso; apply H; exists (Name.Occurrence n q, v); split;
+        exfalso; apply H; exists (ReducedN.Occurrence n q, v); split;
           [exact Hq |].
         cbn beta iota; rewrite E; reflexivity.
       - intros H [[x v] [Hq Hb]]; destruct x as [| n q | | ];
@@ -1650,8 +1652,8 @@ Module CarryVisibility (N V : UsualOrderedType).
     Lemma mem_liftPub : forall r R' D' n v m,
         PublicDependencyRel.In ((n, v), m) (Lifting.liftPub r R' D') <->
         exists q n' v' q' ws,
-          C.DependencyRel.In ((Name.Occurrence n q, v),
-            (Name.Intermediate n' v' m q', ws)) D' /\
+          C.DependencyRel.In ((ReducedN.Occurrence n q, v),
+            (ReducedN.Intermediate n' v' m q', ws)) D' /\
           (q <> (n, v) \/ (Lifting.soleb r R' = true /\ q = r)).
     Proof.
       intros r R' D' n v m; unfold Lifting.liftPub.
@@ -1669,7 +1671,8 @@ Module CarryVisibility (N V : UsualOrderedType).
           PackageEqb.eqb_true_iff in Hb.
         exact Hb.
       - intros (q & n' & v' & q' & ws & He & Hb).
-        exists ((Name.Occurrence n q, v), (Name.Intermediate n' v' m q', ws)).
+        exists ((ReducedN.Occurrence n q, v),
+                (ReducedN.Intermediate n' v' m q', ws)).
         split; [exact He |]; unfold Lifting.tryInvPub; cbn beta iota.
         replace (orb (negb (PackageEqb.eqb q (n, v)))
                    (andb (Lifting.soleb r R') (PackageEqb.eqb q r)))
@@ -1693,11 +1696,11 @@ Module Examples.
   Import NatCarry Vis.Reduction Codec.
 
   Definition occ (n : nat) (q : nat * nat) (v : nat) : C.Package.t :=
-    (Name.Occurrence n q, v).
+    (ReducedN.Occurrence n q, v).
   Definition itm (n v m : nat) (q : nat * nat) (u : nat) : C.Package.t :=
-    (Name.Intermediate n v m q, u).
+    (ReducedN.Intermediate n v m q, u).
   Definition agr (n v m u : nat) : C.Package.t :=
-    (Name.Agreement n v m, u).
+    (ReducedN.Agreement n v m, u).
 
   Definition vsl (l : list nat) : Vis.VSet.t := Vis.VSet.ofList l.
   Definition cvs (l : list nat) : C.VSet.t := C.VSet.ofList l.
@@ -1709,7 +1712,7 @@ Module Examples.
 
   Definition r0 : nat * nat := (0, 0).
   Definition p0 : nat * nat := (1, 0).
-  Definition xN := Name.Intermediate 5 5 5 (5, 5).
+  Definition xN := ReducedN.Intermediate 5 5 5 (5, 5).
 
   (* (a) The reduction of a small instance with a private dependency: the
      root (0,0) needs 1 at 0 and 2 at 1; (1,0) needs 2 at 0, privately. *)
@@ -1730,7 +1733,7 @@ Module Examples.
   Proof. reflexivity. Qed.
   Definition tR :=
     mkCore [occ 0 r0 5; occ 1 r0 0]
-      [(occ 0 r0 5, (Name.Occurrence 1 r0, cvs [0]))] (occ 0 r0 5).
+      [(occ 0 r0 5, (ReducedN.Occurrence 1 r0, cvs [0]))] (occ 0 r0 5).
   Example tR_root : Lift.rootOfCore (C.inst_root tR) = None.
   Proof. reflexivity. Qed.
 
@@ -1754,9 +1757,11 @@ Module Examples.
          [occ 0 r0 0; occ 1 r0 0; itm 0 0 1 r0 0; agr 0 0 1 0; (xN, 0)])) &&
     Wide.PublicDependencyRel.equal (Wide.inst_pub (Lift.lift tt kCore))
       (Wide.PublicDependencyRel.ofList
-         [(fromCore (occ 0 r0 0), TagOT.Carried (Name.Intermediate 0 0 1 r0));
-          (fromCore (itm 0 0 1 r0 0), TagOT.Carried (Name.Occurrence 1 r0));
-          (fromCore (itm 0 0 1 r0 0), TagOT.Carried (Name.Agreement 0 0 1))]) &&
+         [(fromCore (occ 0 r0 0),
+           TagOT.Carried (ReducedN.Intermediate 0 0 1 r0));
+          (fromCore (itm 0 0 1 r0 0), TagOT.Carried (ReducedN.Occurrence 1 r0));
+          (fromCore (itm 0 0 1 r0 0),
+           TagOT.Carried (ReducedN.Agreement 0 0 1))]) &&
     wpeqb (Wide.inst_root (Lift.lift tt kCore)) (fromCore (occ 0 r0 0))
     = true.
   Proof. vm_compute; reflexivity. Qed.

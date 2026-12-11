@@ -72,10 +72,10 @@ struct
     let links_free t u gr =
       match L.meta st t u with
       | Some { Cargo_parse.v_links = Some l; _ } -> (
-          match decided_v assigned (Cargo.Reduction.Name.CClass l) with
+          match decided_v assigned (Cargo.Reduction.ReducedN.CClass l) with
           | Some
-              (Cargo.Reduction.Version.WName
-                 (Cargo.Reduction.Name.CGranular (t', gr'))) ->
+              (Cargo.Reduction.ReducedV.WName
+                 (Cargo.Reduction.ReducedN.CGranular (t', gr'))) ->
               t' = t && gr' = gr
           | _ -> true)
       | _ -> true
@@ -84,14 +84,14 @@ struct
     let valid t u =
       Pac_common.Tbl.memo valid_memo (t, u) (fun () ->
           let gr = L.granularity st u in
-          let g = Cargo.Reduction.Name.CGranular (t, gr) in
+          let g = Cargo.Reduction.ReducedN.CGranular (t, gr) in
           (match assigned g with
             | Resolver.Decided
-                { PVersion.v = Cargo.Reduction.Version.WOrig w; _ } ->
+                { PVersion.v = Cargo.Reduction.ReducedV.WOrig w; _ } ->
                 Cargo_version.compare w u = 0
             | Resolver.Entailed r ->
                 Resolver.Ranges.contains
-                  (L.tag st g (Cargo.Reduction.Version.WOrig u))
+                  (L.tag st g (Cargo.Reduction.ReducedV.WOrig u))
                   r
             | _ -> true)
           && links_free t u gr)
@@ -144,15 +144,15 @@ struct
     | Some mm ->
         List.fold_left
           (fun acc (f, _) ->
-            let x = Cargo.Reduction.Name.CFeaturePackage (m, f, gr) in
+            let x = Cargo.Reduction.ReducedN.CFeaturePackage (m, f, gr) in
             match assigned x with
             | Resolver.Entailed r
               when Resolver.Ranges.contains
-                     (L.tag st x (Cargo.Reduction.Version.WOrig u))
+                     (L.tag st x (Cargo.Reduction.ReducedV.WOrig u))
                      r ->
                 Order.StringSet.add f acc
             | Resolver.Decided
-                { PVersion.v = Cargo.Reduction.Version.WOrig w; _ }
+                { PVersion.v = Cargo.Reduction.ReducedV.WOrig w; _ }
               when Cargo_version.compare w u = 0 ->
                 Order.StringSet.add f acc
             | _ -> acc)
@@ -164,7 +164,7 @@ struct
     let offered w =
       List.find_opt
         (fun (c : PVersion.t) ->
-          Cargo.Reduction.Version.compare c.PVersion.v w = Pac.Eq)
+          Cargo.Reduction.ReducedV.compare c.PVersion.v w = Pac.Eq)
         cands
     in
     let walk (d : Cargo_parse.dep) =
@@ -174,30 +174,32 @@ struct
             la.live d.Cargo_parse.d_name u
               (Order.StringSet.of_list d.Cargo_parse.d_feats)
               d.Cargo_parse.d_default
-          then offered (Cargo.Reduction.Version.WClass (L.granularity st u))
+          then offered (Cargo.Reduction.ReducedV.WClass (L.granularity st u))
           else None)
         (candidates pk d)
     in
     let pick =
       match tn with
-      | Cargo.Reduction.Name.CSlot (_, _, d) ->
+      | Cargo.Reduction.ReducedN.CSlot (_, _, d) ->
           Option.bind (L.slot_dep st d) walk
-      | Cargo.Reduction.Name.CDecision (n, gr, _, d, _) -> (
-          match decided_v assigned (Cargo.Reduction.Name.CSlot (n, gr, d)) with
+      | Cargo.Reduction.ReducedN.CDecision (n, gr, _, d, _) -> (
+          match
+            decided_v assigned (Cargo.Reduction.ReducedN.CSlot (n, gr, d))
+          with
           | Some w -> offered w
           | None -> Option.bind (L.slot_dep st d) walk)
-      | Cargo.Reduction.Name.CGranular (m, gr) ->
+      | Cargo.Reduction.ReducedN.CGranular (m, gr) ->
           List.find_opt
             (fun (c : PVersion.t) ->
               match c.PVersion.v with
-              | Cargo.Reduction.Version.WOrig u ->
+              | Cargo.Reduction.ReducedV.WOrig u ->
                   la.links_free m u gr
                   && la.live m u (asked st ~assigned m gr u) false
               | _ -> true)
             (List.sort (fun a b -> PVersion.compare b a) cands)
-      | Cargo.Reduction.Name.CFeaturePackage (m, _, gr) ->
+      | Cargo.Reduction.ReducedN.CFeaturePackage (m, _, gr) ->
           Option.bind
-            (decided_v assigned (Cargo.Reduction.Name.CGranular (m, gr)))
+            (decided_v assigned (Cargo.Reduction.ReducedN.CGranular (m, gr)))
             offered
       | _ -> None
     in
@@ -217,12 +219,12 @@ struct
     let pk = S.pk
     let st = pk.lk
 
-    type name = Cargo.Reduction.Name.t
+    type name = Cargo.Reduction.ReducedN.t
     type version = PVersion.t
     type selection = Resolver.selection
     type assigned = name -> selection
 
-    let equal a b = Cargo.Reduction.Name.compare a b = Pac.Eq
+    let equal a b = Cargo.Reduction.ReducedN.compare a b = Pac.Eq
     let decided = decided
     let version_equal a b = PVersion.compare a b = 0
     let root = L.root st
@@ -236,19 +238,19 @@ struct
       | None -> []
       | Some m -> (
           List.map
-            (fun (f, _) -> Cargo.Reduction.Name.CFeaturePackage (t, f, gr))
+            (fun (f, _) -> Cargo.Reduction.ReducedN.CFeaturePackage (t, f, gr))
             m.Cargo_parse.v_feats
           @
           match m.Cargo_parse.v_links with
-          | Some l -> [ Cargo.Reduction.Name.CClass l ]
+          | Some l -> [ Cargo.Reduction.ReducedN.CClass l ]
           | None -> [])
 
     let root_step assigned =
       let n, v = root in
       let gr = L.granularity st v in
       List.find_opt (is_open assigned)
-        (Cargo.Reduction.Name.CRoot
-        :: Cargo.Reduction.Name.CGranular (n, gr)
+        (Cargo.Reduction.ReducedN.CRoot
+        :: Cargo.Reduction.ReducedN.CGranular (n, gr)
         :: owned (n, v) gr)
 
     let delivered (n, v) gr0 sd (d : Cargo_parse.dep) =
@@ -262,16 +264,17 @@ struct
                   | Cargo_parse.FDepFeat (a, f')
                   | Cargo_parse.FWeakFeat (a, f')
                     when a = d.Cargo_parse.d_alias ->
-                      Some (Cargo.Reduction.Name.CDecision (n, gr0, f, sd, f'))
+                      Some
+                        (Cargo.Reduction.ReducedN.CDecision (n, gr0, f, sd, f'))
                   | _ -> None)
                 es)
             m.Cargo_parse.v_feats
 
     let crate_step assigned t gr =
-      let g = Cargo.Reduction.Name.CGranular (t, gr) in
+      let g = Cargo.Reduction.ReducedN.CGranular (t, gr) in
       match assigned g with
       | Resolver.Entailed _ -> Order.Decide g
-      | Resolver.Decided { PVersion.v = Cargo.Reduction.Version.WOrig u; _ }
+      | Resolver.Decided { PVersion.v = Cargo.Reduction.ReducedV.WOrig u; _ }
         -> (
           match List.find_opt (is_open assigned) (owned (t, u) gr) with
           | Some x -> Order.Decide x
@@ -283,11 +286,11 @@ struct
       | None -> Order.Skip
       | Some sd -> (
           let gr0 = L.granularity st v in
-          let sigma = Cargo.Reduction.Name.CSlot (n, gr0, sd) in
+          let sigma = Cargo.Reduction.ReducedN.CSlot (n, gr0, sd) in
           match assigned sigma with
           | Resolver.Entailed _ -> Order.Decide sigma
           | Resolver.Decided
-              { PVersion.v = Cargo.Reduction.Version.WClass gr; _ } -> (
+              { PVersion.v = Cargo.Reduction.ReducedV.WClass gr; _ } -> (
               match
                 List.find_opt (is_open assigned) (delivered (n, v) gr0 sd d)
               with
