@@ -37,10 +37,6 @@ module Make (Encoding : Encoding.S) = struct
     support_pairs_at :
       (string, (string, ((string * string) * string) list) Hashtbl.t) Hashtbl.t;
     supports : (string * string, Cargo.SupportRel.t) Hashtbl.t;
-    site_datas :
-      ( (string * string) * Cargo.Site.t,
-        Cargo.DependencyRecord.t option )
-      Hashtbl.t;
     (* the tagged list, not just the untagged one, has to be memoized:
        PubGrub asks a name for its versions at every propagation step *)
     pg_vers : (Cargo.Reduction.ReducedN.t, PVersion.t list) Hashtbl.t;
@@ -68,7 +64,6 @@ module Make (Encoding : Encoding.S) = struct
       msrv = Hashtbl.create 65536;
       support_pairs_at = Hashtbl.create 4096;
       supports = Hashtbl.create 4096;
-      site_datas = Hashtbl.create 4096;
       pg_vers = Hashtbl.create 65536;
       pg_deps = Hashtbl.create 65536;
     }
@@ -243,12 +238,9 @@ module Make (Encoding : Encoding.S) = struct
         call e
     | _, _ -> []
 
-  let site_data st (p : string * string) (k : Cargo.Site.t) =
-    Tbl.memo st.site_datas (p, k) (fun () ->
-        List.find_map
-          (fun ((_, sd) : Cargo.SlotElt.t) ->
-            if Cargo.sSite sd = k then Some sd else None)
-          (Cargo.SlotRel.elements (fibres_of st p).r_slots))
+  let slot_of st (p : string * string) (d : Cargo_parse.dep) =
+    let sd = slot_data d in
+    if Cargo.SlotRel.mem (p, sd) (fibres_of st p).r_slots then Some sd else None
 
   (* The tag must land on both names whose candidates are crate versions.
      Whichever of CGranular and CFeaturePackage is decided first fixes the

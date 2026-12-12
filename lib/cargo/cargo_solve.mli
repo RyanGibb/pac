@@ -2,9 +2,9 @@ type result = {
   crates : (string * string * string list) list;
       (** (name, version, features turned on) *)
   parents : (string * string * string * string * string) list;
-      (** (owner, owner version, alias, dependee name, dependee version). A
-          crate can depend on one name twice, under two aliases or from two
-          sites, and get two versions, so the alias names the edge. *)
+      (** (owner, owner version, alias, dependee name, dependee version), one
+          per dependency record resolved. A crate can depend on one name through
+          two records, under one alias or two, and get two versions. *)
   nodes : int;
   lookups : int;
 }

@@ -58,10 +58,8 @@ module Make () = struct
     let fdefs = Cargo.FeatureDefinitionRel.unions (List.map snd fibres) in
     let parents =
       List.map
-        (fun ((((n, v), k), u) : Cargo.ParentElt.t) ->
-          match Lookups.site_data st (n, v) k with
-          | Some sd -> (n, v, Cargo.siteAlias k, Cargo.sName sd, u)
-          | None -> (n, v, Cargo.siteAlias k, Cargo.siteAlias k, u))
+        (fun ((((n, v), sd), u) : Cargo.ParentElt.t) ->
+          (n, v, Cargo.sAlias sd, Cargo.sName sd, u))
         (Cargo.ParentRel.elements
            (Cargo.Reduction.parents
               {

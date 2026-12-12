@@ -126,17 +126,10 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
   Definition sCfg (d : DependencyRecord.t) : Cfg.t :=
     fst (snd (snd (snd (snd (snd (snd (snd d))))))).
 
-  Module SiteTail := PairUOT KindOT Cfg.
-  Module Site := PairUOT N SiteTail.
-  Definition sSite (d : DependencyRecord.t) : Site.t :=
-    (sAlias d, (sKind d, sCfg d)).
-  Definition siteAlias (s : Site.t) : N.t := fst s.
-
   Module LinksElt := PairUOT Package N.
   Module LinksRel := FSetUOT LinksElt.
 
-  Module PackageSite := PairUOT Package Site.
-  Module ParentElt := PairUOT PackageSite V.
+  Module ParentElt := PairUOT SlotElt V.
   Module ParentRel := FSetUOT ParentElt.
 
   Definition slotActive (r p : Package.t) (d : DependencyRecord.t) : bool :=
@@ -182,7 +175,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         forall d, SlotRel.In (p, d) (inst_slots I) ->
         slotActive (inst_root I) p d = true ->
         (sOptional d = false \/ Activated (inst_fdefs I) fs p (sAlias d)) ->
-        exists u, ParentRel.In ((p, sSite d), u) pi /\
+        exists u, ParentRel.In ((p, d), u) pi /\
           rgHolds (sRange d) u = true /\ PackageSet.In (sName d, u) S /\
           forall fs', FeaturedSet.In ((sName d, u), fs') FS ->
           FSet.Subset (slotRequests d (inst_default I)) fs'
@@ -197,7 +190,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           FeatureDefinitionRel.In ((p, f), FeatureEntry.EWeakFeat a f')
             (inst_fdefs I)) ->
          forall d u, SlotRel.In (p, d) (inst_slots I) -> sAlias d = a ->
-         ParentRel.In ((p, sSite d), u) pi ->
+         ParentRel.In ((p, d), u) pi ->
          forall fs', FeaturedSet.In ((sName d, u), fs') FS ->
          FSet.In f' fs')
     ; res_links_unique :
@@ -218,18 +211,19 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         forall p fs f, FeaturedSet.In (p, fs) FS -> FSet.In f fs ->
         SupportRel.In (p, f) (inst_support I)
     ; res_pi_functional :
-        forall p s u u', ParentRel.In ((p, s), u) pi ->
-        ParentRel.In ((p, s), u') pi -> u = u'
+        forall p (d : DependencyRecord.t) u u', ParentRel.In ((p, d), u) pi ->
+        ParentRel.In ((p, d), u') pi -> u = u'
     ; res_parent_subset :
-        forall p s u, ParentRel.In ((p, s), u) pi -> PackageSet.In p S }.
+        forall p (d : DependencyRecord.t) u,
+        ParentRel.In ((p, d), u) pi -> PackageSet.In p S }.
   #[local] Unset Implicit Arguments.
 
   Definition ParentDependency (I : Inst) (FS : FeaturedSet.t)
       (pi : ParentRel.t) : Prop :=
-    forall p s u, ParentRel.In ((p, s), u) pi ->
-      exists fs d, FeaturedSet.In (p, fs) FS /\
+    forall p (d : DependencyRecord.t) u, ParentRel.In ((p, d), u) pi ->
+      exists fs, FeaturedSet.In (p, fs) FS /\
         SlotRel.In (p, d) (inst_slots I) /\
-        sSite d = s /\ slotActive (inst_root I) p d = true /\
+        slotActive (inst_root I) p d = true /\
         (sOptional d = false \/ Activated (inst_fdefs I) fs p (sAlias d)).
 
   Module Reduction.
@@ -255,7 +249,6 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
     Module NEqb := UOTEqb N.
     Module PackageEqb := UOTEqb Package.
-    Module SiteEqb := UOTEqb Site.
 
     Definition evalReqBy (Vq : N.t -> VSet.t) (m : N.t) (rg : Range) : VSet.t :=
       VSet.filter (rgHolds rg) (Vq m).
@@ -294,24 +287,6 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       destruct (Package.eq_dec q p); intuition congruence.
     Qed.
 
-    Definition slotsAtSite (Sigma : SlotRel.t)
-        (r : Package.t) (p : Package.t) (s : Site.t) : SlotRel.t :=
-      SlotRel.filter (fun '(q, d) =>
-          andb (if Package.eq_dec q p then true else false)
-            (andb (SiteEqb.eqb (sSite d) s) (slotActive r q d)))
-        Sigma.
-
-    Lemma mem_slotsAtSite : forall Sigma r p s q d,
-        SlotRel.In (q, d) (slotsAtSite Sigma r p s) <->
-        SlotRel.In (q, d) Sigma /\ q = p /\ sSite d = s /\
-        slotActive r q d = true.
-    Proof.
-      intros Sigma r p s q d; unfold slotsAtSite.
-      rewrite SlotRel.filter_spec'; cbn beta iota.
-      rewrite !andb_true_iff, SiteEqb.eqb_true_iff.
-      destruct (Package.eq_dec q p); intuition congruence.
-    Qed.
-
     Definition entryDelivers (e : FeatureEntry.t) : option (N.t * F.t) :=
       match e with
       | FeatureEntry.EDepFeat a f' => Some (a, f')
@@ -326,10 +301,6 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       | FeatureEntry.EWeakFeat a _ => Some a
       | _ => None
       end.
-
-    Definition SiteFunctional (Sigma : SlotRel.t) : Prop :=
-      forall p d d', SlotRel.In (p, d) Sigma -> SlotRel.In (p, d') Sigma ->
-      sSite d = sSite d' -> d = d'.
 
     Definition activatedb (Df : FeatureDefinitionRel.t) (fs : FSet.t)
         (p : Package.t)
@@ -405,35 +376,21 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
     Definition parentsb (Df : FeatureDefinitionRel.t) (Sigma : SlotRel.t)
         (r : Package.t)
-        (S : PackageSet.t) (FS : FeaturedSet.t) (q : Package.t) (s : Site.t)
-      : bool :=
+        (S : PackageSet.t) (FS : FeaturedSet.t) (q : Package.t)
+        (d : DependencyRecord.t) : bool :=
       andb (PackageSet.mem q S)
-        (SlotRel.exists_ (fun '(q', d) =>
-             andb (PackageEqb.eqb q' q)
-               (andb (SiteEqb.eqb (sSite d) s)
-                  (andb (slotActive r q' d)
-                     (requiredb Df (fsAt FS q) q d))))
-           Sigma).
+        (andb (SlotRel.mem (q, d) Sigma)
+           (andb (slotActive r q d) (requiredb Df (fsAt FS q) q d))).
 
-    Lemma parentsb_iff : forall Df Sigma r S FS q s,
-        parentsb Df Sigma r S FS q s = true <->
-        PackageSet.In q S /\
-        exists d, SlotRel.In (q, d) Sigma /\ sSite d = s /\
-          slotActive r q d = true /\
-          (sOptional d = false \/
-           Activated Df (fsAt FS q) q (sAlias d)).
+    Lemma parentsb_iff : forall Df Sigma r S FS q d,
+        parentsb Df Sigma r S FS q d = true <->
+        PackageSet.In q S /\ SlotRel.In (q, d) Sigma /\
+        slotActive r q d = true /\
+        (sOptional d = false \/ Activated Df (fsAt FS q) q (sAlias d)).
     Proof.
-      intros Df Sigma r S FS q s; unfold parentsb.
-      rewrite andb_true_iff, PackageSet.mem_spec, SlotRel.exists_spec'.
-      split.
-      - intros [HS [[q' d] [Hd Hb]]]; cbn beta iota in Hb.
-        rewrite !andb_true_iff, PackageEqb.eqb_true_iff, SiteEqb.eqb_true_iff,
-          requiredb_iff in Hb.
-        destruct Hb as [-> Hb]; split; [exact HS |]; exists d; tauto.
-      - intros [HS [d [Hd [<- [Hact Hreq]]]]]; split; [exact HS |].
-        exists (q, d); split; [exact Hd | cbn beta iota].
-        apply requiredb_iff in Hreq.
-        rewrite PackageEqb.eqb_refl, SiteEqb.eqb_refl, Hact, Hreq; reflexivity.
+      intros Df Sigma r S FS q d; unfold parentsb.
+      rewrite !andb_true_iff, PackageSet.mem_spec, SlotRel.mem_spec,
+        requiredb_iff; reflexivity.
     Qed.
 
     Module GranularName := PairUOT N G.
@@ -1397,7 +1354,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                              (activatedb (inst_fdefs I) (featsAt S (n, v))
                                 (n, v)
                                 (sAlias d))))
-                  then SOvpar.map (fun u => (((n, v), sSite d), u))
+                  then SOvpar.map (fun u => (((n, v), d), u))
                          (versionsAt S (sName d) w')
                   else ParentRel.empty)
                 (versionsAt S n w)
@@ -1405,36 +1362,38 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           end)
         S.
 
-    Lemma mem_parents : forall I S n v s u,
-        ParentRel.In (((n, v), s), u) (parents I S) <->
-        exists w w' d,
+    Lemma mem_parents : forall I S n v (d : DependencyRecord.t) u,
+        ParentRel.In (((n, v), d), u) (parents I S) <->
+        exists w w',
           Reduced.PackageSet.In (ReducedN.CSlot n w d, ReducedV.WClass w') S /\
           Reduced.PackageSet.In (ReducedN.CGranular n w, ReducedV.WOrig v) S /\
-          SlotRel.In ((n, v), d) (inst_slots I) /\ sSite d = s /\
+          SlotRel.In ((n, v), d) (inst_slots I) /\
           slotActive (inst_root I) (n, v) d = true /\
           (sOptional d = false \/
            Activated (inst_fdefs I) (featsAt S (n, v)) (n, v) (sAlias d)) /\
           Reduced.PackageSet.In
             (ReducedN.CGranular (sName d) w', ReducedV.WOrig u) S.
     Proof.
-      intros I S n v s u; unfold parents.
+      intros I S n v d u; unfold parents.
       rewrite SOtpar.mem_unionMap; split.
       - intros [[m v'] [Hin Hy]]; cbn beta iota in Hy.
-        destruct m; try (exfalso; exact (SOvpar.empty_in _ Hy));
-          destruct v'; try (exfalso; exact (SOvpar.empty_in _ Hy)).
+        destruct m as [| | | n0 w d0 | | ];
+          try (exfalso; exact (SOvpar.empty_in _ Hy));
+          destruct v' as [| | w' |];
+          try (exfalso; exact (SOvpar.empty_in _ Hy)).
         rewrite SOvpar.mem_unionMap_if in Hy; cbn beta in Hy.
         destruct Hy as [v0 [Hv0 [Eb Hy]]].
         rewrite !andb_true_iff, SlotRel.mem_spec in Eb.
         destruct Eb as [Hs [Hact Ereq]].
-        change (requiredb (inst_fdefs I) (featsAt S (n0, v0)) (n0, v0) d = true)
-          in Ereq.
+        change (requiredb (inst_fdefs I) (featsAt S (n0, v0)) (n0, v0) d0
+                = true) in Ereq.
         apply requiredb_iff in Ereq.
         apply SOvpar.mem_map in Hy; destruct Hy as [u' [Hu' He]].
         injection He as -> -> -> ->.
-        exists w, w0, d; repeat split; try assumption.
+        exists w, w'; repeat split; try assumption.
         + apply mem_versionsAt; exact Hv0.
         + apply mem_versionsAt; exact Hu'.
-      - intros [w [w' [d [Hslot [Hown [Hs [Ha [Hact [Hreq Hcr]]]]]]]]].
+      - intros [w [w' [Hslot [Hown [Hs [Hact [Hreq Hcr]]]]]]].
         exists (ReducedN.CSlot n w d, ReducedV.WClass w'); split;
           [exact Hslot | cbn beta iota].
         apply SOvpar.mem_unionMap; exists v; split;
@@ -1443,19 +1402,16 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         apply requiredb_iff in Hreq; unfold requiredb in Hreq; rewrite Hreq.
         cbn [andb].
         apply SOvpar.mem_map; exists u; split;
-          [apply mem_versionsAt; exact Hcr | rewrite Ha; reflexivity].
+          [apply mem_versionsAt; exact Hcr | reflexivity].
     Qed.
 
     Theorem cargo_soundness :
       forall I (S : Reduced.PackageSet.t),
-        SiteFunctional (inst_slots I) ->
         Reduced.IsResolution (reduce I) S ->
         IsResolution I (cargoResolution S) (features S) (parents I S).
     Proof.
       unfold reduce.
-      intros [R Sigma Df lambda support g default [n_r v_r] fs_r] S
-        Hsite Hres.
-      cbn [inst_slots] in Hsite.
+      intros [R Sigma Df lambda support g default [n_r v_r] fs_r] S Hres.
       destruct Hres as [Hsub Hroot Hdep Huniq].
       assert (A1 : forall n w v,
           Reduced.PackageSet.In (ReducedN.CGranular n w, ReducedV.WOrig v) S ->
@@ -1521,7 +1477,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         assert (Achain : forall w,
             Reduced.PackageSet.In (ReducedN.CSlot n (g v) d, ReducedV.WClass w)
               S ->
-            exists u, ParentRel.In (((n, v), sSite d), u)
+            exists u, ParentRel.In (((n, v), d), u)
                         (parents
                            (MkInst R Sigma Df lambda support g default
                               (n_r, v_r) fs_r) S) /\
@@ -1545,11 +1501,10 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           destruct (Hdep _ Hslot _ _ Hed) as [w [Hw HwS]].
           apply mem_inGran in Hw; destruct Hw as [u [Hu [Hgu ->]]].
           exists u; repeat split.
-          - apply mem_parents; exists (g v), (g u0), d.
+          - apply mem_parents; exists (g v), (g u0).
             split; [exact Hslot |].
             split; [exact Hp |].
             split; [exact Hd |].
-            split; [reflexivity |].
             split; [exact Hact |].
             split; [exact Hopt | exact HwS].
           - apply mem_evalReq in Hu; exact (proj2 Hu).
@@ -1647,9 +1602,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                 [exact He | reflexivity]. }
           destruct He' as [e' [He' Ee]].
           apply mem_parents in Hpi;
-            destruct Hpi as [w2 [w2' [d2 [Hslot2 [Hcr2 [Hs2 [Ha2 [Hact2
-              [_ Hcr2t]]]]]]]]].
-          assert (d2 = d) by exact (Hsite (n, v) d2 d Hs2 Hd Ha2); subst d2.
+            destruct Hpi as [w2 [w2' [Hslot2 [Hcr2 [Hs2 [Hact2
+              [_ Hcr2t]]]]]]].
           destruct (A1 _ _ _ Hcr2) as [_ ->].
           assert (Hed : Reduced.DependencyRel.In
               ((ReducedN.CFeaturePackage n f (g v), ReducedV.WOrig v),
@@ -1751,21 +1705,17 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         apply mem_features in Hfs; destruct Hfs as [_ ->].
         apply mem_featsAt in Hf; destruct Hf as [w Hf].
         exact (proj1 (A2 _ _ _ _ Hf)).
-      - intros [n v] a u u' Hu Hu'.
+      - intros [n v] d u u' Hu Hu'.
         apply mem_parents in Hu;
-          destruct Hu as [w [w1 [d [Hslot [Hown [Hs [Ha [Hact [_ Hcr]]]]]]]]].
+          destruct Hu as [w [w1 [Hslot [Hown [Hs [Hact [_ Hcr]]]]]]].
         apply mem_parents in Hu';
-          destruct Hu' as [w' [w1' [d' [Hslot' [Hown' [Hs' [Ha' [Hact'
-            [_ Hcr']]]]]]]]].
-        assert (d' = d)
-          by exact (Hsite (n, v) d' d Hs' Hs (eq_trans Ha' (eq_sym Ha))).
-        subst d'.
+          destruct Hu' as [w' [w1' [Hslot' [Hown' [Hs' [Hact' [_ Hcr']]]]]]].
         destruct (A1 _ _ _ Hown) as [_ ->].
         destruct (A1 _ _ _ Hown') as [_ ->].
         assert (E := Huniq _ _ _ Hslot Hslot'); injection E as E; subst w1'.
         assert (E2 := Huniq _ _ _ Hcr Hcr'); injection E2 as E2; exact E2.
-      - intros [n v] s u Hpi.
-        apply mem_parents in Hpi; destruct Hpi as [w [_ [_ [_ [Hown _]]]]].
+      - intros [n v] d u Hpi.
+        apply mem_parents in Hpi; destruct Hpi as [w [_ [_ [Hown _]]]].
         apply mem_cargoResolution; exists w; exact Hown.
     Qed.
 
@@ -1801,53 +1751,49 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         (Sigma : SlotRel.t) (r : Package.t)
         (S : PackageSet.t) (FS : FeaturedSet.t) (pi : ParentRel.t) :
           Reduced.PackageSet.t :=
-      SOparp.unionMap (fun '(((n, v), s), u) =>
-          if parentsb Df Sigma r S FS (n, v) s
-          then SOslp.map (fun '(_, d) =>
-                   (ReducedN.CSlot n (g v) d, ReducedV.WClass (g u)))
-                 (slotsAtSite Sigma r (n, v) s)
-          else Reduced.PackageSet.empty)
+      SOparp.filterMap (fun '(((n, v), d), u) =>
+          if parentsb Df Sigma r S FS (n, v) d
+          then Some (ReducedN.CSlot n (g v) d, ReducedV.WClass (g u))
+          else None)
         pi.
 
     Lemma mem_wSlots : forall g Df Sigma r S FS pi p,
         Reduced.PackageSet.In p (wSlots g Df Sigma r S FS pi) <->
-        exists n v s u d, ParentRel.In (((n, v), s), u) pi /\
-          parentsb Df Sigma r S FS (n, v) s = true /\
-          SlotRel.In ((n, v), d) Sigma /\ sSite d = s /\
+        exists n v u d, ParentRel.In (((n, v), d), u) pi /\
+          parentsb Df Sigma r S FS (n, v) d = true /\
+          SlotRel.In ((n, v), d) Sigma /\
           slotActive r (n, v) d = true /\
           p = (ReducedN.CSlot n (g v) d, ReducedV.WClass (g u)).
     Proof.
       intros g Df Sigma r S FS pi p; unfold wSlots.
-      rewrite SOparp.mem_unionMap; split.
-      - intros [[[[n v] s] u] [Hin Hx]]; cbn beta iota in Hx.
-        apply SOslp.in_if_empty in Hx as [Eb Hx].
-        apply SOslp.mem_map in Hx; destruct Hx as [[q d] [Hq ->]].
-        apply mem_slotsAtSite in Hq; destruct Hq as [Hs [-> [Ha Hact]]].
-        exists n, v, s, u, d; repeat split; assumption.
-      - intros [n [v [s [u [d [Hin [Eb [Hs [Ha [Hact ->]]]]]]]]]].
-        exists (((n, v), s), u); split; [exact Hin | cbn beta iota].
-        rewrite Eb; apply SOslp.mem_map; exists ((n, v), d); split;
-          [apply mem_slotsAtSite; repeat split; assumption | reflexivity].
+      rewrite SOparp.mem_filterMap; split.
+      - intros [[[[n v] d] u] [Hin Hx]]; cbn beta iota in Hx.
+        destruct (parentsb Df Sigma r S FS (n, v) d) eqn:Eb;
+          [injection Hx as Hx; subst p | discriminate Hx].
+        destruct (proj1 (parentsb_iff _ _ _ _ _ _ _) Eb)
+          as [_ [Hs [Hact _]]].
+        exists n, v, u, d; repeat split; assumption.
+      - intros [n [v [u [d [Hin [Eb [_ [_ ->]]]]]]]].
+        exists (((n, v), d), u); split; [exact Hin | cbn beta iota].
+        rewrite Eb; reflexivity.
     Qed.
 
     Definition wDecisions (g : V.t -> G.t) (Df : FeatureDefinitionRel.t)
         (Sigma : SlotRel.t) (r : Package.t)
         (S : PackageSet.t) (FS : FeaturedSet.t) (pi : ParentRel.t) :
           Reduced.PackageSet.t :=
-      SOparp.unionMap (fun '(((n, v), s), u) =>
-          if parentsb Df Sigma r S FS (n, v) s
-          then SOfp.unionMap (fun '((q, f), e) =>
+      SOparp.unionMap (fun '(((n, v), d), u) =>
+          if parentsb Df Sigma r S FS (n, v) d
+          then SOfp.filterMap (fun '((q, f), e) =>
                  match entryDelivers e with
                  | Some (a, f') =>
                      if andb (andb (PackageEqb.eqb q (n, v))
-                                (NEqb.eqb a (siteAlias s)))
+                                (NEqb.eqb a (sAlias d)))
                           (FSet.mem f (fsAt FS (n, v)))
-                     then SOslp.map (fun '(_, d) =>
-                              (ReducedN.CDecision n (g v) f d f',
-                               ReducedV.WClass (g u)))
-                            (slotsAtSite Sigma r (n, v) s)
-                     else Reduced.PackageSet.empty
-                 | None => Reduced.PackageSet.empty
+                     then Some (ReducedN.CDecision n (g v) f d f',
+                                ReducedV.WClass (g u))
+                     else None
+                 | None => None
                  end)
                Df
           else Reduced.PackageSet.empty)
@@ -1855,38 +1801,40 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
     Lemma mem_wDecisions : forall g Df Sigma r S FS pi p,
         Reduced.PackageSet.In p (wDecisions g Df Sigma r S FS pi) <->
-        exists n v s u f e f' d, ParentRel.In (((n, v), s), u) pi /\
-          parentsb Df Sigma r S FS (n, v) s = true /\
+        exists n v u f e f' d, ParentRel.In (((n, v), d), u) pi /\
+          parentsb Df Sigma r S FS (n, v) d = true /\
           FeatureDefinitionRel.In (((n, v), f), e) Df /\
-          entryDelivers e = Some (siteAlias s, f') /\
+          entryDelivers e = Some (sAlias d, f') /\
           FSet.In f (fsAt FS (n, v)) /\
-          SlotRel.In ((n, v), d) Sigma /\ sSite d = s /\
+          SlotRel.In ((n, v), d) Sigma /\
           slotActive r (n, v) d = true /\
           p = (ReducedN.CDecision n (g v) f d f', ReducedV.WClass (g u)).
     Proof.
       intros g Df Sigma r S FS pi p; unfold wDecisions.
       rewrite SOparp.mem_unionMap; split.
-      - intros [[[[n v] s] u] [Hin Hx]]; cbn beta iota in Hx.
-        apply SOslp.in_if_empty in Hx as [Eb Hx].
-        apply SOfp.mem_unionMap in Hx; destruct Hx as [[[q f] e] [Hf Hx]].
+      - intros [[[[n v] d] u] [Hin Hx]]; cbn beta iota in Hx.
+        apply SOfp.in_if_empty in Hx as [Eb Hx].
+        apply SOfp.mem_filterMap in Hx; destruct Hx as [[[q f] e] [Hf Hx]].
         cbn beta iota in Hx.
-        destruct (entryDelivers e) as [[a f'] |] eqn:Ee;
-          [| exfalso; exact (SOslp.empty_in _ Hx)].
-        rewrite SOslp.in_if_empty, !andb_true_iff, PackageEqb.eqb_true_iff,
-          NEqb.eqb_true_iff, FSet.mem_spec in Hx.
-        destruct Hx as [[[-> ->] Em] Hx].
-        apply SOslp.mem_map in Hx; destruct Hx as [[q d] [Hq ->]].
-        apply mem_slotsAtSite in Hq; destruct Hq as [Hs [-> [Ha Hact]]].
-        exists n, v, s, u, f, e, f', d; repeat split; assumption.
-      - intros [n [v [s [u [f [e [f' [d
-          [Hin [Eb [Hf [Ee [Em [Hs [Ha [Hact ->]]]]]]]]]]]]]]]].
-        exists (((n, v), s), u); split; [exact Hin | cbn beta iota].
-        rewrite Eb; apply SOfp.mem_unionMap.
+        destruct (entryDelivers e) as [[a f'] |] eqn:Ee; [| discriminate Hx].
+        match type of Hx with
+        | (if ?b then _ else _) = _ =>
+            destruct b eqn:Ec; [| discriminate Hx]
+        end.
+        injection Hx as Hx; subst p.
+        rewrite !andb_true_iff, PackageEqb.eqb_true_iff, NEqb.eqb_true_iff,
+          FSet.mem_spec in Ec.
+        destruct Ec as [[-> ->] Em].
+        destruct (proj1 (parentsb_iff _ _ _ _ _ _ _) Eb)
+          as [_ [Hs [Hact _]]].
+        exists n, v, u, f, e, f', d; repeat split; assumption.
+      - intros [n [v [u [f [e [f' [d
+          [Hin [Eb [Hf [Ee [Em [_ [_ ->]]]]]]]]]]]]]].
+        exists (((n, v), d), u); split; [exact Hin | cbn beta iota].
+        rewrite Eb; apply SOfp.mem_filterMap.
         exists (((n, v), f), e); split; [exact Hf | cbn beta iota].
         rewrite Ee, PackageEqb.eqb_refl, NEqb.eqb_refl,
-          (proj2 (FSet.mem_spec _ _) Em); cbn [andb].
-        apply SOslp.mem_map; exists ((n, v), d); split;
-          [apply mem_slotsAtSite; repeat split; assumption | reflexivity].
+          (proj2 (FSet.mem_spec _ _) Em); reflexivity.
     Qed.
 
     Definition coreResolution (I : Inst) (S : PackageSet.t)
@@ -1938,17 +1886,17 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         | ReducedN.CSlot n w d =>
             exists v u, v' = ReducedV.WClass (inst_gran I u) /\
               w = inst_gran I v /\
-              ParentRel.In (((n, v), sSite d), u) pi /\
+              ParentRel.In (((n, v), d), u) pi /\
               parentsb (inst_fdefs I) (inst_slots I) (inst_root I) S FS (n, v)
-                (sSite d) = true /\
+                d = true /\
               SlotRel.In ((n, v), d) (inst_slots I) /\
               slotActive (inst_root I) (n, v) d = true
         | ReducedN.CDecision n w f d f' =>
             exists v u e, v' = ReducedV.WClass (inst_gran I u) /\
               w = inst_gran I v /\
-              ParentRel.In (((n, v), sSite d), u) pi /\
+              ParentRel.In (((n, v), d), u) pi /\
               parentsb (inst_fdefs I) (inst_slots I) (inst_root I) S FS (n, v)
-                (sSite d) = true /\
+                d = true /\
               SlotRel.In ((n, v), d) (inst_slots I) /\
               slotActive (inst_root I) (n, v) d = true /\
               FeatureDefinitionRel.In (((n, v), f), e) (inst_fdefs I) /\
@@ -1971,11 +1919,11 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         + intros [v [fs [-> [Hfs [Hf ->]]]]].
           right; right; left; exists n, v, fs, f; auto.
         + intros [v [u [-> [-> [Hpi [Eb [Hs Hact]]]]]]].
-          right; right; right; left; exists n, v, (sSite d), u, d.
+          right; right; right; left; exists n, v, u, d.
           repeat split; assumption.
         + intros [v [u [e [-> [-> [Hpi [Eb [Hs [Hact [Hf [Ee Hfs]]]]]]]]]]].
           right; right; right; right; left.
-          exists n, v, (sSite d), u, f, e, f', d; repeat split; assumption.
+          exists n, v, u, f, e, f', d; repeat split; assumption.
         + intros [n [v [-> [Hl HS]]]]; right; right; right; right; right.
           exists n, v, l; auto.
     Qed.
@@ -1997,9 +1945,9 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         slotActive (inst_root I) (n, v) d = true ->
         (sOptional d = false \/
          Activated (inst_fdefs I) (fsAt FS (n, v)) (n, v) (sAlias d)) ->
-        exists u, ParentRel.In (((n, v), sSite d), u) pi /\
+        exists u, ParentRel.In (((n, v), d), u) pi /\
           parentsb (inst_fdefs I) (inst_slots I) (inst_root I) S FS (n, v)
-            (sSite d) = true /\
+            d = true /\
           VSet.In u (evalReq (inst_real I) (sName d) (sRange d)) /\
           PackageSet.In (sName d, u) S /\
           FSet.Subset (slotRequests d (inst_default I)) (fsAt FS (sName d, u)).
@@ -2008,48 +1956,44 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       destruct (res_slot_closure Hres HS (fsAt_mem Hres _ HS) Hd Hact Hopt)
         as [u [Hpi [Hrg [Hname Hsub]]]].
       exists u; repeat split; try assumption.
-      - apply parentsb_iff; split; [exact HS |].
-        exists d; repeat split; assumption.
+      - apply parentsb_iff; repeat split; assumption.
       - apply mem_evalReq; split; [exact (res_subset Hres Hname) | exact Hrg].
       - exact (Hsub _ (fsAt_mem Hres _ Hname)).
     Qed.
 
     Lemma parent_slot
         {I S FS pi} :
-        SiteFunctional (inst_slots I) ->
         IsResolution I S FS pi ->
-        forall n v s u, ParentRel.In (((n, v), s), u) pi ->
-        parentsb (inst_fdefs I) (inst_slots I) (inst_root I) S FS (n, v) s
+        forall n v (d : DependencyRecord.t) u,
+        ParentRel.In (((n, v), d), u) pi ->
+        parentsb (inst_fdefs I) (inst_slots I) (inst_root I) S FS (n, v) d
           = true ->
-        exists d, SlotRel.In ((n, v), d) (inst_slots I) /\ sSite d = s /\
-          slotActive (inst_root I) (n, v) d = true /\
-          VSet.In u (evalReq (inst_real I) (sName d) (sRange d)) /\
+        VSet.In u (evalReq (inst_real I) (sName d) (sRange d)) /\
           PackageSet.In (sName d, u) S /\
           FSet.Subset (slotRequests d (inst_default I)) (fsAt FS (sName d, u)).
     Proof.
-      intros Hsite Hres n v s u Hpi Eb.
-      apply parentsb_iff in Eb; destruct Eb as [HS [d [Hd [<- [Hact Hreq]]]]].
+      intros Hres n v d u Hpi Eb.
+      apply parentsb_iff in Eb; destruct Eb as [HS [Hd [Hact Hreq]]].
       destruct (parent_pick Hres n v d HS Hd Hact Hreq)
         as [u0 [Hpi0 [_ [Hu0 [Hname Hsub]]]]].
       rewrite (res_pi_functional Hres Hpi Hpi0).
-      exists d; repeat split; assumption.
+      repeat split; assumption.
     Qed.
 
     Theorem cargo_completeness :
       forall I S FS pi,
-        SiteFunctional (inst_slots I) ->
         IsResolution I S FS pi ->
         Reduced.IsResolution (reduce I)
           (coreResolution I S FS pi).
     Proof.
       unfold reduce.
       intros [R Sigma Df lambda support g default [n_r v_r] fs_r]
-        S FS pi Hsite Hres.
+        S FS pi Hres.
       assert (HfsAt := fsAt_mem Hres).
       assert (Hpick := parent_pick Hres).
-      assert (Hslot := parent_slot Hsite Hres).
+      assert (Hslot := parent_slot Hres).
       cbn [inst_real inst_support inst_fdefs inst_slots inst_links inst_gran
-           inst_default inst_root inst_rootFeats] in Hsite, Hpick, Hslot.
+           inst_default inst_root inst_rootFeats] in Hpick, Hslot.
       destruct Hres as [Hsub Hroot Hclass Hslotc [Hfsame Hfdep] Hlinks
         Hdom Htot Hfun Hrootf Hsupp Hpifun _].
       cbn [inst_real inst_support inst_fdefs inst_slots inst_links inst_gran
@@ -2064,13 +2008,11 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         + destruct Hx as [v [fs [-> [Hfs [Hf ->]]]]]; exists v.
           repeat split; exact (Hsupp _ _ _ Hfs Hf).
         + destruct Hx as [v [u [-> [-> [Hpi [Eb [Hd Hact]]]]]]].
-          destruct (Hslot _ _ _ _ Hpi Eb) as [d' [Hd' [Ha' [_ [Hu _]]]]].
-          rewrite (Hsite (n, v) d' d Hd' Hd Ha') in Hu.
+          destruct (Hslot _ _ _ _ Hpi Eb) as [Hu _].
           split; [exists v | exists u]; auto.
         + destruct Hx
             as [v [u [e [-> [-> [Hpi [Eb [Hd [Hact [Hf [Ee _]]]]]]]]]]].
-          destruct (Hslot _ _ _ _ Hpi Eb) as [d' [Hd' [Ha' [_ [Hu _]]]]].
-          rewrite (Hsite (n, v) d' d Hd' Hd Ha') in Hu.
+          destruct (Hslot _ _ _ _ Hpi Eb) as [Hu _].
           split; [exists v, e; repeat split; assumption | exists u; auto].
         + destruct Hx as [n [v [-> [Hl HS]]]]; exists n, v.
           repeat split; [exact Hl | exact (Hsub _ HS)].
@@ -2157,10 +2099,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           apply core_shape in Hp; cbn beta iota in Hp.
           destruct Hp as [v [u [Eu [Egr [Hpi [Eb [Hd Hact]]]]]]].
           injection Eu as ->.
-          destruct (Hslot _ _ _ _ Hpi Eb)
-            as [d' [Hd' [Ha' [Hact' [Hu' [Hname Hss]]]]]].
-          assert (Ed : d' = d) by exact (Hsite (n, v) d' d Hd' Hd Ha').
-          subst d'.
+          destruct (Hslot _ _ _ _ Hpi Eb) as [Hu' [Hname Hss]].
           destruct Hcase as [He | [f0 [Hf0 He]]]; injection He as E1 E2;
             subst m vs; exists (ReducedV.WOrig u);
             (split; [apply mem_inGran; exists u; auto |]); apply core_shape.
@@ -2174,10 +2113,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           injection Eu as ->; subst w1.
           assert (HSnv : PackageSet.In (n, v) S)
             by (apply parentsb_iff in Eb; exact (proj1 Eb)).
-          destruct (Hslot _ _ _ _ Hpi Eb)
-            as [d' [Hd' [Ha' [Hact' [Hu' [Hname Hss]]]]]].
-          assert (Ed : d' = d) by exact (Hsite (n, v) d' d Hd' Hd Ha').
-          subst d'.
+          destruct (Hslot _ _ _ _ Hpi Eb) as [Hu' [Hname Hss]].
           destruct Hcase as [He | He]; injection He as E1 E2; subst m vs.
           * exists (ReducedV.WClass (g u)); split;
               [apply Reduced.VSet.singleton_spec; reflexivity |].
@@ -2222,14 +2158,14 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           destruct (V.eq_dec v v') as [<- | NE];
             [| exfalso; apply (Hclass n v v' (proj1 Eb) (proj1 Eb') NE);
                congruence].
-          rewrite (Hpifun (n, v) (sSite d) u u' Hpi Hpi'); reflexivity.
+          rewrite (Hpifun (n, v) d u u' Hpi Hpi'); reflexivity.
         + destruct Hw as [v [u [e [-> [Egr [Hpi [Eb _]]]]]]];
             destruct Hw' as [v' [u' [e' [-> [Egr' [Hpi' [Eb' _]]]]]]].
           apply parentsb_iff in Eb; apply parentsb_iff in Eb'.
           destruct (V.eq_dec v v') as [<- | NE];
             [| exfalso; apply (Hclass n v v' (proj1 Eb) (proj1 Eb') NE);
                congruence].
-          rewrite (Hpifun (n, v) (sSite d) u u' Hpi Hpi'); reflexivity.
+          rewrite (Hpifun (n, v) d u u' Hpi Hpi'); reflexivity.
         + destruct Hw as [n [v [-> [Hl HS]]]];
             destruct Hw' as [n' [v' [-> [Hl' HS']]]].
           assert (E := Hlinks (n, v) (n', v') l HS HS' Hl Hl').
@@ -2866,29 +2802,28 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
     Lemma parents_coreResolution_iff :
       forall I S FS pi,
-        SiteFunctional (inst_slots I) ->
         IsResolution I S FS pi ->
-        forall p s u,
-          ParentRel.In ((p, s), u) (parents I (coreResolution I S FS pi))
-          <-> ParentRel.In ((p, s), u) pi /\
-              exists fs d, FeaturedSet.In (p, fs) FS /\
+        forall p (d : DependencyRecord.t) u,
+          ParentRel.In ((p, d), u) (parents I (coreResolution I S FS pi))
+          <-> ParentRel.In ((p, d), u) pi /\
+              exists fs, FeaturedSet.In (p, fs) FS /\
                 SlotRel.In (p, d) (inst_slots I) /\
-                sSite d = s /\ slotActive (inst_root I) p d = true /\
+                slotActive (inst_root I) p d = true /\
                 (sOptional d = false \/
                  Activated (inst_fdefs I) fs p (sAlias d)).
     Proof.
-      intros I S FS pi Hsite Hres [n v] s u.
-      assert (Hslot := parent_slot Hsite Hres).
+      intros I S FS pi Hres [n v] d u.
+      assert (Hslot := parent_slot Hres).
       rewrite mem_parents; split.
-      - intros [w [w' [d [Hsl [Hown [Hd [<- [Hact [Hreq Hcr]]]]]]]]].
+      - intros [w [w' [Hsl [Hown [Hd [Hact [Hreq Hcr]]]]]]].
         apply core_shape in Hsl; cbn beta iota in Hsl.
         destruct Hsl as [v0 [u' [Eu [Egr [Hpi [Eb _]]]]]]; injection Eu as Eu.
         apply core_shape in Hown; cbn beta iota in Hown.
         destruct Hown as [v1 [Ev [HSv Egv]]]; injection Ev as <-.
         split.
-        2:{ exists (fsAt FS (n, v)), d.
+        2:{ exists (fsAt FS (n, v)).
             split; [exact (fsAt_mem Hres _ HSv) |].
-            split; [exact Hd | split; [reflexivity | split; [exact Hact |]]].
+            split; [exact Hd | split; [exact Hact |]].
             rewrite (featsAt_coreResolution Hres _ HSv) in Hreq; exact Hreq. }
         assert (Hv0 : PackageSet.In (n, v0) S)
           by (apply parentsb_iff in Eb; exact (proj1 Eb)).
@@ -2897,28 +2832,21 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
           exfalso; apply (res_class_unique Hres Hv0 HSv NE);
             congruence. }
         subst v0.
-        destruct (Hslot _ _ _ _ Hpi Eb)
-          as [d' [Hd' [Ha' [_ [_ [Hname' _]]]]]].
-        assert (d' = d) by exact (Hsite (n, v) d' d Hd' Hd Ha').
-        subst d'.
+        destruct (Hslot _ _ _ _ Hpi Eb) as [_ [Hname' _]].
         apply core_shape in Hcr; cbn beta iota in Hcr.
         destruct Hcr as [u'' [Eu'' [Hname Eg]]]; injection Eu'' as <-.
         destruct (V.eq_dec u u') as [-> | NE]; [exact Hpi |].
         exfalso; apply (res_class_unique Hres Hname Hname' NE);
           congruence.
-      - intros [Hpi [fs [d [Hfs [Hd [<- [Hact Hreq]]]]]]].
+      - intros [Hpi [fs [Hfs [Hd [Hact Hreq]]]]].
         assert (HS := res_fs_dom Hres Hfs).
         rewrite <- (fsAt_in FS (n, v) fs (res_feature_unification Hres) Hfs)
           in Hreq.
         assert (Eb : parentsb (inst_fdefs I) (inst_slots I) (inst_root I) S FS
-                       (n, v) (sSite d) = true).
-        { apply parentsb_iff; split; [exact HS |].
-          exists d; repeat split; assumption. }
-        destruct (Hslot _ _ _ _ Hpi Eb)
-          as [d' [Hd' [Ha' [_ [_ [Hname _]]]]]].
-        assert (d' = d) by exact (Hsite (n, v) d' d Hd' Hd Ha').
-        subst d'.
-        exists (inst_gran I v), (inst_gran I u), d; repeat split;
+                       (n, v) d = true).
+        { apply parentsb_iff; repeat split; assumption. }
+        destruct (Hslot _ _ _ _ Hpi Eb) as [_ [Hname _]].
+        exists (inst_gran I v), (inst_gran I u); repeat split;
           try assumption;
           [| | rewrite (featsAt_coreResolution Hres _ HS); exact Hreq |];
           apply core_shape.
@@ -2929,17 +2857,16 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
     Theorem cargo_retraction :
       forall I S FS pi,
-        SiteFunctional (inst_slots I) ->
         IsResolution I S FS pi -> ParentDependency I FS pi ->
         cargoResolution (coreResolution I S FS pi) = S /\
         features (coreResolution I S FS pi) = FS /\
         parents I (coreResolution I S FS pi) = pi.
     Proof.
-      intros I S FS pi Hsite Hres Hdep.
+      intros I S FS pi Hres Hdep.
       split; [apply cargoResolution_coreResolution |].
       split; [exact (features_coreResolution _ _ _ _ Hres) |].
-      apply ParentRel.ext; intros [[p s] u].
-      rewrite (parents_coreResolution_iff _ _ _ _ Hsite Hres).
+      apply ParentRel.ext; intros [[p d] u].
+      rewrite (parents_coreResolution_iff _ _ _ _ Hres).
       split; [intros [H _]; exact H | intro H; exact (conj H (Hdep _ _ _ H))].
     Qed.
   End Reduction.
@@ -2949,10 +2876,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
     Definition Resolution := (PackageSet.t * FeaturedSet.t * ParentRel.t)%type.
     Definition IsResolution (I : Inst) (x : Resolution) :=
       IsResolution I (fst (fst x)) (snd (fst x)) (snd x).
-    Definition SoundnessHyp (I : Inst) :=
-      Reduction.SiteFunctional (inst_slots I).
-    Definition CompletenessHyp (I : Inst) :=
-      Reduction.SiteFunctional (inst_slots I).
+    Definition SoundnessHyp (_ : Inst) := True.
+    Definition CompletenessHyp (_ : Inst) := True.
     Definition reduce := Reduction.reduce.
     Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
         Resolution :=
@@ -2960,9 +2885,9 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
        Reduction.parents I S).
     Definition encode (I : Inst) (x : Resolution) :=
       Reduction.coreResolution I (fst (fst x)) (snd (fst x)) (snd x).
-    Definition soundness I S (H : SoundnessHyp I) :=
-      Reduction.cargo_soundness I S H.
-    Definition completeness I x (H : CompletenessHyp I) :=
-      Reduction.cargo_completeness I (fst (fst x)) (snd (fst x)) (snd x) H.
+    Definition soundness I S (_ : SoundnessHyp I) :=
+      Reduction.cargo_soundness I S.
+    Definition completeness I x (_ : CompletenessHyp I) :=
+      Reduction.cargo_completeness I (fst (fst x)) (snd (fst x)) (snd x).
   End AsReduction.
 End Cargo.

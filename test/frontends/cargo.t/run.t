@@ -182,10 +182,9 @@ out of range, so 2.0.0 is taken rather than the solve failing.
 
 One alias declared twice is two dependencies, not one.  t names e in
 [dependencies] at ^0.2 and again under [target.'cfg(windows)'.dependencies]
-at ^0.1; cargo's identity for a dependency is the manifest site that
-declared it -- the target section, the kind table, and the key inside it --
-so the two are separate rows of the summary and both resolve, giving a
-lockfile with e 0.1.0 beside e 0.2.0.
+at ^0.1; cargo resolves each dependency record on its own, so the two
+are separate rows of the summary and both resolve, giving a lockfile with
+e 0.1.0 beside e 0.2.0.
 
   $ untimed ../../../bin/main.exe cargo --check index manifests/t.toml
   root t 1.0.0
@@ -196,7 +195,7 @@ lockfile with e 0.1.0 beside e 0.2.0.
   encoded solution: 9 core nodes (9 lookups)
   loaded: 2 names, 3 versions
 
-Two sites may also share an alias while naming different crates, since
+Two records may also share an alias while naming different crates, since
 package = sets the dependee name and the cross-table check constrains only
 the source registry.  rn's x is e under [dependencies] and w under
 [target.'cfg(windows)'.dependencies], and both are installed.
@@ -209,6 +208,25 @@ the source registry.  rn's x is e under [dependencies] and w under
     w 1.0.0
   encoded solution: 9 core nodes (9 lookups)
   loaded: 3 names, 4 versions
+
+An index entry may hold two records of one alias, kind and cfg, which no
+manifest can spell.  cargo still resolves each record apart
+(resolve_features, src/resolver/dep_cache.rs:372-389), so tw's e at 0.1
+and e at 0.2 give two packages, as t's do.
+
+  $ untimed ../../../bin/main.exe cargo --check index manifests/rw.toml --print-parents
+  root rw 1.0.0
+  packages (4):
+    e 0.1.0
+    e 0.2.0
+    rw 1.0.0
+    tw 1.0.0
+  parent edges (3):
+    rw 1.0.0 -> tw(tw) 1.0.0
+    tw 1.0.0 -> e(e) 0.1.0
+    tw 1.0.0 -> e(e) 0.2.0
+  encoded solution: 12 core nodes (12 lookups)
+  loaded: 3 names, 3 versions
 
 A crate's feature set is the one cargo's version resolver records for it
 (Resolve::features, what `cargo metadata --all-features` prints), and two of that
