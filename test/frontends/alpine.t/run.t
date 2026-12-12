@@ -333,8 +333,8 @@ provides mx both bare and versioned:
   [1]
   $ untimed ../../../bin/main.exe alpine --check SELFCLAIM selfp
   unsatisfiable:
-  Because selfp 1.0 -> selfp ⊥ and <selfp{1}|selfp{1}> 0 ∪ 1 -> selfp 1.0, <selfp{1}|selfp{1}> 0 ∪ 1 is forbidden.
-  And because @root 0 -> <selfp{1}|selfp{1}> 0 ∪ 1 and root -> @root 0, version solving failed.
+  Because <selfp{1}|selfp{1}> 0 ∪ 1 -> selfp 1.0 and @root 0 -> <selfp{1}|selfp{1}> 0 ∪ 1, @root 0 requires selfp 1.0.
+  And because selfp 1.0 -> selfp ⊥ and root -> @root 0, version solving failed.
   loaded: 3 names, 3 versions, 5 provides entries, 0 install_if rules
   [1]
   $ untimed ../../../bin/main.exe alpine --check SELFCLAIM mixed
