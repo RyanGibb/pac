@@ -26,7 +26,7 @@ disjunction, but vim carries the higher k: and is what apk installs:
   $ untimed ../../../bin/main.exe alpine --check PROVIDERS editor
   packages (1):
     vim 1.0
-  encoded solution: 3 core nodes (3 lookups)
+  encoded solution: 4 core nodes (4 lookups)
   loaded: 14 names, 14 versions, 7 provides entries, 0 install_if rules
 
 --order=random picks the next name and the provider to try uniformly, from
@@ -36,12 +36,12 @@ another seed may give another, a resolution all the same:
   $ seed0() { untimed ../../../bin/main.exe alpine --check --order=random --seed 0 PROVIDERS editor; }; [ "$(seed0)" = "$(seed0)" ] && seed0
   packages (1):
     vim 1.0
-  encoded solution: 3 core nodes (4 lookups)
+  encoded solution: 4 core nodes (5 lookups)
   loaded: 14 names, 14 versions, 7 provides entries, 0 install_if rules
   $ untimed ../../../bin/main.exe alpine --check --order=random --seed 1 PROVIDERS editor
   packages (1):
     nano 1.0
-  encoded solution: 3 core nodes (3 lookups)
+  encoded solution: 4 core nodes (4 lookups)
   loaded: 14 names, 14 versions, 7 provides entries, 0 install_if rules
 
 Any other order has no generator to seed, so a --seed beside it is a
@@ -118,7 +118,7 @@ world".  pv-prov provides pv-virt with no k:, and here the world names it:
   packages (2):
     pv-prov 1.0
     pv-user 1.0
-  encoded solution: 4 core nodes (4 lookups)
+  encoded solution: 5 core nodes (5 lookups)
   loaded: 9 names, 9 versions, 4 provides entries, 1 install_if rules
 
 while without it pv-user has nothing to satisfy pv-virt, as in apk:
@@ -172,7 +172,7 @@ apk keeps ru-lo for ru-virt and never adds ru-hi despite its higher k:
     ru-app 1.0
     ru-lo 1.0
     ru-user 1.0
-  encoded solution: 5 core nodes (5 lookups)
+  encoded solution: 6 core nodes (6 lookups)
   loaded: 10 names, 10 versions, 6 provides entries, 0 install_if rules
 
 and the same when the owner arrives only several steps below the
@@ -183,7 +183,7 @@ dependency on the virtual name:
     ru-deep 1.0
     ru-lo 1.0
     ru-mid 1.0
-  encoded solution: 5 core nodes (5 lookups)
+  encoded solution: 6 core nodes (6 lookups)
   loaded: 10 names, 10 versions, 6 provides entries, 0 install_if rules
 
   $ untimed ../../../bin/main.exe alpine --check REUSE ru-user ru-deep
@@ -192,7 +192,7 @@ dependency on the virtual name:
     ru-lo 1.0
     ru-mid 1.0
     ru-user 1.0
-  encoded solution: 6 core nodes (6 lookups)
+  encoded solution: 7 core nodes (7 lookups)
   loaded: 10 names, 10 versions, 6 provides entries, 0 install_if rules
 
 With no owner already there, k: still decides:
@@ -201,7 +201,7 @@ With no owner already there, k: still decides:
   packages (2):
     ru-hi 1.0
     ru-user 1.0
-  encoded solution: 4 core nodes (4 lookups)
+  encoded solution: 5 core nodes (5 lookups)
   loaded: 10 names, 10 versions, 6 provides entries, 0 install_if rules
 
 Two providers that offer the same version at a name and tie on k: are
@@ -237,7 +237,7 @@ lua:
     lua5.1-lyaml 6.2.8-r1
     musl 1.2.5-r11
     yaml 0.2.5-r2
-  encoded solution: 24 core nodes (24 lookups)
+  encoded solution: 26 core nodes (26 lookups)
   loaded: 81 names, 81 versions, 219 provides entries, 11 install_if rules
 
   $ ../../../bin/main.exe alpine --check LUA dmvpn | grep -E '^  lua5\.[0-9] '
@@ -269,6 +269,81 @@ installed: ⊥ is the greatest version, and PubGrub decides the greatest:
   encoded solution: 4 core nodes (4 lookups)
   loaded: 3 names, 4 versions, 0 provides entries, 0 install_if rules
 
+A package is exempt from its own conflict, as in apk's apk_dep_is_provided:
+solo declares !mail and provides mail, and self declares !self, and each
+installs alone:
+
+  $ untimed ../../../bin/main.exe alpine --check OWNCONFLICT solo
+  packages (1):
+    solo 1.0
+  encoded solution: 4 core nodes (4 lookups)
+  loaded: 3 names, 3 versions, 2 provides entries, 0 install_if rules
+  $ untimed ../../../bin/main.exe alpine --check OWNCONFLICT self
+  packages (1):
+    self 1.0
+  encoded solution: 2 core nodes (2 lookups)
+  loaded: 3 names, 3 versions, 2 provides entries, 0 install_if rules
+
+The conflict still excludes every other provider of the name:
+
+  $ untimed ../../../bin/main.exe alpine --check OWNCONFLICT solo reader
+  unsatisfiable:
+  Because solo 1.0 -> reader ⊥ and @root 0 -> reader 1.0, @root 0 or solo 1.0 is forbidden.
+  And because @root 0 -> solo 1.0 and root -> @root 0, version solving failed.
+  loaded: 3 names, 3 versions, 2 provides entries, 0 install_if rules
+  [1]
+
+A bare provides shares its name only with other bare provides: apk's
+assign_name refuses a second package at a name unless both provide it
+bare.  bc=1.0 needs the real bc and bc=2.0 bc-ver's versioned provides,
+and neither may sit beside bc-bare:
+
+  $ untimed ../../../bin/main.exe alpine --check BARECLAIM bc=1.0 bc-bare
+  unsatisfiable:
+  Because bc-bare 1.0 -> bc ⊥ and @root 0 -> bc 1.0, bc-bare 1.0 or @root 0 is forbidden.
+  And because @root 0 -> bc-bare 1.0 and root -> @root 0, version solving failed.
+  loaded: 4 names, 4 versions, 3 provides entries, 0 install_if rules
+  [1]
+  $ untimed ../../../bin/main.exe alpine --check BARECLAIM bc=2.0 bc-bare
+  unsatisfiable:
+  Because bc-bare 1.0 -> bc ⊥ and @root 0 -> bc provided=2.0(bc-ver-1.0), bc-bare 1.0 or @root 0 is forbidden.
+  And because @root 0 -> bc-bare 1.0 and root -> @root 0, version solving failed.
+  loaded: 4 names, 4 versions, 3 provides entries, 0 install_if rules
+  [1]
+
+while two bare provides of bc may:
+
+  $ untimed ../../../bin/main.exe alpine --check BARECLAIM bc-bare bc-bare2
+  packages (2):
+    bc-bare 1.0
+    bc-bare2 1.0
+  encoded solution: 4 core nodes (4 lookups)
+  loaded: 4 names, 4 versions, 3 provides entries, 0 install_if rules
+
+assign_name runs once per name a package reaches, its own and each provided
+one, so a package reaching a name twice conflicts with itself: twice
+provides sp at two versions, selfp provides its own name, and mixed
+provides mx both bare and versioned:
+
+  $ untimed ../../../bin/main.exe alpine --check SELFCLAIM twice
+  unsatisfiable:
+  Because twice 1.0 -> sp provided=3.0(twice-1.0) and twice 1.0 -> sp provided=2.0(twice-1.0), twice 1.0 is forbidden.
+  And because @root 0 -> twice 1.0 and root -> @root 0, version solving failed.
+  loaded: 3 names, 3 versions, 5 provides entries, 0 install_if rules
+  [1]
+  $ untimed ../../../bin/main.exe alpine --check SELFCLAIM selfp
+  unsatisfiable:
+  Because selfp 1.0 -> selfp ⊥ and <selfp{1}|selfp{1}> 0 ∪ 1 -> selfp 1.0, <selfp{1}|selfp{1}> 0 ∪ 1 is forbidden.
+  And because @root 0 -> <selfp{1}|selfp{1}> 0 ∪ 1 and root -> @root 0, version solving failed.
+  loaded: 3 names, 3 versions, 5 provides entries, 0 install_if rules
+  [1]
+  $ untimed ../../../bin/main.exe alpine --check SELFCLAIM mixed
+  unsatisfiable:
+  Because mixed 1.0 -> mx ⊥ and mixed 1.0 -> mx provided=1.0(mixed-1.0), mixed 1.0 is forbidden.
+  And because @root 0 -> mixed 1.0 and root -> @root 0, version solving failed.
+  loaded: 3 names, 3 versions, 5 provides entries, 0 install_if rules
+  [1]
+
 An install-if condition may be negated, i:ni-a !ni-b, and apk then fires
 the rule only while no package holds ni-b.  ni-z carries exactly that
 rule, ni-lt the constrained !ni-b<2, and ni-self the negation of a name
@@ -283,7 +358,7 @@ provides one of its conditions' names:
     ni-lt 1.0
     ni-self 1.0
     ni-z 1.0
-  encoded solution: 8 core nodes (8 lookups)
+  encoded solution: 9 core nodes (9 lookups)
   loaded: 8 names, 9 versions, 3 provides entries, 4 install_if rules
 
 Requiring ni-b falsifies !ni-b.  apk takes ni-alias, which provides it at
@@ -295,7 +370,7 @@ Requiring ni-b falsifies !ni-b.  apk takes ni-alias, which provides it at
     ni-alias 1.0
     ni-lt 1.0
     ni-self 1.0
-  encoded solution: 10 core nodes (10 lookups)
+  encoded solution: 11 core nodes (11 lookups)
   loaded: 8 names, 9 versions, 3 provides entries, 4 install_if rules
 
 and ni-b 1.0 falsifies both:
@@ -305,7 +380,7 @@ and ni-b 1.0 falsifies both:
     ni-a 1.0
     ni-b 1.0
     ni-self 1.0
-  encoded solution: 9 core nodes (9 lookups)
+  encoded solution: 10 core nodes (10 lookups)
   loaded: 8 names, 9 versions, 3 provides entries, 4 install_if rules
 
 apk gives a bare provides the empty version, which it orders below every
@@ -318,7 +393,7 @@ bare, with k:, and so meets bv-lt's requirement:
   packages (2):
     bv-lt 1.0
     bv-prov 1.0
-  encoded solution: 4 core nodes (4 lookups)
+  encoded solution: 5 core nodes (5 lookups)
   loaded: 8 names, 8 versions, 1 provides entries, 3 install_if rules
 
 and not bv-ge's:
@@ -355,7 +430,7 @@ It answers a constrained world entry:
   $ untimed ../../../bin/main.exe alpine --check BAREVER 'bv-virt<2'
   packages (1):
     bv-prov 1.0
-  encoded solution: 3 core nodes (3 lookups)
+  encoded solution: 4 core nodes (4 lookups)
   loaded: 8 names, 8 versions, 1 provides entries, 3 install_if rules
 
 And in NEGIIF the bare provider ni-virt falsifies ni-lt's !ni-b<2:
@@ -365,7 +440,7 @@ And in NEGIIF the bare provider ni-virt falsifies ni-lt's !ni-b<2:
     ni-a 1.0
     ni-self 1.0
     ni-virt 1.0
-  encoded solution: 9 core nodes (9 lookups)
+  encoded solution: 11 core nodes (11 lookups)
   loaded: 8 names, 9 versions, 3 provides entries, 4 install_if rules
 
 A >< atom names a package digest, which pac cannot match, so bh-user's
@@ -489,7 +564,7 @@ it in beside ru-lo:
     ru-app 1.0
     ru-lo 1.0
     ru-user 1.0
-  encoded solution: 5 core nodes (5 lookups)
+  encoded solution: 6 core nodes (6 lookups)
   loaded: 10 names, 10 versions, 6 provides entries, 0 install_if rules
 
 selfv provides its own name at 2.0, which WfProvides assumes away and apk

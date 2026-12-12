@@ -1,0 +1,15 @@
+P:twice
+V:1.0
+A:x86_64
+p:sp=2.0 sp=3.0
+
+P:selfp
+V:1.0
+A:x86_64
+p:selfp
+
+P:mixed
+V:1.0
+A:x86_64
+p:mx mx=1.0
+
