@@ -184,7 +184,7 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
 
   (* apk selects a provider without k: only when the user names it: the
      root's dependencies are the user's request *)
-  Definition Selectable (I : Inst) '(((m, u) as q) : Package.t) : Prop :=
+  Definition Selectable (I : Inst) '(((m, w) as q) : Package.t) : Prop :=
     HasPriority I q \/
     exists zeta, DependencyRel.In (inst_root I, DPos (m, zeta)) (inst_deps I).
 
@@ -227,8 +227,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
         Claims I n q \/ ProvidesRel.In (q, (n, PBare)) (inst_prov I) ->
         p = q
     ; res_own_unprovided :
-        forall n v t, PackageSet.In (n, v) S ->
-        ~ ProvidesRel.In ((n, v), (n, t)) (inst_prov I)
+        forall m v t, PackageSet.In (m, v) S ->
+        ~ ProvidesRel.In ((m, v), (m, t)) (inst_prov I)
     ; res_provides_unique :
         forall n p t t', PackageSet.In p S ->
         ProvidesRel.In (p, (n, t)) (inst_prov I) ->
@@ -410,8 +410,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
                         end)
         (rootFibre I).
 
-    Definition selectableb (I : Inst) '((m, u) : Package.t) : bool :=
-      orb (hasPriorityb I (m, u)) (rootNamesb I m).
+    Definition selectableb (I : Inst) '((m, w) : Package.t) : bool :=
+      orb (hasPriorityb I (m, w)) (rootNamesb I m).
 
     Definition encReq (I : Inst) (n : N.t) (zeta : Constr) :
         PackageFormula.Formula :=
@@ -914,7 +914,7 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     Lemma selectableb_spec : forall I q,
         selectableb I q = true <-> Selectable I q.
     Proof.
-      intros I [m u]; unfold selectableb, Selectable.
+      intros I [m w]; unfold selectableb, Selectable.
       rewrite Bool.orb_true_iff, hasPriorityb_spec.
       apply or_iff_compat_l.
       unfold rootNamesb, rootFibre; rewrite DependencyRel.exists_spec'; split.
@@ -1825,7 +1825,7 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           selectableb (subInst I ms D Pi T) q =
           selectableb I q.
       Proof.
-        intros I ms D Pi T [m u] Hq HD.
+        intros I ms D Pi T [m w] Hq HD.
         unfold selectableb; f_equal.
         - unfold hasPriorityb; cbn [subInst inst_prio].
           apply PriorityRel.exists_restrict.
@@ -2471,7 +2471,7 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
       Definition HasPriority (I : Inst) (q : Package.t) : Prop :=
         exists prio, PriorityRel.In (q, prio) (inst_prio I) /\ prio <> 0.
 
-      Definition Selectable (I : Inst) '(((m, u) as q) : Package.t) : Prop :=
+      Definition Selectable (I : Inst) '(((m, w) as q) : Package.t) : Prop :=
         HasPriority I q \/
         exists zeta, WorldSet.In (DPos (m, zeta)) (inst_world I).
 
@@ -2516,8 +2516,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
             Claims I n q \/ ProvidesRel.In (q, (n, PBare)) (inst_prov I) ->
             p = q
         ; res_own_unprovided :
-            forall n v t, PackageSet.In (n, v) S ->
-            ~ ProvidesRel.In ((n, v), (n, t)) (inst_prov I)
+            forall m v t, PackageSet.In (m, v) S ->
+            ~ ProvidesRel.In ((m, v), (m, t)) (inst_prov I)
         ; res_provides_unique :
             forall n p t t', PackageSet.In p S ->
             ProvidesRel.In (p, (n, t)) (inst_prov I) ->
@@ -2593,7 +2593,7 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
       Lemma selectable_withRoot : forall q,
           Selectable (withRoot I r) q <-> Old.Selectable I q.
       Proof.
-        intros [m u]; unfold Selectable, Old.Selectable, HasPriority,
+        intros [m w]; unfold Selectable, Old.Selectable, HasPriority,
           Old.HasPriority; cbn [withRoot inst_prio inst_deps inst_root].
         apply or_iff_compat_l; split.
         - intros [zeta Hz]; exists zeta.

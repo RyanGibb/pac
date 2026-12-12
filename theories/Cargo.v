@@ -376,19 +376,19 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
     Definition parentsb (Df : FeatureDefinitionRel.t) (Sigma : SlotRel.t)
         (r : Package.t)
-        (S : PackageSet.t) (FS : FeaturedSet.t) (q : Package.t)
+        (S : PackageSet.t) (FS : FeaturedSet.t) (p : Package.t)
         (d : DependencyRecord.t) : bool :=
-      andb (PackageSet.mem q S)
-        (andb (SlotRel.mem (q, d) Sigma)
-           (andb (slotActive r q d) (requiredb Df (fsAt FS q) q d))).
+      andb (PackageSet.mem p S)
+        (andb (SlotRel.mem (p, d) Sigma)
+           (andb (slotActive r p d) (requiredb Df (fsAt FS p) p d))).
 
-    Lemma parentsb_iff : forall Df Sigma r S FS q d,
-        parentsb Df Sigma r S FS q d = true <->
-        PackageSet.In q S /\ SlotRel.In (q, d) Sigma /\
-        slotActive r q d = true /\
-        (sOptional d = false \/ Activated Df (fsAt FS q) q (sAlias d)).
+    Lemma parentsb_iff : forall Df Sigma r S FS p d,
+        parentsb Df Sigma r S FS p d = true <->
+        PackageSet.In p S /\ SlotRel.In (p, d) Sigma /\
+        slotActive r p d = true /\
+        (sOptional d = false \/ Activated Df (fsAt FS p) p (sAlias d)).
     Proof.
-      intros Df Sigma r S FS q d; unfold parentsb.
+      intros Df Sigma r S FS p d; unfold parentsb.
       rewrite !andb_true_iff, PackageSet.mem_spec, SlotRel.mem_spec,
         requiredb_iff; reflexivity.
     Qed.
@@ -710,21 +710,21 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                          | None => Reduced.DependeeSet.empty
                          end)))
                (inst_fdefs I))
-      | (ReducedN.CSlot _ _ d, ReducedV.WClass w) =>
+      | (ReducedN.CSlot _ _ d, ReducedV.WClass w') =>
           Reduced.DependeeSet.add
-            (ReducedN.CGranular (sName d) w,
-             inGran (inst_gran I) w (evalReqBy Vq (sName d) (sRange d)))
+            (ReducedN.CGranular (sName d) w',
+             inGran (inst_gran I) w' (evalReqBy Vq (sName d) (sRange d)))
             (SOfsh.map (fun f =>
-                 (ReducedN.CFeaturePackage (sName d) f w,
-                  inGran (inst_gran I) w
+                 (ReducedN.CFeaturePackage (sName d) f w',
+                  inGran (inst_gran I) w'
                     (evalReqBy Vq (sName d) (sRange d))))
                (slotRequests d (inst_default I)))
-      | (ReducedN.CDecision n w0 _ d f', ReducedV.WClass w) =>
+      | (ReducedN.CDecision n w _ d f', ReducedV.WClass w') =>
           Reduced.DependeeSet.add
-            (ReducedN.CSlot n w0 d, Reduced.VSet.singleton (ReducedV.WClass w))
+            (ReducedN.CSlot n w d, Reduced.VSet.singleton (ReducedV.WClass w'))
             (Reduced.DependeeSet.singleton
-               (ReducedN.CFeaturePackage (sName d) f' w,
-                inGran (inst_gran I) w
+               (ReducedN.CFeaturePackage (sName d) f' w',
+                inGran (inst_gran I) w'
                   (evalReqBy Vq (sName d) (sRange d))))
       | _ => Reduced.DependeeSet.empty
       end.
