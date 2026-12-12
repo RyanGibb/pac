@@ -38,5 +38,5 @@ build: [
 ]
 dev-repo: "git+https://github.com/RyanGibb/pac.git"
 pin-depends: [
-  ["pubgrub.dev" "git+https://github.com/RyanGibb/ocaml-pubgrub.git#3ee953b"]
+  ["pubgrub.dev" "git+https://github.com/RyanGibb/ocaml-pubgrub.git#e38acf9"]
 ]
