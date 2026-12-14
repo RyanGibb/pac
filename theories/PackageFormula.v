@@ -3318,11 +3318,6 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             | _, _ => None
             end) D'.
 
-      Definition lift (r : Package.t) (I' : Reduced.Inst) : Inst :=
-        {| inst_real := liftReal (Reduced.inst_real I')
-         ; inst_deps := liftAtoms (Reduced.inst_real I') (Reduced.inst_deps I')
-         ; inst_root := r |}.
-
       Fixpoint atoms (Vq : N.t -> VSet.t) (psi : Formula) :
           PackageFormulaSet.t :=
         match psi with
@@ -3569,15 +3564,6 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           + apply mem_reduceDeps; exists (m, v), psi; split; [exact Hd |].
             exact He.
           + cbn beta iota; rewrite tryInvPkg_embed, Hh; reflexivity.
-      Qed.
-
-      Theorem package_formula_lift_round_trip : forall I,
-          lift (inst_root I) (reduce I) = normalForm I.
-      Proof.
-        intro I; unfold lift, reduce, normalForm.
-        cbn [Reduced.inst_real Reduced.inst_deps].
-        rewrite liftReal_reduceReal, liftAtoms_reduceDeps.
-        reflexivity.
       Qed.
 
       Lemma sat_unspine_negSpine : forall S psiR chi,

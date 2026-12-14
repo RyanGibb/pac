@@ -1095,16 +1095,6 @@ Module Feature (N V F : UsualOrderedType).
         rewrite PackageSet.mem_spec; reflexivity.
       Qed.
 
-      Theorem liftSupport_reduceReal_grounded : forall I,
-          GroundedIn (inst_support I) (inst_real I) ->
-          liftSupport (reduceReal I) = inst_support I.
-      Proof.
-        intros I Hg; apply SupportRel.ext; intros [[n v] f].
-        rewrite mem_liftSupport, mem_reduceReal_featurePackage; split;
-          [intros [Hs _]; exact Hs | intro Hs; split; [exact Hs |]].
-        exact (Hg _ _ Hs).
-      Qed.
-
       Theorem liftDepsF_reduceDeps : forall I,
           ParameterisedFunctionalInName (inst_depsF I) ->
           liftDepsF (reduceDeps I) = inst_depsF I.
@@ -1194,24 +1184,6 @@ Module Feature (N V F : UsualOrderedType).
           split; [exact Hs | exact HR].
       Qed.
 
-      Theorem liftDepsA_reduceDeps : forall I,
-          AdditionalFunctionalInName (inst_depsA I) ->
-          BaseIrredundant (inst_depsA I) (inst_real I) (inst_support I) ->
-          liftDepsA (reduceReal I) (reduceDeps I) = inst_depsA I.
-      Proof.
-        intros I Hfn Hirr; unfold liftDepsA.
-        rewrite (liftDepsARaw_reduceDeps I Hfn),
-          liftReal_reduceReal, baseDeps_liftSupport.
-        apply AdditionalDependencyRel.ext; intro x.
-        rewrite AdditionalDependencyRel.diff_spec,
-          AdditionalDependencyRel.union_spec; split.
-        - intros [[H | H] Hn]; [exact H | contradiction].
-        - intro H; split; [left; exact H |].
-          intro Hb; apply mem_baseDeps in Hb.
-          destruct Hb as (n & v & f & Hs & HR & ->).
-          exact (Hirr _ _ _ Hs HR H).
-      Qed.
-
       Definition restrictSupport (R : PackageSet.t) (support : SupportRel.t)
           : SupportRel.t :=
         SupportRel.filter (fun '(p, _) => PackageSet.mem p R) support.
@@ -1276,69 +1248,6 @@ Module Feature (N V F : UsualOrderedType).
           destruct Hb as (n & v & f & Hs & HR & ->).
           exact (Hirr _ _ _ Hs HR H). }
         reflexivity.
-      Qed.
-
-      Lemma embedVS_singleton : forall v,
-          embedVS (VSet.singleton v) = Reduced.VSet.singleton v.
-      Proof.
-        intro v; apply Reduced.VSet.ext; intro u.
-        rewrite mem_embedVS, VSet.singleton_spec, Reduced.VSet.singleton_spec.
-        reflexivity.
-      Qed.
-
-      Theorem feature_reduce_lift_reduce : forall I,
-          reduceReal (normalForm I) = reduceReal I /\
-          reduceDeps (normalForm I) = reduceDeps I.
-      Proof.
-        intros [R support Df Da r]; split.
-        - apply Reduced.PackageSet.ext; intro q; rewrite !mem_reduceReal.
-          cbn [normalForm inst_real inst_support].
-          split; (intros [H | (n & v & f & Hs & HR & ->)];
-                  [left; exact H | right; exists n, v, f]).
-          + apply mem_restrictSupport in Hs; destruct Hs as [Hs _]; auto.
-          + rewrite mem_restrictSupport; auto.
-        - apply Reduced.DependencyRel.ext; intro y; rewrite !mem_reduceDeps.
-          split; destruct 1 as [n v f Hs HR | n v m vs Hd
-                               | n v m vs fs f' Hd E Hf
-                               | n v f m vs Hd | n v f m vs fs f' Hd E Hf];
-            cbn [normalForm inst_real inst_support inst_depsF inst_depsA]
-              in *.
-          + apply mem_restrictSupport in Hs.
-            apply EdgeSupport; apply Hs.
-          + apply EdgeParameterisedOrig; exact Hd.
-          + eapply EdgeParameterisedFeaturePackage; eassumption.
-          + apply AdditionalDependencyRel.diff_spec in Hd.
-            apply EdgeAdditionalOrig; exact (proj1 Hd).
-          + apply AdditionalDependencyRel.diff_spec in Hd.
-            eapply EdgeAdditionalFeaturePackage;
-              [exact (proj1 Hd) | exact E | exact Hf].
-          + apply EdgeSupport; cbn [inst_real inst_support];
-              [apply mem_restrictSupport; auto | exact HR].
-          + apply EdgeParameterisedOrig; exact Hd.
-          + eapply EdgeParameterisedFeaturePackage; eassumption.
-          + destruct (AdditionalDependencyRel.mem
-                        (((n, v), f), (m, (vs, FSet.empty)))
-                        (baseDeps R support)) eqn:Hb.
-            * apply AdditionalDependencyRel.mem_spec, mem_baseDeps in Hb.
-              destruct Hb as (n0 & v0 & f0 & Hs & HR & E).
-              injection E; intros; subst.
-              rewrite embedVS_singleton.
-              apply EdgeSupport; cbn [inst_real inst_support];
-                [apply mem_restrictSupport; auto | exact HR].
-            * apply EdgeAdditionalOrig; cbn [inst_depsA].
-              apply AdditionalDependencyRel.diff_spec.
-              split; [exact Hd |].
-              rewrite <- AdditionalDependencyRel.mem_spec.
-              exact (fun Hm => diff_false_true (eq_trans (eq_sym Hb) Hm)).
-          + eapply EdgeAdditionalFeaturePackage; [| exact E | exact Hf].
-            cbn [inst_depsA].
-            apply AdditionalDependencyRel.diff_spec; split; [exact Hd |].
-            intro Hb; apply mem_baseDeps in Hb.
-            destruct Hb as (n0 & v0 & f0 & _ & _ & E').
-            injection E'; intros; subst.
-            assert (FSet.is_empty FSet.empty = true)
-              by (apply FSet.is_empty_iff; reflexivity).
-            congruence.
       Qed.
 
       Theorem feature_lift_idempotent : forall I,

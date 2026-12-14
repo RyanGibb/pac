@@ -1237,18 +1237,6 @@ Module Virtual (N V : UsualOrderedType).
     End Locality.
 
     Module Lifting.
-      Definition liftReal (R' : Reduced.PackageSet.t) : PackageSet.t :=
-        SOtp.filterMap tryInvPkg R'.
-
-      Lemma mem_liftReal : forall R' p,
-          PackageSet.In p (liftReal R') <->
-          Reduced.PackageSet.In (embedPkg p) R'.
-      Proof.
-        unfold liftReal.
-        exact (SOtp.mem_filterMap_inv tryInvPkg embedPkg tryInvPkg_embed
-                 tryInvPkg_some).
-      Qed.
-
       Definition tryVersion (u' : ReducedV.t) : option V.t :=
         match u' with
         | ReducedV.Orig u | ReducedV.Provider _ _ (VTVal u) => Some u
@@ -1269,17 +1257,6 @@ Module Virtual (N V : UsualOrderedType).
           + injection E as E; subst u0; left; exact H.
           + injection E as E; subst u0; right; exists m, w; exact H.
         - intros [H | (m & w & H)]; eexists; (split; [exact H | reflexivity]).
-      Qed.
-
-      Lemma liftVS_embedVS : forall vs, liftVS (embedVS vs) = vs.
-      Proof.
-        intro vs; apply VSet.ext; intro u; rewrite mem_liftVS.
-        unfold embedVS; split.
-        - intros [H | (m & w & H)]; apply SOvv.mem_map in H;
-            destruct H as (u0 & Hu & E);
-            [injection E as E; subst; exact Hu | discriminate E].
-        - intro Hu; left; apply SOvv.mem_map; exists u.
-          split; [exact Hu | reflexivity].
       Qed.
 
       Module SOpu := SetOps ProvidesElt V ProvidesRel VSet.
@@ -1383,116 +1360,15 @@ Module Virtual (N V : UsualOrderedType).
           rewrite NEqb.eqb_refl; apply memTopb_iff; exact Hm.
       Qed.
 
-      Module SOld :=
-        SetOps Reduced.DependencyElt Source.DependencyElt Reduced.DependencyRel
-          Source.DependencyRel.
-      Definition liftDeps (D' : Reduced.DependencyRel.t)
-          : Source.DependencyRel.t :=
-        SOld.filterMap (fun '(q, (h, ws)) =>
-            match q, h with
-            | (ReducedN.Orig n', ReducedV.Orig v),
-              (ReducedN.Orig n | ReducedN.Selector _ n) =>
-                Some ((n', v), (n, liftVS ws))
-            | _, _ => None
-            end)
-          D'.
-
       Module SOlp :=
         SetOps Reduced.DependencyElt ProvidesElt Reduced.DependencyRel
           ProvidesRel.
-      Definition liftProvides (D' : Reduced.DependencyRel.t) : ProvidesRel.t :=
-        SOlp.filterMap (fun '(q, _) =>
-            match q with
-            | (ReducedN.Selector _ n, ReducedV.Provider m w v) =>
-                Some ((m, w), (n, v))
-            | _ => None
-            end)
-          D'.
-
-      Definition lift (r : Package.t) (I' : Reduced.Inst) : Inst :=
-        {| inst_real := liftReal (Reduced.inst_real I')
-         ; inst_deps := liftDeps (Reduced.inst_deps I')
-         ; inst_prov := liftProvides (Reduced.inst_deps I')
-         ; inst_root := r |}.
-
       Definition normalForm (I : Inst) : Inst :=
         {| inst_real := inst_real I
          ; inst_deps :=
              restrictProvided (inst_real I) (inst_prov I) (inst_deps I)
          ; inst_prov := restrictRead (inst_deps I) (inst_prov I)
          ; inst_root := inst_root I |}.
-
-      Theorem liftReal_reduceReal : forall I,
-          liftReal (reduceReal I) = inst_real I.
-      Proof.
-        intro I; apply PackageSet.ext; intros [n v].
-        rewrite mem_liftReal; split; [apply embedPkg_mem_real |].
-        intro H; apply mem_reduceReal; exact (RealOrig _ _ _ n v H).
-      Qed.
-
-      Theorem liftDeps_reduceDeps : forall I,
-          liftDeps (reduceDeps I) =
-          restrictProvided (inst_real I) (inst_prov I) (inst_deps I).
-      Proof.
-        intro I; apply Source.DependencyRel.ext.
-        intros [[n' v] [n vs]]; unfold liftDeps.
-        rewrite SOld.mem_filterMap, mem_restrictProvided; split.
-        - intros [[[[a | a b] [x | x y z]] [[c | c d] ws]] [Hy E]];
-            cbn beta iota in E; try discriminate;
-            injection E as <- <- <- <-; apply mem_reduceDeps in Hy.
-          + inversion Hy as [a0 x0 c0 vs0 HD Hb | | |]; subst.
-            exists vs0; split; [exact HD |].
-            unfold restrictVS; destruct (provb (inst_prov I) c vs0) eqn:Hp;
-              [apply provb_iff in Hp; contradiction |].
-            apply liftVS_embedVS.
-          + inversion Hy as [| a0 x0 c0 vs0 HD Hb | |]; subst.
-            exists vs0; split; [exact HD |].
-            unfold restrictVS; apply provb_iff in Hb; rewrite Hb.
-            apply liftVS_selectorVersions.
-        - intros (vs0 & HD & ->); destruct (provb (inst_prov I) n vs0) eqn:Hb.
-          + exists ((ReducedN.Orig n', ReducedV.Orig v),
-                    (ReducedN.Selector (n', v) n,
-                     selectorVersions (inst_real I) (inst_prov I) n vs0)).
-            split; [apply mem_reduceDeps, DepsSelector;
-                    [exact HD | apply provb_iff; exact Hb] |].
-            cbn beta iota; unfold restrictVS; rewrite Hb,
-              liftVS_selectorVersions; reflexivity.
-          + exists ((ReducedN.Orig n', ReducedV.Orig v),
-                    (ReducedN.Orig n, embedVS vs0)).
-            split; [apply mem_reduceDeps, DepsOrig; [exact HD |] |].
-            * rewrite <- provb_iff, Hb; discriminate.
-            * cbn beta iota; unfold restrictVS; rewrite Hb, liftVS_embedVS;
-                reflexivity.
-      Qed.
-
-      Theorem liftProvides_reduceDeps : forall I,
-          liftProvides (reduceDeps I) =
-          restrictRead (inst_deps I) (inst_prov I).
-      Proof.
-        intro I; apply ProvidesRel.ext; intros [[m w] [n v]].
-        unfold liftProvides; rewrite SOlp.mem_filterMap, mem_restrictRead.
-        split.
-        - intros [[[[a | a b] [x | x y z]] h] [Hy E]]; cbn beta iota in E;
-            try discriminate.
-          injection E as <- <- <- <-; apply mem_reduceDeps in Hy.
-          inversion Hy as [| | a0 b0 vs x0 y0 v0 HD HP Hm |]; subst.
-          split; [assumption | do 2 eexists; split; eassumption].
-        - intros [HP (p & vs & HD & Hm)].
-          exists ((ReducedN.Selector p n, ReducedV.Provider m w v),
-                  (ReducedN.Orig m, Reduced.VSet.singleton (ReducedV.Orig w))).
-          split; [apply mem_reduceDeps; eapply DepsProvider; eassumption |].
-          reflexivity.
-      Qed.
-
-      Theorem virtual_lift_round_trip : forall I,
-          lift (inst_root I) (reduce I) = normalForm I.
-      Proof.
-        intro I; unfold lift, reduce, normalForm.
-        cbn [Reduced.inst_real Reduced.inst_deps].
-        rewrite liftReal_reduceReal, liftDeps_reduceDeps,
-          liftProvides_reduceDeps.
-        reflexivity.
-      Qed.
 
       Lemma restrictVS_subset : forall R Pi n vs u,
           VSet.In u (restrictVS R Pi n vs) -> VSet.In u vs.
@@ -1570,114 +1446,6 @@ Module Virtual (N V : UsualOrderedType).
         destruct Hor as [HR | (q & HP)]; [left; exact HR | right; exists q].
         apply mem_restrictRead; split; [exact HP |].
         exists p, vs; split; [exact HD | exact Hu].
-      Qed.
-
-      Lemma selectorVersions_restrict : forall R D Pi p n vs,
-          Source.DependencyRel.In (p, (n, vs)) D ->
-          selectorVersions R (restrictRead D Pi) n (restrictVS R Pi n vs) =
-          selectorVersions R Pi n vs.
-      Proof.
-        intros R D Pi p n vs HD; apply Reduced.VSet.ext; intro u'.
-        rewrite !mem_selectorVersions; split.
-        - intros [(m & w & v & HP & Hm & ->) | (u & Hu & HR & ->)].
-          + left; exists m, w, v; split;
-              [exact (proj1 (proj1 (mem_restrictRead _ _ _ _ _) HP)) |].
-            split; [exact (restrictVS_memTop _ _ _ _ _ Hm) | reflexivity].
-          + right; exists u.
-            split; [exact (restrictVS_subset _ _ _ _ _ Hu) | auto].
-        - intros [(m & w & v & HP & Hm & ->) | (u & Hu & HR & ->)].
-          + left; exists m, w, v; split;
-              [apply mem_restrictRead; split; [exact HP | exists p, vs; auto]
-              |].
-            split; [exact (restrictVS_provided _ _ _ _ _ _ HP Hm)
-                   | reflexivity].
-          + right; exists u.
-            split; [exact (restrictVS_real _ _ _ _ _ Hu HR) | auto].
-      Qed.
-
-      Theorem virtual_reduce_lift_reduce : forall I,
-          reduceReal (normalForm I) = reduceReal I /\
-          reduceDeps (normalForm I) = reduceDeps I.
-      Proof.
-        intros [R D Pi r]; split.
-        - apply Reduced.PackageSet.ext; intro q; rewrite !mem_reduceReal.
-          cbn [normalForm inst_real inst_deps inst_prov].
-          split; intro H.
-          + destruct H as [n v HR | p n vs m w v HD HP Hm
-                          | p n vs u HD Hb Hu HR].
-            * constructor; exact HR.
-            * apply mem_restrictProvided in HD;
-                destruct HD as (vs0 & HD & ->).
-              apply mem_restrictRead in HP; destruct HP as [HP _].
-              eapply RealProvider;
-                [exact HD | exact HP | exact (restrictVS_memTop _ _ _ _ _ Hm)].
-            * apply mem_restrictProvided in HD;
-                destruct HD as (vs0 & HD & ->).
-              eapply RealDirect;
-                [exact HD | apply (prov_restrict R D Pi p n vs0 HD); exact Hb
-                | exact (restrictVS_subset _ _ _ _ _ Hu) | exact HR].
-          + destruct H as [n v HR | p n vs m w v HD HP Hm
-                          | p n vs u HD Hb Hu HR].
-            * constructor; exact HR.
-            * eapply RealProvider;
-                [apply mem_restrictProvided; exists vs;
-                 split; [exact HD | reflexivity]
-                | apply mem_restrictRead; split;
-                  [exact HP | exists p, vs; auto]
-                | exact (restrictVS_provided _ _ _ _ _ _ HP Hm)].
-            * eapply RealDirect;
-                [apply mem_restrictProvided; exists vs;
-                 split; [exact HD | reflexivity]
-                | apply (prov_restrict R D Pi p n vs HD); exact Hb
-                | exact (restrictVS_real _ _ _ _ _ Hu HR) | exact HR].
-        - apply Reduced.DependencyRel.ext; intro y; rewrite !mem_reduceDeps.
-          cbn [normalForm inst_real inst_deps inst_prov].
-          split; intro H.
-          + destruct H as [n' v n vs HD Hb | n' v n vs HD Hb
-                          | p n vs m w v HD HP Hm | p n vs u HD Hb Hu HR].
-            * apply mem_restrictProvided in HD;
-                destruct HD as (vs0 & HD & ->).
-              rewrite (prov_restrict R D Pi _ n vs0 HD) in Hb.
-              rewrite (restrictVS_unprovided R Pi n vs0 Hb).
-              apply DepsOrig; assumption.
-            * apply mem_restrictProvided in HD;
-                destruct HD as (vs0 & HD & ->).
-              rewrite (selectorVersions_restrict R D Pi _ n vs0 HD).
-              apply DepsSelector; [exact HD |].
-              apply (prov_restrict R D Pi _ n vs0 HD); exact Hb.
-            * apply mem_restrictProvided in HD;
-                destruct HD as (vs0 & HD & ->).
-              apply mem_restrictRead in HP; destruct HP as [HP _].
-              eapply DepsProvider;
-                [exact HD | exact HP | exact (restrictVS_memTop _ _ _ _ _ Hm)].
-            * apply mem_restrictProvided in HD;
-                destruct HD as (vs0 & HD & ->).
-              eapply DepsDirect;
-                [exact HD | apply (prov_restrict R D Pi p n vs0 HD); exact Hb
-                | exact (restrictVS_subset _ _ _ _ _ Hu) | exact HR].
-          + destruct H as [n' v n vs HD Hb | n' v n vs HD Hb
-                          | p n vs m w v HD HP Hm | p n vs u HD Hb Hu HR].
-            * rewrite <- (restrictVS_unprovided R Pi n vs Hb).
-              apply DepsOrig;
-                [apply mem_restrictProvided; exists vs;
-                 split; [exact HD | reflexivity] |].
-              rewrite (prov_restrict R D Pi _ n vs HD); exact Hb.
-            * rewrite <- (selectorVersions_restrict R D Pi _ n vs HD).
-              apply DepsSelector;
-                [apply mem_restrictProvided; exists vs;
-                 split; [exact HD | reflexivity] |].
-              apply (prov_restrict R D Pi _ n vs HD); exact Hb.
-            * eapply DepsProvider;
-                [apply mem_restrictProvided; exists vs;
-                 split; [exact HD | reflexivity]
-                | apply mem_restrictRead; split;
-                  [exact HP | exists p, vs; auto]
-                | exact (restrictVS_provided _ _ _ _ _ _ HP Hm)].
-            * eapply DepsDirect;
-                [apply mem_restrictProvided; exists vs;
-                 split; [exact HD | reflexivity]
-                | apply (prov_restrict R D Pi p n vs HD); exact Hb
-                | exact (restrictVS_real _ _ _ _ _ Hu HR) | exact HR].
       Qed.
 
       Theorem virtual_lift_resolutions : forall I S rho,

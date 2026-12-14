@@ -62,14 +62,9 @@ VersionFormula.Reduction.reduce
 VersionFormula.Reduction.reduceDeps
 VersionFormula.Reduction.version_formula_correct
 
-Conflict.Reduction.Lifting.conflict_lift_round_trip
 Conflict.Reduction.Lifting.conflict_lift_idempotent
 Conflict.Reduction.Lifting.conflict_lift_resolutions
 Conflict.Reduction.Lifting.conflict_reduce_lift_reduce
-Conflict.Reduction.Lifting.lift
-Conflict.Reduction.Lifting.liftConf_reduceDeps
-Conflict.Reduction.Lifting.liftDeps_reduceDeps
-Conflict.Reduction.Lifting.liftReal_reduceReal
 Conflict.Reduction.Lifting.normalForm
 Conflict.Reduction.Locality.dependees_lookupAbsent
 Conflict.Reduction.Locality.dependees_lookupOrig
@@ -82,13 +77,8 @@ Conflict.Reduction.reduce
 Conflict.Reduction.reduceDeps
 Conflict.Reduction.reduceReal
 
-ConflictClass.Reduction.Lifting.conflict_class_lift_round_trip
 ConflictClass.Reduction.Lifting.conflict_class_lift_idempotent
 ConflictClass.Reduction.Lifting.conflict_class_lift_resolutions
-ConflictClass.Reduction.Lifting.lift
-ConflictClass.Reduction.Lifting.liftClass_reduceDeps
-ConflictClass.Reduction.Lifting.liftDeps_reduceDeps
-ConflictClass.Reduction.Lifting.liftReal_reduceReal
 ConflictClass.Reduction.Lifting.normalForm
 ConflictClass.Reduction.Locality.classRelAt
 ConflictClass.Reduction.Locality.dependees_lookupClass
@@ -106,12 +96,8 @@ ConflictClass.Reduction.reduce
 ConflictClass.Reduction.reduceDeps
 ConflictClass.Reduction.reduceReal
 
-Concurrent.Reduction.Lifting.concurrent_lift_round_trip
 Concurrent.Reduction.Lifting.concurrent_lift_idempotent
 Concurrent.Reduction.Lifting.concurrent_lift_resolutions
-Concurrent.Reduction.Lifting.lift
-Concurrent.Reduction.Lifting.liftDeps_reduceDeps
-Concurrent.Reduction.Lifting.liftReal_reduceReal
 Concurrent.Reduction.Lifting.normalForm
 Concurrent.Reduction.Locality.dependees_lookupGranular
 Concurrent.Reduction.Locality.dependees_lookupGranularGran
@@ -134,16 +120,10 @@ Concurrent.Reduction.reduceDepsSplitEntry
 Concurrent.Reduction.reduceDepsSplitFanout
 Concurrent.Reduction.reduceReal
 
-PeerDependency.Reduction.Lifting.lift
-PeerDependency.Reduction.Lifting.liftDeps_reduceDeps
-PeerDependency.Reduction.Lifting.liftPeer_reduceDeps
-PeerDependency.Reduction.Lifting.liftReal_reduceReal
 PeerDependency.Reduction.Lifting.normalForm
-PeerDependency.Reduction.Lifting.peer_lift_round_trip
 PeerDependency.Reduction.Lifting.peer_lift_reduce_id
 PeerDependency.Reduction.Lifting.peer_lift_idempotent
 PeerDependency.Reduction.Lifting.peer_lift_resolutions
-PeerDependency.Reduction.Lifting.peer_reduce_lift_reduce
 PeerDependency.Reduction.Locality.dependees_lookupGranular
 PeerDependency.Reduction.Locality.dependees_lookupIntermediate
 PeerDependency.Reduction.Locality.dependees_lookupIntermediateGran
@@ -240,14 +220,11 @@ Feature.Reduction.Lifting.feature_lift_round_trip
 Feature.Reduction.Lifting.feature_lift_reduce_id
 Feature.Reduction.Lifting.feature_lift_idempotent
 Feature.Reduction.Lifting.feature_lift_resolutions
-Feature.Reduction.Lifting.feature_reduce_lift_reduce
 Feature.Reduction.Lifting.lift
 Feature.Reduction.Lifting.liftDepsARaw_reduceDeps
-Feature.Reduction.Lifting.liftDepsA_reduceDeps
 Feature.Reduction.Lifting.liftDepsF_reduceDeps
 Feature.Reduction.Lifting.liftReal_reduceReal
 Feature.Reduction.Lifting.liftSupport_reduceReal
-Feature.Reduction.Lifting.liftSupport_reduceReal_grounded
 Feature.Reduction.Lifting.normalForm
 Feature.Reduction.Locality.dependees_lookupFeaturePackage
 Feature.Reduction.Locality.dependees_lookupOrig
@@ -261,15 +238,9 @@ Feature.Reduction.reduceDeps
 Feature.Reduction.reduceReal
 Feature.Reduction.targets
 
-Virtual.Reduction.Lifting.lift
-Virtual.Reduction.Lifting.liftDeps_reduceDeps
-Virtual.Reduction.Lifting.liftProvides_reduceDeps
-Virtual.Reduction.Lifting.liftReal_reduceReal
 Virtual.Reduction.Lifting.normalForm
-Virtual.Reduction.Lifting.virtual_lift_round_trip
 Virtual.Reduction.Lifting.virtual_lift_idempotent
 Virtual.Reduction.Lifting.virtual_lift_resolutions
-Virtual.Reduction.Lifting.virtual_reduce_lift_reduce
 Virtual.Reduction.Locality.dependees_lookupOrig
 Virtual.Reduction.Locality.dependees_lookupSelector
 Virtual.Reduction.Locality.versions_lookupOrig
@@ -282,13 +253,11 @@ Virtual.Reduction.virtual_completeness
 Virtual.Reduction.virtual_retraction
 Virtual.Reduction.virtual_soundness
 
-PackageFormula.Reduction.Lifting.lift
 PackageFormula.Reduction.Lifting.liftAtoms
 PackageFormula.Reduction.Lifting.liftAtoms_reduceDeps
 PackageFormula.Reduction.Lifting.liftReal
 PackageFormula.Reduction.Lifting.liftReal_reduceReal
 PackageFormula.Reduction.Lifting.normalForm
-PackageFormula.Reduction.Lifting.package_formula_lift_round_trip
 PackageFormula.Reduction.Lifting.package_formula_lift_idempotent
 PackageFormula.Reduction.Lifting.package_formula_lift_resolutions
 PackageFormula.Reduction.Lifting.satisfies_iff_atoms
@@ -337,16 +306,9 @@ VariableFormula.Reduction.variable_formula_completeness
 VariableFormula.Reduction.variable_formula_retraction
 VariableFormula.Reduction.variable_formula_soundness
 
-ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_round_trip
-ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_reduce_id
 ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_idempotent
 ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_resolutions
 ConcurrentFeature.Reduction.Lifting.concurrent_feature_reduce_lift_reduce
-ConcurrentFeature.Reduction.Lifting.lift
-ConcurrentFeature.Reduction.Lifting.liftDepsA_reduceDeps
-ConcurrentFeature.Reduction.Lifting.liftDepsF_reduceDeps
-ConcurrentFeature.Reduction.Lifting.liftReal_reduceReal
-ConcurrentFeature.Reduction.Lifting.liftSupport_reduceReal
 ConcurrentFeature.Reduction.Lifting.normalForm
 ConcurrentFeature.Reduction.Locality.dependees_lookupGranularFeaturePackage
 ConcurrentFeature.Reduction.Locality.dependees_lookupGranularOrig

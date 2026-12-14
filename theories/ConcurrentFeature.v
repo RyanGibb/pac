@@ -1742,99 +1742,6 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     End Locality.
 
     Module Lifting.
-      Module GFacts := UOTCompareFacts G.
-
-      (* The names carry v beside g v, so g is only checked, never inverted. *)
-      Definition tryInvOrig (g : V.t -> G.t) (q : Reduced.Package.t)
-          : option Package.t :=
-        match q with
-        | (ReducedN.GranularOrig n w, v) =>
-            match G.compare w (g v) with Eq => Some (n, v) | _ => None end
-        | _ => None
-        end.
-
-      Lemma tryInvOrig_embed : forall g p,
-          tryInvOrig g (embedOrigPkg g p) = Some p.
-      Proof.
-        intros g [n v]; cbn.
-        rewrite (proj2 (GFacts.compare_eq_iff _ _) eq_refl); reflexivity.
-      Qed.
-
-      Lemma tryInvOrig_some : forall g q p,
-          tryInvOrig g q = Some p -> embedOrigPkg g p = q.
-      Proof.
-        intros g [[n0 | n w | n f w | n v' m | n v' m f | n v' f m f'] v] p H;
-          cbn in H; try discriminate.
-        destruct (G.compare w (g v)) eqn:C; try discriminate.
-        apply GFacts.compare_eq_iff in C as ->.
-        injection H as <-; reflexivity.
-      Qed.
-
-      Module SOrp :=
-        SetOps Reduced.Package Package Reduced.PackageSet PackageSet.
-      Definition liftReal (g : V.t -> G.t) (R' : Reduced.PackageSet.t)
-          : PackageSet.t :=
-        SOrp.filterMap (tryInvOrig g) R'.
-
-      Lemma mem_liftReal : forall g R' n v,
-          PackageSet.In (n, v) (liftReal g R') <->
-          Reduced.PackageSet.In (ReducedN.GranularOrig n (g v), v) R'.
-      Proof.
-        intros g R' n v; unfold liftReal.
-        exact (SOrp.mem_filterMap_inv (tryInvOrig g) (embedOrigPkg g)
-                 (tryInvOrig_embed g) (tryInvOrig_some g) R' (n, v)).
-      Qed.
-
-      Definition embedFeaturePkg (g : V.t -> G.t) (x : Feature.PackageF.t)
-          : Reduced.Package.t :=
-        let '((n, v), f) := x in (ReducedN.GranularFeaturePackage n f (g v), v).
-
-      Definition tryInvFeaturePkg (g : V.t -> G.t) (q : Reduced.Package.t)
-          : option Feature.PackageF.t :=
-        match q with
-        | (ReducedN.GranularFeaturePackage n f w, v) =>
-            match G.compare w (g v) with
-            | Eq => Some ((n, v), f)
-            | _ => None
-            end
-        | _ => None
-        end.
-
-      Lemma tryInvFeaturePkg_embed : forall g x,
-          tryInvFeaturePkg g (embedFeaturePkg g x) = Some x.
-      Proof.
-        intros g [[n v] f]; cbn.
-        rewrite (proj2 (GFacts.compare_eq_iff _ _) eq_refl); reflexivity.
-      Qed.
-
-      Lemma tryInvFeaturePkg_some : forall g q x,
-          tryInvFeaturePkg g q = Some x -> embedFeaturePkg g x = q.
-      Proof.
-        intros g [[n0 | n w | n f w | n v' m | n v' m f | n v' f m f'] v] x H;
-          cbn in H; try discriminate.
-        destruct (G.compare w (g v)) eqn:C; try discriminate.
-        apply GFacts.compare_eq_iff in C as ->.
-        injection H as <-; reflexivity.
-      Qed.
-
-      Module SOrs :=
-        SetOps Reduced.Package Feature.PackageF Reduced.PackageSet
-          Feature.SupportRel.
-      Definition liftSupport (g : V.t -> G.t) (R' : Reduced.PackageSet.t)
-          : Feature.SupportRel.t :=
-        SOrs.filterMap (tryInvFeaturePkg g) R'.
-
-      Lemma mem_liftSupport : forall g R' n v f,
-          Feature.SupportRel.In ((n, v), f) (liftSupport g R') <->
-          Reduced.PackageSet.In (ReducedN.GranularFeaturePackage n f (g v), v)
-            R'.
-      Proof.
-        intros g R' n v f; unfold liftSupport.
-        exact (SOrs.mem_filterMap_inv (tryInvFeaturePkg g)
-                 (embedFeaturePkg g) (tryInvFeaturePkg_embed g)
-                 (tryInvFeaturePkg_some g) R' ((n, v), f)).
-      Qed.
-
       Module SOtv := SetOps V V Reduced.VSet VSet.
       Definition liftVS (ws : Reduced.VSet.t) : VSet.t :=
         SOtv.map (fun v => v) ws.
@@ -1926,42 +1833,6 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           split; [exact H | cbn beta iota; rewrite compare_refl_eq].
           reflexivity.
       Qed.
-
-      Module SOfl :=
-        SetOps Reduced.DependencyElt Feature.ParameterisedDependencyElt
-          Reduced.DependencyRel Feature.ParameterisedDependencyRel.
-      Definition liftDepsF (D' : Reduced.DependencyRel.t)
-          : Feature.ParameterisedDependencyRel.t :=
-        SOfl.filterMap (fun '(q, (h, ws)) =>
-            match q, h with
-            | (ReducedN.GranularOrig _ _, _), ReducedN.Intermediate n v m =>
-                Some ((n, v), (m, (liftVS ws, gatherF D' q n v m ws)))
-            | _, _ => None
-            end)
-          D'.
-
-      Module SOal :=
-        SetOps Reduced.DependencyElt Feature.AdditionalDependencyElt
-          Reduced.DependencyRel Feature.AdditionalDependencyRel.
-      Definition liftDepsA (D' : Reduced.DependencyRel.t)
-          : Feature.AdditionalDependencyRel.t :=
-        SOal.filterMap (fun '(q, (h, ws)) =>
-            match q, h with
-            | (ReducedN.GranularFeaturePackage _ f _, _),
-              ReducedN.Intermediate n v m =>
-                Some (((n, v), f), (m, (liftVS ws, gatherA D' q n v f m ws)))
-            | _, _ => None
-            end)
-          D'.
-
-      Definition lift (g : V.t -> G.t) (r : Package.t) (I' : Reduced.Inst) :
-          Inst :=
-        {| inst_real := liftReal g (Reduced.inst_real I')
-         ; inst_support := liftSupport g (Reduced.inst_real I')
-         ; inst_depsF := liftDepsF (Reduced.inst_deps I')
-         ; inst_depsA := liftDepsA (Reduced.inst_deps I')
-         ; inst_gran := g
-         ; inst_root := r |}.
 
       Definition restrictReal (R : PackageSet.t)
           (support : Feature.SupportRel.t) : Feature.SupportRel.t :=
@@ -2116,38 +1987,6 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
          ; inst_gran := inst_gran I
          ; inst_root := inst_root I |}.
 
-      Theorem liftReal_reduceReal : forall I,
-          liftReal (inst_gran I) (reduceReal I) = inst_real I.
-      Proof.
-        intro I; apply PackageSet.ext; intros [n v].
-        rewrite mem_liftReal, mem_reduceReal; split.
-        - intro H; inversion H; subst.
-          match goal with
-          | H : Feature.Reduction.Reduced.PackageSet.In _ _ |- _ =>
-              apply Feature.Reduction.mem_reduceReal_orig in H; exact H
-          end.
-        - intro HR; apply RealOrig, Feature.Reduction.mem_reduceReal_orig.
-          exact HR.
-      Qed.
-
-      Theorem liftSupport_reduceReal : forall I,
-          liftSupport (inst_gran I) (reduceReal I) =
-          restrictReal (inst_real I) (inst_support I).
-      Proof.
-        intro I; apply Feature.SupportRel.ext.
-        intros [[n v] f].
-        rewrite mem_liftSupport, mem_restrictReal, mem_reduceReal; split.
-        - intro H; inversion H; subst.
-          match goal with
-          | H : Feature.Reduction.Reduced.PackageSet.In _ _ |- _ =>
-              apply Feature.Reduction.mem_reduceReal_featurePackage in H;
-              exact H
-          end.
-        - intro H; apply RealFeaturePackage,
-            Feature.Reduction.mem_reduceReal_featurePackage.
-          exact H.
-      Qed.
-
       Lemma gatherF_reduceDeps : forall I n v m vs,
           gatherF (reduceDeps I)
             (ReducedN.GranularOrig n (inst_gran I v), v) n v m (embedVS vs) =
@@ -2177,56 +2016,6 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           end.
           eexists; split; eassumption.
         - intros (fs & Hd & Hf); eapply EdgeADepToIntermediateFeat; eassumption.
-      Qed.
-
-      Theorem liftDepsF_reduceDeps : forall I,
-          liftDepsF (reduceDeps I) = mergeDepsF (inst_depsF I).
-      Proof.
-        intro I; apply Feature.ParameterisedDependencyRel.ext.
-        intros [[n v] [m [vs fs]]]; unfold liftDepsF.
-        rewrite SOfl.mem_filterMap, mem_mergeDepsF; split.
-        - intros [[[h1 u] [h2 ws]] [Hy E]]; destruct h1, h2;
-            cbn beta iota in E; try discriminate E.
-          injection E as <- <- <- <- <-; apply mem_reduceDeps in Hy.
-          inversion Hy; subst.
-          rewrite liftVS_embedVS, gatherF_reduceDeps.
-          split; [eexists; eassumption | reflexivity].
-        - intros [[fs0 Hd] ->].
-          exists ((ReducedN.GranularOrig n (inst_gran I v), v),
-                  (ReducedN.Intermediate n v m, embedVS vs)); split;
-            [apply mem_reduceDeps; eapply EdgeFDepToIntermediate; exact Hd |].
-          cbn beta iota; rewrite liftVS_embedVS, gatherF_reduceDeps.
-          reflexivity.
-      Qed.
-
-      Theorem liftDepsA_reduceDeps : forall I,
-          liftDepsA (reduceDeps I) = mergeDepsA (inst_depsA I).
-      Proof.
-        intro I; apply Feature.AdditionalDependencyRel.ext.
-        intros [[[n v] f] [m [vs fs]]]; unfold liftDepsA.
-        rewrite SOal.mem_filterMap, mem_mergeDepsA; split.
-        - intros [[[h1 u] [h2 ws]] [Hy E]]; destruct h1, h2;
-            cbn beta iota in E; try discriminate E.
-          injection E as <- <- <- <- <- <-; apply mem_reduceDeps in Hy.
-          inversion Hy; subst.
-          rewrite liftVS_embedVS, gatherA_reduceDeps.
-          split; [eexists; eassumption | reflexivity].
-        - intros [[fs0 Hd] ->].
-          exists ((ReducedN.GranularFeaturePackage n f (inst_gran I v), v),
-                  (ReducedN.Intermediate n v m, embedVS vs)); split;
-            [apply mem_reduceDeps; eapply EdgeADepToIntermediate; exact Hd |].
-          cbn beta iota; rewrite liftVS_embedVS, gatherA_reduceDeps.
-          reflexivity.
-      Qed.
-
-      Theorem concurrent_feature_lift_round_trip : forall I,
-          lift (inst_gran I) (inst_root I) (reduce I) = normalForm I.
-      Proof.
-        intro I; unfold lift, reduce, normalForm.
-        cbn [Reduced.inst_real Reduced.inst_deps].
-        rewrite liftReal_reduceReal, liftSupport_reduceReal,
-          liftDepsF_reduceDeps, liftDepsA_reduceDeps.
-        reflexivity.
       Qed.
 
       Theorem concurrent_feature_lift_resolutions :
@@ -2359,61 +2148,6 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         intros [R support Df Da g r]; unfold normalForm.
         cbn [inst_real inst_support inst_depsF inst_depsA inst_gran inst_root].
         rewrite restrictReal_idem, mergeDepsF_idem, mergeDepsA_idem.
-        reflexivity.
-      Qed.
-
-      Lemma mergedFsF_functional : forall Df p m vs fs,
-          Feature.Reduction.Lifting.ParameterisedFunctionalInName Df ->
-          Feature.ParameterisedDependencyRel.In (p, (m, (vs, fs))) Df ->
-          mergedFsF Df p m vs = fs.
-      Proof.
-        intros Df p m vs fs Hfn Hd; apply Feature.FSet.ext; intro f.
-        rewrite mem_mergedFsF; split.
-        - intros (fs1 & Hd1 & Hf).
-          destruct (Hfn _ _ _ _ _ _ Hd1 Hd) as [_ <-]; exact Hf.
-        - intro Hf; exists fs; split; assumption.
-      Qed.
-
-      Lemma mergedFsA_functional : forall Da pf m vs fs,
-          Feature.Reduction.Lifting.AdditionalFunctionalInName Da ->
-          Feature.AdditionalDependencyRel.In (pf, (m, (vs, fs))) Da ->
-          mergedFsA Da pf m vs = fs.
-      Proof.
-        intros Da pf m vs fs Hfn Hd; apply Feature.FSet.ext; intro f.
-        rewrite mem_mergedFsA; split.
-        - intros (fs1 & Hd1 & Hf).
-          destruct (Hfn _ _ _ _ _ _ Hd1 Hd) as [_ <-]; exact Hf.
-        - intro Hf; exists fs; split; assumption.
-      Qed.
-
-      Theorem concurrent_feature_lift_reduce_id : forall I,
-          Feature.Reduction.Lifting.GroundedIn (inst_support I) (inst_real I) ->
-          Feature.Reduction.Lifting.ParameterisedFunctionalInName
-            (inst_depsF I) ->
-          Feature.Reduction.Lifting.AdditionalFunctionalInName (inst_depsA I) ->
-          normalForm I = I.
-      Proof.
-        intros [R support Df Da g r] Hg HfF HfA; unfold normalForm.
-        cbn [inst_real inst_support inst_depsF inst_depsA inst_gran inst_root]
-          in *.
-        assert (restrictReal R support = support) as ->.
-        { apply Feature.SupportRel.ext; intros [p f].
-          rewrite mem_restrictReal; split; [tauto |].
-          intro H; exact (conj H (Hg _ _ H)). }
-        assert (mergeDepsF Df = Df) as ->.
-        { apply Feature.ParameterisedDependencyRel.ext.
-          intros [p [m [vs fs]]]; rewrite mem_mergeDepsF; split.
-          - intros [[fs0 Hd] ->].
-            rewrite (mergedFsF_functional _ _ _ _ _ HfF Hd); exact Hd.
-          - intro Hd; split; [exists fs; exact Hd |].
-            symmetry; exact (mergedFsF_functional _ _ _ _ _ HfF Hd). }
-        assert (mergeDepsA Da = Da) as ->.
-        { apply Feature.AdditionalDependencyRel.ext.
-          intros [pf [m [vs fs]]]; rewrite mem_mergeDepsA; split.
-          - intros [[fs0 Hd] ->].
-            rewrite (mergedFsA_functional _ _ _ _ _ HfA Hd); exact Hd.
-          - intro Hd; split; [exists fs; exact Hd |].
-            symmetry; exact (mergedFsA_functional _ _ _ _ _ HfA Hd). }
         reflexivity.
       Qed.
 
