@@ -111,6 +111,12 @@ npm's also poses answers under the shared reading, and answers to `berry.sh`, ag
 eval/debian/controls.sh /tmp/controls/debian
 ```
 
+opam's `filters.sh` asks opam and pac the same queries over a repository of one package per construct of the filter language, and fails where they differ other than as its `differ` table says:
+
+```sh
+nix develop ./nix -c eval/opam/filters.sh _build/default/bin/main.exe /tmp/filters
+```
+
 ### npm's shared reading
 
 `READING=shared eval/npm/scale.sh ...` asks pac with `--reading=shared`, which reads manifests as npm and Yarn Berry both do, so that an answer is one both accept, and the npm check then reads them that way too (`shared.py`).
