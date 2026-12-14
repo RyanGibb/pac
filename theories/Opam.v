@@ -24,61 +24,104 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
 
   Definition Valuation : Type := X.t -> option Y.t.
 
+  Inductive Operand : Type :=
+  | OpVar (x : X.t)
+  | OpLit (y : Y.t).
+
   Inductive Filter : Type :=
   | FlTrue
   | FlFalse
-  | FlCmp (omega : CmpOp) (x : X.t) (y : Y.t)
-  | FlDef (x : X.t)
-  | FlVar (x : X.t)
+  | FlOp (a : Operand)
+  | FlCmp (omega : CmpOp) (a b : Operand)
+  | FlDef (xi' : Filter)
   | FlAnd (xi1 xi2 : Filter)
   | FlOr (xi1 xi2 : Filter)
   | FlNot (xi' : Filter).
 
-  Definition andK (a b : option bool) : option bool :=
-    match a, b with
-    | Some false, _ => Some false
-    | _, Some false => Some false
-    | Some true, Some true => Some true
-    | _, _ => None
+  (* opam reduces a filter to a Boolean, a string or undefined
+     (opamFilter.ml, reduce), and only a Boolean absorbs undefined in a
+     connective, so a literal "true" is not a Boolean there. *)
+  Inductive FValue : Type :=
+  | FVBool (b : bool)
+  | FVStr (y : Y.t)
+  | FVUndef.
+
+  Definition asBool (r : FValue) : option bool :=
+    match r with
+    | FVBool b => Some b
+    | FVStr y => ValueBool.valueBool y
+    | FVUndef => None
     end.
 
-  Definition orK (a b : option bool) : option bool :=
-    match a, b with
-    | Some true, _ => Some true
-    | _, Some true => Some true
-    | Some false, Some false => Some false
-    | _, _ => None
-    end.
-
-  Definition notK (a : option bool) : option bool :=
+  Definition opString (sigma : Valuation) (a : Operand) : option Y.t :=
     match a with
-    | Some b => Some (negb b)
-    | None => None
+    | OpVar x => sigma x
+    | OpLit y => Some y
     end.
 
-  Fixpoint evalF (sigma : Valuation) (xi : Filter) : option bool :=
+  (* A variable bound to a Boolean is one, as opam's environment binds
+     with-test and build to Booleans and the platform to strings. *)
+  Definition opValue (sigma : Valuation) (a : Operand) : FValue :=
+    match a with
+    | OpVar x =>
+        match sigma x with
+        | Some y =>
+            match ValueBool.valueBool y with
+            | Some b => FVBool b
+            | None => FVStr y
+            end
+        | None => FVUndef
+        end
+    | OpLit y => FVStr y
+    end.
+
+  Definition andF (r1 r2 : FValue) : FValue :=
+    match r1, r2 with
+    | _, FVBool false | FVBool false, _ => FVBool false
+    | FVUndef, _ | _, FVUndef => FVUndef
+    | _, _ =>
+        match asBool r1, asBool r2 with
+        | Some b1, Some b2 => FVBool (andb b1 b2)
+        | _, _ => FVUndef
+        end
+    end.
+
+  Definition orF (r1 r2 : FValue) : FValue :=
+    match r1, r2 with
+    | _, FVBool true | FVBool true, _ => FVBool true
+    | FVUndef, _ | _, FVUndef => FVUndef
+    | _, _ =>
+        match asBool r1, asBool r2 with
+        | Some b1, Some b2 => FVBool (orb b1 b2)
+        | _, _ => FVUndef
+        end
+    end.
+
+  Definition notF (r : FValue) : FValue :=
+    match asBool r with
+    | Some b => FVBool (negb b)
+    | None => FVUndef
+    end.
+
+  Fixpoint evalF (sigma : Valuation) (xi : Filter) : FValue :=
     match xi with
-    | FlTrue => Some true
-    | FlFalse => Some false
-    | FlCmp omega x y =>
-        match sigma x with
-        | Some y' => Some (cmpOpEvalBy Y.compare omega y' y)
-        | None => None
+    | FlTrue => FVBool true
+    | FlFalse => FVBool false
+    | FlOp a => opValue sigma a
+    | FlCmp omega a b =>
+        match opString sigma a, opString sigma b with
+        | Some y, Some y' => FVBool (cmpOpEvalBy Y.compare omega y y')
+        | _, _ => FVUndef
         end
-    | FlDef x =>
-        Some (match sigma x with Some _ => true | None => false end)
-    | FlVar x =>
-        match sigma x with
-        | Some y => ValueBool.valueBool y
-        | None => None
-        end
-    | FlAnd xi1 xi2 => andK (evalF sigma xi1) (evalF sigma xi2)
-    | FlOr xi1 xi2 => orK (evalF sigma xi1) (evalF sigma xi2)
-    | FlNot xi' => notK (evalF sigma xi')
+    | FlDef xi' =>
+        FVBool (match evalF sigma xi' with FVUndef => false | _ => true end)
+    | FlAnd xi1 xi2 => andF (evalF sigma xi1) (evalF sigma xi2)
+    | FlOr xi1 xi2 => orF (evalF sigma xi1) (evalF sigma xi2)
+    | FlNot xi' => notF (evalF sigma xi')
     end.
 
   Definition defTrue (sigma : Valuation) (xi : Filter) : bool :=
-    match evalF sigma xi with Some true => true | _ => false end.
+    match asBool (evalF sigma xi) with Some true => true | _ => false end.
 
   Inductive VFormula : Type :=
   | VFTop

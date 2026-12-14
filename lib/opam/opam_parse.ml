@@ -1,13 +1,14 @@
 open OpamParserTypes.FullPos
 
 type op = Ge | Gt | Le | Lt | Eq | Ne
+type operand = OVar of string | OLit of string
 
 type filt =
   | FT
   | FF
-  | FCmp of op * string * string
-  | FDef of string
-  | FVar of string
+  | FOp of operand
+  | FCmp of op * operand * operand
+  | FDef of filt
   | FAnd of filt * filt
   | FOr of filt * filt
   | FNot of filt
@@ -156,14 +157,6 @@ let rel_of = function
   | `Leq -> Le
   | `Lt -> Lt
 
-let rel_flip = function
-  | Eq -> Eq
-  | Ne -> Ne
-  | Ge -> Le
-  | Le -> Ge
-  | Gt -> Lt
-  | Lt -> Gt
-
 (* a construct the frontend does not read, which drops the atom it is in *)
 exception Unread
 
@@ -195,42 +188,52 @@ type brace =
   | BOr of brace * brace
   | BNot of brace
 
-let rec brace_of ?(locals = local_vars) ~owner ~selfv (v : value) : brace =
-  let brace_of = brace_of ~locals ~owner ~selfv in
-  let qualify = qualify ~locals in
+(* p:enable is p:installed?enable:disable (OpamFilter.desugar_fident),
+   and another package's installed is undefined where opam reads these
+   fields, so it is "disable" *)
+let enable x =
+  match String.rindex_opt x ':' with
+  | Some i -> i > 0 && String.sub x (i + 1) (String.length x - i - 1) = "enable"
+  | None -> false
+
+let rec filt_of = function
+  | BF f -> f
+  | BC _ -> raise Unread
+  | BAnd (a, b) -> FAnd (filt_of a, filt_of b)
+  | BOr (a, b) -> FOr (filt_of a, filt_of b)
+  | BNot a -> FNot (filt_of a)
+
+(* [dep]: a dependency's brace, whose filters opam reads in the package's
+   environment, and any other field's, read in the switch's.  [partial]:
+   under ? in a dependency, which opam tests in its partial pass
+   (OpamFilter.partial_eval), before the solver binds build and post and
+   with another package's installed left undefined *)
+let rec brace_of ~dep ?(partial = false) ~owner ~selfv (v : value) : brace =
+  let sub = brace_of ~dep ~partial ~owner ~selfv in
+  let locals = if dep then local_vars else switch_local_vars in
   (* the package's own version, which every filter environment of opam's
      defines, and which is known here while the file is read *)
   let selfv_var x =
     x = "version" || x = "_:version" || x = owner ^ ":version"
   in
-  let static r a b =
-    let c = Version.Debian.compare_no_epoch (literal a) (literal b) in
-    let holds =
-      match rel_of r with
-      | Eq -> c = 0
-      | Ne -> c <> 0
-      | Ge -> c >= 0
-      | Gt -> c > 0
-      | Le -> c <= 0
-      | Lt -> c < 0
-    in
-    BF (if holds then FT else FF)
-  in
   (* opam's filter parser reads an integer as the string of its digits
      (OpamFormat.V.filter), which a comparison then orders as a version
      like any other string *)
-  let digits (e : value) =
+  let operand (e : value) =
     match e.pelem with
-    | Int i -> { e with pelem = String (string_of_int i) }
-    | _ -> e
+    | Ident x when selfv_var x -> OLit selfv
+    | Ident x when partial && (x = "build" || x = "post") -> OVar x
+    | Ident x when enable x -> if partial then OVar x else OLit "disable"
+    | Ident x -> OVar (qualify ~locals ~owner x)
+    | String s -> OLit (literal s)
+    | Int i -> OLit (string_of_int i)
+    | Bool b -> OLit (string_of_bool b)
+    | _ -> raise Unread
   in
   match v.pelem with
-  | Relop (r, ({ pelem = Int _; _ } as a), b)
-  | Relop (r, a, ({ pelem = Int _; _ } as b)) ->
-      brace_of { v with pelem = Relop (r, digits a, digits b) }
   | Bool true -> BF FT
   | Bool false -> BF FF
-  | Ident x -> BF (FVar (qualify ~owner x))
+  | Ident _ | String _ | Int _ -> BF (FOp (operand v))
   | Prefix_relop (r, { pelem = String s; _ }) -> BC (rel_of r.pelem, literal s)
   | Prefix_relop (r, { pelem = Ident x; _ }) when selfv_var x ->
       (* {= version}: the owner's own version, known while parsing, so a
@@ -240,31 +243,18 @@ let rec brace_of ?(locals = local_vars) ~owner ~selfv (v : value) : brace =
       (* a constraint by any other variable, which we do not read: its only
          occurrence, oui.0.1.0's = opam-version, is a global variable *)
       raise Unread
-  | Relop (r, { pelem = Ident x; _ }, { pelem = String s; _ }) when selfv_var x
-    ->
-      static r.pelem selfv s
-  | Relop (r, { pelem = String s; _ }, { pelem = Ident x; _ }) when selfv_var x
-    ->
-      static r.pelem s selfv
-  | Relop (r, { pelem = Ident x; _ }, { pelem = String s; _ }) ->
-      BF (FCmp (rel_of r.pelem, qualify ~owner x, literal s))
-  | Relop (r, { pelem = String s; _ }, { pelem = Ident x; _ }) ->
-      BF (FCmp (rel_flip (rel_of r.pelem), qualify ~owner x, literal s))
-  | Relop (r, { pelem = String a; _ }, { pelem = String b; _ }) ->
-      static r.pelem a b
-  | Pfxop ({ pelem = `Defined; _ }, { pelem = Ident x; _ }) when selfv_var x ->
-      BF FT
-  | Logop ({ pelem = `And; _ }, a, b) -> BAnd (brace_of a, brace_of b)
-  | Logop ({ pelem = `Or; _ }, a, b) -> BOr (brace_of a, brace_of b)
-  | Pfxop ({ pelem = `Not; _ }, a) -> BNot (brace_of a)
-  | Pfxop ({ pelem = `Defined; _ }, { pelem = Ident x; _ }) ->
-      BF (FDef (qualify ~owner x))
+  | Relop (r, a, b) -> BF (FCmp (rel_of r.pelem, operand a, operand b))
+  | Pfxop ({ pelem = `Defined; _ }, a) ->
+      BF (FDef (filt_of (brace_of ~dep ~partial:dep ~owner ~selfv a)))
+  | Logop ({ pelem = `And; _ }, a, b) -> BAnd (sub a, sub b)
+  | Logop ({ pelem = `Or; _ }, a, b) -> BOr (sub a, sub b)
+  | Pfxop ({ pelem = `Not; _ }, a) -> BNot (sub a)
   (* a group's or list's elements are conjoined, as opam does in a
      dependency brace (opamFormat.ml:411,420); available: is read by opam's
      filter parser, which refuses more than one, and [single_filter] checks
      it first *)
   | Group { pelem = a :: rest; _ } | List { pelem = a :: rest; _ } ->
-      List.fold_left (fun acc v -> BAnd (acc, brace_of v)) (brace_of a) rest
+      List.fold_left (fun acc v -> BAnd (acc, sub v)) (sub a) rest
   | _ -> raise Unread
 
 let rec dnf (neg : bool) (b : brace) : (filt list * vc list) list =
@@ -310,7 +300,7 @@ let disj_c c cs = List.fold_left (fun a b -> VOr (a, b)) c cs
 let atom_of ~reject ~owner ~selfv (n : string) (braces : value list) : off =
   match
     List.fold_left
-      (fun acc v -> BAnd (acc, brace_of ~owner ~selfv v))
+      (fun acc v -> BAnd (acc, brace_of ~dep:true ~owner ~selfv v))
       (BF FT) braces
   with
   | exception Unread ->
@@ -375,8 +365,7 @@ let rec conflict_atoms ~reject ~owner ~selfv (v : value) :
   | Option ({ pelem = String n; _ }, braces) -> (
       match
         List.fold_left
-          (fun acc v ->
-            BAnd (acc, brace_of ~locals:switch_local_vars ~owner ~selfv v))
+          (fun acc v -> BAnd (acc, brace_of ~dep:false ~owner ~selfv v))
           (BF FT) braces.pelem
       with
       | exception Unread ->
@@ -401,8 +390,7 @@ let depext_entries ~reject ~owner ~selfv (v : value) : (string * filt) list =
         let gf =
           match
             List.fold_left
-              (fun acc v ->
-                BAnd (acc, brace_of ~locals:switch_local_vars ~owner ~selfv v))
+              (fun acc v -> BAnd (acc, brace_of ~dep:false ~owner ~selfv v))
               (BF FT) braces.pelem
           with
           | exception Unread ->
@@ -549,20 +537,11 @@ let parse_file ~reject ~name ~version path : pkg_meta =
             {
               !meta with
               available =
-                (match dnf false (brace_of ~owner ~selfv v) with
+                (match filt_of (brace_of ~dep:false ~owner ~selfv v) with
                 | exception Unread ->
                     reject ();
                     FF
-                | [ (fs, []) ] -> conj_f fs
-                | branches -> (
-                    match List.filter (fun (_, cs) -> cs = []) branches with
-                    | [] ->
-                        reject ();
-                        FF
-                    | l ->
-                        List.fold_left
-                          (fun a (fs, _) -> FOr (a, conj_f fs))
-                          FF l));
+                | f -> f);
             }
       | Variable ({ pelem = "depexts"; _ }, v) ->
           meta :=

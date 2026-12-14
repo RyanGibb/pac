@@ -377,7 +377,8 @@ Definition opRepo : Opam.PackageSet.t :=
 Definition opInst : Opam.Inst :=
   Opam.MkInst opRepo
     (((1, 10),
-      Opam.OFAtom 2 (Opam.FlCmp OpEq false 1) (Opam.VFCmp OpGe 15))
+      Opam.OFAtom 2 (Opam.FlCmp OpEq (Opam.OpVar false) (Opam.OpLit 1))
+        (Opam.VFCmp OpGe 15))
      :: ((0, 0), Opam.OFAtom 1 Opam.FlTrue Opam.VFTop)
      :: ((0, 0), Opam.OFAtom 1 Opam.FlFalse Opam.VFTop) :: nil)
     nil
@@ -412,7 +413,19 @@ Example opam_depexts_unselected :
 Proof. reflexivity. Qed.
 
 Example opam_flVar_undefined :
-  Opam.evalF (fun _ => Some 2) (Opam.FlNot (Opam.FlVar false)) = None.
+  Opam.evalF (fun _ => Some 2) (Opam.FlNot (Opam.FlOp (Opam.OpVar false)))
+  = Opam.FVUndef.
+Proof. reflexivity. Qed.
+
+Example opam_flDef_bound :
+  Opam.evalF (fun _ => Some 2) (Opam.FlDef (Opam.FlOp (Opam.OpVar false)))
+  = Opam.FVBool true.
+Proof. reflexivity. Qed.
+
+Example opam_literal_absorbs_not :
+  Opam.evalF (fun _ => None)
+    (Opam.FlOr (Opam.FlOp (Opam.OpLit 1)) (Opam.FlOp (Opam.OpVar false)))
+  = Opam.FVUndef.
 Proof. reflexivity. Qed.
 
 Module CargoSemverMatch <: SemverMatch Nat_as_OT.

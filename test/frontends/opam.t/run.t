@@ -537,16 +537,32 @@ which refuses itp.1 for want of dep.1:
 
 A dropped atom is removed, as a filter that is false removes it, whatever
 the construct sits under: drop.1's dependency on dep under
-!= opam-version, a constraint by another variable, and its dependency on
-lib under !"x", the negation of a literal, are both removed.  opam removes
-the second and installs dep.9 for the first:
+!= opam-version, a constraint by another variable, is dropped and
+removed.  Its dependency on lib under !"x", the negation of a literal, is
+read, and is undefined, "x" being no Boolean, so it is removed, as opam
+removes it.  opam installs dep.9 for the first:
 
   $ untimed ../../../bin/main.exe opam --check . drop
   packages (1):
     drop 1
   encoded solution: 2 core nodes (2 lookups)
   loaded: 1 names, 1 versions
-  parser dropped 2 declarations
+  parser dropped 1 declarations
+
+A filter compares any two operands, tests whether any filter is defined,
+and may be a literal, and another package's enable is the string
+"disable".  On Debian, flt.1's os-family = os-distribution holds, as does
+?(os = "linux"), "true", and b:enable = "disable", so it takes dep and
+lib.  Under ? in a dependency opam has not yet bound build, so ?build is
+false, and !"true" is too, so app is removed:
+
+  $ untimed ../../../bin/main.exe opam --check . flt
+  packages (3):
+    dep 9
+    flt 1
+    lib 3
+  encoded solution: 4 core nodes (4 lookups)
+  loaded: 3 names, 5 versions
 
 opam reads an unquoted integer in a filter as the string of its digits and
 compares it as a version, so on Debian 12 os-version >= 8 holds, where a

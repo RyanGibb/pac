@@ -229,12 +229,16 @@ let xop : Opam_parse.op -> Pac.cmpOp = function
   | Eq -> Pac.OpEq
   | Ne -> Pac.OpNe
 
+let xoperand : Opam_parse.operand -> Opam.coq_Operand = function
+  | OVar x -> Opam.OpVar x
+  | OLit y -> Opam.OpLit y
+
 let rec xfilt : Opam_parse.filt -> Opam.coq_Filter = function
   | FT -> Opam.FlTrue
   | FF -> Opam.FlFalse
-  | FCmp (o, x, y) -> Opam.FlCmp (xop o, x, y)
-  | FDef x -> Opam.FlDef x
-  | FVar x -> Opam.FlVar x
+  | FOp a -> Opam.FlOp (xoperand a)
+  | FCmp (o, a, b) -> Opam.FlCmp (xop o, xoperand a, xoperand b)
+  | FDef f -> Opam.FlDef (xfilt f)
   | FAnd (a, b) -> Opam.FlAnd (xfilt a, xfilt b)
   | FOr (a, b) -> Opam.FlOr (xfilt a, xfilt b)
   | FNot a -> Opam.FlNot (xfilt a)

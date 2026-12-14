@@ -1,11 +1,12 @@
 type op = Ge | Gt | Le | Lt | Eq | Ne
+type operand = OVar of string | OLit of string
 
 type filt =
   | FT
   | FF
-  | FCmp of op * string * string  (** op, variable, constant *)
-  | FDef of string
-  | FVar of string
+  | FOp of operand
+  | FCmp of op * operand * operand
+  | FDef of filt
   | FAnd of filt * filt
   | FOr of filt * filt
   | FNot of filt
