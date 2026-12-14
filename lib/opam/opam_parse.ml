@@ -22,11 +22,18 @@ type filt =
   | FNot of filt
 
 type vc = VTop | VCmp of op * string | VAnd of vc * vc | VOr of vc * vc
-type off = OAtom of string * filt * vc | OAnd of off * off | OOr of off * off
+
+type brace =
+  | BF of filt
+  | BC of op * string
+  | BAnd of brace * brace
+  | BOr of brace * brace
+
+type off = OAtom of string * brace | OAnd of off * off | OOr of off * off
 
 type pkg_meta = {
   depends : off option;
-  conflicts : (string * (filt * vc)) list;
+  conflicts : (string * brace) list;
   classes : string list;
   available : filt;
   depexts : (string * filt) list;
@@ -48,7 +55,7 @@ let empty_meta =
   }
 
 let rec off_names acc : off -> string list = function
-  | OAtom (m, _, _) -> m :: acc
+  | OAtom (m, _) -> m :: acc
   | OAnd (a, b) | OOr (a, b) -> off_names (off_names acc a) b
 
 (* opam's package-local variables; everything else is global. *)
@@ -242,12 +249,13 @@ let interp_ident s =
           | None -> ([], q, Some (vt, last))
           | Some (pk, var) -> (names pk, var, Some (vt, last))))
 
-type brace =
-  | BF of filt
-  | BC of op * string
-  | BAnd of brace * brace
-  | BOr of brace * brace
-  | BNot of brace
+(* a brace as written, before its negations are pushed to the leaves *)
+type expr =
+  | EF of filt
+  | EC of op * string
+  | EAnd of expr * expr
+  | EOr of expr * expr
+  | ENot of expr
 
 (* p:enable is p:installed?enable:disable (OpamFilter.desugar_fident),
    and another package's installed is undefined where opam reads these
@@ -258,18 +266,18 @@ let enable x =
   | None -> false
 
 let rec filt_of = function
-  | BF f -> f
-  | BC _ -> raise Unread
-  | BAnd (a, b) -> FAnd (filt_of a, filt_of b)
-  | BOr (a, b) -> FOr (filt_of a, filt_of b)
-  | BNot a -> FNot (filt_of a)
+  | EF f -> f
+  | EC _ -> raise Unread
+  | EAnd (a, b) -> FAnd (filt_of a, filt_of b)
+  | EOr (a, b) -> FOr (filt_of a, filt_of b)
+  | ENot a -> FNot (filt_of a)
 
 (* [dep]: a dependency's brace, whose filters opam reads in the package's
    environment, and any other field's, read in the switch's.  [partial]:
    under ? in a dependency, which opam tests in its partial pass
    (OpamFilter.partial_eval), before the solver binds build and post and
    with another package's installed left undefined *)
-let rec brace_of ~dep ?(partial = false) ~owner ~selfv (v : value) : brace =
+let rec brace_of ~dep ?(partial = false) ~owner ~selfv (v : value) : expr =
   let sub = brace_of ~dep ~partial ~owner ~selfv in
   let locals = if dep then local_vars else switch_local_vars in
   (* the package's own version, which every filter environment of opam's
@@ -309,45 +317,42 @@ let rec brace_of ~dep ?(partial = false) ~owner ~selfv (v : value) : brace =
         PVar (List.map (fun x -> operand { e with pelem = Ident x }) xs, conv)
   in
   match v.pelem with
-  | Bool true -> BF FT
-  | Bool false -> BF FF
-  | Ident _ | String _ | Int _ -> BF (FOp (operand v))
-  | Prefix_relop (r, { pelem = String s; _ }) -> BC (rel_of r.pelem, literal s)
+  | Bool true -> EF FT
+  | Bool false -> EF FF
+  | Ident _ | String _ | Int _ -> EF (FOp (operand v))
+  | Prefix_relop (r, { pelem = String s; _ }) -> EC (rel_of r.pelem, literal s)
   | Prefix_relop (r, { pelem = Ident x; _ }) when selfv_var x ->
       (* {= version}: the owner's own version, known while parsing, so a
          genuine version constraint on the dependency, not a filter *)
-      BC (rel_of r.pelem, selfv)
+      EC (rel_of r.pelem, selfv)
   | Prefix_relop (_, { pelem = Ident _; _ }) ->
       (* a constraint by any other variable, which we do not read: its only
          occurrence, oui.0.1.0's = opam-version, is a global variable *)
       raise Unread
-  | Relop (r, a, b) -> BF (FCmp (rel_of r.pelem, operand a, operand b))
+  | Relop (r, a, b) -> EF (FCmp (rel_of r.pelem, operand a, operand b))
   | Pfxop ({ pelem = `Defined; _ }, a) ->
-      BF (FDef (filt_of (brace_of ~dep ~partial:dep ~owner ~selfv a)))
-  | Logop ({ pelem = `And; _ }, a, b) -> BAnd (sub a, sub b)
-  | Logop ({ pelem = `Or; _ }, a, b) -> BOr (sub a, sub b)
-  | Pfxop ({ pelem = `Not; _ }, a) -> BNot (sub a)
+      EF (FDef (filt_of (brace_of ~dep ~partial:dep ~owner ~selfv a)))
+  | Logop ({ pelem = `And; _ }, a, b) -> EAnd (sub a, sub b)
+  | Logop ({ pelem = `Or; _ }, a, b) -> EOr (sub a, sub b)
+  | Pfxop ({ pelem = `Not; _ }, a) -> ENot (sub a)
   (* a group's or list's elements are conjoined, as opam does in a
      dependency brace (opamFormat.ml:411,420); available: is read by opam's
      filter parser, which refuses more than one, and [single_filter] checks
      it first *)
   | Group { pelem = a :: rest; _ } | List { pelem = a :: rest; _ } ->
-      List.fold_left (fun acc v -> BAnd (acc, sub v)) (sub a) rest
+      List.fold_left (fun acc v -> EAnd (acc, sub v)) (sub a) rest
   | _ -> raise Unread
 
-let rec dnf (neg : bool) (b : brace) : (filt list * vc list) list =
-  match (b, neg) with
-  | BF f, false -> [ ([ f ], []) ]
-  | BF f, true -> [ ([ FNot f ], []) ]
-  | BC (o, s), false -> [ ([], [ VCmp (o, s) ]) ]
-  | BC (o, s), true -> [ ([], [ VCmp (rel_complement o, s) ]) ]
-  | BAnd (a, b), false | BOr (a, b), true ->
-      List.concat_map
-        (fun (fa, ca) ->
-          List.map (fun (fb, cb) -> (fa @ fb, ca @ cb)) (dnf neg b))
-        (dnf neg a)
-  | BOr (a, b), false | BAnd (a, b), true -> dnf neg a @ dnf neg b
-  | BNot a, _ -> dnf (not neg) a
+(* opam's parser pushes a negation in a brace to its leaves
+   (OpamFormula.neg in opamFormat.ml's filtered_constraints) *)
+let rec nnf (neg : bool) : expr -> brace = function
+  | EF f -> BF (if neg then FNot f else f)
+  | EC (o, s) -> BC ((if neg then rel_complement o else o), s)
+  | EAnd (a, b) when neg -> BOr (nnf neg a, nnf neg b)
+  | EAnd (a, b) -> BAnd (nnf neg a, nnf neg b)
+  | EOr (a, b) when neg -> BAnd (nnf neg a, nnf neg b)
+  | EOr (a, b) -> BOr (nnf neg a, nnf neg b)
+  | ENot a -> nnf (not neg) a
 
 and rel_complement = function
   | Ge -> Lt
@@ -357,60 +362,26 @@ and rel_complement = function
   | Eq -> Ne
   | Ne -> Eq
 
-let conj_f = function
-  | [] -> FT
-  | f :: fs -> List.fold_left (fun a b -> FAnd (a, b)) f fs
+(* a brace's elements, conjoined as opam's parser conjoins them *)
+let brace ~dep ~owner ~selfv (braces : value list with_pos) : brace =
+  match braces.pelem with
+  | [] -> BF FT
+  | _ ->
+      nnf false
+        (brace_of ~dep ~owner ~selfv { pelem = List braces; pos = braces.pos })
 
-let conj_c = function
-  | [] -> VTop
-  | c :: cs -> List.fold_left (fun a b -> VAnd (a, b)) c cs
-
-(* no empty disjunction: VTop is the empty conjunction's, and nothing here
-   stands for the empty set of versions *)
-let disj_c c cs = List.fold_left (fun a b -> VOr (a, b)) c cs
-
-(* An atom with a brace formula distributes over the DNF branches only as
-   far as their filters differ: opam evaluates a brace's filters and keeps
-   one version formula for the atom, so the branches sharing a filter are
-   one atom at the union of their versions.  Distributing those too would
-   make {(>= "4.12" & < "5.0") | >= "5.3"} alternatives, the range written
-   first preferred over the newest version. *)
-let atom_of ~reject ~owner ~selfv (n : string) (braces : value list) : off =
-  match
-    List.fold_left
-      (fun acc v -> BAnd (acc, brace_of ~dep:true ~owner ~selfv v))
-      (BF FT) braces
-  with
+let atom_of ~reject ~owner ~selfv (n : string) braces : off =
+  match brace ~dep:true ~owner ~selfv braces with
   | exception Unread ->
       reject ();
-      OAtom (n, FF, VTop)
-  | b -> (
-      let by_filter =
-        List.fold_left
-          (fun acc (fs, cs) ->
-            if List.mem_assoc fs acc then
-              List.map
-                (fun (g, (c, css)) ->
-                  if g = fs then (g, (c, css @ [ cs ])) else (g, (c, css)))
-                acc
-            else acc @ [ (fs, (cs, [])) ])
-          [] (dnf false b)
-      in
-      let atoms =
-        List.map
-          (fun (fs, (c, css)) ->
-            OAtom (n, conj_f fs, disj_c (conj_c c) (List.map conj_c css)))
-          by_filter
-      in
-      match atoms with
-      | [] -> OAtom (n, FF, VTop)
-      | a :: rest -> List.fold_left (fun x y -> OOr (x, y)) a rest)
+      OAtom (n, BF FF)
+  | b -> OAtom (n, b)
 
 let rec formula_of ~reject ~owner ~selfv (v : value) : off option =
   match v.pelem with
-  | String n -> Some (OAtom (n, FT, VTop))
+  | String n -> Some (OAtom (n, BF FT))
   | Option ({ pelem = String n; _ }, braces) ->
-      Some (atom_of ~reject ~owner ~selfv n braces.pelem)
+      Some (atom_of ~reject ~owner ~selfv n braces)
   | Logop ({ pelem = `And; _ }, a, b) ->
       merge ~reject ~owner ~selfv (fun x y -> OAnd (x, y)) a b
   | Logop ({ pelem = `Or; _ }, a, b) ->
@@ -436,21 +407,16 @@ and merge ~reject ~owner ~selfv mk a b =
   | Some x, None | None, Some x -> Some x
   | None, None -> None
 
-let rec conflict_atoms ~reject ~owner ~selfv (v : value) :
-    (string * (filt * vc)) list =
+let rec conflict_atoms ~reject ~owner ~selfv (v : value) : (string * brace) list
+    =
   match v.pelem with
-  | String n -> [ (n, (FT, VTop)) ]
+  | String n -> [ (n, BF FT) ]
   | Option ({ pelem = String n; _ }, braces) -> (
-      match
-        List.fold_left
-          (fun acc v -> BAnd (acc, brace_of ~dep:false ~owner ~selfv v))
-          (BF FT) braces.pelem
-      with
+      match brace ~dep:false ~owner ~selfv braces with
       | exception Unread ->
           reject ();
           []
-      | b ->
-          List.map (fun (fs, cs) -> (n, (conj_f fs, conj_c cs))) (dnf false b))
+      | b -> [ (n, b) ])
   | Logop (_, a, b) ->
       conflict_atoms ~reject ~owner ~selfv a
       @ conflict_atoms ~reject ~owner ~selfv b

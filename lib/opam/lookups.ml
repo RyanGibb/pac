@@ -297,8 +297,14 @@ let rec xvc : Opam_parse.vc -> Opam.coq_VFormula = function
   | VAnd (a, b) -> Opam.VFAnd (xvc a, xvc b)
   | VOr (a, b) -> Opam.VFOr (xvc a, xvc b)
 
+let rec xbrace : Opam_parse.brace -> Opam.coq_Brace = function
+  | BF f -> Opam.BrFilter (xfilt f)
+  | BC (o, c) -> Opam.BrCons (xop o, c)
+  | BAnd (a, b) -> Opam.BrAnd (xbrace a, xbrace b)
+  | BOr (a, b) -> Opam.BrOr (xbrace a, xbrace b)
+
 let rec xoff : Opam_parse.off -> Opam.coq_OFormula = function
-  | OAtom (n, g, c) -> Opam.OFAtom (n, xfilt g, xvc c)
+  | OAtom (n, b) -> Opam.OFAtom (n, xbrace b)
   | OAnd (a, b) -> Opam.OFAnd (xoff a, xoff b)
   | OOr (a, b) -> Opam.OFOr (xoff a, xoff b)
 
@@ -342,9 +348,7 @@ let pkg_inst ar (p : string * string) : Opam.coq_Inst =
     match m.Opam_parse.depends with None -> [] | Some f -> [ (p, xoff f) ]
   in
   let cfl_fibre =
-    List.map
-      (fun (cn, (g, c)) -> (p, (cn, (xfilt g, xvc c))))
-      m.Opam_parse.conflicts
+    List.map (fun (cn, b) -> (p, (cn, xbrace b))) m.Opam_parse.conflicts
   in
   (* only this package's own declarations: the class package carries the
      partners, so no partner's declarations are read here *)
@@ -368,7 +372,13 @@ let pkg_inst ar (p : string * string) : Opam.coq_Inst =
    admitting the versions its constraint admits.  The switch invariant adds
    none: nothing is installed and nothing is pinned. *)
 let root_inst (query : (string * Opam_parse.vc) list) : Opam.coq_Inst =
-  let dep (n, c) = (root, Opam.OFAtom (n, Opam.FlTrue, xvc c)) in
+  let rec brace : Opam_parse.vc -> Opam.coq_Brace = function
+    | VTop -> Opam.BrFilter Opam.FlTrue
+    | VCmp (o, c) -> Opam.BrCons (xop o, c)
+    | VAnd (a, b) -> Opam.BrAnd (brace a, brace b)
+    | VOr (a, b) -> Opam.BrOr (brace a, brace b)
+  in
+  let dep (n, c) = (root, Opam.OFAtom (n, brace c)) in
   { empty_inst with Opam.inst_dep = List.map dep query }
 
 (* Locality.classSubInst: a class package's versions are every declarer of

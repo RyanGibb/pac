@@ -383,10 +383,13 @@ Definition opRepo : Opam.PackageSet.t :=
 Definition opInst : Opam.Inst :=
   Opam.MkInst opRepo
     (((1, 10),
-      Opam.OFAtom 2 (Opam.FlCmp OpEq (Opam.OpVar false) (Opam.OpLit 1))
-        (Opam.VFCmp OpGe 15))
-     :: ((0, 0), Opam.OFAtom 1 Opam.FlTrue Opam.VFTop)
-     :: ((0, 0), Opam.OFAtom 1 Opam.FlFalse Opam.VFTop) :: nil)
+      Opam.OFAtom 2
+        (Opam.BrAnd
+           (Opam.BrFilter
+              (Opam.FlCmp OpEq (Opam.OpVar false) (Opam.OpLit 1)))
+           (Opam.BrCons OpGe 15)))
+     :: ((0, 0), Opam.OFAtom 1 (Opam.BrFilter Opam.FlTrue))
+     :: ((0, 0), Opam.OFAtom 1 (Opam.BrFilter Opam.FlFalse)) :: nil)
     nil
     Opam.ConflictClassRel.empty
     nil
@@ -416,6 +419,18 @@ Example opam_depexts_unselected :
   Opam.depexts opRho opInst
     (Opam.PackageSet.add (1, 10) Opam.PackageSet.empty)
   = Opam.ESet.empty.
+Proof. reflexivity. Qed.
+
+Example opam_peval_or_false :
+  Opam.peval opRho
+    (Opam.BrOr (Opam.BrFilter Opam.FlFalse) (Opam.BrCons OpGe 15))
+  = Opam.PForm (Opam.VFCmp OpGe 15).
+Proof. reflexivity. Qed.
+
+Example opam_peval_or_true :
+  Opam.peval opRho
+    (Opam.BrOr (Opam.BrFilter Opam.FlTrue) (Opam.BrCons OpGe 15))
+  = Opam.PTrue.
 Proof. reflexivity. Qed.
 
 Example opam_flVar_undefined :

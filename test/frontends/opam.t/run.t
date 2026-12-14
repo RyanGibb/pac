@@ -41,9 +41,10 @@ dep.3 for being written first:
   encoded solution: 3 core nodes (3 lookups)
   loaded: 2 names, 3 versions
 
-A brace mixing a filter into the disjunction stays two atoms under a
-disjunction, each with its own filter.  Without --with-test only < "5" is
-left, and with it the unconstrained alternative, written first, is taken:
+A brace mixing a filter into the disjunction stays one atom, its brace a
+tree that opam evaluates partially: without --with-test the filter is false
+and < "5" is left, and with it the filter is true, and so is the brace, so
+the atom takes any version, the newest:
 
   $ untimed ../../../bin/main.exe opam --check . bmix
   packages (2):
@@ -56,7 +57,17 @@ left, and with it the unconstrained alternative, written first, is taken:
   packages (2):
     bmix 1
     dep 9
-  encoded solution: 4 core nodes (4 lookups)
+  encoded solution: 3 core nodes (3 lookups)
+  loaded: 2 names, 3 versions
+
+A conflict's brace is a tree too.  On linux ctr.1's evaluates to > "5",
+so ctr.1 conflicts with dep.9 and takes dep.3:
+
+  $ untimed ../../../bin/main.exe opam --check . ctr
+  packages (2):
+    ctr 1
+    dep 3
+  encoded solution: 3 core nodes (3 lookups)
   loaded: 2 names, 3 versions
 
 pin-depends is read only when its owner is pinned, and nothing is pinned

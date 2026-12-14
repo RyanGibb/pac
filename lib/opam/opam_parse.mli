@@ -15,11 +15,20 @@ type filt =
   | FNot of filt
 
 type vc = VTop | VCmp of op * string | VAnd of vc * vc | VOr of vc * vc
-type off = OAtom of string * filt * vc | OAnd of off * off | OOr of off * off
+
+(** a dependency's or a conflict's brace, its negations pushed to the leaves as
+    opam's parser pushes them *)
+type brace =
+  | BF of filt
+  | BC of op * string
+  | BAnd of brace * brace
+  | BOr of brace * brace
+
+type off = OAtom of string * brace | OAnd of off * off | OOr of off * off
 
 type pkg_meta = {
   depends : off option;
-  conflicts : (string * (filt * vc)) list;
+  conflicts : (string * brace) list;
   classes : string list;
   available : filt;
   depexts : (string * filt) list;
