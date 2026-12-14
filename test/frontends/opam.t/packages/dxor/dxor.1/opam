@@ -1,0 +1,5 @@
+opam-version: "2.0"
+depexts: [
+  ["sys-or"] {os = "macos" | os-family = "debian"}
+  ["sys-nor"] {!(os = "linux" | os = "macos")}
+]

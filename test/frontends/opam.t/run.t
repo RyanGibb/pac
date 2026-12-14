@@ -100,6 +100,18 @@ queried name and under the flags.  dxt.1 asks for sys-linux alone:
   encoded solution: 2 core nodes (2 lookups)
   loaded: 1 names, 1 versions
 
+A depext's filter is one filter expression, which may be a disjunction.
+dxor.1 asks for sys-or on macos or a debian family, and for sys-nor
+on neither linux nor macos, so on Debian for sys-or alone:
+
+  $ untimed ../../../bin/main.exe opam --check . dxor
+  packages (1):
+    dxor 1
+  system packages (1):
+    sys-or
+  encoded solution: 2 core nodes (2 lookups)
+  loaded: 1 names, 1 versions
+
 The avoid-version and deprecated flags say "select this only if nothing
 else works", which is a preference and not a constraint.  A flagged
 version is ranked below every unflagged version of its name, so the older

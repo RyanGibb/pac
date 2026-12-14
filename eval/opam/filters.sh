@@ -118,7 +118,6 @@ alone=(i6 i7 v15)
 queries+=("--with-test e3")
 
 declare -A differ=(
-  [x1]='a depext filter with | is dropped'
   [i1]='interpolation is dropped'
   [i3]='interpolation is dropped'
   [i4]='interpolation is dropped'

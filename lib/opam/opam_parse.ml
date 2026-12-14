@@ -387,21 +387,20 @@ let depext_entries ~reject ~owner ~selfv (v : value) : (string * filt) list =
     match v.pelem with
     | Option ({ pelem = Group { pelem = pkgs; _ }; _ }, braces)
     | Option ({ pelem = List { pelem = pkgs; _ }; _ }, braces) ->
+        (* one filter expression, as opam parses it (Pp.V.filter) *)
         let gf =
-          match
-            List.fold_left
-              (fun acc v -> BAnd (acc, brace_of ~dep:false ~owner ~selfv v))
-              (BF FT) braces.pelem
-          with
-          | exception Unread ->
-              reject ();
-              FF
-          | g -> (
-              match dnf false g with
-              | [ (fs, []) ] -> conj_f fs
-              | _ ->
+          match braces.pelem with
+          | [] -> FT
+          | _ -> (
+              match
+                filt_of
+                  (brace_of ~dep:false ~owner ~selfv
+                     { pelem = List braces; pos = braces.pos })
+              with
+              | exception Unread ->
                   reject ();
-                  FF)
+                  FF
+              | f -> f)
         in
         List.filter_map
           (fun (p : value) ->
