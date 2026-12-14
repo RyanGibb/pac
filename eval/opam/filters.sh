@@ -118,16 +118,6 @@ alone=(i6 i7 v15)
 queries+=("--with-test e3")
 
 declare -A differ=(
-  [i1]='interpolation is dropped'
-  [i3]='interpolation is dropped'
-  [i4]='interpolation is dropped'
-  [i5]='interpolation is dropped'
-  [i9]='interpolation is dropped'
-  [i11]='interpolation is dropped'
-  [i12]='interpolation is dropped'
-  [i13]='interpolation is dropped'
-  [i14]='interpolation is dropped'
-  [e4]='interpolation is dropped'
   [v1]='a version constraint by a variable is dropped'
   [v3]='a version constraint by a variable is dropped'
   [v4]='a version constraint by a variable is dropped'
@@ -146,8 +136,6 @@ declare -A differ=(
   [i8]='interpolation is dropped'
   [i6]='opam stops on every query; outside the model'
   [i7]='opam stops on every query; outside the model'
-  [i20]='interpolation is dropped'
-  [e9]='interpolation is dropped'
 )
 
 repo() {  # <dir> <name>...: a and b, and the named packages

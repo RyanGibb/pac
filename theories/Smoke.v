@@ -366,8 +366,14 @@ Module NatValueBool <: ValueBool Nat_as_OT.
   Definition valueBool (y : nat) : option bool :=
     match y with 0 => Some false | 1 => Some true | _ => None end.
 End NatValueBool.
+Module BoolExpand <: Expand BoolFinite Nat_as_OT.
+  Definition template : Type := bool.
+  Definition expand (sigma : bool -> option nat) (t : bool) : option nat :=
+    sigma t.
+End BoolExpand.
 Module Opam :=
-  Opam Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT Nat_as_OT NatValueBool.
+  Opam Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT Nat_as_OT NatValueBool
+    BoolExpand.
 
 Definition opRho : Opam.Valuation := fun _ => Some 1.
 Definition opRepo : Opam.PackageSet.t :=
@@ -420,6 +426,11 @@ Proof. reflexivity. Qed.
 Example opam_flDef_bound :
   Opam.evalF (fun _ => Some 2) (Opam.FlDef (Opam.FlOp (Opam.OpVar false)))
   = Opam.FVBool true.
+Proof. reflexivity. Qed.
+
+Example opam_template_expands :
+  Opam.evalF (fun _ => Some 2)
+    (Opam.FlCmp OpEq (Opam.OpTpl false) (Opam.OpLit 2)) = Opam.FVBool true.
 Proof. reflexivity. Qed.
 
 Example opam_literal_absorbs_not :

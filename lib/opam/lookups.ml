@@ -163,9 +163,56 @@ module ValueBool = struct
     | _ -> None
 end
 
+(* opamFilter.ml's expand_string with resolve_ident's reading: an
+   undefined variable is "" unless strict, the converter's else-branch
+   when it has one, and a+b:var the conjunction of the packages' *)
+module Expand = struct
+  type template = Opam_parse.tpl
+
+  let expand (sigma : string -> string option) (t : template) =
+    let value = function
+      | Opam_parse.OVar x -> sigma x
+      | OLit y -> Some y
+      | OTpl _ -> None
+    in
+    let var ops conv =
+      let v =
+        match ops with
+        | [ a ] -> value a
+        | ops ->
+            Option.map string_of_bool
+              (List.fold_left
+                 (fun acc a ->
+                   if acc = Some false then acc
+                   else
+                     match value a with
+                     | Some "true" -> acc
+                     | v -> Option.bind v ValueBool.valueBool)
+                 (Some true) ops)
+      in
+      match conv with
+      | Some (yes, no) -> (
+          match Option.bind v ValueBool.valueBool with
+          | Some true -> Some yes
+          | _ -> Some no)
+      | None -> v
+    in
+    List.fold_left
+      (fun acc p ->
+        match (acc, p) with
+        | None, _ -> None
+        | Some s, Opam_parse.PStr x -> Some (s ^ x)
+        | Some s, PVar (ops, conv) -> (
+            match var ops conv with
+            | Some x -> Some (s ^ x)
+            | None -> if t.strict then None else Some s))
+      (Some "") t.pieces
+end
+
 module Opam =
   Pac.Opam (Ot.Str) (OpamVersionOT) (Ot.Str) (OpamVersionOT) (Ot.Str)
     (ValueBool)
+    (Expand)
 
 module Reduction = Opam.Reduction
 module PackageFormula = Reduction.PackageFormula
@@ -232,6 +279,7 @@ let xop : Opam_parse.op -> Pac.cmpOp = function
 let xoperand : Opam_parse.operand -> Opam.coq_Operand = function
   | OVar x -> Opam.OpVar x
   | OLit y -> Opam.OpLit y
+  | OTpl t -> Opam.OpTpl t
 
 let rec xfilt : Opam_parse.filt -> Opam.coq_Filter = function
   | FT -> Opam.FlTrue

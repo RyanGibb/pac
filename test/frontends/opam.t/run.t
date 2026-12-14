@@ -532,11 +532,12 @@ and brk.2, which does not parse, is skipped:
   parser dropped 1 declarations
 
 opam expands a %%, or a %{...}% closed on its line, in a string it reads
-from a filter or a version constraint, which the frontend does not do, so
-such an atom is dropped and counted.  itp.1's dependencies on dep at its
-own version and on lib off linux are, while the unclosed "50%{" opam reads
-as written, and so does the frontend.  Dropping admits more than opam,
-which refuses itp.1 for want of dep.1:
+from a filter or a version constraint.  The frontend expands one in a
+filter, but not in a version constraint, where such an atom is dropped and
+counted.  itp.1's dependency on dep at its own version is dropped, and its
+dependency on lib off linux is read and removed, while the unclosed
+"50%{" opam reads as written, and so does the frontend.  Dropping admits
+more than opam, which refuses itp.1 for want of dep.1:
 
   $ untimed ../../../bin/main.exe opam --check . itp
   packages (3):
@@ -545,7 +546,20 @@ which refuses itp.1 for want of dep.1:
     itp 1
   encoded solution: 5 core nodes (6 lookups)
   loaded: 3 names, 3 versions
-  parser dropped 2 declarations
+  parser dropped 1 declarations
+
+In a filter a variable opam leaves undefined expands to "", or to the
+converter's else-branch, so itf.1 takes dep and lib.  Under ? in a
+dependency opam expands in its partial pass, where an undefined variable
+leaves the string undefined, so ?"%{nosuch}%" is false and app removed:
+
+  $ untimed ../../../bin/main.exe opam --check . itf
+  packages (3):
+    dep 9
+    itf 1
+    lib 3
+  encoded solution: 4 core nodes (4 lookups)
+  loaded: 3 names, 5 versions
 
 A dropped atom is removed, as a filter that is false removes it, whatever
 the construct sits under: drop.1's dependency on dep under

@@ -1,7 +1,15 @@
 open OpamParserTypes.FullPos
 
 type op = Ge | Gt | Le | Lt | Eq | Ne
-type operand = OVar of string | OLit of string
+
+(* a string opam expands is pieces, as written or a variable, read as a
+   filter's variable is, with the converter of pkgs:var?then:else, one
+   operand for each of a+b:var's packages; [strict] where opam leaves
+   undefined what names an undefined variable, rather than ""
+   (OpamFilter.partial_eval) *)
+type operand = OVar of string | OLit of string | OTpl of tpl
+and tpl = { strict : bool; pieces : piece list }
+and piece = PStr of string | PVar of operand list * (string * string) option
 
 type filt =
   | FT
@@ -160,26 +168,79 @@ let rel_of = function
 (* a construct the frontend does not read, which drops the atom it is in *)
 exception Unread
 
-(* whether opam expands s where it evaluates a filter or a version
-   constraint: a %% or a closed %{...}%, as string_interp_regex in
-   opamFilter.ml matches them *)
-let interpolated s =
+(* s cut as opam's string_interp_regex (opamFilter.ml) matches it when
+   expand_string applies it: a %% is a %, a %{...}% closed before a
+   newline a variable, and an unclosed %{ is left as written.  None when
+   nothing is expanded. *)
+let pieces s =
   let n = String.length s in
-  let rec at i =
-    if i + 1 >= n || s.[i] <> '%' then i + 1 < n && at (i + 1)
-    else if s.[i + 1] = '%' then true
-    else if s.[i + 1] = '{' then var (i + 2)
-    else at (i + 1)
-  and var k =
-    if k >= n then false
-    else if s.[k] = '\n' then at k
-    else if s.[k] <> '}' then var (k + 1)
-    else if k + 1 = n then false
-    else match s.[k + 1] with '%' -> true | '\n' -> at k | _ -> var (k + 2)
+  let out = ref [] and buf = Buffer.create n and any = ref false in
+  let flush () =
+    if Buffer.length buf > 0 then (
+      out := `Str (Buffer.contents buf) :: !out;
+      Buffer.clear buf)
   in
-  at 0
+  let rec at i =
+    if i >= n then ()
+    else if s.[i] = '%' && i + 1 < n && s.[i + 1] = '%' then (
+      any := true;
+      Buffer.add_char buf '%';
+      at (i + 2))
+    else if s.[i] = '%' && i + 1 < n && s.[i + 1] = '{' then var i (i + 2)
+    else (
+      Buffer.add_char buf s.[i];
+      at (i + 1))
+  and var i k =
+    let unclosed k =
+      Buffer.add_string buf (String.sub s i (k - i));
+      at k
+    in
+    if k >= n || s.[k] = '\n' then unclosed k
+    else if s.[k] <> '}' then var i (k + 1)
+    else if k + 1 = n then unclosed n
+    else
+      match s.[k + 1] with
+      | '%' ->
+          any := true;
+          flush ();
+          out := `Var (String.sub s (i + 2) (k - i - 2)) :: !out;
+          at (k + 2)
+      | '\n' -> unclosed k
+      | _ -> var i (k + 2)
+  in
+  at 0;
+  flush ();
+  if !any then Some (List.rev !out) else None
 
-let literal s = if interpolated s then raise Unread else s
+let literal s = if pieces s <> None then raise Unread else s
+
+(* OpamTypesBase.filter_ident_of_string_interp: the packages (None for
+   _), variable and converter of an interpolated pkgs:var?then:else *)
+let interp_ident s =
+  let rcut s c =
+    match String.rindex_opt s c with
+    | Some i ->
+        Some (String.sub s 0 i, String.sub s (i + 1) (String.length s - i - 1))
+    | None -> None
+  in
+  let names p =
+    List.filter_map
+      (function "_" -> Some None | "" -> None | n -> Some (Some n))
+      (String.split_on_char '+' p)
+  in
+  match rcut s ':' with
+  | None -> ([], s, None)
+  | Some (p, last) -> (
+      match rcut p '?' with
+      | None -> (names p, last, None)
+      | Some ("", vt) -> (
+          match rcut vt ':' with
+          | None -> ([], last, None)
+          | Some (q, var) -> ([ Some q ], var, None))
+      | Some (q, vt) -> (
+          match rcut q ':' with
+          | None -> ([], q, Some (vt, last))
+          | Some (pk, var) -> (names pk, var, Some (vt, last))))
 
 type brace =
   | BF of filt
@@ -219,16 +280,33 @@ let rec brace_of ~dep ?(partial = false) ~owner ~selfv (v : value) : brace =
   (* opam's filter parser reads an integer as the string of its digits
      (OpamFormat.V.filter), which a comparison then orders as a version
      like any other string *)
-  let operand (e : value) =
+  let rec operand (e : value) =
     match e.pelem with
     | Ident x when selfv_var x -> OLit selfv
     | Ident x when partial && (x = "build" || x = "post") -> OVar x
     | Ident x when enable x -> if partial then OVar x else OLit "disable"
     | Ident x -> OVar (qualify ~locals ~owner x)
-    | String s -> OLit (literal s)
+    | String s -> (
+        match pieces s with
+        | None -> OLit s
+        | Some ps -> OTpl { strict = partial; pieces = List.map (piece e) ps })
     | Int i -> OLit (string_of_int i)
     | Bool b -> OLit (string_of_bool b)
     | _ -> raise Unread
+  (* an interpolated p:enable is desugared too, but opam applies the
+     converter even in its partial pass (expand_string) *)
+  and piece e = function
+    | `Str s -> PStr s
+    | `Var id ->
+        let pkgs, var, conv = interp_ident id in
+        let var, conv =
+          if pkgs <> [] && var = "enable" && conv = None then
+            ("installed", Some ("enable", "disable"))
+          else (var, conv)
+        in
+        let name = function None -> "_:" ^ var | Some p -> p ^ ":" ^ var in
+        let xs = if pkgs = [] then [ var ] else List.map name pkgs in
+        PVar (List.map (fun x -> operand { e with pelem = Ident x }) xs, conv)
   in
   match v.pelem with
   | Bool true -> BF FT

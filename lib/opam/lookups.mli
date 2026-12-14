@@ -30,12 +30,19 @@ module ValueBool : sig
   val valueBool : string -> bool option
 end
 
+module Expand : sig
+  type template = Opam_parse.tpl
+
+  val expand : (string -> string option) -> template -> string option
+end
+
 module Opam :
     module type of
       Pac.Opam (Pac_common.Ot.Str) (OpamVersionOT) (Pac_common.Ot.Str)
         (OpamVersionOT)
         (Pac_common.Ot.Str)
         (ValueBool)
+        (Expand)
 
 module Reduction = Opam.Reduction
 module PackageFormula = Reduction.PackageFormula

@@ -1,5 +1,8 @@
 type op = Ge | Gt | Le | Lt | Eq | Ne
-type operand = OVar of string | OLit of string
+
+type operand = OVar of string | OLit of string | OTpl of tpl
+and tpl = { strict : bool; pieces : piece list }
+and piece = PStr of string | PVar of operand list * (string * string) option
 
 type filt =
   | FT

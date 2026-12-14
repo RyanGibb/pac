@@ -12,7 +12,16 @@ Module Type ValueBool (Y : UsualOrderedType).
   Parameter valueBool : Y.t -> option bool.
 End ValueBool.
 
-Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
+(* opam expands %{x}% in a string where it evaluates it (opamFilter.ml,
+   expand_string), which the order on values does not give either.  None
+   is a string opam leaves undefined. *)
+Module Type Expand (X Y : UsualOrderedType).
+  Parameter template : Type.
+  Parameter expand : (X.t -> option Y.t) -> template -> option Y.t.
+End Expand.
+
+Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
+  (Expand : Expand X Y).
   (* Its core shared, so that a class relation here is the conflict-class
      calculus' own and its class lookups apply as they stand. *)
   Module ConflictClass := ConflictClass N V.
@@ -26,7 +35,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
 
   Inductive Operand : Type :=
   | OpVar (x : X.t)
-  | OpLit (y : Y.t).
+  | OpLit (y : Y.t)
+  | OpTpl (t : Expand.template).
 
   Inductive Filter : Type :=
   | FlTrue
@@ -57,6 +67,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
     match a with
     | OpVar x => sigma x
     | OpLit y => Some y
+    | OpTpl t => Expand.expand sigma t
     end.
 
   (* A variable bound to a Boolean is one, as opam's environment binds
@@ -73,6 +84,11 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y).
         | None => FVUndef
         end
     | OpLit y => FVStr y
+    | OpTpl t =>
+        match Expand.expand sigma t with
+        | Some y => FVStr y
+        | None => FVUndef
+        end
     end.
 
   Definition andF (r1 r2 : FValue) : FValue :=
