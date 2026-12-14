@@ -22,8 +22,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus CN.AsReduction.
     Import CN.Reduction.
-    Module NW := TaggedUOT N ReducedN_OT.
-    Module VW := TaggedUOT V ReducedV_OT.
+    Module NW := LiftedUOT N ReducedN_OT.
+    Module VW := LiftedUOT V ReducedV_OT.
     Module GW := SumUOT G UnitOT.
     Module Wide := Concurrent NW VW GW.
     Module W := Wide.AsReduction.

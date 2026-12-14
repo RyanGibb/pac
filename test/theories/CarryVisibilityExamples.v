@@ -32,8 +32,8 @@ Module VisExamples.
 
   Definition nameEq (n m : ReducedN.t) : bool :=
     match ReducedN.compare n m with Eq => true | _ => false end.
-  Definition tagEq (n m : TagOT.t) : bool :=
-    match TagOT.compare n m with Eq => true | _ => false end.
+  Definition tagEq (n m : NW.t) : bool :=
+    match NW.compare n m with Eq => true | _ => false end.
 
   Definition coreOK (I' : C.Inst) (Sl : list C.Package.t) : bool :=
     let SS := C.PackageSet.ofList Sl in

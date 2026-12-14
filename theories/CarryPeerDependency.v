@@ -22,8 +22,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus PD.AsReduction.
     Import PD.Reduction.
-    Module NW := TaggedUOT N PD.Concurrent.Reduction.ReducedN_OT.
-    Module VW := TaggedUOT V PD.Concurrent.Reduction.ReducedV_OT.
+    Module NW := LiftedUOT N PD.Concurrent.Reduction.ReducedN_OT.
+    Module VW := LiftedUOT V PD.Concurrent.Reduction.ReducedV_OT.
     Module GW := SumUOT G UnitOT.
     Module Wide := PeerDependency NW VW GW.
     Module W := Wide.AsReduction.

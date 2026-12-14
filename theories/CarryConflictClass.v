@@ -13,8 +13,8 @@ Module CarryConflictClass (N V : UsualOrderedType).
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus CC.AsReduction.
     Import CC.Reduction.
-    Module NW := TaggedUOT N N.
-    Module VW := TaggedUOT V N.
+    Module NW := LiftedUOT N N.
+    Module VW := LiftedUOT V N.
     Module Wide := ConflictClass NW VW.
     Module W := Wide.AsReduction.
 

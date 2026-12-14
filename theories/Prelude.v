@@ -376,12 +376,12 @@ End SumUOT.
 
 (* A sum whose sides are named: what a lift reads as original, and what it
    carries. *)
-Module TaggedUOT (A B : UsualOrderedType) <: UsualOrderedType.
+Module LiftedUOT (A B : UsualOrderedType) <: UsualOrderedType.
   Module AFacts := UOTCompareFacts A.
   Module BFacts := UOTCompareFacts B.
-  Inductive tagged : Type := Orig (a : A.t) | Carried (b : B.t).
-  Module TaggedComp <: ComparableType.
-    Definition t : Type := tagged.
+  Inductive lifted : Type := Orig (a : A.t) | Carried (b : B.t).
+  Module LiftedComp <: ComparableType.
+    Definition t : Type := lifted.
     Definition compare (x y : t) : comparison :=
       match x, y with
       | Orig a, Orig a' => A.compare a a'
@@ -411,9 +411,9 @@ Module TaggedUOT (A B : UsualOrderedType) <: UsualOrderedType.
         [exact (AFacts.compare_lt_trans _ _ _ H1 H2)
         | exact (BFacts.compare_lt_trans _ _ _ H1 H2)].
     Qed.
-  End TaggedComp.
-  Include UOTFromCompare TaggedComp.
-End TaggedUOT.
+  End LiftedComp.
+  Include UOTFromCompare LiftedComp.
+End LiftedUOT.
 
 Module UnitComp <: ComparableType.
   Definition t := unit.

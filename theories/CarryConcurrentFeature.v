@@ -16,8 +16,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
 
   Module Codec <: Signatures.CarryingCodec C.AsCalculus CF.AsReduction.
     Import CF.Reduction.
-    Module NW := TaggedUOT N CF.Reduction.ReducedN_OT.
-    Module VW := TaggedUOT V V.
+    Module NW := LiftedUOT N CF.Reduction.ReducedN_OT.
+    Module VW := LiftedUOT V V.
     Module GW := SumUOT G UnitOT.
     Module Wide := ConcurrentFeature NW VW F GW.
     Module W := Wide.AsReduction.
