@@ -23,9 +23,12 @@ type filt =
 
 type vc = VTop | VCmp of op * string | VAnd of vc * vc | VOr of vc * vc
 
+(* a version constraint's operand: a version, or a value read as one *)
+type bound = BVer of string | BVal of operand
+
 type brace =
   | BF of filt
-  | BC of op * string
+  | BC of op * bound
   | BAnd of brace * brace
   | BOr of brace * brace
 
@@ -252,7 +255,7 @@ let interp_ident s =
 (* a brace as written, before its negations are pushed to the leaves *)
 type expr =
   | EF of filt
-  | EC of op * string
+  | EC of op * bound
   | EAnd of expr * expr
   | EOr of expr * expr
   | ENot of expr
@@ -288,7 +291,7 @@ let rec brace_of ~dep ?(partial = false) ~owner ~selfv (v : value) : expr =
   (* opam's filter parser reads an integer as the string of its digits
      (OpamFormat.V.filter), which a comparison then orders as a version
      like any other string *)
-  let rec operand (e : value) =
+  let rec operand_at partial (e : value) =
     match e.pelem with
     | Ident x when selfv_var x -> OLit selfv
     | Ident x when partial && (x = "build" || x = "post") -> OVar x
@@ -297,13 +300,17 @@ let rec brace_of ~dep ?(partial = false) ~owner ~selfv (v : value) : expr =
     | String s -> (
         match pieces s with
         | None -> OLit s
-        | Some ps -> OTpl { strict = partial; pieces = List.map (piece e) ps })
+        | Some ps ->
+            OTpl { strict = partial; pieces = List.map (piece_at partial e) ps }
+        )
     | Int i -> OLit (string_of_int i)
     | Bool b -> OLit (string_of_bool b)
     | _ -> raise Unread
   (* an interpolated p:enable is desugared too, but opam applies the
      converter even in its partial pass (expand_string) *)
-  and piece e = function
+  and piece_at partial e =
+    let operand = operand_at partial in
+    function
     | `Str s -> PStr s
     | `Var id ->
         let pkgs, var, conv = interp_ident id in
@@ -316,19 +323,19 @@ let rec brace_of ~dep ?(partial = false) ~owner ~selfv (v : value) : expr =
         let xs = if pkgs = [] then [ var ] else List.map name pkgs in
         PVar (List.map (fun x -> operand { e with pelem = Ident x }) xs, conv)
   in
+  let operand = operand_at partial in
   match v.pelem with
   | Bool true -> EF FT
   | Bool false -> EF FF
   | Ident _ | String _ | Int _ -> EF (FOp (operand v))
-  | Prefix_relop (r, { pelem = String s; _ }) -> EC (rel_of r.pelem, literal s)
+  | Prefix_relop (r, { pelem = String s; _ }) ->
+      EC (rel_of r.pelem, BVer (literal s))
   | Prefix_relop (r, { pelem = Ident x; _ }) when selfv_var x ->
-      (* {= version}: the owner's own version, known while parsing, so a
-         genuine version constraint on the dependency, not a filter *)
-      EC (rel_of r.pelem, selfv)
-  | Prefix_relop (_, { pelem = Ident _; _ }) ->
-      (* a constraint by any other variable, which we do not read: its only
-         occurrence, oui.0.1.0's = opam-version, is a global variable *)
-      raise Unread
+      (* {= version}: the owner's own version, known while parsing *)
+      EC (rel_of r.pelem, BVer selfv)
+  | Prefix_relop (r, ({ pelem = Ident _; _ } as e)) ->
+      (* a dependency's constraint is evaluated in opam's partial pass *)
+      EC (rel_of r.pelem, BVal (operand_at dep e))
   | Relop (r, a, b) -> EF (FCmp (rel_of r.pelem, operand a, operand b))
   | Pfxop ({ pelem = `Defined; _ }, a) ->
       EF (FDef (filt_of (brace_of ~dep ~partial:dep ~owner ~selfv a)))
@@ -347,7 +354,7 @@ let rec brace_of ~dep ?(partial = false) ~owner ~selfv (v : value) : expr =
    (OpamFormula.neg in opamFormat.ml's filtered_constraints) *)
 let rec nnf (neg : bool) : expr -> brace = function
   | EF f -> BF (if neg then FNot f else f)
-  | EC (o, s) -> BC ((if neg then rel_complement o else o), s)
+  | EC (o, k) -> BC ((if neg then rel_complement o else o), k)
   | EAnd (a, b) when neg -> BOr (nnf neg a, nnf neg b)
   | EAnd (a, b) -> BAnd (nnf neg a, nnf neg b)
   | EOr (a, b) when neg -> BAnd (nnf neg a, nnf neg b)

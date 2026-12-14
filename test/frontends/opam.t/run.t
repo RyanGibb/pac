@@ -572,19 +572,30 @@ leaves the string undefined, so ?"%{nosuch}%" is false and app removed:
   encoded solution: 4 core nodes (4 lookups)
   loaded: 3 names, 5 versions
 
-A dropped atom is removed, as a filter that is false removes it, whatever
-the construct sits under: drop.1's dependency on dep under
-!= opam-version, a constraint by another variable, is dropped and
-removed.  Its dependency on lib under !"x", the negation of a literal, is
-read, and is undefined, "x" being no Boolean, so it is removed, as opam
-removes it.  opam installs dep.9 for the first:
+A version constraint may name a variable.  drop.1's dependency on dep
+under != opam-version, a global variable, is read at its value, so dep.9
+is taken, as opam takes it.  Its dependency on lib under !"x", the
+negation of a literal, is undefined, "x" being no Boolean, and is removed,
+as opam removes it:
 
   $ untimed ../../../bin/main.exe opam --check . drop
-  packages (1):
+  packages (2):
+    dep 9
     drop 1
-  encoded solution: 2 core nodes (2 lookups)
-  loaded: 1 names, 1 versions
-  parser dropped 1 declarations
+  encoded solution: 3 core nodes (3 lookups)
+  loaded: 2 names, 3 versions
+
+A constraint by an undefined variable is false where it stands in a
+dependency, and in a conflict is dropped from the disjunction it is in, as
+opam has it.  So vcon.1 needs dep.3, and conflicts with lib.3:
+
+  $ untimed ../../../bin/main.exe opam --check . vcon
+  packages (3):
+    dep 3
+    lib 2
+    vcon 1
+  encoded solution: 4 core nodes (4 lookups)
+  loaded: 3 names, 5 versions
 
 A filter compares any two operands, tests whether any filter is defined,
 and may be a literal, and another package's enable is the string

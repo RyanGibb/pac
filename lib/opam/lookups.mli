@@ -36,6 +36,10 @@ module Expand : sig
   val expand : (string -> string option) -> template -> string option
 end
 
+module ValueVersion : sig
+  val valueVersion : string -> string option
+end
+
 module Opam :
     module type of
       Pac.Opam (Pac_common.Ot.Str) (OpamVersionOT) (Pac_common.Ot.Str)
@@ -43,6 +47,7 @@ module Opam :
         (Pac_common.Ot.Str)
         (ValueBool)
         (Expand)
+        (ValueVersion)
 
 module Reduction = Opam.Reduction
 module PackageFormula = Reduction.PackageFormula

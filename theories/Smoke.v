@@ -371,9 +371,12 @@ Module BoolExpand <: Expand BoolFinite Nat_as_OT.
   Definition expand (sigma : bool -> option nat) (t : bool) : option nat :=
     sigma t.
 End BoolExpand.
+Module NatValueVersion <: ValueVersion Nat_as_OT Nat_as_OT.
+  Definition valueVersion (y : nat) : option nat := Some y.
+End NatValueVersion.
 Module Opam :=
   Opam Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT Nat_as_OT NatValueBool
-    BoolExpand.
+    BoolExpand NatValueVersion.
 
 Definition opRho : Opam.Valuation := fun _ => Some 1.
 Definition opRepo : Opam.PackageSet.t :=
@@ -387,7 +390,7 @@ Definition opInst : Opam.Inst :=
         (Opam.BrAnd
            (Opam.BrFilter
               (Opam.FlCmp OpEq (Opam.OpVar false) (Opam.OpLit 1)))
-           (Opam.BrCons OpGe 15)))
+           (Opam.BrCons OpGe (Opam.BVer 15))))
      :: ((0, 0), Opam.OFAtom 1 (Opam.BrFilter Opam.FlTrue))
      :: ((0, 0), Opam.OFAtom 1 (Opam.BrFilter Opam.FlFalse)) :: nil)
     nil
@@ -423,14 +426,37 @@ Proof. reflexivity. Qed.
 
 Example opam_peval_or_false :
   Opam.peval opRho
-    (Opam.BrOr (Opam.BrFilter Opam.FlFalse) (Opam.BrCons OpGe 15))
+    (Opam.BrOr (Opam.BrFilter Opam.FlFalse) (Opam.BrCons OpGe (Opam.BVer 15)))
   = Opam.PForm (Opam.VFCmp OpGe 15).
 Proof. reflexivity. Qed.
 
 Example opam_peval_or_true :
   Opam.peval opRho
-    (Opam.BrOr (Opam.BrFilter Opam.FlTrue) (Opam.BrCons OpGe 15))
+    (Opam.BrOr (Opam.BrFilter Opam.FlTrue) (Opam.BrCons OpGe (Opam.BVer 15)))
   = Opam.PTrue.
+Proof. reflexivity. Qed.
+
+Example opam_peval_undefined_bound :
+  Opam.peval (fun _ => None)
+    (Opam.BrOr (Opam.BrCons OpEq (Opam.BVal (Opam.OpVar true)))
+       (Opam.BrCons OpGe (Opam.BVer 15)))
+  = Opam.PForm (Opam.VFCmp OpGe 15).
+Proof. reflexivity. Qed.
+
+Example opam_conflict_empty_and :
+  Opam.conflictsAt (fun _ => None)
+    (Opam.BrAnd
+       (Opam.BrOr (Opam.BrCons OpEq (Opam.BVal (Opam.OpVar true)))
+          (Opam.BrCons OpEq (Opam.BVer 1)))
+       (Opam.BrCons OpLt (Opam.BVer 3))) 2
+  = true.
+Proof. reflexivity. Qed.
+
+Example opam_conflict_empty_or :
+  Opam.conflictsAt (fun _ => None)
+    (Opam.BrOr (Opam.BrCons OpEq (Opam.BVal (Opam.OpVar true)))
+       (Opam.BrCons OpEq (Opam.BVer 2))) 1
+  = false.
 Proof. reflexivity. Qed.
 
 Example opam_flVar_undefined :

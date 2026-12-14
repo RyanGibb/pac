@@ -20,8 +20,14 @@ Module Type Expand (X Y : UsualOrderedType).
   Parameter expand : (X.t -> option Y.t) -> template -> option Y.t.
 End Expand.
 
+(* opam reads a value as a version where a constraint names a variable
+   (OpamPackage.Version.of_string), None where it refuses the string. *)
+Module Type ValueVersion (Y V : UsualOrderedType).
+  Parameter valueVersion : Y.t -> option V.t.
+End ValueVersion.
+
 Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
-  (Expand : Expand X Y).
+  (Expand : Expand X Y) (ValueVersion : ValueVersion Y V).
   (* Its core shared, so that a class relation here is the conflict-class
      calculus' own and its class lookups apply as they stand. *)
   Module ConflictClass := ConflictClass N V.
@@ -155,12 +161,28 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     | VFNot phi' => negb (vfHolds phi' v)
     end.
 
+  (* A version constraint's operand: a version, or a value read as one,
+     the declarer's own version a version. *)
+  Inductive Bound : Type :=
+  | BVer (c : V.t)
+  | BVal (a : Operand).
+
+  Definition boundVersion (sigma : Valuation) (k : Bound) : option V.t :=
+    match k with
+    | BVer c => Some c
+    | BVal a =>
+        match opString sigma a with
+        | Some y => ValueVersion.valueVersion y
+        | None => None
+        end
+    end.
+
   (* An atom's brace, a tree over filters and version constraints, as
      opam parses it (opamFormat.ml, filtered_constraints), its parser
      pushing a negation to the leaves (OpamFormula.neg). *)
   Inductive Brace : Type :=
   | BrFilter (xi : Filter)
-  | BrCons (omega : CmpOp) (c : V.t)
+  | BrCons (omega : CmpOp) (k : Bound)
   | BrAnd (b1 b2 : Brace)
   | BrOr (b1 b2 : Brace).
 
@@ -191,13 +213,58 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     | PForm a1, PForm a2 => PForm (mk a1 a2)
     end.
 
-  Fixpoint peval (sigma : Valuation) (b : Brace) : Partial VFormula :=
+  Fixpoint pevalWith {A : Type} (sigma : Valuation)
+      (leaf : CmpOp -> option V.t -> Partial A) (mkAnd mkOr : A -> A -> A)
+      (b : Brace) : Partial A :=
     match b with
     | BrFilter xi => if defTrue sigma xi then PTrue else PFalse
-    | BrCons omega c => PForm (VFCmp omega c)
-    | BrAnd b1 b2 => pAnd VFAnd (peval sigma b1) (peval sigma b2)
-    | BrOr b1 b2 => pOr VFOr (peval sigma b1) (peval sigma b2)
+    | BrCons omega k => leaf omega (boundVersion sigma k)
+    | BrAnd b1 b2 =>
+        pAnd mkAnd (pevalWith sigma leaf mkAnd mkOr b1)
+          (pevalWith sigma leaf mkAnd mkOr b2)
+    | BrOr b1 b2 =>
+        pOr mkOr (pevalWith sigma leaf mkAnd mkOr b1)
+          (pevalWith sigma leaf mkAnd mkOr b2)
     end.
+
+  (* In a dependency a constraint by an undefined variable is the filter
+     false where it stands (OpamSwitchState.get_dependencies_t). *)
+  Definition peval (sigma : Valuation) : Brace -> Partial VFormula :=
+    pevalWith sigma
+      (fun omega o =>
+         match o with Some c => PForm (VFCmp omega c) | None => PFalse end)
+      VFAnd VFOr.
+
+  (* In a conflict it is opam's Empty (OpamFilter.filter_constraints), true
+     in a conjunction (OpamFormula.eval) and dropped from the disjunction
+     the version formula is cut into (OpamFormula.set_to_disjunction); alone
+     it is the conflict at every version. *)
+  Inductive CForm : Type :=
+  | CEmpty
+  | CCons (omega : CmpOp) (c : V.t)
+  | CAnd (f1 f2 : CForm)
+  | COr (f1 f2 : CForm).
+
+  Fixpoint cfHolds (f : CForm) (v : V.t) : bool :=
+    match f with
+    | CEmpty => true
+    | CCons omega c => VersionFormula.cmpOpEval omega v c
+    | CAnd f1 f2 => andb (cfHolds f1 v) (cfHolds f2 v)
+    | COr f1 f2 => orb (cfHolds f1 v) (cfHolds f2 v)
+    end.
+
+  Fixpoint cfDisj (f : CForm) (v : V.t) : bool :=
+    match f with
+    | CEmpty => false
+    | COr f1 f2 => orb (cfDisj f1 v) (cfDisj f2 v)
+    | _ => cfHolds f v
+    end.
+
+  Definition pevalC (sigma : Valuation) : Brace -> Partial CForm :=
+    pevalWith sigma
+      (fun omega o =>
+         PForm (match o with Some c => CCons omega c | None => CEmpty end))
+      CAnd COr.
 
   (* true gives the atom at any version, false removes it *)
   Definition atomPhi (r : Partial VFormula) : option VFormula :=
@@ -209,10 +276,10 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
 
   (* the versions of a conflict's name its brace excludes *)
   Definition conflictsAt (sigma : Valuation) (b : Brace) (v : V.t) : bool :=
-    match peval sigma b with
-    | PTrue => true
+    match pevalC sigma b with
+    | PTrue | PForm CEmpty => true
     | PFalse => false
-    | PForm phi => vfHolds phi v
+    | PForm f => cfDisj f v
     end.
 
   Inductive OFormula : Type :=
@@ -483,7 +550,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
 
     Definition cflForm (sigma : Valuation) (Vq : N.t -> VSet.t) (p : Package.t)
         (nc : N.t * Brace) : option PackageFormula.Formula :=
-      match peval sigma (snd nc) with
+      match pevalC sigma (snd nc) with
       | PFalse => None
       | _ =>
           Some (PackageFormula.FNeg
@@ -498,7 +565,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
                    (confVS Vq p m (conflictsAt sigma b))).
     Proof.
       intros sigma Vq p m b psi; unfold cflForm; cbn [fst snd].
-      destruct (peval sigma b); intro H; try discriminate H;
+      destruct (pevalC sigma b); intro H; try discriminate H;
         injection H as <-; reflexivity.
     Qed.
 
@@ -510,7 +577,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
                    (confVS Vq p m (conflictsAt sigma b)))).
     Proof.
       intros sigma Vq p m b u; unfold cflForm, conflictsAt at 1; cbn [fst snd].
-      destruct (peval sigma b); intro H; try discriminate H; reflexivity.
+      destruct (pevalC sigma b); intro H; try discriminate H; reflexivity.
     Qed.
 
     Definition cflForms (sigma : Valuation) (Vq : N.t -> VSet.t) (I : Inst)

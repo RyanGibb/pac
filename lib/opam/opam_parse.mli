@@ -18,9 +18,11 @@ type vc = VTop | VCmp of op * string | VAnd of vc * vc | VOr of vc * vc
 
 (** a dependency's or a conflict's brace, its negations pushed to the leaves as
     opam's parser pushes them *)
+type bound = BVer of string | BVal of operand
+
 type brace =
   | BF of filt
-  | BC of op * string
+  | BC of op * bound
   | BAnd of brace * brace
   | BOr of brace * brace
 
@@ -42,6 +44,10 @@ type pkg_meta = {
 }
 
 val empty_meta : pkg_meta
+
+val version_ok : string -> bool
+(** what opam's OpamPackage.Version.of_string accepts *)
+
 val off_names : string list -> off -> string list
 val string_of_op : op -> string
 val query_of_args : string list -> ((string * vc) list, string) result

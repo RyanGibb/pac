@@ -209,10 +209,15 @@ module Expand = struct
       (Some "") t.pieces
 end
 
+module ValueVersion = struct
+  let valueVersion y = if Opam_parse.version_ok y then Some y else None
+end
+
 module Opam =
   Pac.Opam (Ot.Str) (OpamVersionOT) (Ot.Str) (OpamVersionOT) (Ot.Str)
     (ValueBool)
     (Expand)
+    (ValueVersion)
 
 module Reduction = Opam.Reduction
 module PackageFormula = Reduction.PackageFormula
@@ -297,9 +302,13 @@ let rec xvc : Opam_parse.vc -> Opam.coq_VFormula = function
   | VAnd (a, b) -> Opam.VFAnd (xvc a, xvc b)
   | VOr (a, b) -> Opam.VFOr (xvc a, xvc b)
 
+let xbound : Opam_parse.bound -> Opam.coq_Bound = function
+  | BVer c -> Opam.BVer c
+  | BVal a -> Opam.BVal (xoperand a)
+
 let rec xbrace : Opam_parse.brace -> Opam.coq_Brace = function
   | BF f -> Opam.BrFilter (xfilt f)
-  | BC (o, c) -> Opam.BrCons (xop o, c)
+  | BC (o, k) -> Opam.BrCons (xop o, xbound k)
   | BAnd (a, b) -> Opam.BrAnd (xbrace a, xbrace b)
   | BOr (a, b) -> Opam.BrOr (xbrace a, xbrace b)
 
@@ -374,7 +383,7 @@ let pkg_inst ar (p : string * string) : Opam.coq_Inst =
 let root_inst (query : (string * Opam_parse.vc) list) : Opam.coq_Inst =
   let rec brace : Opam_parse.vc -> Opam.coq_Brace = function
     | VTop -> Opam.BrFilter Opam.FlTrue
-    | VCmp (o, c) -> Opam.BrCons (xop o, c)
+    | VCmp (o, c) -> Opam.BrCons (xop o, Opam.BVer c)
     | VAnd (a, b) -> Opam.BrAnd (brace a, brace b)
     | VOr (a, b) -> Opam.BrOr (brace a, brace b)
   in

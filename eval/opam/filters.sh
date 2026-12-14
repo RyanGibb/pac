@@ -118,16 +118,6 @@ alone=(i6 i7 v15)
 queries+=("--with-test e3")
 
 declare -A differ=(
-  [v1]='a version constraint by a variable is dropped'
-  [v3]='a version constraint by a variable is dropped'
-  [v4]='a version constraint by a variable is dropped'
-  [v5]='a version constraint by a variable is dropped'
-  [v6]='a version constraint by a variable is dropped'
-  [v8]='a version constraint by a variable is dropped'
-  [v9]='a version constraint by a variable is dropped'
-  [v10]='a version constraint by a variable is dropped'
-  [v12]='a version constraint by a variable is dropped'
-  [v14]='a version constraint by a variable is dropped'
   [v15]='opam stops on every query; outside the model'
   [i2]='interpolation is dropped'
   [i16]='interpolation is dropped'
