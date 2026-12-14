@@ -543,21 +543,28 @@ and brk.2, which does not parse, is skipped:
   parser dropped 1 declarations
 
 opam expands a %%, or a %{...}% closed on its line, in a string it reads
-from a filter or a version constraint.  The frontend expands one in a
-filter, but not in a version constraint, where such an atom is dropped and
-counted.  itp.1's dependency on dep at its own version is dropped, and its
-dependency on lib off linux is read and removed, while the unclosed
-"50%{" opam reads as written, and so does the frontend.  Dropping admits
-more than opam, which refuses itp.1 for want of dep.1:
+from a filter or a version constraint, and so does the frontend.  itp.1's
+dependency on dep at its own version needs dep.1, which does not exist,
+its dependency on lib off linux is removed, and the unclosed "50%{" opam
+reads as written, and so does the frontend.  So itp.1 is refused, as opam
+refuses it:
 
   $ untimed ../../../bin/main.exe opam --check . itp
-  packages (3):
-    app 1
-    c 1
-    itp 1
-  encoded solution: 5 core nodes (6 lookups)
-  loaded: 3 names, 3 versions
-  parser dropped 1 declarations
+  unsatisfiable:
+  Because (root) 0 -> itp 1 and itp 1 -> dep ∅, (root) 0 is forbidden.
+  And because root -> (root) 0, version solving failed.
+  loaded: 3 names, 4 versions
+  [1]
+
+In a conflict, a variable opam leaves undefined in a version constraint
+expands to "", so ctpl.1 conflicts with dep above 5, and takes dep.3:
+
+  $ untimed ../../../bin/main.exe opam --check . ctpl
+  packages (2):
+    ctpl 1
+    dep 3
+  encoded solution: 3 core nodes (3 lookups)
+  loaded: 2 names, 3 versions
 
 In a filter a variable opam leaves undefined expands to "", or to the
 converter's else-branch, so itf.1 takes dep and lib.  Under ? in a

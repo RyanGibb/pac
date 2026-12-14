@@ -222,8 +222,6 @@ let pieces s =
   flush ();
   if !any then Some (List.rev !out) else None
 
-let literal s = if pieces s <> None then raise Unread else s
-
 (* OpamTypesBase.filter_ident_of_string_interp: the packages (None for
    _), variable and converter of an interpolated pkgs:var?then:else *)
 let interp_ident s =
@@ -328,8 +326,10 @@ let rec brace_of ~dep ?(partial = false) ~owner ~selfv (v : value) : expr =
   | Bool true -> EF FT
   | Bool false -> EF FF
   | Ident _ | String _ | Int _ -> EF (FOp (operand v))
-  | Prefix_relop (r, { pelem = String s; _ }) ->
-      EC (rel_of r.pelem, BVer (literal s))
+  | Prefix_relop (r, ({ pelem = String s; _ } as e)) ->
+      EC
+        ( rel_of r.pelem,
+          if pieces s = None then BVer s else BVal (operand_at dep e) )
   | Prefix_relop (r, { pelem = Ident x; _ }) when selfv_var x ->
       (* {= version}: the owner's own version, known while parsing *)
       EC (rel_of r.pelem, BVer selfv)

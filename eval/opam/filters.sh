@@ -119,11 +119,6 @@ queries+=("--with-test e3")
 
 declare -A differ=(
   [v15]='opam stops on every query; outside the model'
-  [i2]='interpolation is dropped'
-  [i16]='interpolation is dropped'
-  [i17]='interpolation is dropped'
-  [i18]='interpolation is dropped'
-  [i8]='interpolation is dropped'
   [i6]='opam stops on every query; outside the model'
   [i7]='opam stops on every query; outside the model'
 )
