@@ -57,11 +57,12 @@ let local_vars =
     "version";
   ]
 
-(* opam reads a conflict's filter in the switch's environment
-   (get_conflicts, through OpamPackageVar.resolve_switch), where only name
-   and version are the package's own.  Any other variable is a switch or
-   global one, and none is called with-test or build, so in a conflict they
-   are undefined, as the manual has it: with-test is limited to depends,
+(* opam reads a conflict's filter and a depext's in the switch's
+   environment (get_conflicts and depexts, through
+   OpamPackageVar.resolve_switch), where only name and version are the
+   package's own.  Any other variable is a switch or global one, and none
+   is called with-test or build, so there they are undefined, even under
+   --with-test, as the manual has it: with-test is limited to depends,
    depopts and the commands, build and post to depends and depopts. *)
 let switch_local_vars = [ "name"; "version" ]
 let qualify ~locals ~owner x = if List.mem x locals then owner ^ ":" ^ x else x
@@ -163,6 +164,30 @@ let rel_flip = function
   | Gt -> Lt
   | Lt -> Gt
 
+(* a construct the frontend does not read, which drops the atom it is in *)
+exception Unread
+
+(* whether opam expands s where it evaluates a filter or a version
+   constraint: a %% or a closed %{...}%, as string_interp_regex in
+   opamFilter.ml matches them *)
+let interpolated s =
+  let n = String.length s in
+  let rec at i =
+    if i + 1 >= n || s.[i] <> '%' then i + 1 < n && at (i + 1)
+    else if s.[i + 1] = '%' then true
+    else if s.[i + 1] = '{' then var (i + 2)
+    else at (i + 1)
+  and var k =
+    if k >= n then false
+    else if s.[k] = '\n' then at k
+    else if s.[k] <> '}' then var (k + 1)
+    else if k + 1 = n then false
+    else match s.[k + 1] with '%' -> true | '\n' -> at k | _ -> var (k + 2)
+  in
+  at 0
+
+let literal s = if interpolated s then raise Unread else s
+
 type brace =
   | BF of filt
   | BC of op * string
@@ -170,9 +195,8 @@ type brace =
   | BOr of brace * brace
   | BNot of brace
 
-let rec brace_of ?(locals = local_vars) ~reject ~owner ~selfv (v : value) :
-    brace =
-  let brace_of = brace_of ~locals ~reject ~owner ~selfv in
+let rec brace_of ?(locals = local_vars) ~owner ~selfv (v : value) : brace =
+  let brace_of = brace_of ~locals ~owner ~selfv in
   let qualify = qualify ~locals in
   (* the package's own version, which every filter environment of opam's
      defines, and which is known here while the file is read *)
@@ -180,7 +204,7 @@ let rec brace_of ?(locals = local_vars) ~reject ~owner ~selfv (v : value) :
     x = "version" || x = "_:version" || x = owner ^ ":version"
   in
   let static r a b =
-    let c = Version.Debian.compare_no_epoch a b in
+    let c = Version.Debian.compare_no_epoch (literal a) (literal b) in
     let holds =
       match rel_of r with
       | Eq -> c = 0
@@ -207,17 +231,15 @@ let rec brace_of ?(locals = local_vars) ~reject ~owner ~selfv (v : value) :
   | Bool true -> BF FT
   | Bool false -> BF FF
   | Ident x -> BF (FVar (qualify ~owner x))
-  | Prefix_relop (r, { pelem = String s; _ }) -> BC (rel_of r.pelem, s)
+  | Prefix_relop (r, { pelem = String s; _ }) -> BC (rel_of r.pelem, literal s)
   | Prefix_relop (r, { pelem = Ident x; _ }) when selfv_var x ->
       (* {= version}: the owner's own version, known while parsing, so a
          genuine version constraint on the dependency, not a filter *)
       BC (rel_of r.pelem, selfv)
-  | Prefix_relop (r, { pelem = Ident x; _ }) ->
-      (* another package's variable (ocaml:version, coq-native:installed):
-         not desugarable without that package's value, so the atom is
-         removed by the filter semantics *)
-      reject ();
-      BF (FCmp (rel_of r.pelem, qualify ~owner x, "%v%"))
+  | Prefix_relop (_, { pelem = Ident _; _ }) ->
+      (* a constraint by any other variable, which we do not read: its only
+         occurrence, oui.0.1.0's = opam-version, is a global variable *)
+      raise Unread
   | Relop (r, { pelem = Ident x; _ }, { pelem = String s; _ }) when selfv_var x
     ->
       static r.pelem selfv s
@@ -225,9 +247,9 @@ let rec brace_of ?(locals = local_vars) ~reject ~owner ~selfv (v : value) :
     ->
       static r.pelem s selfv
   | Relop (r, { pelem = Ident x; _ }, { pelem = String s; _ }) ->
-      BF (FCmp (rel_of r.pelem, qualify ~owner x, s))
+      BF (FCmp (rel_of r.pelem, qualify ~owner x, literal s))
   | Relop (r, { pelem = String s; _ }, { pelem = Ident x; _ }) ->
-      BF (FCmp (rel_flip (rel_of r.pelem), qualify ~owner x, s))
+      BF (FCmp (rel_flip (rel_of r.pelem), qualify ~owner x, literal s))
   | Relop (r, { pelem = String a; _ }, { pelem = String b; _ }) ->
       static r.pelem a b
   | Pfxop ({ pelem = `Defined; _ }, { pelem = Ident x; _ }) when selfv_var x ->
@@ -243,9 +265,7 @@ let rec brace_of ?(locals = local_vars) ~reject ~owner ~selfv (v : value) :
      it first *)
   | Group { pelem = a :: rest; _ } | List { pelem = a :: rest; _ } ->
       List.fold_left (fun acc v -> BAnd (acc, brace_of v)) (brace_of a) rest
-  | _ ->
-      reject ();
-      BF FF
+  | _ -> raise Unread
 
 let rec dnf (neg : bool) (b : brace) : (filt list * vc list) list =
   match (b, neg) with
@@ -288,14 +308,15 @@ let disj_c c cs = List.fold_left (fun a b -> VOr (a, b)) c cs
    make {(>= "4.12" & < "5.0") | >= "5.3"} alternatives, the range written
    first preferred over the newest version. *)
 let atom_of ~reject ~owner ~selfv (n : string) (braces : value list) : off =
-  match braces with
-  | [] -> OAtom (n, FT, VTop)
-  | _ -> (
-      let b =
-        List.fold_left
-          (fun acc v -> BAnd (acc, brace_of ~reject ~owner ~selfv v))
-          (BF FT) braces
-      in
+  match
+    List.fold_left
+      (fun acc v -> BAnd (acc, brace_of ~owner ~selfv v))
+      (BF FT) braces
+  with
+  | exception Unread ->
+      reject ();
+      OAtom (n, FF, VTop)
+  | b -> (
       let by_filter =
         List.fold_left
           (fun acc (fs, cs) ->
@@ -351,15 +372,18 @@ let rec conflict_atoms ~reject ~owner ~selfv (v : value) :
     (string * (filt * vc)) list =
   match v.pelem with
   | String n -> [ (n, (FT, VTop)) ]
-  | Option ({ pelem = String n; _ }, braces) ->
-      let b =
+  | Option ({ pelem = String n; _ }, braces) -> (
+      match
         List.fold_left
           (fun acc v ->
-            BAnd
-              (acc, brace_of ~locals:switch_local_vars ~reject ~owner ~selfv v))
+            BAnd (acc, brace_of ~locals:switch_local_vars ~owner ~selfv v))
           (BF FT) braces.pelem
-      in
-      List.map (fun (fs, cs) -> (n, (conj_f fs, conj_c cs))) (dnf false b)
+      with
+      | exception Unread ->
+          reject ();
+          []
+      | b ->
+          List.map (fun (fs, cs) -> (n, (conj_f fs, conj_c cs))) (dnf false b))
   | Logop (_, a, b) ->
       conflict_atoms ~reject ~owner ~selfv a
       @ conflict_atoms ~reject ~owner ~selfv b
@@ -374,17 +398,22 @@ let depext_entries ~reject ~owner ~selfv (v : value) : (string * filt) list =
     match v.pelem with
     | Option ({ pelem = Group { pelem = pkgs; _ }; _ }, braces)
     | Option ({ pelem = List { pelem = pkgs; _ }; _ }, braces) ->
-        let g =
-          List.fold_left
-            (fun acc v -> BAnd (acc, brace_of ~reject ~owner ~selfv v))
-            (BF FT) braces.pelem
-        in
         let gf =
-          match dnf false g with
-          | [ (fs, []) ] -> conj_f fs
-          | _ ->
+          match
+            List.fold_left
+              (fun acc v ->
+                BAnd (acc, brace_of ~locals:switch_local_vars ~owner ~selfv v))
+              (BF FT) braces.pelem
+          with
+          | exception Unread ->
               reject ();
               FF
+          | g -> (
+              match dnf false g with
+              | [ (fs, []) ] -> conj_f fs
+              | _ ->
+                  reject ();
+                  FF)
         in
         List.filter_map
           (fun (p : value) ->
@@ -520,7 +549,10 @@ let parse_file ~reject ~name ~version path : pkg_meta =
             {
               !meta with
               available =
-                (match dnf false (brace_of ~reject ~owner ~selfv v) with
+                (match dnf false (brace_of ~owner ~selfv v) with
+                | exception Unread ->
+                    reject ();
+                    FF
                 | [ (fs, []) ] -> conj_f fs
                 | branches -> (
                     match List.filter (fun (_, cs) -> cs = []) branches with

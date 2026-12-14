@@ -86,6 +86,20 @@ unconditionally for pkg-config, which is named once:
   encoded solution: 3 core nodes (3 lookups)
   loaded: 2 names, 2 versions
 
+A depext's filter is read, as opam reads it, where only the package's own
+name and version and the switch's and global variables are defined, so
+with-test, with-doc and with-dev-setup are undefined there even for a
+queried name and under the flags.  dxt.1 asks for sys-linux alone:
+
+  $ all="--with-test --with-doc --with-dev-setup"
+  $ untimed ../../../bin/main.exe opam --check $all . dxt
+  packages (1):
+    dxt 1
+  system packages (1):
+    sys-linux
+  encoded solution: 2 core nodes (2 lookups)
+  loaded: 1 names, 1 versions
+
 The avoid-version and deprecated flags say "select this only if nothing
 else works", which is a preference and not a constraint.  A flagged
 version is ranked below every unflagged version of its name, so the older
@@ -504,6 +518,35 @@ and brk.2, which does not parse, is skipped:
   encoded solution: 2 core nodes (2 lookups)
   loaded: 1 names, 1 versions
   parser dropped 1 declarations
+
+opam expands a %%, or a %{...}% closed on its line, in a string it reads
+from a filter or a version constraint, which the frontend does not do, so
+such an atom is dropped and counted.  itp.1's dependencies on dep at its
+own version and on lib off linux are, while the unclosed "50%{" opam reads
+as written, and so does the frontend.  Dropping admits more than opam,
+which refuses itp.1 for want of dep.1:
+
+  $ untimed ../../../bin/main.exe opam --check . itp
+  packages (3):
+    app 1
+    c 1
+    itp 1
+  encoded solution: 5 core nodes (6 lookups)
+  loaded: 3 names, 3 versions
+  parser dropped 2 declarations
+
+A dropped atom is removed, as a filter that is false removes it, whatever
+the construct sits under: drop.1's dependency on dep under
+!= opam-version, a constraint by another variable, and its dependency on
+lib under !"x", the negation of a literal, are both removed.  opam removes
+the second and installs dep.9 for the first:
+
+  $ untimed ../../../bin/main.exe opam --check . drop
+  packages (1):
+    drop 1
+  encoded solution: 2 core nodes (2 lookups)
+  loaded: 1 names, 1 versions
+  parser dropped 2 declarations
 
 opam reads an unquoted integer in a filter as the string of its digits and
 compares it as a version, so on Debian 12 os-version >= 8 holds, where a

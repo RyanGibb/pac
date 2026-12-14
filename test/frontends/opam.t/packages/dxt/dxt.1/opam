@@ -1,0 +1,7 @@
+opam-version: "2.0"
+depexts: [
+  ["sys-test"] {with-test}
+  ["sys-doc"] {with-doc}
+  ["sys-devsetup"] {with-dev-setup}
+  ["sys-linux"] {os = "linux"}
+]

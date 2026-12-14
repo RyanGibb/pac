@@ -1,0 +1,6 @@
+opam-version: "2.0"
+depends: [
+  "dep" {= "%{version}%"}
+  "lib" {os != "%{os}%"}
+  "app" {os != "50%{"}
+]
