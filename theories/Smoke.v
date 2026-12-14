@@ -4,7 +4,7 @@ From PackageCalculus Require Import Prelude Core Complexity
   Conflict ConflictClass Concurrent PeerDependency Visibility Feature
   Virtual PackageFormula VariableFormula ConcurrentFeature Debian
     MultiarchDebian
-  Opam Cargo Alpine Npm Placement NpmPlacement Signatures.
+  Opam Cargo Alpine Npm Placement NpmPlacement.
 
 Module Core := Core Nat_as_OT Nat_as_OT.
 Module Complexity := Complexity Nat_as_OT Nat_as_OT Nat_as_OT.
@@ -903,53 +903,3 @@ Example npl_override_target :
     ((npmB, (NpmPlacement.COp OpEq 1 :: nil) :: nil) :: nil)) =
   (NpmPlacement.Occupant.Reg npmB 2 :: nil) :: nil.
 Proof. reflexivity. Qed.
-
-(* Each lift carries resolutions as the thesis's remark says. *)
-Module VersionFormulaCarries :=
-  CarryResolutions
-    VersionFormula.Source.AsCalculus VersionFormula.AsReduction
-    VersionFormula.AsLift.
-Module ConflictCarries :=
-  CarryResolutions
-    Conflict.Reduction.Reduced.AsCalculus Conflict.AsReduction
-    Conflict.AsLift.
-Module ConflictClassCarries :=
-  CarryResolutions
-    ConflictClass.Reduction.Reduced.AsCalculus ConflictClass.AsReduction
-    ConflictClass.AsLift.
-Module ConcurrentCarries :=
-  CarryResolutions
-    Concurrent.Reduction.Reduced.AsCalculus Concurrent.AsReduction
-    Concurrent.AsLift.
-Module PeerDependencyCarries :=
-  CarryResolutions
-    PeerDependency.Reduction.Reduced.AsCalculus PeerDependency.AsReduction
-    PeerDependency.AsLift.
-Module FeatureCarries :=
-  CarryResolutions
-    Feature.Reduction.Reduced.AsCalculus Feature.AsReduction
-    Feature.AsLift.
-Module VisibilityCarries :=
-  CarryResolutions
-    Visibility.Reduction.Reduced.AsCalculus Visibility.AsReduction
-    Visibility.AsLift.
-Module PackageFormulaCarries :=
-  CarryResolutions
-    PackageFormula.Reduction.Reduced.AsCalculus PackageFormula.AsReduction
-    PackageFormula.AsLift.
-Module VariableFormulaCarries :=
-  CarryResolutions
-    VariableFormula.Reduction.Reduced.AsCalculus VariableFormula.AsReduction
-    VariableFormula.AsLift.
-Module VirtualCarries :=
-  CarryResolutions
-    Virtual.Reduction.Reduced.AsCalculus Virtual.AsReduction
-    Virtual.AsLift.
-Module ConcurrentFeatureCarries :=
-  CarryResolutions
-    ConcurrentFeature.Reduction.Reduced.AsCalculus ConcurrentFeature.AsReduction
-    ConcurrentFeature.AsLift.
-Module PlacementCarries :=
-  CarryResolutions
-    Placement.Reduction.Reduced.AsCalculus Placement.AsReduction
-    Placement.AsLift.

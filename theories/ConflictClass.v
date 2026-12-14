@@ -654,20 +654,4 @@ Module ConflictClass (N V : UsualOrderedType).
     Definition completeness I S (_ : CompletenessHyp I) :=
       Reduction.conflict_class_completeness I S.
   End AsReduction.
-
-  Module AsLift
-      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
-    Module L := Reduction.Lifting.
-    Definition LiftInput := Package.t.
-    Definition liftInput := inst_root.
-    Definition RoundTripHyp (_ : Inst) := True.
-    Definition ResolutionsHyp (_ : Inst) (_ : PackageSet.t) := True.
-    Definition lift := L.lift.
-    Definition normalForm := L.normalForm.
-    Definition lift_round_trip I (_ : RoundTripHyp I) :=
-      L.conflict_class_lift_round_trip I.
-    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
-      L.conflict_class_lift_resolutions I S.
-    Definition lift_idempotent := L.conflict_class_lift_idempotent.
-  End AsLift.
 End ConflictClass.

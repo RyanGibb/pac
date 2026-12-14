@@ -2467,25 +2467,4 @@ Module Visibility (N V : UsualOrderedType).
     Definition completeness I Sp (_ : CompletenessHyp I) :=
       Reduction.visibility_completeness I (fst Sp) (snd Sp).
   End AsReduction.
-
-  Module AsLift
-      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
-    Module L := Reduction.Lifting.
-    Definition LiftInput := Package.t.
-    Definition liftInput := inst_root.
-    Definition RoundTripHyp (_ : Inst) := True.
-    Definition ResolutionsHyp (I : Inst) (Sp : AsReduction.Resolution) :=
-      OriginVisibility I (fst Sp) (snd Sp) /\
-      Concurrent.ParentDependency
-        (Concurrent.MkInst (inst_real I) (inst_deps I) (fun v => v)
-           (inst_root I)) (snd Sp).
-    Definition lift := L.lift.
-    Definition normalForm := L.normalForm.
-    Definition lift_round_trip I (_ : RoundTripHyp I) :=
-      L.visibility_lift_round_trip I.
-    Definition lift_resolutions I Sp (H : ResolutionsHyp I Sp) :=
-      L.visibility_lift_resolutions I (fst Sp) (snd Sp)
-        (proj1 H) (proj2 H).
-    Definition lift_idempotent := L.visibility_lift_idempotent.
-  End AsLift.
 End Visibility.

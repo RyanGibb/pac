@@ -3,7 +3,7 @@ From PackageCalculus Require Import Prelude Core Conflict.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Conflict's carrying lift.  W is Conflict over the reduction's own
+(* Conflict's lift.  W is Conflict over the reduction's own
    versions, Orig v and ⊥, so every core package is a package of the wider
    instance.  The reduction's synthetic structure is the absent package
    (n, ⊥) of each name it mentions.  The lift recognises
@@ -230,11 +230,18 @@ Module CarryConflict (N V : UsualOrderedType).
     Qed.
   End Codec.
 
-  Module K := Signatures.Carrying C.AsCalculus Cf.AsReduction Cf.AsLift
-    Codec.
+  Module K := Signatures.Carrying C.AsCalculus Cf.AsReduction Codec.
 
-  Module Lift <: K.IsCarryingLift.
+  Module Lift <: K.IsLift.
     Import Cf.Reduction Codec.
+
+    Definition RoundTripHyp (_ : Cf.AsReduction.Inst) := True.
+    Definition ResolutionsHyp (_ : Cf.AsReduction.Inst)
+        (_ : Cf.AsReduction.Resolution) := True.
+    Definition normalForm := Lifting.normalForm.
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      Lifting.conflict_lift_resolutions I S.
+    Definition lift_idempotent := Lifting.conflict_lift_idempotent.
 
     (* A name the lift recognises: its absent package is real, has no edge,
        and is not the root, as at every name the reduction pads.  Any other
@@ -882,9 +889,9 @@ Module CarryConflict (N V : UsualOrderedType).
       - apply Locality.reachable_instNames; exists q, ws; exact He.
     Qed.
 
-    Theorem lift_round_trip : forall I, Cf.AsLift.RoundTripHyp I ->
+    Theorem lift_round_trip : forall I, RoundTripHyp I ->
         lift (carryInput I) (Cf.AsReduction.reduce I) =
-        embedW (Cf.AsLift.normalForm I).
+        embedW (normalForm I).
     Proof.
       intros I _.
       change (lift tt (reduce I) = embedW (Lifting.normalForm I)).

@@ -3,7 +3,7 @@ From PackageCalculus Require Import Prelude Core Feature.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Feature's carrying lift.  W is Feature over the reduction's own names,
+(* Feature's lift.  W is Feature over the reduction's own names,
    so every core package is a package of W: an original package, or a
    feature package carried as a package of its own.  Decode and encode are
    the reduction's own on the feature packages the lift recognises, and the
@@ -224,11 +224,22 @@ Module CarryFeature (N V F : UsualOrderedType).
     Qed.
   End Codec.
 
-  Module K := Signatures.Carrying C.AsCalculus Fe.AsReduction Fe.AsLift
-    Codec.
+  Module K := Signatures.Carrying C.AsCalculus Fe.AsReduction Codec.
 
-  Module Lift <: K.IsCarryingLift.
+  Module Lift <: K.IsLift.
     Import Fe.Reduction Codec.
+
+    Definition RoundTripHyp (I : Fe.AsReduction.Inst) :=
+      (forall f, ~ Fe.SupportRel.In (Fe.inst_root I, f) (Fe.inst_support I))
+      /\ Lifting.ParameterisedFunctionalInName (Fe.inst_depsF I)
+      /\ Lifting.AdditionalFunctionalInName (Fe.inst_depsA I).
+    Definition ResolutionsHyp (_ : Fe.AsReduction.Inst)
+        (_ : Fe.AsReduction.Resolution) := True.
+    Definition normalForm := Lifting.normalForm.
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      Lifting.feature_lift_resolutions I S.
+    Definition lift_idempotent := Lifting.feature_lift_idempotent.
+
     Module FEqb := UOTEqb F.
 
     Definition sameFP (m : N.t) (g : F.t) (h : ReducedN.t) : bool :=
@@ -1413,9 +1424,9 @@ Module CarryFeature (N V F : UsualOrderedType).
         cbn [isRec] in E; rewrite ?H in E; discriminate E.
     Qed.
 
-    Theorem lift_round_trip : forall I, Fe.AsLift.RoundTripHyp I ->
+    Theorem lift_round_trip : forall I, RoundTripHyp I ->
         lift (carryInput I) (Fe.AsReduction.reduce I) =
-        embedW (Fe.AsLift.normalForm I).
+        embedW (normalForm I).
     Proof.
       intros I [Hr [Hf Ha]]; pose proof (recB_reduce I Hr) as Hall.
       change (lift tt (reduce I) = embedW (Lifting.normalForm I)).
@@ -1462,7 +1473,7 @@ Module CarryFeature (N V F : UsualOrderedType).
         exact (Hc S' HS').
     Qed.
 
-    Corollary embedW_correct : forall I, Fe.AsLift.RoundTripHyp I ->
+    Corollary embedW_correct : forall I, RoundTripHyp I ->
         K.Sound (embedW (Lifting.normalForm I)) (reduce I) /\
         K.Complete (embedW (Lifting.normalForm I)) (reduce I).
     Proof.

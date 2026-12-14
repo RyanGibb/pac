@@ -2,7 +2,7 @@ From Stdlib Require Import Orders OrdersEx List Bool.
 From PackageCalculus Require Import Prelude Core Feature ConcurrentFeature.
 From PackageCalculus Require Signatures.
 
-(* Concurrent Feature's carrying lift.  W is Concurrent Feature over the
+(* Concurrent Feature's lift.  W is Concurrent Feature over the
    wider names Orig N + Carried ReducedN and versions Orig V + Carried V.  An
    original package (n, v) is (Orig n, Orig v), of granule g v: one name
    spans every granule, as a dependency needs.  A carried core package
@@ -1072,12 +1072,12 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Lemma decode_normalForm : forall I S',
-        CF.AsReduction.decode (CF.AsLift.normalForm I) S' =
+        CF.AsReduction.decode (Lifting.normalForm I) S' =
         CF.AsReduction.decode I S'.
     Proof.
       intros I S'; unfold CF.AsReduction.decode; f_equal; try reflexivity.
       apply CF.ParentRel.ext; intros [[m u] [n v]]; rewrite !mem_parents.
-      unfold CF.AsLift.normalForm, Lifting.normalForm.
+      unfold Lifting.normalForm.
       cbn [CF.inst_depsF CF.inst_depsA CF.inst_gran].
       split; intros [Hi [(vs & fs & Hd & Hu & Hs)
                         | (f & vs & fs & Ha & Hu & Hs)]];
@@ -1097,12 +1097,12 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
        reduction's decode at I, embedded. *)
     Theorem codec_decode : forall I S',
         C.PackageSet.Subset S' (C.inst_real (CF.AsReduction.reduce I)) ->
-        decodeW (embedW (CF.AsLift.normalForm I)) S' =
+        decodeW (embedW (Lifting.normalForm I)) S' =
         embedRes (CF.AsReduction.decode I S').
     Proof.
       intros I S' Hsub; rewrite decodeW_embedW.
       - rewrite decode_normalForm; reflexivity.
-      - intros q Hq; unfold CF.AsLift.normalForm.
+      - intros q Hq.
         rewrite (proj1 (Lifting.concurrent_feature_reduce_lift_reduce I)).
         exact (Hsub q Hq).
     Qed.
@@ -1111,16 +1111,26 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
        normal form.  It is not always the reduction's encode at I: see
        EncodeAtI below. *)
     Theorem codec_encode : forall I x,
-        encodeW (embedW (CF.AsLift.normalForm I)) (embedRes x) =
-        CF.AsReduction.encode (CF.AsLift.normalForm I) x.
-    Proof. intros I x; exact (encodeW_embedW (CF.AsLift.normalForm I) x). Qed.
+        encodeW (embedW (Lifting.normalForm I)) (embedRes x) =
+        CF.AsReduction.encode (Lifting.normalForm I) x.
+    Proof. intros I x; exact (encodeW_embedW (Lifting.normalForm I) x). Qed.
   End Codec.
 
-  Module K := Signatures.Carrying C.AsCalculus CF.AsReduction CF.AsLift
-    Codec.
+  Module K := Signatures.Carrying C.AsCalculus CF.AsReduction Codec.
 
-  Module Lift <: K.IsCarryingLift.
+  Module Lift <: K.IsLift.
     Import CF.Reduction Codec.
+
+    Definition RoundTripHyp (I : CF.AsReduction.Inst) :=
+      forall f,
+        ~ CF.Feature.SupportRel.In (CF.inst_root I, f) (CF.inst_support I).
+    Definition ResolutionsHyp (_ : CF.AsReduction.Inst)
+        (_ : CF.AsReduction.Resolution) := True.
+    Definition normalForm := Lifting.normalForm.
+    Definition lift_resolutions I x (_ : ResolutionsHyp I x) :=
+      Lifting.concurrent_feature_lift_resolutions I (fst x) (snd x).
+    Definition lift_idempotent :=
+      Lifting.concurrent_feature_lift_idempotent.
 
     Module CPF := UOTCompareFacts C.Package.
     Module NmEqb := UOTEqb CF.Reduction.ReducedN_OT.
@@ -3922,7 +3932,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
 
     Section RoundTrip.
       Variable I : CF.Inst.
-      Hypothesis HR : CF.AsLift.RoundTripHyp I.
+      Hypothesis HR : RoundTripHyp I.
 
       Lemma rt_edge_gran : forall q h ws n w,
           C.DependencyRel.In (q, (h, ws)) (reduceDeps I) ->
@@ -4230,9 +4240,9 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
 
       Theorem lift_round_trip :
           lift (carryInput I) (CF.AsReduction.reduce I) =
-          embedW (CF.AsLift.normalForm I).
+          embedW (normalForm I).
       Proof.
-        unfold lift, embedW, carryInput, CF.AsLift.normalForm,
+        unfold lift, embedW, carryInput, normalForm,
           Lifting.normalForm, CF.AsReduction.reduce; cbv zeta.
         cbn [CF.inst_real CF.inst_support CF.inst_depsF CF.inst_depsA
              CF.inst_gran CF.inst_root].
@@ -5009,9 +5019,9 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       apply merge_complete; exact (proj2 (lift_correct g I' Hfn)).
     Qed.
 
-    Corollary embedW_correct : forall I, CF.AsLift.RoundTripHyp I ->
-        K.Sound (embedW (CF.AsLift.normalForm I)) (reduce I) /\
-        K.Complete (embedW (CF.AsLift.normalForm I)) (reduce I).
+    Corollary embedW_correct : forall I, RoundTripHyp I ->
+        K.Sound (embedW (normalForm I)) (reduce I) /\
+        K.Complete (embedW (normalForm I)) (reduce I).
     Proof.
       intros I H; rewrite <- (lift_round_trip I H).
       split; [apply lift_sound | apply lift_complete].
@@ -5054,7 +5064,7 @@ Module EncodeAtI.
   Example differs :
     C.PackageSet.mem q0 (CF.AsReduction.encode I0 x0) = true /\
     C.PackageSet.mem q0
-      (CF.AsReduction.encode (CF.AsLift.normalForm I0) x0) = false.
+      (CF.AsReduction.encode (CF.Reduction.Lifting.normalForm I0) x0) = false.
   Proof. split; vm_compute; reflexivity. Qed.
 
   Theorem x0_resolution : CF.AsReduction.IsResolution I0 x0.
@@ -5096,7 +5106,7 @@ Module EncodeAtI.
   Qed.
 
   Theorem encode_at_I_differs :
-      CF.AsReduction.encode (CF.AsLift.normalForm I0) x0 <>
+      CF.AsReduction.encode (CF.Reduction.Lifting.normalForm I0) x0 <>
       CF.AsReduction.encode I0 x0.
   Proof.
     intro E; destruct differs as [H1 H2]; rewrite E in H2; congruence.

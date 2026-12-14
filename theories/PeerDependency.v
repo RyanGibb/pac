@@ -1361,23 +1361,4 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
     Definition completeness I Sp (_ : CompletenessHyp I) :=
       Reduction.peer_completeness I (fst Sp) (snd Sp).
   End AsReduction.
-
-  Module AsLift
-      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
-    Module L := Reduction.Lifting.
-    Definition LiftInput := ((V.t -> G.t) * Package.t)%type.
-    Definition liftInput (I : Inst) : LiftInput := (inst_gran I, inst_root I).
-    Definition RoundTripHyp (_ : Inst) := True.
-    Definition ResolutionsHyp (I : Inst) (Sp : AsReduction.Resolution) :=
-      Concurrent.ParentDependency
-        (Concurrent.MkInst (inst_real I) (inst_deps I) (inst_gran I)
-           (inst_root I)) (snd Sp).
-    Definition lift (J : LiftInput) := L.lift (fst J) (snd J).
-    Definition normalForm := L.normalForm.
-    Definition lift_round_trip I (_ : RoundTripHyp I) :=
-      L.peer_lift_round_trip I.
-    Definition lift_resolutions I Sp (H : ResolutionsHyp I Sp) :=
-      L.peer_lift_resolutions I (fst Sp) (snd Sp) H.
-    Definition lift_idempotent := L.peer_lift_idempotent.
-  End AsLift.
 End PeerDependency.

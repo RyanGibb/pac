@@ -738,19 +738,4 @@ Module VersionFormula (N V : UsualOrderedType).
     Definition completeness I S (_ : CompletenessHyp I) :=
       proj2 (Reduction.version_formula_correct I S).
   End AsReduction.
-
-  Module AsLift <: Signatures.IsLift Source.AsCalculus AsReduction.
-    Module L := Reduction.Lifting.
-    Definition LiftInput := Package.t.
-    Definition liftInput := inst_root.
-    Definition RoundTripHyp (_ : Inst) := True.
-    Definition ResolutionsHyp (_ : Inst) (_ : PackageSet.t) := True.
-    Definition lift := L.lift.
-    Definition normalForm := L.normalForm.
-    Definition lift_round_trip I (_ : RoundTripHyp I) :=
-      L.version_formula_lift_round_trip I.
-    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
-      L.version_formula_lift_resolutions I S.
-    Definition lift_idempotent := L.version_formula_lift_idempotent.
-  End AsLift.
 End VersionFormula.

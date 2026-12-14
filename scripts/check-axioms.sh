@@ -583,31 +583,6 @@ NpmPlacement.Reduction.tr_resolution
 NpmPlacement.edgesOf
 NpmPlacement.edgesOfBy
 
-VersionFormulaCarries.decode_carries
-VersionFormulaCarries.encode_carries
-ConflictCarries.decode_carries
-ConflictCarries.encode_carries
-ConflictClassCarries.decode_carries
-ConflictClassCarries.encode_carries
-ConcurrentCarries.decode_carries
-ConcurrentCarries.encode_carries
-PeerDependencyCarries.decode_carries
-PeerDependencyCarries.encode_carries
-FeatureCarries.decode_carries
-FeatureCarries.encode_carries
-VisibilityCarries.decode_carries
-VisibilityCarries.encode_carries
-PackageFormulaCarries.decode_carries
-PackageFormulaCarries.encode_carries
-VariableFormulaCarries.decode_carries
-VariableFormulaCarries.encode_carries
-VirtualCarries.decode_carries
-VirtualCarries.encode_carries
-ConcurrentFeatureCarries.decode_carries
-ConcurrentFeatureCarries.encode_carries
-PlacementCarries.decode_carries
-PlacementCarries.encode_carries
-
 # structural lifts
 CarryConflictClass.NatCarry.Lift.lift
 CarryConflictClass.NatCarry.Lift.lift_round_trip

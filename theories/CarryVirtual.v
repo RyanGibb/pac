@@ -3,7 +3,7 @@ From PackageCalculus Require Import Prelude Core Virtual.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Virtual's carrying lift.  W is Virtual over the reduction's own names
+(* Virtual's lift.  W is Virtual over the reduction's own names
    and versions, so every core package is a package of W as it is.
    Decode and encode are the reduction's own on the original part of the
    lift's instance, and the identity on everything it carries. *)
@@ -454,11 +454,18 @@ Module CarryVirtual (N V : UsualOrderedType).
 
   End Codec.
 
-  Module K := Signatures.Carrying C.AsCalculus Vt.AsReduction Vt.AsLift
-    Codec.
+  Module K := Signatures.Carrying C.AsCalculus Vt.AsReduction Codec.
 
-  Module Lift <: K.IsCarryingLift.
+  Module Lift <: K.IsLift.
     Import Vt.Reduction Codec.
+
+    Definition RoundTripHyp (_ : Vt.AsReduction.Inst) := True.
+    Definition ResolutionsHyp (_ : Vt.AsReduction.Inst)
+        (_ : Vt.AsReduction.Resolution) := True.
+    Definition normalForm := Lifting.normalForm.
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      Lifting.virtual_lift_resolutions I (fst S) (snd S).
+    Definition lift_idempotent := Lifting.virtual_lift_idempotent.
 
     (* The lift.  Every edge into a package's own selector, at a recognised
        name, becomes the dependency the reduction made it from, and its
@@ -2058,7 +2065,7 @@ Module CarryVirtual (N V : UsualOrderedType).
       - intros S' HS'; apply (liftX_complete _ _ (recN_good _)); exact HS'.
     Qed.
 
-    Theorem lift_round_trip : forall I, Vt.AsLift.RoundTripHyp I ->
+    Theorem lift_round_trip : forall I, RoundTripHyp I ->
         lift tt (reduce I) = embedW (Lifting.normalForm I).
     Proof.
       intros I _; unfold lift.

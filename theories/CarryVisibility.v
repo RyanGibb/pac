@@ -3,15 +3,14 @@ From PackageCalculus Require Import Prelude Visibility.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* The carrying variant, for Visibility.  W is Visibility over tagged
-   names: Orig n is the name n of an instance of Visibility, and Carried h
-   is the reduction's name h, kept as it is.  An instance of Visibility is
-   read in W under Orig.  J recognises a core name by what its Orig part
-   has: an Occurrence at one of its origins of a name it mentions, and
-   the Intermediate or Agreement of one of its dependencies.  The
-   reduction's encode and decode act on the Orig part, and every core
-   package (h, v) of a name J does not recognise is carried, as
-   (Carried h, v). *)
+(* Visibility's lift.  W is Visibility over tagged names: Orig n is the
+   name n of an instance of Visibility, and Carried h is the reduction's
+   name h, kept as it is.  An instance of Visibility is read in W under
+   Orig.  J recognises a core name by what its Orig part has: an Occurrence
+   at one of its origins of a name it mentions, and the Intermediate or
+   Agreement of one of its dependencies.  The reduction's encode and decode
+   act on the Orig part, and every core package (h, v) of a name J does not
+   recognise is carried, as (Carried h, v). *)
 Module CarryVisibility (N V : UsualOrderedType).
   Module Vis := Visibility N V.
   Import Vis Vis.Reduction.
@@ -616,8 +615,12 @@ Module CarryVisibility (N V : UsualOrderedType).
     (* Round-Trip's instance encodes, under Visibility's Resolutions
        hypothesis, as the reduction does at I. *)
     Theorem encodeW_normal : forall I Sp,
-        AsReduction.IsResolution I Sp -> AsLift.ResolutionsHyp I Sp ->
-        encodeSP (embedW (AsLift.normalForm I)) (embS (fst Sp))
+        AsReduction.IsResolution I Sp ->
+        OriginVisibility I (fst Sp) (snd Sp) /\
+        Concurrent.ParentDependency
+          (Concurrent.MkInst (inst_real I) (inst_deps I) (fun v => v)
+             (inst_root I)) (snd Sp) ->
+        encodeSP (embedW (Lifting.normalForm I)) (embS (fst Sp))
           (embPi (snd Sp)) =
         AsReduction.encode I Sp.
     Proof.
@@ -879,12 +882,12 @@ Module CarryVisibility (N V : UsualOrderedType).
        decode at I, on any part of the reduction's output. *)
     Theorem decodeW_normal : forall I S',
         C.PackageSet.Subset S' (C.inst_real (reduce I)) ->
-        decodeW (embedW (AsLift.normalForm I)) S' =
+        decodeW (embedW (Lifting.normalForm I)) S' =
         (embS (fst (AsReduction.decode I S')),
          embPi (snd (AsReduction.decode I S'))).
     Proof.
       intros I S' Hsub.
-      unfold AsLift.normalForm, AsReduction.decode; cbn [fst snd].
+      unfold AsReduction.decode; cbn [fst snd].
       rewrite decodeW_embedW, visibilityResolution_normal, parents_normal;
         [reflexivity |].
       rewrite reduceReal_normal; exact Hsub.
@@ -892,10 +895,23 @@ Module CarryVisibility (N V : UsualOrderedType).
 
   End Codec.
 
-  Module K := Signatures.Carrying C.AsCalculus AsReduction AsLift Codec.
+  Module K := Signatures.Carrying C.AsCalculus AsReduction Codec.
 
-  Module Lift <: K.IsCarryingLift.
+  Module Lift <: K.IsLift.
     Import Codec.
+
+    Definition RoundTripHyp (_ : AsReduction.Inst) := True.
+    Definition ResolutionsHyp (I : AsReduction.Inst)
+        (Sp : AsReduction.Resolution) :=
+      Vis.OriginVisibility I (fst Sp) (snd Sp) /\
+      Vis.Concurrent.ParentDependency
+        (Vis.Concurrent.MkInst (Vis.inst_real I) (Vis.inst_deps I)
+           (fun v => v) (Vis.inst_root I)) (snd Sp).
+    Definition normalForm := Lifting.normalForm.
+    Definition lift_resolutions I Sp (H : ResolutionsHyp I Sp) :=
+      Lifting.visibility_lift_resolutions I (fst Sp) (snd Sp)
+        (proj1 H) (proj2 H).
+    Definition lift_idempotent := Lifting.visibility_lift_idempotent.
 
     (* Visibility in W, as membership. *)
 
@@ -1138,10 +1154,10 @@ Module CarryVisibility (N V : UsualOrderedType).
                                              eq_refl)).
     Qed.
 
-    (* The lift.  When the reduction of lift_0 is the core instance,
-       set by set, it is lift_0.  Otherwise W is the core instance as
-       it stands, rooted at its own root: every package and edge is carried
-       and public, nothing is Orig, so J recognises nothing. *)
+    (* The lift.  When the reduction of lift_0 is the core instance, set by
+       set, it is lift_0.  Otherwise W is the core instance as it stands,
+       rooted at its own root: every package and edge is carried and
+       public, nothing is Orig, so J recognises nothing. *)
 
     Definition imageb (x : Package.t) (I' : C.Inst) : bool :=
       C.PackageSet.equal (reduceReal (Lifting.lift x I')) (C.inst_real I') &&
@@ -1525,9 +1541,9 @@ Module CarryVisibility (N V : UsualOrderedType).
       | None => carryCore I'
       end.
 
-    Theorem lift_round_trip : forall I, AsLift.RoundTripHyp I ->
+    Theorem lift_round_trip : forall I, RoundTripHyp I ->
         lift (carryInput I) (AsReduction.reduce I) =
-        embedW (AsLift.normalForm I).
+        embedW (normalForm I).
     Proof.
       intros I _; unfold lift.
       change (C.inst_root (AsReduction.reduce I))

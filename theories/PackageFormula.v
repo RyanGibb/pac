@@ -3830,24 +3830,4 @@ Module PackageFormula (N V : UsualOrderedType).
     Definition completeness I S (_ : CompletenessHyp I) :=
       package_formula_completeness I S.
   End AsReduction.
-
-  Module AsLift
-      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
-    Module L := Reduction.Lifting.
-    Definition LiftInput := Package.t.
-    Definition liftInput := inst_root.
-    Definition RoundTripHyp (_ : Inst) := True.
-    Definition ResolutionsHyp (_ : Inst) (_ : PackageSet.t) := True.
-    Definition lift := L.lift.
-    Definition normalForm := L.normalForm.
-    Definition lift_round_trip I (_ : RoundTripHyp I) :=
-      L.package_formula_lift_round_trip I.
-    (* Every name has the absent version, so the functor's hypothesis on
-       names without one holds vacuously. *)
-    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
-      L.package_formula_lift_resolutions I S
-        (fun m _ (H : Absent.hasAbsent m = false) =>
-           False_ind _ (Bool.diff_true_false H)).
-    Definition lift_idempotent := L.package_formula_lift_idempotent.
-  End AsLift.
 End PackageFormula.

@@ -7,7 +7,7 @@ Import ListNotations.
 From Stdlib Require Import Orders OrdersEx List Bool.
 From PackageCalculus Require Import Prelude Core Concurrent PeerDependency.
 
-(* Peer Dependency's carrying lift.  W is Peer Dependency over wider names
+(* Peer Dependency's lift.  W is Peer Dependency over wider names
    and versions.  A name is an original name (Orig) or a core name
    (Carried); a version is an original version (Orig) or a core version
    (Carried).  An original version v has granularity g v, and every carried
@@ -327,11 +327,11 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     (* The normal form keeps the dependencies and the granularity, which are
        all that encode and decode read. *)
     Theorem encodeW_embedW : forall I S pi,
-        encodeW' (embedW (PD.AsLift.normalForm I)) (embedSetW S)
+        encodeW' (embedW (Lifting.normalForm I)) (embedSetW S)
           (embedParW pi) =
         coreResolution I S pi.
     Proof.
-      intros I S pi; set (I0 := PD.AsLift.normalForm I).
+      intros I S pi; set (I0 := Lifting.normalForm I).
       change (coreResolution I S pi) with (coreResolution I0 S pi).
       clearbody I0; clear I; rename I0 into I.
       set (g := PD.inst_gran I).
@@ -395,12 +395,12 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
 
     Lemma decodeSetW_embedW : forall I S',
         C.PackageSet.Subset S' (C.inst_real (reduce I)) ->
-        decodeSetW (embedW (PD.AsLift.normalForm I)) S' =
+        decodeSetW (embedW (Lifting.normalForm I)) S' =
         embedSetW
           (PD.Concurrent.Reduction.concurrentResolution (PD.inst_gran I) S').
     Proof.
       intros I S' Hsub.
-      assert (Hg : forall v, granAt (embedW (PD.AsLift.normalForm I)) v
+      assert (Hg : forall v, granAt (embedW (Lifting.normalForm I)) v
                                (PD.inst_gran I v) = true)
         by (intro v; unfold granAt; cbn; apply GEqb.eqb_refl).
       apply Wide.PackageSet.ext; intro p; unfold decodeSetW.
@@ -421,11 +421,11 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
           injection Hd as <-; exists (n, v); split; [| reflexivity].
           apply PD.Concurrent.Reduction.mem_concurrentResolution; exact Hq.
         + cbn [decodePkg] in Hd.
-          rewrite (proj2 (recognisedInt_embedW (PD.AsLift.normalForm I) n v m)
+          rewrite (proj2 (recognisedInt_embedW (Lifting.normalForm I) n v m)
                      (ex_intro _ vs Hd')) in Hd.
           discriminate Hd.
         + cbn [decodePkg] in Hd.
-          rewrite (proj2 (recognisedInt_embedW (PD.AsLift.normalForm I) n v m)
+          rewrite (proj2 (recognisedInt_embedW (Lifting.normalForm I) n v m)
                      (ex_intro _ vs Hd')) in Hd.
           discriminate Hd.
       - intros [[n v] [Hc ->]].
@@ -445,11 +445,11 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
 
     Theorem decodeW_embedW : forall I S',
         C.PackageSet.Subset S' (C.inst_real (reduce I)) ->
-        decodeSetW (embedW (PD.AsLift.normalForm I)) S' =
+        decodeSetW (embedW (Lifting.normalForm I)) S' =
           embedSetW
             (PD.Concurrent.Reduction.concurrentResolution (PD.inst_gran I) S')
         /\
-        decodeParW (embedW (PD.AsLift.normalForm I)) S' =
+        decodeParW (embedW (Lifting.normalForm I)) S' =
           embedParW (parents I S').
     Proof.
       intros I S' Hsub.
@@ -488,11 +488,21 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Qed.
   End Codec.
 
-  Module K := Signatures.Carrying C.AsCalculus PD.AsReduction PD.AsLift
-    Codec.
+  Module K := Signatures.Carrying C.AsCalculus PD.AsReduction Codec.
 
-  Module Lift <: K.IsCarryingLift.
+  Module Lift <: K.IsLift.
     Import PD.Reduction Codec.
+
+    Definition RoundTripHyp (_ : PD.AsReduction.Inst) := True.
+    Definition ResolutionsHyp (I : PD.AsReduction.Inst)
+        (Sp : PD.AsReduction.Resolution) :=
+      PD.Concurrent.ParentDependency
+        (PD.Concurrent.MkInst (PD.inst_real I) (PD.inst_deps I)
+           (PD.inst_gran I) (PD.inst_root I)) (snd Sp).
+    Definition normalForm := Lifting.normalForm.
+    Definition lift_resolutions I Sp (H : ResolutionsHyp I Sp) :=
+      Lifting.peer_lift_resolutions I (fst Sp) (snd Sp) H.
+    Definition lift_idempotent := Lifting.peer_lift_idempotent.
 
     (* Carrying: a core package read by rd, an edge as itself.  Every edge
        goes to a core name, so none is recognised. *)
@@ -2734,7 +2744,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
 
     Lemma mixed_reduce :
         mixed (PD.inst_gran I0) (reduce I0) NS.empty TS.empty =
-        embedW (PD.AsLift.normalForm I0).
+        embedW (normalForm I0).
     Proof.
       apply W_inst_ext.
       - apply Wide.PackageSet.ext; intro x; rewrite mem_mixed_real.
@@ -2807,7 +2817,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
           injection E; clear E; intros; subst a2 b2 o2 u2.
           injection Ek; clear Ek; intros; subst m2 ws.
           exists ((o, u), (m, ws0)); split.
-          * cbn [PD.AsLift.normalForm Lifting.normalForm PD.inst_peers].
+          * cbn [normalForm Lifting.normalForm PD.inst_peers].
             exact (Lifting.restrictGrounded_entry _ _ a b m vs2 o us u ws0
                      Hdm Hdo Hu Hth).
           * unfold embedPeerW, embedPkgW, origW; cbn [fst snd].
@@ -2815,7 +2825,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         + intros [[[o u] [m ws0]] [Hp E]].
           unfold embedPeerW, embedPkgW, origW in E; cbn [fst snd] in E.
           injection E as -> -> ->.
-          cbn [PD.AsLift.normalForm Lifting.normalForm PD.inst_peers] in Hp.
+          cbn [normalForm Lifting.normalForm PD.inst_peers] in Hp.
           apply Lifting.mem_restrictGrounded in Hp.
           destruct Hp as [Hth (a & b & us & Hdo & Hu & ws' & Hdm)].
           exists a, b, o, u, m, (PD.Concurrent.Reduction.embedVS ws0).
@@ -2838,8 +2848,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
 
     End RoundTrip.
 
-    Theorem lift_round_trip : forall I0, PD.AsLift.RoundTripHyp I0 ->
-        lift (carryInput I0) (reduce I0) = embedW (PD.AsLift.normalForm I0).
+    Theorem lift_round_trip : forall I0, RoundTripHyp I0 ->
+        lift (carryInput I0) (reduce I0) = embedW (normalForm I0).
     Proof.
       intros I0 _; unfold lift, carryInput; cbv zeta.
       rewrite iter_reduce; cbn [fst snd]; rewrite fixed_reduce.
@@ -2908,8 +2918,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Qed.
 
     Corollary embedW_correct : forall I0,
-        K.Sound (embedW (PD.AsLift.normalForm I0)) (reduce I0) /\
-        K.Complete (embedW (PD.AsLift.normalForm I0)) (reduce I0).
+        K.Sound (embedW (normalForm I0)) (reduce I0) /\
+        K.Complete (embedW (normalForm I0)) (reduce I0).
     Proof.
       intro I0; rewrite <- (lift_round_trip I0 Logic.I); unfold lift.
       destruct (fixedb _ _ _ _) eqn:E.

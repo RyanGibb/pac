@@ -3,7 +3,7 @@ From PackageCalculus Require Import Prelude Core Concurrent.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Concurrent's carrying lift.  W is Concurrent over wider names and
+(* Concurrent's lift.  W is Concurrent over wider names and
    versions.  A name is an original name (Orig) or a core name (Carried);
    a version is an original version (Orig) or a core version (Carried).  The
    lift is given g: an original version v has granularity g v, and every
@@ -466,11 +466,20 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
   End Codec.
 
-  Module K := Signatures.Carrying C.AsCalculus CN.AsReduction CN.AsLift
-    Codec.
+  Module K := Signatures.Carrying C.AsCalculus CN.AsReduction Codec.
 
-  Module Lift <: K.IsCarryingLift.
+  Module Lift <: K.IsLift.
     Import CN.Reduction Codec.
+
+    Definition RoundTripHyp (I : CN.AsReduction.Inst) :=
+      CN.Source.FunctionalInName (CN.inst_deps I).
+    Definition ResolutionsHyp (_ : CN.AsReduction.Inst)
+        (_ : CN.AsReduction.Resolution) := True.
+    Definition normalForm := Lifting.normalForm.
+    Definition lift_resolutions I Sp (_ : ResolutionsHyp I Sp) :=
+      Lifting.concurrent_lift_resolutions I (fst Sp) (snd Sp).
+    Definition lift_idempotent := Lifting.concurrent_lift_idempotent.
+
     Module KEqb := UOTEqb ReducedN_OT.
     Module WEqb := UOTEqb ReducedV_OT.
 
@@ -2059,16 +2068,16 @@ Module CarryConcurrent (N V G : UsualOrderedType).
       - intros S' H; exact (lift_complete c R' D' r' S' H).
     Qed.
 
-    Theorem lift_round_trip : forall I, CN.AsLift.RoundTripHyp I ->
+    Theorem lift_round_trip : forall I, RoundTripHyp I ->
         lift (carryInput I) (CN.AsReduction.reduce I) =
-        embedW (CN.AsLift.normalForm I).
+        embedW (normalForm I).
     Proof. intros I H; exact (lift_round_trip_at I H). Qed.
 
-    Theorem embedW_correct : forall I, CN.AsLift.RoundTripHyp I ->
+    Theorem embedW_correct : forall I, RoundTripHyp I ->
         K.Sound (embedW I) (CN.AsReduction.reduce I) /\
         K.Complete (embedW I) (CN.AsReduction.reduce I).
     Proof.
-      intros I H; change (embedW I) with (embedW (CN.AsLift.normalForm I)).
+      intros I H; change (embedW I) with (embedW (normalForm I)).
       rewrite <- (lift_round_trip I H).
       destruct (CN.AsReduction.reduce I) as [R' D' r']; split.
       - intros [S pi] H'; exact (lift_sound _ R' D' r' S pi H').

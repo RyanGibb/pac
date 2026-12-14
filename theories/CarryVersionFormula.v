@@ -3,7 +3,7 @@ From PackageCalculus Require Import Prelude Core VersionFormula.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Version Formula's carrying lift.  The reduction keeps the names and
+(* Version Formula's lift.  The reduction keeps the names and
    versions, so no core package is synthetic and W is Version Formula
    itself.  What the reduction never produces is a version set naming a
    version that is not real. *)
@@ -23,11 +23,18 @@ Module CarryVersionFormula (N V : UsualOrderedType).
     Definition decodeW := VF.AsReduction.decode.
   End Codec.
 
-  Module K := Signatures.Carrying C.AsCalculus VF.AsReduction VF.AsLift
-    Codec.
+  Module K := Signatures.Carrying C.AsCalculus VF.AsReduction Codec.
 
-  Module Lift <: K.IsCarryingLift.
+  Module Lift <: K.IsLift.
     Import VF.Reduction Codec.
+
+    Definition RoundTripHyp (_ : VF.AsReduction.Inst) := True.
+    Definition ResolutionsHyp (_ : VF.AsReduction.Inst)
+        (_ : VF.AsReduction.Resolution) := True.
+    Definition normalForm := Lifting.normalForm.
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      Lifting.version_formula_lift_resolutions I S.
+    Definition lift_idempotent := Lifting.version_formula_lift_idempotent.
 
     (* Version Formula's lift, rooted at the core's root. *)
     Definition lift (_ : CarryInput) (I' : C.Inst) : VF.Inst :=
@@ -378,9 +385,9 @@ Module CarryVersionFormula (N V : UsualOrderedType).
     Qed.
 
     (* The reduction keeps the root as it is. *)
-    Theorem lift_round_trip : forall I, VF.AsLift.RoundTripHyp I ->
+    Theorem lift_round_trip : forall I, RoundTripHyp I ->
         lift (carryInput I) (VF.AsReduction.reduce I) =
-        embedW (VF.AsLift.normalForm I).
+        embedW (normalForm I).
     Proof.
       intros I _; exact (Lifting.version_formula_lift_round_trip I).
     Qed.

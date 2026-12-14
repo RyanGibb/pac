@@ -3,7 +3,7 @@ From PackageCalculus Require Import Prelude Core ConflictClass.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Conflict Class's carrying lift.  W is Conflict Class over the wider
+(* Conflict Class's lift.  W is Conflict Class over the wider
    names Orig N + Carried N and versions Orig V + Carried N, which name
    every core package: Orig for an original name or version, Carried for
    a class name or an OfName version. *)
@@ -285,11 +285,19 @@ Module CarryConflictClass (N V : UsualOrderedType).
     Qed.
   End Codec.
 
-  Module K := Signatures.Carrying C.AsCalculus CC.AsReduction CC.AsLift
-    Codec.
+  Module K := Signatures.Carrying C.AsCalculus CC.AsReduction Codec.
 
-  Module Lift <: K.IsCarryingLift.
+  Module Lift <: K.IsLift.
     Import CC.Reduction Codec.
+
+    Definition RoundTripHyp (_ : CC.AsReduction.Inst) := True.
+    Definition ResolutionsHyp (_ : CC.AsReduction.Inst)
+        (_ : CC.AsReduction.Resolution) := True.
+    Definition normalForm := Lifting.normalForm.
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      Lifting.conflict_class_lift_resolutions I S.
+    Definition lift_idempotent := Lifting.conflict_class_lift_idempotent.
+
     Module NEqb := UOTEqb N.
 
     Definition intoClass (k : N.t) (e : C.DependencyElt.t) : bool :=
@@ -690,9 +698,9 @@ Module CarryConflictClass (N V : UsualOrderedType).
       - intros w E; discriminate E.
     Qed.
 
-    Theorem lift_round_trip : forall I, CC.AsLift.RoundTripHyp I ->
+    Theorem lift_round_trip : forall I, RoundTripHyp I ->
         lift (carryInput I) (CC.AsReduction.reduce I) =
-        embedW (CC.AsLift.normalForm I).
+        embedW (normalForm I).
     Proof.
       intros I _; change (lift tt (reduce I) = embedW I); unfold embedW.
       assert (Hr : Wide.inst_real (lift tt (reduce I)) =

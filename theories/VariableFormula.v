@@ -1725,29 +1725,4 @@ Module VariableFormula (N V : UsualOrderedType)
     Definition completeness I S (_ : CompletenessHyp I) :=
       Reduction.variable_formula_completeness I (fst S) (snd S).
   End AsReduction.
-
-  Module AsLift
-      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
-    Module L := Reduction.Lifting.
-    Definition LiftInput := ((X.t -> YSet.t) * Package.t)%type.
-    Definition liftInput (I : AsReduction.Inst) : LiftInput :=
-      (inst_dom I, inst_root I).
-    Definition RoundTripHyp (I : AsReduction.Inst) :=
-      forall x, exists y, YSet.In y (inst_dom I x).
-    Definition ResolutionsHyp (_ : AsReduction.Inst)
-        (_ : AsReduction.Resolution) := True.
-    Definition lift (J : LiftInput) (I' : Reduction.Reduced.Inst) :
-        AsReduction.Inst :=
-      let '(Y_x, r) := J in L.lift Y_x r I'.
-    Definition normalForm (I : AsReduction.Inst) : AsReduction.Inst :=
-      L.normalForm I.
-    Definition lift_round_trip I (_ : RoundTripHyp I) :
-        lift (liftInput I) (AsReduction.reduce I) = normalForm I :=
-      L.variable_formula_lift_round_trip I.
-    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
-      L.variable_formula_lift_resolutions I (fst S) (snd S).
-    Definition lift_idempotent I :
-        normalForm (normalForm I) = normalForm I :=
-      L.variable_formula_lift_idempotent I.
-  End AsLift.
 End VariableFormula.

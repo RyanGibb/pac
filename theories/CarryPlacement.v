@@ -3,9 +3,9 @@ From PackageCalculus Require Import Prelude Core Placement.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* The carrying variant, for Placement.  The lift goes into Placement over
-   the reduction's own names and versions, so every core package is a
-   package of the lift as it stands.  An original package (a, v) is read
+(* Placement's lift.  It goes into Placement over the reduction's own
+   names and versions, so every core package is a package of the lift as
+   it stands.  An original package (a, v) is read
    as the top-level occupant (Location nil a, Occupant v), a location as
    the list of those names, and the root as (Root a, Occupant v).  Decode
    and encode are the reduction's own on the names the lift recognises,
@@ -935,8 +935,9 @@ Module CarryPlacement (N V : UsualOrderedType).
     Theorem encodeW_embedW : forall I L,
         (forall l p, P.LayoutRel.In (l, p) L ->
            P.PackageSet.In p (P.inst_real (fst I))) ->
-        encodeW (embedW (P.AsLift.normalForm I)) (embedLayout L) =
-        P.AsReduction.encode (P.AsLift.normalForm I) L.
+        encodeW (embedW (Lifting.normalForm (fst I), snd I))
+          (embedLayout L) =
+        P.AsReduction.encode (Lifting.normalForm (fst I), snd I) L.
     Proof.
       intros [I d] L HL.
       exact (encodeW_embedInst (Lifting.normalForm I) d L HL).
@@ -1020,7 +1021,7 @@ Module CarryPlacement (N V : UsualOrderedType).
 
     Theorem decodeW_embedW : forall I S',
         C.IsResolution (P.AsReduction.reduce I) S' ->
-        decodeW (embedW (P.AsLift.normalForm I)) S' =
+        decodeW (embedW (Lifting.normalForm (fst I), snd I)) S' =
         embedLayout (P.AsReduction.decode I S').
     Proof.
       intros [I d] S' HS.
@@ -1086,10 +1087,25 @@ Module CarryPlacement (N V : UsualOrderedType).
 
   End Codec.
 
-  Module K := Signatures.Carrying C.AsCalculus P.AsReduction P.AsLift Codec.
+  Module K := Signatures.Carrying C.AsCalculus P.AsReduction Codec.
 
-  Module Lift <: K.IsCarryingLift.
+  Module Lift <: K.IsLift.
     Import Codec.
+
+    Definition RoundTripHyp (I : P.AsReduction.Inst) := 0 < snd I.
+    Definition ResolutionsHyp (_ : P.AsReduction.Inst)
+        (_ : P.AsReduction.Resolution) := True.
+    Definition normalForm (I : P.AsReduction.Inst) : P.AsReduction.Inst :=
+      (Lifting.normalForm (fst I), snd I).
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :
+        P.AsReduction.IsResolution (normalForm I) S <->
+        P.AsReduction.IsResolution I S :=
+      and_iff_compat_r (P.Depth (snd I) S)
+        (Lifting.placement_lift_resolutions (fst I) S).
+    Definition lift_idempotent I :
+        normalForm (normalForm I) = normalForm I :=
+      f_equal (fun J => (J, snd I))
+        (Lifting.placement_lift_idempotent (fst I)).
 
     Lemma reduce_normalForm_res : forall I d S,
         C.IsResolution (reduce (Lifting.normalForm I) d) S ->
@@ -1109,10 +1125,10 @@ Module CarryPlacement (N V : UsualOrderedType).
     (* The embedded normal form is sound and complete for the reduction's
        output, read through encodeW and decodeW. *)
     Theorem embedW_correct : forall I,
-        K.Sound (embedW (P.AsLift.normalForm I)) (P.AsReduction.reduce I) /\
-        K.Complete (embedW (P.AsLift.normalForm I)) (P.AsReduction.reduce I).
+        K.Sound (embedW (normalForm I)) (P.AsReduction.reduce I) /\
+        K.Complete (embedW (normalForm I)) (P.AsReduction.reduce I).
     Proof.
-      intros [I d]; set (I0 := Lifting.normalForm I); split.
+      intros [I d]; unfold normalForm; set (I0 := Lifting.normalForm I); split.
       - intros L [HL Hd].
         change (Wide.IsResolution (embedInstW I0) L) in HL.
         pose proof (res_embedded I0 L HL) as EL.
@@ -1136,17 +1152,16 @@ Module CarryPlacement (N V : UsualOrderedType).
        name, so one name's grid depends on all the others.  The lift
        recognises when the core instance is, on every name the reduction
        of lift_0 uses, that reduction (Recog); it then returns the
-       embedding of lift_0.  Otherwise it carries everything at the
-       top. *)
+       embedding of lift_0.  Otherwise it carries everything at the top. *)
     Definition SameOn (R' : C.PackageSet.t) (n : ReducedN.t) (ws ws' : C.VSet.t)
         : Prop :=
       forall w, C.PackageSet.In (n, w) R' ->
         C.VSet.In w ws <-> C.VSet.In w ws'.
 
-    Definition rho (x : P.AsLift.LiftInput) : C.Package.t :=
+    Definition rho (x : P.Package.t * nat) : C.Package.t :=
       (ReducedN.Root (fst (fst x)), ReducedV.Occupant (snd (fst x))).
 
-    Definition Recog (x : P.AsLift.LiftInput) (I' : C.Inst) : Prop :=
+    Definition Recog (x : P.Package.t * nat) (I' : C.Inst) : Prop :=
       let K := Lifting.lift (fst x) I' in
       let R := reduce K (snd x) in
       C.inst_root I' = rho x /\
@@ -1185,7 +1200,7 @@ Module CarryPlacement (N V : UsualOrderedType).
           sameOnb R' (fst (snd e)) (snd (snd e)) (snd (snd e')))
         (C.DependencyRel.elements D).
 
-    Definition recogb (x : P.AsLift.LiftInput) (I' : C.Inst) : bool :=
+    Definition recogb (x : P.Package.t * nat) (I' : C.Inst) : bool :=
       let K := Lifting.lift (fst x) I' in
       let R := reduce K (snd x) in
       let E := embedInstW K in
@@ -1401,11 +1416,11 @@ Module CarryPlacement (N V : UsualOrderedType).
     Qed.
 
     (* On the reduction's output, Recog holds. *)
-    Theorem recog_reduce : forall I, P.AsLift.RoundTripHyp I ->
-        Recog (P.AsLift.liftInput I) (P.AsReduction.reduce I).
+    Theorem recog_reduce : forall I, RoundTripHyp I ->
+        Recog (P.inst_root (fst I), snd I) (P.AsReduction.reduce I).
     Proof.
       intros [I d] Hd; unfold Recog; cbv zeta.
-      change (P.AsLift.liftInput (I, d)) with (P.inst_root I, d).
+      change (P.inst_root (fst (I, d)), snd (I, d)) with (P.inst_root I, d).
       change (P.AsReduction.reduce (I, d)) with (reduce I d).
       cbn [fst snd]; rewrite (Lifting.placement_lift_round_trip I d Hd).
       cbn [reduce C.inst_real C.inst_deps C.inst_root].
@@ -1434,9 +1449,9 @@ Module CarryPlacement (N V : UsualOrderedType).
       injection E as <-; reflexivity.
     Qed.
 
-    Theorem lift_round_trip : forall I, P.AsLift.RoundTripHyp I ->
+    Theorem lift_round_trip : forall I, RoundTripHyp I ->
         lift (carryInput I) (P.AsReduction.reduce I) =
-        embedW (P.AsLift.normalForm I).
+        embedW (normalForm I).
     Proof.
       intros [I d] Hd.
       assert (Hu : unrho (C.inst_root (reduce I d)) = Some (P.inst_root I))

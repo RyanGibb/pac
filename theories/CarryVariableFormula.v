@@ -11,7 +11,7 @@ Module BoolFinite <: FiniteUsualOrderedType.
   Proof. intros [|]; simpl; auto. Qed.
 End BoolFinite.
 
-(* Variable Formula's carrying lift.  W is Variable Formula over the core's
+(* Variable Formula's lift.  W is Variable Formula over the core's
    own names and versions, so a core package is a W package as it is. *)
 Module CarryVariableFormula (N V : UsualOrderedType)
     (X : FiniteUsualOrderedType) (Y : InhabitedUsualOrderedType).
@@ -846,22 +846,30 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Qed.
   End Codec.
 
-  Module K := Signatures.Carrying Reduced.AsCalculus AsReduction AsLift
-    Codec.
+  Module K := Signatures.Carrying Reduced.AsCalculus AsReduction Codec.
 
-  Module Lift <: K.IsCarryingLift.
+  Module Lift <: K.IsLift.
     Import Codec.
+
+    Definition RoundTripHyp (I : AsReduction.Inst) :=
+      forall x, exists y, YSet.In y (VF.inst_dom I x).
+    Definition ResolutionsHyp (_ : AsReduction.Inst)
+        (_ : AsReduction.Resolution) := True.
+    Definition normalForm := Lifting.normalForm.
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      Lifting.variable_formula_lift_resolutions I (fst S) (snd S).
+    Definition lift_idempotent := Lifting.variable_formula_lift_idempotent.
 
     (* The codec on reduction outputs: the normal form, read in W, is sound
        and complete for the reduction of the instance. *)
     Theorem embedW_normalForm_correct : forall I,
         AsReduction.SoundnessHyp I ->
-        K.Sound (embedW (AsLift.normalForm I)) (AsReduction.reduce I) /\
-        K.Complete (embedW (AsLift.normalForm I)) (AsReduction.reduce I).
+        K.Sound (embedW (normalForm I)) (AsReduction.reduce I) /\
+        K.Complete (embedW (normalForm I)) (AsReduction.reduce I).
     Proof.
       intros I Hne; split.
       - intros [SW sigma] H; unfold W.IsResolution in H.
-        cbn [fst snd embedW AsLift.normalForm] in H.
+        cbn [fst snd embedW normalForm] in H.
         rewrite (embed_res_shape _ _ _ H) in H |- *.
         change (SOpw.map embedPkg _, sigma) with
           (embedRes (recogSet (embedInst (Lifting.normalForm I)) SW, sigma)).
@@ -871,11 +879,11 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         rewrite <- (reduce_normalForm I).
         exact (variable_formula_completeness _ _ _ H).
       - intros S' H; unfold W.IsResolution.
-        destruct (decodeW_embedW (AsLift.normalForm I) S') as [E1 E2].
-        destruct (decodeW (embedW (AsLift.normalForm I)) S')
+        destruct (decodeW_embedW (normalForm I) S') as [E1 E2].
+        destruct (decodeW (embedW (normalForm I)) S')
           as [SW sigma].
         cbn [fst snd] in E1, E2 |- *; subst SW.
-        cbn [fst embedW AsLift.normalForm].
+        cbn [fst embedW normalForm].
         apply embed_resolution.
         unfold AsReduction.decode in E2; cbn [fst snd] in E2.
         unfold AsReduction.reduce in H; cbn [fst] in H.
@@ -962,8 +970,8 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       match tryInvPkg (Reduced.inst_root I') with
       | Some r =>
           if hasValues Y_x &&
-             instEqb (AsReduction.reduce (AsLift.lift (Y_x, r) I')) I'
-          then embedW (AsLift.lift (Y_x, r) I') else carried
+             instEqb (AsReduction.reduce (Lifting.lift Y_x r I')) I'
+          then embedW (Lifting.lift Y_x r I') else carried
       | None => carried
       end.
     Module PkgF := UOTCompareFacts Reduced.Package.
@@ -1305,23 +1313,21 @@ Module CarryVariableFormula (N V : UsualOrderedType)
 
     (* Variable Formula's Round-Trip, which holds with no hypothesis. *)
     Lemma lift_reduce : forall I,
-        AsLift.lift (AsLift.liftInput I) (AsReduction.reduce I) =
-        AsLift.normalForm I.
+        Lifting.lift (inst_dom I) (inst_root I) (AsReduction.reduce I) =
+        normalForm I.
     Proof.
       intro I; exact (Lifting.variable_formula_lift_round_trip I).
     Qed.
 
-    Lemma liftInput_lift : forall x I',
-        AsLift.liftInput (AsLift.lift x I') = x.
-    Proof. intros [Y_x r] I'; reflexivity. Qed.
-
-    Lemma lift_fixed : forall x I',
-        AsReduction.reduce (AsLift.lift x I') = I' ->
-        AsLift.normalForm (AsLift.lift x I') = AsLift.lift x I'.
+    Lemma lift_fixed : forall Y_x r I',
+        AsReduction.reduce (Lifting.lift Y_x r I') = I' ->
+        normalForm (Lifting.lift Y_x r I') = Lifting.lift Y_x r I'.
     Proof.
-      intros x I' E.
-      assert (H := lift_reduce (AsLift.lift x I')).
-      rewrite liftInput_lift, E in H; symmetry; exact H.
+      intros Y_x r I' E.
+      assert (H := lift_reduce (Lifting.lift Y_x r I')).
+      change (inst_dom (Lifting.lift Y_x r I')) with Y_x in H.
+      change (inst_root (Lifting.lift Y_x r I')) with r in H.
+      rewrite E in H; symmetry; exact H.
     Qed.
 
     Lemma hasValues_spec : forall Y_x, hasValues Y_x = true <->
@@ -1352,20 +1358,20 @@ Module CarryVariableFormula (N V : UsualOrderedType)
 
     (* The root is read off the core's root through tryInvPkg, which undoes
        the reduction's root embedding (tryInvPkg_embed). *)
-    Theorem lift_round_trip : forall I, AsLift.RoundTripHyp I ->
+    Theorem lift_round_trip : forall I, RoundTripHyp I ->
         lift (carryInput I) (AsReduction.reduce I) =
-        embedW (AsLift.normalForm I).
+        embedW (normalForm I).
     Proof.
       intros I Hne; unfold lift, carryInput; cbv beta zeta.
       change (Reduced.inst_root (AsReduction.reduce I))
         with (embedPkg (inst_root I)).
       rewrite tryInvPkg_embed.
-      assert (E : AsLift.lift (inst_dom I, inst_root I)
-                    (AsReduction.reduce I) = AsLift.normalForm I)
+      assert (E : Lifting.lift (inst_dom I) (inst_root I)
+                    (AsReduction.reduce I) = normalForm I)
         by exact (lift_reduce I).
       assert (Hv : hasValues (inst_dom I) = true)
         by exact (proj2 (hasValues_spec _) Hne).
-      assert (Er : AsReduction.reduce (AsLift.normalForm I) =
+      assert (Er : AsReduction.reduce (normalForm I) =
                    AsReduction.reduce I)
         by exact (reduce_normalForm I).
       rewrite Hv, E, Er, instEqb_refl; reflexivity.
@@ -1383,11 +1389,11 @@ Module CarryVariableFormula (N V : UsualOrderedType)
                     apply carry_complete; apply fillDom_values]).
       destruct (tryInvPkg (Reduced.inst_root I')) as [r |]; [| exact Hc].
       destruct (hasValues Y_x) eqn:Eh; [| exact Hc]; cbn [andb].
-      destruct (instEqb (AsReduction.reduce (AsLift.lift (Y_x, r) I')) I')
+      destruct (instEqb (AsReduction.reduce (Lifting.lift Y_x r I')) I')
         eqn:Eq; [| exact Hc].
       apply instEqb_true in Eq.
-      rewrite <- (lift_fixed _ _ Eq).
-      remember (AsLift.lift (Y_x, r) I') as J0 eqn:EJ.
+      rewrite <- (lift_fixed _ _ _ Eq).
+      remember (Lifting.lift Y_x r I') as J0 eqn:EJ.
       assert (Hne : AsReduction.SoundnessHyp J0)
         by (subst J0; exact (proj1 (hasValues_spec _) Eh)).
       rewrite <- Eq; exact (embedW_normalForm_correct J0 Hne).
@@ -1414,7 +1420,6 @@ Module Examples.
   Definition o (n v : nat) : Reduced.Package.t :=
     (ReducedN.Orig (inl n), ReducedV.Orig (inl v)).
   Definition dom (_ : bool) : YSet.t := YSet.ofList [1; 2].
-  Definition x0 (r : Package.t) : AsLift.LiftInput := (dom, r).
   Definition c0 : CarryInput := dom.
 
   (* (a) The reduction of a small instance: (0,0) needs x <= 2. *)
@@ -1426,11 +1431,11 @@ Module Examples.
     (PackageSet.singleton (0, 0), fun _ => 1).
 
   Example a_recognised :
-    instEqb (AsReduction.reduce (AsLift.lift (x0 (0, 0)) Ca)) Ca = true.
+    instEqb (AsReduction.reduce (Lifting.lift dom (0, 0) Ca)) Ca = true.
   Proof. reflexivity. Qed.
   Example a_lift :
     Wide.DependencyRel.equal (Wide.inst_deps (Lift.lift c0 Ca))
-      (Wide.inst_deps (embedW (AsLift.normalForm Ia))) = true.
+      (Wide.inst_deps (embedW (Lift.normalForm Ia))) = true.
   Proof. reflexivity. Qed.
 
   (* (b) No synthetic name: (1,10) needs 2 at 20.  It is not a reduction
@@ -1442,6 +1447,6 @@ Module Examples.
                    Reduced.VSet.singleton (ReducedV.Orig (inl 20)))))
       (o 1 10).
   Example b_carried :
-    instEqb (AsReduction.reduce (AsLift.lift (x0 (1, 10)) Cb)) Cb = false.
+    instEqb (AsReduction.reduce (Lifting.lift dom (1, 10) Cb)) Cb = false.
   Proof. reflexivity. Qed.
 End Examples.

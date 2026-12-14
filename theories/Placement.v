@@ -2448,33 +2448,5 @@ Module Placement (N V : UsualOrderedType).
         (H : IsResolution I L) :=
       Reduction.placement_completeness (fst I) (snd I) L (proj1 H) (proj2 H).
   End AsReduction.
-
-  Module AsLift
-      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
-    Module L := Reduction.Lifting.
-    Definition LiftInput := (Package.t * nat)%type.
-    Definition liftInput (I : AsReduction.Inst) : LiftInput :=
-      (inst_root (fst I), snd I).
-    Definition RoundTripHyp (I : AsReduction.Inst) := 0 < snd I.
-    Definition ResolutionsHyp (_ : AsReduction.Inst)
-        (_ : AsReduction.Resolution) := True.
-    Definition lift (J : LiftInput) (I' : Reduction.Reduced.Inst) :
-        AsReduction.Inst :=
-      (L.lift (fst J) I', snd J).
-    Definition normalForm (I : AsReduction.Inst) : AsReduction.Inst :=
-      (L.normalForm (fst I), snd I).
-    Definition lift_round_trip I (H : RoundTripHyp I) :
-        lift (liftInput I) (AsReduction.reduce I) = normalForm I :=
-      f_equal (fun J => (J, snd I))
-        (L.placement_lift_round_trip (fst I) (snd I) H).
-    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :
-        AsReduction.IsResolution (normalForm I) S <->
-        AsReduction.IsResolution I S :=
-      and_iff_compat_r (Depth (snd I) S)
-        (L.placement_lift_resolutions (fst I) S).
-    Definition lift_idempotent I :
-        normalForm (normalForm I) = normalForm I :=
-      f_equal (fun J => (J, snd I)) (L.placement_lift_idempotent (fst I)).
-  End AsLift.
 End Placement.
 

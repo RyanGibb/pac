@@ -2609,22 +2609,4 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Definition completeness I x (_ : CompletenessHyp I) :=
       Reduction.concurrent_feature_completeness I (fst x) (snd x).
   End AsReduction.
-
-  Module AsLift
-      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
-    Module L := Reduction.Lifting.
-    Definition LiftInput := ((V.t -> G.t) * Package.t)%type.
-    Definition liftInput (I : Inst) : LiftInput := (inst_gran I, inst_root I).
-    Definition RoundTripHyp (I : Inst) :=
-      forall f, ~ Feature.SupportRel.In (inst_root I, f) (inst_support I).
-    Definition ResolutionsHyp (_ : Inst) (_ : AsReduction.Resolution) :=
-      True.
-    Definition lift (J : LiftInput) := L.lift (fst J) (snd J).
-    Definition normalForm := L.normalForm.
-    Definition lift_round_trip I (_ : RoundTripHyp I) :=
-      L.concurrent_feature_lift_round_trip I.
-    Definition lift_resolutions I x (_ : ResolutionsHyp I x) :=
-      L.concurrent_feature_lift_resolutions I (fst x) (snd x).
-    Definition lift_idempotent := L.concurrent_feature_lift_idempotent.
-  End AsLift.
 End ConcurrentFeature.

@@ -83,7 +83,7 @@ Module VFExamples.
                    Reduced.VSet.singleton (ReducedV.Orig (inr 7)))))
       (o 1 10).
   Example c_carried :
-    instEqb (AsReduction.reduce (AsLift.lift (x0 (1, 10)) Cc)) Cc = false.
+    instEqb (AsReduction.reduce (Lifting.lift dom (1, 10) Cc)) Cc = false.
   Proof. vm_compute; reflexivity. Qed.
   Example c_core : coreOK Cc (Reduced.PackageSet.ofList [o 1 10; x7]) = true.
   Proof. vm_compute; reflexivity. Qed.
@@ -108,7 +108,7 @@ Module VFExamples.
       dom (0, 0).
   Definition C2 := AsReduction.reduce I2.
   Example d_recognised :
-    instEqb (AsReduction.reduce (AsLift.lift (x0 (0, 0)) C2)) C2 = true.
+    instEqb (AsReduction.reduce (Lifting.lift dom (0, 0) C2)) C2 = true.
   Proof. vm_compute; reflexivity. Qed.
   Example d_lifts_differ :
     Wide.DependencyRel.equal (Wide.inst_deps (Lift.lift c0 Ca))
@@ -133,7 +133,7 @@ Module VFExamples.
   Example e_carried :
     Wide.DependencyRel.equal
       (Wide.inst_deps (Lift.lift (carryInput Ie) Ce))
-      (Wide.inst_deps (embedW (AsLift.normalForm Ie))) = false.
+      (Wide.inst_deps (embedW (Lift.normalForm Ie))) = false.
   Proof. vm_compute; reflexivity. Qed.
   Example e_w :
     wOK (Lift.lift (carryInput Ie) Ce)
@@ -141,19 +141,19 @@ Module VFExamples.
     = true.
   Proof. vm_compute; reflexivity. Qed.
   Example e_normalForm :
-    wOK (embedW (AsLift.normalForm Ie))
-      (decodeW (embedW (AsLift.normalForm Ie)) Se)
+    wOK (embedW (Lift.normalForm Ie))
+      (decodeW (embedW (Lift.normalForm Ie)) Se)
     = false.
   Proof. vm_compute; reflexivity. Qed.
 
   (* (f) The normal form keeps comparisons: x <= 2 over {1, 2} stays one,
      x >= 1, and x = 1 or x = 2 is read back as x = 1 or x <> 1. *)
   Example f_Ia :
-    DependencyRel.equal (inst_deps (AsLift.normalForm Ia))
+    DependencyRel.equal (inst_deps (Lift.normalForm Ia))
       (DependencyRel.singleton ((0, 0), FVarCmp false OpGe 1)) = true.
   Proof. vm_compute; reflexivity. Qed.
   Example f_I2 :
-    DependencyRel.equal (inst_deps (AsLift.normalForm I2))
+    DependencyRel.equal (inst_deps (Lift.normalForm I2))
       (DependencyRel.singleton
          ((0, 0), FDisj (FVarCmp false OpEq 1) (FVarCmp false OpNe 1)))
     = true.

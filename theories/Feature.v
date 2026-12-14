@@ -1613,23 +1613,4 @@ Module Feature (N V F : UsualOrderedType).
     Definition completeness I S (_ : CompletenessHyp I) :=
       Reduction.feature_completeness I S.
   End AsReduction.
-
-  Module AsLift
-      <: Signatures.IsLift Reduction.Reduced.AsCalculus AsReduction.
-    Module L := Reduction.Lifting.
-    Definition LiftInput := Package.t.
-    Definition liftInput := inst_root.
-    Definition RoundTripHyp (I : Inst) :=
-      (forall f, ~ SupportRel.In (inst_root I, f) (inst_support I)) /\
-      L.ParameterisedFunctionalInName (inst_depsF I) /\
-      L.AdditionalFunctionalInName (inst_depsA I).
-    Definition ResolutionsHyp (_ : Inst) (_ : FeaturedSet.t) := True.
-    Definition lift := L.lift.
-    Definition normalForm := L.normalForm.
-    Definition lift_round_trip I (H : RoundTripHyp I) :=
-      L.feature_lift_round_trip I (proj1 (proj2 H)) (proj2 (proj2 H)).
-    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
-      L.feature_lift_resolutions I S.
-    Definition lift_idempotent := L.feature_lift_idempotent.
-  End AsLift.
 End Feature.

@@ -3,7 +3,7 @@ From PackageCalculus Require Import Prelude Core PackageFormula.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Package Formula's carrying lift.  W is Package Formula over the
+(* Package Formula's lift.  W is Package Formula over the
    reduction's own names and versions, which name every core package, so
    a pattern the lift does not recognise can stay as it is.  Decode and
    encode are the reduction's own on the disjunct names and absent
@@ -660,11 +660,22 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Qed.
   End Codec.
 
-  Module K := Signatures.Carrying C.AsCalculus PF.AsReduction PF.AsLift
-    Codec.
+  Module K := Signatures.Carrying C.AsCalculus PF.AsReduction Codec.
 
-  Module Lift <: K.IsCarryingLift.
+  Module Lift <: K.IsLift.
     Import PF.Reduction Codec.
+
+    Definition RoundTripHyp (_ : PF.AsReduction.Inst) := True.
+    Definition ResolutionsHyp (_ : PF.AsReduction.Inst)
+        (_ : PF.AsReduction.Resolution) := True.
+    Definition normalForm := Lifting.normalForm.
+    (* Every name has the absent version, so the hypothesis on names
+       without one holds vacuously. *)
+    Definition lift_resolutions I S (_ : ResolutionsHyp I S) :=
+      Lifting.package_formula_lift_resolutions I S
+        (fun m _ (H : PF.Absent.hasAbsent m = false) =>
+           False_ind _ (Bool.diff_true_false H)).
+    Definition lift_idempotent := Lifting.package_formula_lift_idempotent.
 
     (* By compare, not eq_dec, so that it computes on examples. *)
     Definition pkgEqb (a b : C.Package.t) : bool :=
@@ -2801,9 +2812,9 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       split; reflexivity.
     Qed.
 
-    Theorem lift_round_trip : forall I, PF.AsLift.RoundTripHyp I ->
+    Theorem lift_round_trip : forall I, RoundTripHyp I ->
         lift (carryInput I) (PF.AsReduction.reduce I) =
-        embedW (PF.AsLift.normalForm I).
+        embedW (normalForm I).
     Proof.
       intros I _.
       change (lift tt (reduce I) = embedW (Lifting.normalForm I)).
