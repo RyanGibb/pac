@@ -145,6 +145,261 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
   Definition defTrue (sigma : Valuation) (xi : Filter) : bool :=
     match asBool (evalF sigma xi) with Some true => true | _ => false end.
 
+  (* A string absorbs nothing in a connective, as it is no Boolean there
+     (opamFilter.ml, logop2). *)
+  Definition isString (xi : Filter) : bool :=
+    match xi with
+    | FlOp (OpLit _) | FlOp (OpTpl _) => true
+    | _ => false
+    end.
+
+  (* sigma |= xi and sigma |= ~xi, a disjunct per rule, xi1 may absorb xi2
+     written out.  N-DEF negates the rules for ?xi itself, so they are read
+     by the filter's structure and are no inductive definition. *)
+  Fixpoint satF (sigma : Valuation) (xi : Filter) : Prop :=
+    match xi with
+    | FlTrue => (* TOP *) True
+    | FlFalse => False
+    | FlOp a => (* OP *)
+        exists y, opString sigma a = Some y /\
+                  ValueBool.valueBool y = Some true
+    | FlCmp omega a1 a2 => (* CMP *)
+        exists y1 y2, opString sigma a1 = Some y1 /\
+                      opString sigma a2 = Some y2 /\
+                      cmpOpEvalBy Y.compare omega y1 y2 = true
+    | FlDef xi' =>
+        (* DEF-OP *) (exists a y, xi' = FlOp a /\ opString sigma a = Some y)
+        \/ (* DEF-T *) satF sigma xi'
+        \/ (* DEF-F *) satNotF sigma xi'
+    | FlAnd xi1 xi2 => (* AND *) satF sigma xi1 /\ satF sigma xi2
+    | FlOr xi1 xi2 =>
+        (* OR-L *) satF sigma xi1 /\
+          (isString xi1 = false \/ satF sigma xi2 \/ satNotF sigma xi2)
+        \/ (* OR-R *) satF sigma xi2 /\
+          (isString xi2 = false \/ satF sigma xi1 \/ satNotF sigma xi1)
+    | FlNot xi' => satNotF sigma xi'
+    end
+  with satNotF (sigma : Valuation) (xi : Filter) : Prop :=
+    match xi with
+    | FlTrue => False
+    | FlFalse => (* N-BOT *) True
+    | FlOp a => (* N-OP *)
+        exists y, opString sigma a = Some y /\
+                  ValueBool.valueBool y = Some false
+    | FlCmp omega a1 a2 => (* N-CMP *)
+        exists y1 y2, opString sigma a1 = Some y1 /\
+                      opString sigma a2 = Some y2 /\
+                      cmpOpEvalBy Y.compare omega y1 y2 = false
+    | FlDef xi' => (* N-DEF *)
+        ~ ((exists a y, xi' = FlOp a /\ opString sigma a = Some y)
+           \/ satF sigma xi' \/ satNotF sigma xi')
+    | FlAnd xi1 xi2 =>
+        (* N-AND-L *) satNotF sigma xi1 /\
+          (isString xi1 = false \/ satF sigma xi2 \/ satNotF sigma xi2)
+        \/ (* N-AND-R *) satNotF sigma xi2 /\
+          (isString xi2 = false \/ satF sigma xi1 \/ satNotF sigma xi1)
+    | FlOr xi1 xi2 => (* N-OR *) satNotF sigma xi1 /\ satNotF sigma xi2
+    | FlNot xi' => (* N-NOT *) satF sigma xi'
+    end.
+
+  Lemma satNotF_def : forall sigma xi,
+      satNotF sigma (FlDef xi) <-> ~ satF sigma (FlDef xi).
+  Proof. intros sigma xi; cbn [satF satNotF]; tauto. Qed.
+
+  Lemma asBool_opValue : forall sigma a,
+      asBool (opValue sigma a) =
+      match opString sigma a with
+      | Some y => ValueBool.valueBool y
+      | None => None
+      end.
+  Proof.
+    intros sigma [x | y | t]; cbn [opValue opString asBool].
+    - destruct (sigma x) as [y |]; [| reflexivity].
+      destruct (ValueBool.valueBool y) eqn:E; cbn [asBool]; auto.
+    - reflexivity.
+    - destruct (Expand.expand sigma t); reflexivity.
+  Qed.
+
+  Lemma opValue_undef : forall sigma a,
+      opValue sigma a = FVUndef <-> opString sigma a = None.
+  Proof.
+    intros sigma [x | y | t]; cbn [opValue opString].
+    - destruct (sigma x) as [y |]; [| split; reflexivity].
+      destruct (ValueBool.valueBool y); split; intros; congruence.
+    - split; intros; congruence.
+    - destruct (Expand.expand sigma t); split; intros; congruence.
+  Qed.
+
+  Local Ltac fv_cases :=
+    repeat (cbn; match goal with
+                 | |- context [match ?e with _ => _ end] => destruct e
+                 end).
+
+  Lemma evalF_noStr : forall sigma xi y,
+      evalF sigma xi = FVStr y -> exists a, xi = FlOp a.
+  Proof.
+    intros sigma xi y; destruct xi; cbn [evalF]; intro H; eauto;
+      exfalso; revert H; unfold andF, orF, notF; fv_cases; congruence.
+  Qed.
+
+  (* Only a string evaluates to a string with a Boolean reading. *)
+  Lemma evalF_string : forall sigma xi y,
+      evalF sigma xi = FVStr y -> ValueBool.valueBool y <> None ->
+      isString xi = true.
+  Proof.
+    intros sigma xi y H Hy.
+    destruct (evalF_noStr _ _ _ H) as [[x | y' | t] ->]; try reflexivity.
+    revert H; cbn [evalF opValue].
+    destruct (sigma x) as [y' |]; [| intros; discriminate].
+    destruct (ValueBool.valueBool y') eqn:E; [intros; discriminate |].
+    intro H; injection H as H; subst; contradiction.
+  Qed.
+
+  Lemma isString_evalF : forall sigma xi b,
+      asBool (evalF sigma xi) = Some b ->
+      (isString xi = false <-> evalF sigma xi = FVBool b).
+  Proof.
+    intros sigma xi b H; split.
+    - intro Hs; revert H; destruct (evalF sigma xi) as [b' | y |] eqn:E;
+        cbn [asBool]; intro H.
+      + congruence.
+      + rewrite (evalF_string _ _ _ E) in Hs; congruence.
+      + discriminate.
+    - intro E; destruct xi as [| | [x | y | t] | | | | |];
+        cbn [evalF opValue isString] in *; try reflexivity.
+      + discriminate.
+      + destruct (Expand.expand sigma t); discriminate.
+  Qed.
+
+  Lemma evalF_defined : forall sigma xi,
+      (exists a y, xi = FlOp a /\ opString sigma a = Some y)
+      \/ asBool (evalF sigma xi) = Some true
+      \/ asBool (evalF sigma xi) = Some false
+      <-> evalF sigma xi <> FVUndef.
+  Proof.
+    intros sigma xi; split.
+    - intros [(a & y & -> & H) | [H | H]].
+      + cbn [evalF]; rewrite opValue_undef; congruence.
+      + intro E; rewrite E in H; discriminate.
+      + intro E; rewrite E in H; discriminate.
+    - intro H; revert H; destruct (evalF sigma xi) as [b | y |] eqn:E;
+        intro H.
+      + right; destruct b; auto.
+      + left; destruct (evalF_noStr _ _ _ E) as [a ->]; exists a.
+        cbn [evalF] in E; destruct (opString sigma a) as [y' |] eqn:F.
+        * eauto.
+        * apply opValue_undef in F; congruence.
+      + contradiction.
+  Qed.
+
+  Lemma andF_true : forall r1 r2,
+      asBool r1 = Some true /\ asBool r2 = Some true <->
+      asBool (andF r1 r2) = Some true.
+  Proof.
+    intros [[] | y1 |] [[] | y2 |]; cbn;
+      try destruct (ValueBool.valueBool y1) as [[] |];
+      try destruct (ValueBool.valueBool y2) as [[] |];
+      cbn; intuition congruence.
+  Qed.
+
+  Lemma andF_false : forall r1 r2 s1 s2,
+      (forall b, asBool r1 = Some b -> (s1 = false <-> r1 = FVBool b)) ->
+      (forall b, asBool r2 = Some b -> (s2 = false <-> r2 = FVBool b)) ->
+      asBool r1 = Some false /\
+        (s1 = false \/ asBool r2 = Some true \/ asBool r2 = Some false)
+      \/ asBool r2 = Some false /\
+        (s2 = false \/ asBool r1 = Some true \/ asBool r1 = Some false)
+      <-> asBool (andF r1 r2) = Some false.
+  Proof.
+    intros [[] | y1 |] [[] | y2 |] s1 s2; cbn;
+      try destruct (ValueBool.valueBool y1) as [[] |];
+      try destruct (ValueBool.valueBool y2) as [[] |];
+      cbn; intros H1 H2; try specialize (H1 _ eq_refl);
+      try specialize (H2 _ eq_refl);
+      destruct s1, s2; intuition congruence.
+  Qed.
+
+  Lemma orF_true : forall r1 r2 s1 s2,
+      (forall b, asBool r1 = Some b -> (s1 = false <-> r1 = FVBool b)) ->
+      (forall b, asBool r2 = Some b -> (s2 = false <-> r2 = FVBool b)) ->
+      asBool r1 = Some true /\
+        (s1 = false \/ asBool r2 = Some true \/ asBool r2 = Some false)
+      \/ asBool r2 = Some true /\
+        (s2 = false \/ asBool r1 = Some true \/ asBool r1 = Some false)
+      <-> asBool (orF r1 r2) = Some true.
+  Proof.
+    intros [[] | y1 |] [[] | y2 |] s1 s2; cbn;
+      try destruct (ValueBool.valueBool y1) as [[] |];
+      try destruct (ValueBool.valueBool y2) as [[] |];
+      cbn; intros H1 H2; try specialize (H1 _ eq_refl);
+      try specialize (H2 _ eq_refl);
+      destruct s1, s2; intuition congruence.
+  Qed.
+
+  Lemma orF_false : forall r1 r2,
+      asBool r1 = Some false /\ asBool r2 = Some false <->
+      asBool (orF r1 r2) = Some false.
+  Proof.
+    intros [[] | y1 |] [[] | y2 |]; cbn;
+      try destruct (ValueBool.valueBool y1) as [[] |];
+      try destruct (ValueBool.valueBool y2) as [[] |];
+      cbn; intuition congruence.
+  Qed.
+
+  Lemma satF_satNotF_evalF : forall sigma xi,
+      (satF sigma xi <-> asBool (evalF sigma xi) = Some true) /\
+      (satNotF sigma xi <-> asBool (evalF sigma xi) = Some false).
+  Proof.
+    intros sigma xi.
+    induction xi as [| | a | omega a1 a2 | xi [IHT IHF]
+                    | xi1 [IHT1 IHF1] xi2 [IHT2 IHF2]
+                    | xi1 [IHT1 IHF1] xi2 [IHT2 IHF2] | xi [IHT IHF]];
+      cbn [satF satNotF evalF asBool].
+    - intuition congruence.
+    - intuition congruence.
+    - rewrite asBool_opValue;
+        destruct (opString sigma a) as [y |]; split; split.
+      all: try (intros (z & Hz & H); injection Hz as <-; exact H).
+      all: try (intros (z & Hz & _); discriminate Hz).
+      all: try (intro H; exists y; split; [reflexivity | exact H]).
+      all: intro H; discriminate H.
+    - destruct (opString sigma a1) as [y1 |], (opString sigma a2) as [y2 |];
+        cbn [asBool]; split; split.
+      all: try (intros (z1 & z2 & H1 & H2 & H);
+                injection H1 as <-; injection H2 as <-; rewrite H;
+                reflexivity).
+      all: try (intros (z1 & z2 & H1 & H2 & _);
+                discriminate H1 || discriminate H2).
+      all: try (intro H; injection H as H; exists y1, y2; auto).
+      all: intro H; discriminate H.
+    - rewrite IHT, IHF, evalF_defined.
+      destruct (evalF sigma xi); intuition congruence.
+    - rewrite IHT1, IHF1, IHT2, IHF2; split;
+        [apply andF_true | apply andF_false; apply isString_evalF].
+    - rewrite IHT1, IHF1, IHT2, IHF2; split;
+        [apply orF_true; apply isString_evalF | apply orF_false].
+    - rewrite IHT, IHF; unfold notF.
+      destruct (asBool (evalF sigma xi)) as [[] |]; cbn [asBool negb];
+        intuition congruence.
+  Qed.
+
+  (* The thesis's rules agree with opam's evaluation: sigma |= xi when xi
+     is true, sigma |= ~xi when it is false. *)
+  Lemma satF_evalF : forall sigma xi,
+      satF sigma xi <-> asBool (evalF sigma xi) = Some true.
+  Proof. intros sigma xi; apply satF_satNotF_evalF. Qed.
+
+  Lemma satNotF_evalF : forall sigma xi,
+      satNotF sigma xi <-> asBool (evalF sigma xi) = Some false.
+  Proof. intros sigma xi; apply satF_satNotF_evalF. Qed.
+
+  Lemma defTrue_satF : forall sigma xi,
+      defTrue sigma xi = true <-> satF sigma xi.
+  Proof.
+    intros sigma xi; unfold defTrue; rewrite satF_evalF.
+    destruct (asBool (evalF sigma xi)) as [[] |]; intuition congruence.
+  Qed.
+
   Inductive VFormula : Type :=
   | VFTop
   | VFCmp (omega : CmpOp) (c : V.t)

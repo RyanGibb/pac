@@ -418,8 +418,13 @@ Opam.Reduction.reduceReal
 Opam.Reduction.srcVersions
 Opam.Reduction.versSetBy
 Opam.Reduction.versions
+Opam.defTrue_satF
 Opam.depexts
+Opam.evalF_string
 Opam.mem_depexts
+Opam.satF_evalF
+Opam.satNotF_def
+Opam.satNotF_evalF
 
 Cargo.Reduction.Locality.claimants
 Cargo.Reduction.Locality.dependees_lookupDecision
