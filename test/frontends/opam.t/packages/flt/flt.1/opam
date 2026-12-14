@@ -1,6 +1,7 @@
 opam-version: "2.0"
 depends: [
   "dep" {os-family = os-distribution & ?(os = "linux")}
-  "lib" {"true" & b:enable = "disable"}
+  "lib" {b:enable = "disable" | !"true"}
+  "c" {"true"}
   "app" {?build | !"true"}
 ]

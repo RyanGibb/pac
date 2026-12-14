@@ -161,8 +161,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     | VFNot phi' => negb (vfHolds phi' v)
     end.
 
-  (* A version constraint's operand: a version, or a value read as one,
-     the declarer's own version a version. *)
+  (* A version constraint's operand: a version, such as the declarer's own,
+     or a value read as one. *)
   Inductive Bound : Type :=
   | BVer (c : V.t)
   | BVal (a : Operand).

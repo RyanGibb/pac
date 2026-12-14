@@ -87,6 +87,9 @@ pkg t3 'depends: ["a" {os = "macos" | < "2"}]'
 pkg t4 'depends: ["a" {nosuch | < "2"}]'
 pkg t5 'conflicts: ["a" {os = "macos" | > "1"}]' 'depends: ["a"]'
 pkg t6 'conflicts: ["a" {os = "linux" | > "1"}]' 'depends: ["a"]'
+pkg t7 'depends: ["a" {build & post}]'
+pkg t8 'depends: ["a" {"true" & "true"}]'
+pkg t9 'depends: ["a" {build & post & >= "1"}]'
 # version constraints by a variable
 pkg v1 'depends: ["a" {!= opam-version}]'
 pkg v2 'depends: ["a" {= nosuch}]'
@@ -119,6 +122,8 @@ queries+=("--with-test e3")
 
 declare -A differ=(
   [v15]='opam stops on every query; outside the model'
+  [t7]='opam drops a conjunction of filters its partial pass leaves undefined'
+  [t8]='opam drops a conjunction of filters its partial pass leaves undefined'
   [i6]='opam stops on every query; outside the model'
   [i7]='opam stops on every query; outside the model'
 )

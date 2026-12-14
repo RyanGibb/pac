@@ -607,17 +607,18 @@ opam has it.  So vcon.1 needs dep.3, and conflicts with lib.3:
 A filter compares any two operands, tests whether any filter is defined,
 and may be a literal, and another package's enable is the string
 "disable".  On Debian, flt.1's os-family = os-distribution holds, as does
-?(os = "linux"), "true", and b:enable = "disable", so it takes dep and
-lib.  Under ? in a dependency opam has not yet bound build, so ?build is
+?(os = "linux"), b:enable = "disable", and "true", so it takes dep, lib
+and c.  Under ? in a dependency opam has not yet bound build, so ?build is
 false, and !"true" is too, so app is removed:
 
   $ untimed ../../../bin/main.exe opam --check . flt
-  packages (3):
+  packages (4):
+    c 1
     dep 9
     flt 1
     lib 3
-  encoded solution: 4 core nodes (4 lookups)
-  loaded: 3 names, 5 versions
+  encoded solution: 5 core nodes (5 lookups)
+  loaded: 4 names, 6 versions
 
 opam reads an unquoted integer in a filter as the string of its digits and
 compares it as a version, so on Debian 12 os-version >= 8 holds, where a
