@@ -122,8 +122,8 @@ queries+=("--with-test e3")
 
 declare -A differ=(
   [v15]='opam stops on every query; outside the model'
-  [t7]='opam drops a conjunction of filters its partial pass leaves undefined'
-  [t8]='opam drops a conjunction of filters its partial pass leaves undefined'
+  [t7]='opam drops a conjunction of filters its partial pass leaves unbound'
+  [t8]='opam drops a conjunction of filters its partial pass leaves strings'
   [i6]='opam stops on every query; outside the model'
   [i7]='opam stops on every query; outside the model'
 )
