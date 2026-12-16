@@ -333,7 +333,8 @@ let opam_cmd =
               (Printf.sprintf
                  "Values of the platform variables filters read, %s, as a \
                   comma-separated list of bindings; a variable left out keeps \
-                  its default, %s."
+                  its default, %s.  Each value is a string, as in opam \
+                  admin's, even $(b,true) or $(b,false)."
                  (String.concat ", "
                     (List.map (Printf.sprintf "$(b,%s)") names))
                  (String.concat ","

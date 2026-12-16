@@ -118,7 +118,23 @@ pkg i6 'depends: ["a" {= "%{nosuch}%"}]'
 pkg i7 'depends: ["a" {= "%{nosuch}%1"}]'
 pkg v15 'conflicts: ["a" {= nosuch & = nosuch2}]' 'depends: ["a"]'
 alone=(i6 i7 v15)
-queries+=("--with-test e3")
+# a value's own type: name and the platform are strings, which absorb
+# nothing even when they read true, and with-test is a Boolean
+pkg true 'available: name | nosuch'
+pkg false 'available: !(name & nosuch)'
+pkg w1 'depends: ["a" {with-test | nosuch}]'
+pkg w2 'depends: ["a" {!(with-test & nosuch)}]'
+# asked in a repository of its own whose os-version is the string true, as
+# `opam var` makes it
+pkg s1 'available: os-version | nosuch'
+pkg s2 'available: os-version'
+pkg s3 'depends: ["a" {os-version | nosuch}]'
+pkg s4 'depexts: [["sys-s"] {os-version | nosuch}]'
+pkg s5 'available: !(os-version = "true" & nosuch)'
+osv=(s1 s2 s3 s4 s5)
+# pinned, which opam leaves undefined in these fields
+pkg p1 'depends: ["a" {!pinned}]'
+queries+=("--with-test e3" "--with-test w1")
 
 declare -A differ=(
   [v15]='opam stops on every query; outside the model'
@@ -128,8 +144,8 @@ declare -A differ=(
   [i7]='opam stops on every query; outside the model'
 )
 
-repo() {  # <dir> <name>...: a and b, and the named packages
-  local R=$1 n p; shift
+repo() {  # <dir> <platform> <name>...: a and b, and the named packages
+  local R=$1 P=$2 n p; shift 2
   rm -rf "$R"; mkdir -p "$R/packages"
   echo 'opam-version: "2.0"' > "$R/repo"
   for n in a.1 a.2 b.1 $(printf '%s.1 ' "$@"); do
@@ -137,7 +153,7 @@ repo() {  # <dir> <name>...: a and b, and the named packages
     { echo 'opam-version: "2.0"'; [ -z "${fields[${n%%.*}]:-}" ] ||
         printf '%s\n' "${fields[${n%%.*}]}"; } | sed '/^$/d' > "$p/opam"
   done
-  PLATFORM= REPO=$R bash "$S/setup.sh" "$R.root" > "$R.setup.log" 2>&1
+  PLATFORM=$P REPO=$R bash "$S/setup.sh" "$R.root" > "$R.setup.log" 2>&1
 }
 
 # a selection as sorted name.version words, "refused", "fatal" where opam
@@ -164,9 +180,10 @@ opam_answer() {  # <query words...>
   else echo refused; fi
 }
 
-pac_answer() {  # <query words...>
+pac_answer() {  # <query words...>, under the root's platform $P
   local p
-  p=$("$X" opam --opam-version "$(opam --version)" "$R" "$@" 2>&1)
+  p=$("$X" opam --opam-version "$(opam --version)" ${P:+--environment "$P"} \
+        "$R" "$@" 2>&1)
   if has_depexts "${@: -1}"; then
     echo "ext: $(sed -n '/^system packages/,/^[^ ]/s/^  \([^ ]*\)$/\1/p' \
       <<< "$p" | words)"
@@ -196,18 +213,22 @@ ask() {  # <query>
 
 shared=()
 for n in "${names[@]}"; do
-  case " ${alone[*]} " in *" $n "*) ;; *) shared+=("$n") ;; esac
+  case " ${alone[*]} ${osv[*]} " in *" $n "*) ;; *) shared+=("$n") ;; esac
 done
-R=$T/repo
-repo "$R" "${shared[@]}" || { echo "setup failed, see $R.setup.log"; exit 1; }
+R=$T/repo P=
+repo "$R" "$P" "${shared[@]}" ||
+  { echo "setup failed, see $R.setup.log"; exit 1; }
 export OPAMROOT=$R.root
 for q in "${queries[@]}"; do
-  case " ${alone[*]} " in *" $q "*) ;; *) ask "$q" ;; esac
+  case " ${alone[*]} ${osv[*]} " in *" $q "*) ;; *) ask "$q" ;; esac
 done
 for n in "${alone[@]}"; do
   R=$T/repo-$n
-  repo "$R" "$n" || { echo "setup failed, see $R.setup.log"; exit 1; }
+  repo "$R" "$P" "$n" || { echo "setup failed, see $R.setup.log"; exit 1; }
   OPAMROOT=$R.root ask "$n"
 done
+R=$T/repo-osv P=os-version=true
+repo "$R" "$P" "${osv[@]}" || { echo "setup failed, see $R.setup.log"; exit 1; }
+for n in "${osv[@]}"; do OPAMROOT=$R.root ask "$n"; done
 echo "$n_differ differ"
 exit $bad

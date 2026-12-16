@@ -28,12 +28,14 @@ val default_platform : (string * string) list
 
 module ValueBool : sig
   val valueBool : string -> bool option
+  val boolString : bool -> string
 end
 
 module Expand : sig
   type template = Opam_parse.tpl
 
-  val expand : (string -> string option) -> template -> string option
+  val expand :
+    (string -> (bool, string) Pac.sum option) -> template -> string option
 end
 
 module ValueVersion : sig
@@ -64,14 +66,17 @@ type request = {
   platform : (string * string) list;
 }
 
-val rho : request -> string -> string option
+val rho : request -> string -> (bool, string) Pac.sum option
 val xvc : Opam_parse.vc -> Opam.coq_VFormula
 
 val root : string * string
 (** the request's package, named by no request or loaded declaration *)
 
 val depexts_of :
-  (string -> string option) -> archive -> (string * string) list -> string list
+  (string -> (bool, string) Pac.sum option) ->
+  archive ->
+  (string * string) list ->
+  string list
 
 val pp_name : Format.formatter -> PackageFormulaReduction.ReducedN.t -> unit
 
@@ -95,10 +100,11 @@ module FormulaLookups :
 
 module Resolver = FormulaLookups.Resolver
 
-val lookups : (string -> string option) -> archive -> FormulaLookups.t
+val lookups :
+  (string -> (bool, string) Pac.sum option) -> archive -> FormulaLookups.t
 
 val touch :
-  (string -> string option) ->
+  (string -> (bool, string) Pac.sum option) ->
   archive ->
   (string * Opam_parse.vc) list ->
   FormulaLookups.t ->

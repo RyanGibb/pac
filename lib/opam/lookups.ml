@@ -154,13 +154,15 @@ let avoided ar n v =
 
 let default_opam_version = "2.6.1"
 
-(* opamFilter.ml's value_bool, which reads only these two, the strings
-   [rho] binds a Boolean variable to *)
+(* opamFilter.ml's value_bool on a string, which reads only these two,
+   and value_string on a Boolean *)
 module ValueBool = struct
   let valueBool = function
     | "true" -> Some true
     | "false" -> Some false
     | _ -> None
+
+  let boolString = string_of_bool
 end
 
 (* opamFilter.ml's expand_string with resolve_ident's reading: an
@@ -169,33 +171,42 @@ end
 module Expand = struct
   type template = Opam_parse.tpl
 
-  let expand (sigma : string -> string option) (t : template) =
+  let expand (sigma : string -> (bool, string) Pac.sum option) (t : template)
+      =
     let value = function
       | Opam_parse.OVar x -> sigma x
-      | OLit y -> Some y
+      | OLit y -> Some (Pac.Inr y)
       | OTpl _ -> None
+    in
+    let bool_of = function
+      | Pac.Inl b -> Some b
+      | Pac.Inr y -> ValueBool.valueBool y
     in
     let var ops conv =
       let v =
         match ops with
         | [ a ] -> value a
         | ops ->
-            Option.map string_of_bool
+            Option.map
+              (fun b -> Pac.Inl b)
               (List.fold_left
                  (fun acc a ->
                    if acc = Some false then acc
                    else
                      match value a with
-                     | Some "true" -> acc
-                     | v -> Option.bind v ValueBool.valueBool)
+                     | Some (Pac.Inl true) -> acc
+                     | v -> Option.bind v bool_of)
                  (Some true) ops)
       in
       match conv with
       | Some (yes, no) -> (
-          match Option.bind v ValueBool.valueBool with
+          match Option.bind v bool_of with
           | Some true -> Some yes
           | _ -> Some no)
-      | None -> v
+      | None ->
+          Option.map
+            (function Pac.Inl b -> string_of_bool b | Pac.Inr y -> y)
+            v
     in
     List.fold_left
       (fun acc p ->
@@ -243,16 +254,19 @@ type request = {
   platform : (string * string) list;
 }
 
-(* [build] and [post] hold, as opam builds what it installs; [dev] and
-   [pinned] do not, as nothing is pinned.  with-test, with-doc and
+(* The package-local flags are Booleans, the platform, opam-version and
+   name strings, as opam binds them.  [build] and [post] hold, as opam
+   builds what it installs; [dev] does not, as nothing is pinned; [pinned]
+   is undefined, as opam binds it in none of these fields
+   (opamPackageVar.ml:52-55, 86-89).  with-test, with-doc and
    with-dev-setup hold for every version of exactly the names the query
    lists (OpamSwitchState.universe and package_env_t,
    opamSwitchState.ml:948-961, 1011-1014), so each package's is its own. *)
-let rho (rq : request) : string -> string option =
+let rho (rq : request) : string -> (bool, string) Pac.sum option =
   let globals = ("opam-version", rq.opam_version) :: rq.platform in
   fun x ->
     match List.assoc_opt x globals with
-    | Some v -> Some v
+    | Some v -> Some (Pac.Inr v)
     | None -> (
         match String.index_opt x ':' with
         | None -> None
@@ -260,17 +274,15 @@ let rho (rq : request) : string -> string option =
             let local = String.sub x (i + 1) (String.length x - i - 1) in
             let owner = String.sub x 0 i in
             let requested b =
-              Some
-                (if b && List.exists (String.equal owner) rq.names then "true"
-                 else "false")
+              Some (Pac.Inl (b && List.exists (String.equal owner) rq.names))
             in
             match local with
-            | "build" | "post" -> Some "true"
+            | "build" | "post" -> Some (Pac.Inl true)
             | "with-test" -> requested rq.with_test
             | "with-doc" -> requested rq.with_doc
             | "with-dev-setup" -> requested rq.with_dev_setup
-            | "dev" | "pinned" -> Some "false"
-            | "name" -> Some owner
+            | "dev" -> Some (Pac.Inl false)
+            | "name" -> Some (Pac.Inr owner)
             | _ -> None))
 
 let xop : Opam_parse.op -> Pac.cmpOp = function

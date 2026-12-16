@@ -6,18 +6,21 @@ From PackageCalculus Require Signatures.
 Create HintDb cmp_opam.
 Create Rewrite HintDb cmp_opam.
 
-(* opam reads a bare variable in a filter as its value's Boolean
-   (opamFilter.ml, value_bool), which the order on values does not give. *)
+(* opam reads a string as a Boolean where it wants one (opamFilter.ml,
+   value_bool) and a Boolean as a string (value_string), which the order
+   on values does not give. *)
 Module Type ValueBool (Y : UsualOrderedType).
   Parameter valueBool : Y.t -> option bool.
+  Parameter boolString : bool -> Y.t.
 End ValueBool.
 
 (* opam expands %{x}% in a string where it evaluates it (opamFilter.ml,
    expand_string), which the order on values does not give either.  None
-   is a string opam leaves undefined. *)
+   is a string opam leaves undefined.  A variable's value is a Boolean or
+   a string (OpamVariable.variable_contents). *)
 Module Type Expand (X Y : UsualOrderedType).
   Parameter template : Type.
-  Parameter expand : (X.t -> option Y.t) -> template -> option Y.t.
+  Parameter expand : (X.t -> option (bool + Y.t)) -> template -> option Y.t.
 End Expand.
 
 (* opam reads a value as a version where a constraint names a variable
@@ -37,7 +40,9 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
   Module VSet := Source.VSet.
   Module VersionFormula := VersionFormula N V.
 
-  Definition Valuation : Type := X.t -> option Y.t.
+  (* a Boolean or a string, as opam's environment binds a variable to
+     either (OpamVariable.variable_contents); its lists are not read *)
+  Definition Valuation : Type := X.t -> option (bool + Y.t).
 
   Inductive Operand : Type :=
   | OpVar (x : X.t)
@@ -69,24 +74,12 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     | FVUndef => None
     end.
 
-  Definition opString (sigma : Valuation) (a : Operand) : option Y.t :=
-    match a with
-    | OpVar x => sigma x
-    | OpLit y => Some y
-    | OpTpl t => Expand.expand sigma t
-    end.
-
-  (* A variable bound to a Boolean is one, as opam's environment binds
-     with-test and build to Booleans and the platform to strings. *)
   Definition opValue (sigma : Valuation) (a : Operand) : FValue :=
     match a with
     | OpVar x =>
         match sigma x with
-        | Some y =>
-            match ValueBool.valueBool y with
-            | Some b => FVBool b
-            | None => FVStr y
-            end
+        | Some (inl b) => FVBool b
+        | Some (inr y) => FVStr y
         | None => FVUndef
         end
     | OpLit y => FVStr y
@@ -95,6 +88,14 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
         | Some y => FVStr y
         | None => FVUndef
         end
+    end.
+
+  (* a value as a string, a Boolean as opam prints it (value_string) *)
+  Definition opString (sigma : Valuation) (a : Operand) : option Y.t :=
+    match opValue sigma a with
+    | FVBool b => Some (ValueBool.boolString b)
+    | FVStr y => Some y
+    | FVUndef => None
     end.
 
   Definition andF (r1 r2 : FValue) : FValue :=
@@ -146,10 +147,10 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     match asBool (evalF sigma xi) with Some true => true | _ => false end.
 
   (* A string absorbs nothing in a connective, as it is no Boolean there
-     (opamFilter.ml, logop2). *)
-  Definition isString (xi : Filter) : bool :=
+     (opamFilter.ml, logop2): an operand whose value is a string. *)
+  Definition isString (sigma : Valuation) (xi : Filter) : bool :=
     match xi with
-    | FlOp (OpLit _) | FlOp (OpTpl _) => true
+    | FlOp a => match opValue sigma a with FVStr _ => true | _ => false end
     | _ => false
     end.
 
@@ -160,9 +161,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     match xi with
     | FlTrue => (* TOP *) True
     | FlFalse => False
-    | FlOp a => (* OP *)
-        exists y, opString sigma a = Some y /\
-                  ValueBool.valueBool y = Some true
+    | FlOp a => (* OP *) asBool (opValue sigma a) = Some true
     | FlCmp omega a1 a2 => (* CMP *)
         exists y1 y2, opString sigma a1 = Some y1 /\
                       opString sigma a2 = Some y2 /\
@@ -174,18 +173,16 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     | FlAnd xi1 xi2 => (* AND *) satF sigma xi1 /\ satF sigma xi2
     | FlOr xi1 xi2 =>
         (* OR-L *) satF sigma xi1 /\
-          (isString xi1 = false \/ satF sigma xi2 \/ satNotF sigma xi2)
+          (isString sigma xi1 = false \/ satF sigma xi2 \/ satNotF sigma xi2)
         \/ (* OR-R *) satF sigma xi2 /\
-          (isString xi2 = false \/ satF sigma xi1 \/ satNotF sigma xi1)
+          (isString sigma xi2 = false \/ satF sigma xi1 \/ satNotF sigma xi1)
     | FlNot xi' => satNotF sigma xi'
     end
   with satNotF (sigma : Valuation) (xi : Filter) : Prop :=
     match xi with
     | FlTrue => False
     | FlFalse => (* N-BOT *) True
-    | FlOp a => (* N-OP *)
-        exists y, opString sigma a = Some y /\
-                  ValueBool.valueBool y = Some false
+    | FlOp a => (* N-OP *) asBool (opValue sigma a) = Some false
     | FlCmp omega a1 a2 => (* N-CMP *)
         exists y1 y2, opString sigma a1 = Some y1 /\
                       opString sigma a2 = Some y2 /\
@@ -195,9 +192,9 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
            \/ satF sigma xi' \/ satNotF sigma xi')
     | FlAnd xi1 xi2 =>
         (* N-AND-L *) satNotF sigma xi1 /\
-          (isString xi1 = false \/ satF sigma xi2 \/ satNotF sigma xi2)
+          (isString sigma xi1 = false \/ satF sigma xi2 \/ satNotF sigma xi2)
         \/ (* N-AND-R *) satNotF sigma xi2 /\
-          (isString xi2 = false \/ satF sigma xi1 \/ satNotF sigma xi1)
+          (isString sigma xi2 = false \/ satF sigma xi1 \/ satNotF sigma xi1)
     | FlOr xi1 xi2 => (* N-OR *) satNotF sigma xi1 /\ satNotF sigma xi2
     | FlNot xi' => (* N-NOT *) satF sigma xi'
     end.
@@ -206,28 +203,11 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
       satNotF sigma (FlDef xi) <-> ~ satF sigma (FlDef xi).
   Proof. intros sigma xi; cbn [satF satNotF]; tauto. Qed.
 
-  Lemma asBool_opValue : forall sigma a,
-      asBool (opValue sigma a) =
-      match opString sigma a with
-      | Some y => ValueBool.valueBool y
-      | None => None
-      end.
-  Proof.
-    intros sigma [x | y | t]; cbn [opValue opString asBool].
-    - destruct (sigma x) as [y |]; [| reflexivity].
-      destruct (ValueBool.valueBool y) eqn:E; cbn [asBool]; auto.
-    - reflexivity.
-    - destruct (Expand.expand sigma t); reflexivity.
-  Qed.
-
   Lemma opValue_undef : forall sigma a,
       opValue sigma a = FVUndef <-> opString sigma a = None.
   Proof.
-    intros sigma [x | y | t]; cbn [opValue opString].
-    - destruct (sigma x) as [y |]; [| split; reflexivity].
-      destruct (ValueBool.valueBool y); split; intros; congruence.
-    - split; intros; congruence.
-    - destruct (Expand.expand sigma t); split; intros; congruence.
+    intros sigma a; unfold opString.
+    destruct (opValue sigma a); split; intros; congruence.
   Qed.
 
   Local Ltac fv_cases :=
@@ -242,33 +222,33 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
       exfalso; revert H; unfold andF, orF, notF; fv_cases; congruence.
   Qed.
 
-  (* Only a string evaluates to a string with a Boolean reading. *)
-  Lemma evalF_string : forall sigma xi y,
-      evalF sigma xi = FVStr y -> ValueBool.valueBool y <> None ->
-      isString xi = true.
+  (* A filter is a string exactly when it evaluates to one. *)
+  Lemma evalF_string : forall sigma xi,
+      isString sigma xi = true <-> exists y, evalF sigma xi = FVStr y.
   Proof.
-    intros sigma xi y H Hy.
-    destruct (evalF_noStr _ _ _ H) as [[x | y' | t] ->]; try reflexivity.
-    revert H; cbn [evalF opValue].
-    destruct (sigma x) as [y' |]; [| intros; discriminate].
-    destruct (ValueBool.valueBool y') eqn:E; [intros; discriminate |].
-    intro H; injection H as H; subst; contradiction.
+    intros sigma xi; split.
+    - destruct xi as [| | a | | | | |]; cbn [isString evalF]; try discriminate.
+      destruct (opValue sigma a); try discriminate; eauto.
+    - intros [y H]; destruct (evalF_noStr _ _ _ H) as [a ->].
+      cbn [evalF] in H; cbn [isString]; rewrite H; reflexivity.
   Qed.
 
   Lemma isString_evalF : forall sigma xi b,
       asBool (evalF sigma xi) = Some b ->
-      (isString xi = false <-> evalF sigma xi = FVBool b).
+      (isString sigma xi = false <-> evalF sigma xi = FVBool b).
   Proof.
-    intros sigma xi b H; split.
-    - intro Hs; revert H; destruct (evalF sigma xi) as [b' | y |] eqn:E;
-        cbn [asBool]; intro H.
-      + congruence.
-      + rewrite (evalF_string _ _ _ E) in Hs; congruence.
+    intros sigma xi b H.
+    destruct (isString sigma xi) eqn:Hs.
+    - apply evalF_string in Hs; destruct Hs as [y E].
+      rewrite E; split; intro; discriminate.
+    - assert (Hn : forall y, evalF sigma xi <> FVStr y).
+      { intros y E; assert (Ex : exists y, evalF sigma xi = FVStr y) by eauto.
+        apply evalF_string in Ex; congruence. }
+      revert H Hn; destruct (evalF sigma xi) as [b' | y |]; cbn [asBool];
+        intros H Hn.
+      + injection H as ->; tauto.
+      + exfalso; exact (Hn y eq_refl).
       + discriminate.
-    - intro E; destruct xi as [| | [x | y | t] | | | | |];
-        cbn [evalF opValue isString] in *; try reflexivity.
-      + discriminate.
-      + destruct (Expand.expand sigma t); discriminate.
   Qed.
 
   Lemma evalF_defined : forall sigma xi,
@@ -357,12 +337,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
       cbn [satF satNotF evalF asBool].
     - intuition congruence.
     - intuition congruence.
-    - rewrite asBool_opValue;
-        destruct (opString sigma a) as [y |]; split; split.
-      all: try (intros (z & Hz & H); injection Hz as <-; exact H).
-      all: try (intros (z & Hz & _); discriminate Hz).
-      all: try (intro H; exists y; split; [reflexivity | exact H]).
-      all: intro H; discriminate H.
+    - split; reflexivity.
     - destruct (opString sigma a1) as [y1 |], (opString sigma a2) as [y2 |];
         cbn [asBool]; split; split.
       all: try (intros (z1 & z2 & H1 & H2 & H);

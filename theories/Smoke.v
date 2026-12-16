@@ -365,11 +365,17 @@ Proof. reflexivity. Qed.
 Module NatValueBool <: ValueBool Nat_as_OT.
   Definition valueBool (y : nat) : option bool :=
     match y with 0 => Some false | 1 => Some true | _ => None end.
+  Definition boolString (b : bool) : nat := if b then 1 else 0.
 End NatValueBool.
 Module BoolExpand <: Expand BoolFinite Nat_as_OT.
   Definition template : Type := bool.
-  Definition expand (sigma : bool -> option nat) (t : bool) : option nat :=
-    sigma t.
+  Definition expand (sigma : bool -> option (bool + nat)) (t : bool)
+    : option nat :=
+    match sigma t with
+    | Some (inl b) => Some (NatValueBool.boolString b)
+    | Some (inr y) => Some y
+    | None => None
+    end.
 End BoolExpand.
 Module NatValueVersion <: ValueVersion Nat_as_OT Nat_as_OT.
   Definition valueVersion (y : nat) : option nat := Some y.
@@ -378,7 +384,7 @@ Module Opam :=
   Opam Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT Nat_as_OT NatValueBool
     BoolExpand NatValueVersion.
 
-Definition opRho : Opam.Valuation := fun _ => Some 1.
+Definition opRho : Opam.Valuation := fun _ => Some (inr 1).
 Definition opRepo : Opam.PackageSet.t :=
   Opam.PackageSet.add (0, 0) (Opam.PackageSet.add (1, 10)
     (Opam.PackageSet.add (2, 20) Opam.PackageSet.empty)).
@@ -460,23 +466,37 @@ Example opam_conflict_empty_or :
 Proof. reflexivity. Qed.
 
 Example opam_flVar_undefined :
-  Opam.evalF (fun _ => Some 2) (Opam.FlNot (Opam.FlOp (Opam.OpVar false)))
+  Opam.evalF (fun _ => Some (inr 2)) (Opam.FlNot (Opam.FlOp (Opam.OpVar false)))
   = Opam.FVUndef.
 Proof. reflexivity. Qed.
 
 Example opam_flDef_bound :
-  Opam.evalF (fun _ => Some 2) (Opam.FlDef (Opam.FlOp (Opam.OpVar false)))
+  Opam.evalF (fun _ => Some (inr 2)) (Opam.FlDef (Opam.FlOp (Opam.OpVar false)))
   = Opam.FVBool true.
 Proof. reflexivity. Qed.
 
 Example opam_template_expands :
-  Opam.evalF (fun _ => Some 2)
+  Opam.evalF (fun _ => Some (inr 2))
     (Opam.FlCmp OpEq (Opam.OpTpl false) (Opam.OpLit 2)) = Opam.FVBool true.
 Proof. reflexivity. Qed.
 
 Example opam_literal_absorbs_not :
   Opam.evalF (fun _ => None)
     (Opam.FlOr (Opam.FlOp (Opam.OpLit 1)) (Opam.FlOp (Opam.OpVar false)))
+  = Opam.FVUndef.
+Proof. reflexivity. Qed.
+
+(* a variable bound to the Boolean true absorbs, one bound to the string
+   read as true does not *)
+Example opam_bool_absorbs :
+  Opam.evalF (fun x => if x then None else Some (inl true))
+    (Opam.FlOr (Opam.FlOp (Opam.OpVar false)) (Opam.FlOp (Opam.OpVar true)))
+  = Opam.FVBool true.
+Proof. reflexivity. Qed.
+
+Example opam_string_absorbs_not :
+  Opam.evalF (fun x => if x then None else Some (inr 1))
+    (Opam.FlOr (Opam.FlOp (Opam.OpVar false)) (Opam.FlOp (Opam.OpVar true)))
   = Opam.FVUndef.
 Proof. reflexivity. Qed.
 
