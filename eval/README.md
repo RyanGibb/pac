@@ -226,11 +226,12 @@ Extra fields: opam `mccs`; npm `twall` (the tool's wall time, `-` under `--regre
 | `invalid` | the check finds ours inconsistent, whatever the tool's own answer |
 | `exact-invalid` | the check finds inconsistent an answer matching the tool's own: suspect the check |
 | `post-resolution` | ours is a resolution the tool cannot install (install-order cycle, opam and Debian; dependency-graph cycle, Cargo) |
+| `post-resolution-diff` | the same, but the tool answers otherwise and installs its own answer: a divergence |
 | `platform-excluded` | npm takes ours but for its install-time platform check: `npm ci` refuses it only as EBADPLATFORM, and takes it with that check alone skipped (`--force`); npm's resolver, the check skipped too, gives exactly our packages for 166/166 of the final run's names and targeted queries in the tool's order (`valid=PLATFORM`) |
 | `tool-declines` | we answer, the tool refuses, and it accepts ours |
 | `both-refuse` | neither answers |
 | `pac-timeout`, `pac-crash`, `pac-refuse`, `pac-io-error`, `tool-timeout`, `tool-error` | a side gave no verdict |
-| `harness-error` | the harness could not ask pac |
+| `harness-error` | the harness could not ask pac, or pac refuses an input the tool errs on: both reject what the harness wrote |
 | `unchecked` | we answer, but the check, the comparison, or the pin that would say which gap, could not run |
 | `unrecorded` | `--regress` found no recorded answer |
 

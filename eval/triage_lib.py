@@ -31,6 +31,10 @@ def classify(r):
     pac, tool, valid, pin = r["pac"], r["tool"], r["valid"], r.get("pin", "-")
     if pac == "harness":
         return "harness-error"
+    # a tool's error, not its refusal, where pac refuses too: both rejected
+    # the input the harness wrote (cargo: a root manifest written wrongly)
+    if pac == "refuse" and tool == "error":
+        return "harness-error"
     if pac in ("timeout", "crash", "refuse", "io-error"):
         return "pac-" + pac
     if tool == "unrecorded":
@@ -41,6 +45,10 @@ def classify(r):
     # install order or (cargo) its dependency graph, is not an error of the
     # resolution
     if pac == "ok" and valid == "CYCLIC":
+        # but where the tool installs an answer of its own, the two diverge,
+        # and the tool would not take pac's as a preference gap
+        if tool == "ok" and r["corr"] == "diff":
+            return "post-resolution-diff"
         return "post-resolution"
     # nor is one the tool's resolver gives, its platform check skipped, and
     # its installer then refuses on the host's platform alone (npm ci's
