@@ -1,6 +1,6 @@
 From Stdlib Require Import MSets.
 From PackageCalculus Require Import Prelude Core Feature.
-From PackageCalculus Require Signatures.
+From PackageCalculus Require Signatures Crossing.
 
 Create HintDb cmp_fconc.
 Create Rewrite HintDb cmp_fconc.
@@ -2343,4 +2343,44 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Definition completeness I x (_ : CompletenessHyp I) :=
       Reduction.concurrent_feature_completeness I (fst x) (snd x).
   End AsReduction.
+
+  Module AsRepresentative <: Crossing.Representative Reduction.ReducedN_OT V
+      Reduction.Reduced AsReduction.
+    Definition Package := Package.t.
+    Definition dom (x : AsReduction.Resolution) (p : Package.t) : Prop :=
+      exists fs, Feature.FeaturedSet.In (p, fs) (fst x).
+    Definition rep (I : Inst) : Package.t -> Reduction.Reduced.Package.t :=
+      Reduction.embedOrigPkg (inst_gran I).
+
+    Lemma dom_decode : forall I S p,
+        dom (AsReduction.decode I S) p <->
+        Reduction.Reduced.PackageSet.In (rep I p) S.
+    Proof.
+      intros I S [n v]; unfold dom, AsReduction.decode; cbn [fst].
+      split.
+      - intros [fs H]; apply Reduction.mem_concurrentFeatureResolution in H.
+        exact (proj1 H).
+      - intro H; exists (Reduction.featsOf (inst_gran I) n v S).
+        apply Reduction.mem_concurrentFeatureResolution; split;
+          [exact H | reflexivity].
+    Qed.
+
+    Lemma decoded : forall I S p,
+        Reduction.Reduced.IsResolution (AsReduction.reduce I) S ->
+        dom (AsReduction.decode I S) p <->
+        Reduction.Reduced.PackageSet.In (rep I p) S.
+    Proof. intros I S p _; apply dom_decode. Qed.
+
+    Lemma encoded : forall I S_CF p,
+        AsReduction.IsResolution I S_CF ->
+        dom S_CF p <->
+        Reduction.Reduced.PackageSet.In (rep I p) (AsReduction.encode I S_CF).
+    Proof.
+      intros I [S_CF pi] p Hres; rewrite <- dom_decode.
+      unfold dom, AsReduction.decode, AsReduction.encode; cbn [fst snd].
+      rewrite (Reduction.concurrentFeatureResolution_coreResolution
+                 I S_CF pi Hres).
+      reflexivity.
+    Qed.
+  End AsRepresentative.
 End ConcurrentFeature.

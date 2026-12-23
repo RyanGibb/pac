@@ -253,6 +253,8 @@ Virtual.Reduction.virtual_completeness
 Virtual.Reduction.virtual_retraction
 Virtual.Reduction.virtual_soundness
 
+PackageFormula.AsRepresentative.decoded
+PackageFormula.AsRepresentative.encoded
 PackageFormula.Reduction.Lifting.liftAtoms
 PackageFormula.Reduction.Lifting.liftAtoms_reduceDeps
 PackageFormula.Reduction.Lifting.liftReal
@@ -306,6 +308,8 @@ VariableFormula.Reduction.variable_formula_completeness
 VariableFormula.Reduction.variable_formula_retraction
 VariableFormula.Reduction.variable_formula_soundness
 
+ConcurrentFeature.AsRepresentative.decoded
+ConcurrentFeature.AsRepresentative.encoded
 ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_idempotent
 ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_resolutions
 ConcurrentFeature.Reduction.Lifting.concurrent_feature_reduce_lift_reduce
@@ -549,6 +553,11 @@ NpmPlacement.Reduction.tr
 NpmPlacement.Reduction.tr_resolution
 NpmPlacement.edgesOf
 NpmPlacement.edgesOfBy
+
+Crossing.combine
+Crossing.crossing_completeness
+Crossing.crossing_soundness
+Crossing.restrict_encodeBoth
 
 # structural lifts
 CarryConflictClass.NatCarry.Lift.lift

@@ -4,7 +4,7 @@ From PackageCalculus Require Import Prelude Core Complexity
   Conflict ConflictClass Concurrent PeerDependency Visibility Feature
   Virtual PackageFormula VariableFormula ConcurrentFeature Debian
     MultiarchDebian
-  Opam Cargo Alpine Npm Placement NpmPlacement.
+  Opam Cargo Alpine Npm Placement NpmPlacement Crossing.
 
 Module Core := Core Nat_as_OT Nat_as_OT.
 Module Complexity := Complexity Nat_as_OT Nat_as_OT Nat_as_OT.
@@ -35,6 +35,13 @@ Module VariableFormula :=
   VariableFormula Nat_as_OT Nat_as_OT BoolFinite NatValues.
 Module ConcurrentFeature :=
   ConcurrentFeature Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT.
+Module Crossing := Crossing
+  PackageFormula.Reduction.ReducedN_OT PackageFormula.Reduction.ReducedV_OT
+  PackageFormula.Reduction.Reduced PackageFormula.AsReduction
+  PackageFormula.AsRepresentative
+  ConcurrentFeature.Reduction.ReducedN_OT Nat_as_OT
+  ConcurrentFeature.Reduction.Reduced ConcurrentFeature.AsReduction
+  ConcurrentFeature.AsRepresentative.
 Module Debian := Debian Nat_as_OT Nat_as_OT.
 
 Module BoolArchitectureParameter <: ArchitectureParameter.

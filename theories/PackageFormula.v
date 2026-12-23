@@ -1,6 +1,6 @@
 From Stdlib Require Import MSets List Lia.
 From PackageCalculus Require Import Prelude Core.
-From PackageCalculus Require Signatures.
+From PackageCalculus Require Signatures Crossing.
 
 Create HintDb cmp_pkgf.
 Create Rewrite HintDb cmp_pkgf.
@@ -3816,4 +3816,31 @@ Module PackageFormula (N V : UsualOrderedType).
     Definition completeness I S (_ : CompletenessHyp I) :=
       package_formula_completeness I S.
   End AsReduction.
+
+  Module AsRepresentative <: Crossing.Representative Reduction.ReducedN_OT
+      Reduction.ReducedV_OT Reduction.Reduced AsReduction.
+    Definition Package := Package.t.
+    Definition dom (S : PackageSet.t) (p : Package.t) : Prop :=
+      PackageSet.In p S.
+    Definition rep (_ : Inst) : Package.t -> Reduction.Reduced.Package.t :=
+      Reduction.embedPkg.
+
+    Lemma decoded : forall I S p,
+        Reduction.Reduced.IsResolution (AsReduction.reduce I) S ->
+        dom (AsReduction.decode I S) p <->
+        Reduction.Reduced.PackageSet.In (rep I p) S.
+    Proof. intros I S p _; apply Reduction.mem_packageFormulaResolution. Qed.
+
+    Lemma encoded : forall I S_Psi p,
+        AsReduction.IsResolution I S_Psi ->
+        dom S_Psi p <->
+        Reduction.Reduced.PackageSet.In (rep I p)
+          (AsReduction.encode I S_Psi).
+    Proof.
+      intros I S_Psi p _; unfold rep, AsReduction.encode.
+      rewrite <- Reduction.mem_packageFormulaResolution,
+        Reduction.package_formula_retraction.
+      reflexivity.
+    Qed.
+  End AsRepresentative.
 End PackageFormula.
