@@ -133,15 +133,13 @@ Ltac cmp_by t :=
    went wrong is legible only from the goal itself. *)
 Ltac cmp_stuck := match goal with |- ?G => fail 2 "no delegate for" G end.
 
-(* Every synthetic name/version inductive proves the three ComparableType laws
-   by the same case bash over constructor pairs: off-diagonal pairs are settled
-   by constructor disjointness, diagonal pairs delegate to a UOTCompareFacts
-   instance registered in db: compare_eq_iff as a rewrite rule, the other two
-   as cmp_by hints. The database is an argument rather than one fixed name so
-   that a file only ever searches the delegates it registered; a shared
-   database would grow with every Require and make the proofs order-dependent.
-   cbn rather than simpl because a rank-indexed compare stays stuck under
-   simpl, while cbn still declines to unfold the delegates. *)
+(* Every synthetic name/version inductive proves the three ComparableType
+   laws by one case bash over constructor pairs.  Diagonal pairs delegate to
+   the UOTCompareFacts instances registered in db: compare_eq_iff as a
+   rewrite rule, the other two as cmp_by hints.  db is an argument so that a
+   file searches only the delegates it registered; a shared database would
+   make the proofs order-dependent.  cbn, as simpl leaves a rank-indexed
+   compare stuck. *)
 Tactic Notation "cmp_eq_iff" ident(db) :=
   intros x y; destruct x, y; cbn;
   first [ solve [split; intro H; congruence]
@@ -484,14 +482,11 @@ Module GranularityFibre (N V G : UsualOrderedType)
   Qed.
 End GranularityFibre.
 
-(* Building a sorted-list set by repeated add is quadratic, since every add
-   walks the list. union is a linear merge of two sorted lists, so pairing
-   off a list of sets and repeating until one remains is a merge sort over
-   proved primitives, O(n log n) with dedup falling out of the merge, and
-   never needs the representation or a Sorted proof, which keeps it usable
-   through the abstract SetsOn interface. The fuel is the input's length,
-   which each round halves, so the fold branch is never reached; it still
-   meets the spec so that the proof need not argue about reachability. *)
+(* Repeated add on a sorted-list set is quadratic.  union is a linear
+   merge, so pairing off a list of sets until one remains is a merge sort,
+   O(n log n), through the abstract SetsOn interface.  The fuel is the
+   input's length, which each round halves; the fold branch is never reached
+   but meets the spec, so the proof need not argue reachability. *)
 Module SetBuild (B : UsualOrderedType) (SB : SetsOn B).
   Fixpoint pairUp (l : list SB.t) : list SB.t :=
     match l with

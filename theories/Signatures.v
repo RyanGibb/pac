@@ -53,8 +53,6 @@ Module Carrying (Target : CoreCalculus) (Source : Reduction Target)
     forall S', Target.IsResolution I' S' ->
       K.W.IsResolution J (K.decodeW J S').
 
-  (* Def. Lift's five conditions: Round-Trip, Resolutions, Idempotent, and
-     Soundness and Completeness in lift_correct. *)
   Module Type IsLift.
     Parameter RoundTripHyp : Source.Inst -> Prop.
     Parameter ResolutionsHyp : Source.Inst -> Source.Resolution -> Prop.

@@ -1122,8 +1122,6 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       exact (Source.Merge.merge_functionalInName _ _ _ _ _ H H').
     Qed.
 
-    (* Every version a parent picks for a name meets each of its
-       dependencies on it. *)
     Lemma picked_mergedVS : forall R D g r S pi q n v,
         Concurrent.IsResolution (Concurrent.MkInst R D g r) S pi ->
         PackageSet.In q S -> ParentRel.In ((n, v), q) pi ->

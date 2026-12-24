@@ -222,7 +222,6 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
       exfalso; revert H; unfold andF, orF, notF; fv_cases; congruence.
   Qed.
 
-  (* A filter is a string exactly when it evaluates to one. *)
   Lemma evalF_string : forall sigma xi,
       isString sigma xi = true <-> exists y, evalF sigma xi = FVStr y.
   Proof.
@@ -358,8 +357,6 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
         intuition congruence.
   Qed.
 
-  (* The thesis's rules agree with opam's evaluation: sigma |= xi when xi
-     is true, sigma |= ~xi when it is false. *)
   Lemma satF_evalF : forall sigma xi,
       satF sigma xi <-> asBool (evalF sigma xi) = Some true.
   Proof. intros sigma xi; apply satF_satNotF_evalF. Qed.
@@ -416,8 +413,6 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
         exists c; split; try exact Hv; apply in_or_app; auto.
   Qed.
 
-  (* A version constraint's operand: a version, such as the declarer's own,
-     or a value read as one. *)
   Inductive Bound : Type :=
   | BVer (c : V.t)
   | BVal (a : Operand).
@@ -521,7 +516,6 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
          PForm (match o with Some c => CCons omega c | None => CEmpty end))
       CAnd COr.
 
-  (* true gives the atom at any version, false removes it *)
   Definition atomPhi (r : Partial VFormula) : option VFormula :=
     match r with
     | PTrue => Some VFTop
@@ -529,7 +523,6 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     | PForm phi => Some phi
     end.
 
-  (* the versions of a conflict's name its brace excludes *)
   Definition conflictsAt (sigma : Valuation) (b : Brace) (v : V.t) : bool :=
     match pevalC sigma b with
     | PTrue | PForm CEmpty => true

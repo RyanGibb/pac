@@ -3,14 +3,11 @@ From PackageCalculus Require Import Prelude Core Conflict.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Conflict's lift.  W is Conflict over the reduction's own
-   versions, Orig v and ⊥, so every core package is a package of the wider
-   instance.  The reduction's synthetic structure is the absent package
-   (n, ⊥) of each name it mentions.  The lift recognises
-   a name by not using ⊥ at it anywhere: encode then pads it when it is
-   absent and decode drops its ⊥, as the reduction does.  A name at which
-   the lift uses ⊥ is carried: its ⊥ is an ordinary version, and encode and
-   decode map it to itself. *)
+(* W is Conflict over the reduction's own versions, Orig v and ⊥, so
+   every core package is one of W.  The lift recognises a name by not using
+   ⊥ at it anywhere: encode then pads it when it is absent and decode drops
+   its ⊥, as the reduction does.  At a name it carries, ⊥ is an ordinary
+   version, which encode and decode map to itself. *)
 Module CarryConflict (N V : UsualOrderedType).
   Module Cf := Conflict N V.
   Module C := Cf.Reduction.Reduced.
@@ -20,15 +17,12 @@ Module CarryConflict (N V : UsualOrderedType).
     Module Wide := Conflict N Cf.Reduction.ReducedV_OT.
     Module W := Wide.AsReduction.
 
-    (* The lift takes only what the reduction erases, here nothing: the
-       root it reads off the core. *)
     Definition CarryInput := unit.
     Definition carryInput (_ : Cf.Inst) : CarryInput := tt.
 
     Definition toCore (p : Wide.Package.t) : C.Package.t := (fst p, snd p).
     Definition fromCore (q : C.Package.t) : Wide.Package.t := (fst q, snd q).
 
-    (* An instance of Conflict, read with every version original. *)
     Definition embedPkgW (p : Cf.Package.t) : Wide.Package.t :=
       (fst p, ReducedV.Orig (snd p)).
 
@@ -766,8 +760,6 @@ Module CarryConflict (N V : UsualOrderedType).
       intros c I' _; split; [apply lift_sound | apply lift_complete].
     Qed.
 
-    (* Round-Trip.  On a reduction output every name it pads is
-       recognised, and no other name has a ⊥. *)
     Lemma recog_reduce : forall I n,
         recog (reduce I) n = true <-> NSet.In n (instNames I).
     Proof.
@@ -962,9 +954,8 @@ End CarryConflict.
 
 Module NatCarry := CarryConflict Nat_as_OT Nat_as_OT.
 
-(* The lift on the reduction's output and on core instances it never
-   produces.  The resolutions on both sides and the codec between them are
-   checked in test/theories/CarryConflictExamples.v. *)
+(* The resolutions on both sides and the codec between them are checked in
+   test/theories/CarryConflictExamples.v. *)
 Module Examples.
   Import NatCarry Cf.Reduction Codec.
 

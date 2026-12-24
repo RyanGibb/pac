@@ -7,15 +7,12 @@ Import ListNotations.
 From Stdlib Require Import Orders OrdersEx List Bool.
 From PackageCalculus Require Import Prelude Core Concurrent PeerDependency.
 
-(* Peer Dependency's lift.  W is Peer Dependency over wider names
-   and versions.  A name is an original name (Orig) or a core name
-   (Carried); a version is an original version (Orig) or a core version
-   (Carried).  An original version v has granularity g v, and every carried
-   version one shared granularity, so a carried name has at most one
-   version in a resolution, as a core name does.  A granular core package
-   (Granular n (g v), Orig v) has two readings: the original package
-   (Orig n, Orig v), or itself; every other core package has one, itself.
-   So two granularity classes of one name, carried, are two names in W. *)
+(* W's names and versions are original (Orig) or core (Carried).  Every
+   carried version shares one granularity, so a carried name has at most
+   one version in a resolution, as a core name does.  A granular core
+   package (Granular n (g v), Orig v) is read as the original
+   (Orig n, Orig v) or carried as itself, so two granularity classes of one
+   name, carried, are two names in W. *)
 Module CarryPeerDependency (N V G : UsualOrderedType).
   Module PD := PeerDependency N V G.
   Module C := PD.Reduction.Reduced.
@@ -31,7 +28,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Module VEqb := UOTEqb V.
     Module GEqb := UOTEqb G.
 
-    (* The lift takes only what the reduction erases, the granularity. *)
     Definition CarryInput := (V.t -> G.t)%type.
     Definition carryInput (I : PD.Inst) : CarryInput := PD.inst_gran I.
 
@@ -65,8 +61,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Lemma origW_fromCore : forall n v q, origW n v <> fromCore q.
     Proof. intros n v q E; discriminate E. Qed.
 
-    (* toCore's preimages: the carried reading, and for a granular package
-       with an original version, the original one. *)
     Lemma toCore_some : forall g p q, toCore (granW g) p = Some q ->
         p = fromCore q \/
         exists n v, p = origW n v /\
@@ -77,7 +71,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         [right; exists n, v; auto | left; reflexivity].
     Qed.
 
-    (* An instance of Peer Dependency, read in the wider names. *)
     Definition embedPkgW (p : PD.Package.t) : Wide.Package.t :=
       origW (fst p) (snd p).
 
@@ -231,7 +224,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Definition decodeW (J : W.Inst) (S' : C.PackageSet.t) : W.Resolution :=
       (decodeSetW J S', decodeParW J S').
 
-    (* The codec on the reduction's output, at the embedded normal form. *)
     Lemma embedPkgW_injective : forall p q, embedPkgW p = embedPkgW q -> p = q.
     Proof.
       intros [n v] [n' v'] E; unfold embedPkgW, origW in E;
@@ -530,7 +522,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Definition pkgEqb (p q : C.Package.t) : bool :=
       match C.Package.compare p q with Eq => true | _ => false end.
 
-    (* Equality tests. *)
     Module PFacts := UOTCompareFacts C.Package.
 
     Lemma pkgEqb_true : forall p q, pkgEqb p q = true -> p = q.
@@ -548,7 +539,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       rewrite E; reflexivity.
     Qed.
 
-    (* Carrying is correct wherever its reading of packages is faithful. *)
     Lemma mem_carryVS : forall ws y,
         Wide.VSet.In y (carryVS ws) <->
         exists y', C.VSet.In y' ws /\ y = VW.Carried y'.
@@ -614,8 +604,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       injection E' as ->; reflexivity.
     Qed.
 
-    (* Two packages that toCore reads, with one name and one granularity,
-       are two versions of one core name. *)
     Lemma toCore_name : forall g nm z1 z2 q1 q2,
         toCore (granW g) (nm, z1) = Some q1 ->
         toCore (granW g) (nm, z2) = Some q2 ->
@@ -628,8 +616,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       - injection E1 as <-; injection E2 as <-; reflexivity.
     Qed.
 
-    (* And the converse: two packages of one name that toCore reads to one
-       core name have one granularity. *)
     Lemma toCore_gran : forall g nm z1 z2 k y1 y2,
         toCore (granW g) (nm, z1) = Some (k, y1) ->
         toCore (granW g) (nm, z2) = Some (k, y2) ->
@@ -1334,7 +1320,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
           reflexivity.
     Qed.
 
-    (* At a fixed point, what is recognised has the reduction's shape. *)
     Lemma okN_noncand : forall n, ~ NS.In n candN -> okN n = true.
     Proof.
       intros n Hn; unfold okN; apply andb_true_iff; split.
@@ -1923,7 +1908,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         apply mem_recVS; exists w; auto.
     Qed.
 
-    (* The recogniser's conditions as conditions on I', each way. *)
     Lemma okN1_spec : forall n, okN1 n = true <->
         forall w y, C.PackageSet.In (ReducedN.Granular n w, y)
           (C.inst_real I') ->
@@ -2157,9 +2141,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       reflexivity.
     Qed.
 
-    (* At a fixed point, the lift by membership: a recognised granular
-       package is original, and every package that is no recognised
-       intermediate is carried. *)
     Lemma mem_fixed_real : fixedb = true -> forall x,
         Wide.PackageSet.In x (Wide.inst_real mixed) <->
         (exists n v,
@@ -2418,7 +2399,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         Wide.inst_gran (lift g I') = granW g.
     Proof. intros g I'; rewrite lift_mixed; split; reflexivity. Qed.
 
-    (* On the reduction's output nothing is dropped. *)
     Lemma NS_mem_empty : forall n, NS.mem n NS.empty = false.
     Proof.
       intro n; destruct (NS.mem n NS.empty) eqn:E; [| reflexivity].
@@ -2934,8 +2914,7 @@ End CarryPeerDependency.
 
 Module NatCarry := CarryPeerDependency Nat_as_OT Nat_as_OT Nat_as_OT.
 
-(* The lift on the reduction's output and on a core instance it never
-   produces.  These and the resolutions on both sides are checked in
+(* These and the resolutions on both sides are checked in
    test/theories/CarryPeerDependencyExamples.v. *)
 Module Examples.
   Import NatCarry PD.Reduction Codec Lift.

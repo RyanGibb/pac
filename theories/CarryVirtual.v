@@ -3,10 +3,10 @@ From PackageCalculus Require Import Prelude Core Virtual.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Virtual's lift.  W is Virtual over the reduction's own names
-   and versions, so every core package is a package of W as it is.
-   Decode and encode are the reduction's own on the original part of the
-   lift's instance, and the identity on everything it carries. *)
+(* W is Virtual over the reduction's own names and versions, so every
+   core package is a package of W as it is.  The codec is the reduction's
+   on the original part of the lift's instance, and the identity on
+   everything it carries. *)
 Module CarryVirtual (N V : UsualOrderedType).
   Module Vt := Virtual N V.
   Module C := Vt.Reduction.Reduced.
@@ -17,11 +17,9 @@ Module CarryVirtual (N V : UsualOrderedType).
     Module W := Wide.AsReduction.
     Module PEqb := UOTEqb Vt.Package.
 
-
     Definition toCore (p : Wide.Package.t) : C.Package.t := p.
     Definition fromCore (q : C.Package.t) : Wide.Package.t := q.
 
-    (* An instance of Virtual, read in the wider names. *)
     Definition embedPkgW (p : Vt.Package.t) : Wide.Package.t :=
       (ReducedN.Orig (fst p), ReducedV.Orig (snd p)).
 
@@ -163,12 +161,8 @@ Module CarryVirtual (N V : UsualOrderedType).
        embedRhoW (providersOf (backDeps (Wide.inst_deps J))
                     (backProv (Wide.inst_prov J)) S')).
 
-    (* The lift takes only what the reduction erases, here nothing: the
-       root it reads off the core. *)
     Definition CarryInput := unit.
     Definition carryInput (_ : Vt.Inst) : CarryInput := tt.
-
-    (* The codec on the reduction's output. *)
 
     Lemma providers_providersOf : forall I S,
         providers I S = providersOf (Vt.inst_deps I) (Vt.inst_prov I) S.
@@ -355,9 +349,6 @@ Module CarryVirtual (N V : UsualOrderedType).
         split; assumption.
     Qed.
 
-    (* Encode at the lift's instance on a reduction output is the
-       reduction's at the normal form, and at I on every resolution's
-       packages. *)
     Theorem encodeW_embedW_nf : forall I S rho,
         encodeW' (embedW (Lifting.normalForm I)) (embedSW S) (embedRhoW rho) =
         coreResolution (Lifting.normalForm I) S rho.
@@ -410,9 +401,6 @@ Module CarryVirtual (N V : UsualOrderedType).
       exact (proj2 (Lifting.prov_restrict _ _ _ _ _ _ HD) Hb).
     Qed.
 
-    (* Decode at the lift's instance on a reduction output is the embedding
-       of the reduction's decode at I, on every set of the output's
-       packages. *)
     Theorem decodeW_embedW : forall I S',
         C.PackageSet.Subset S' (C.inst_real (reduce I)) ->
         decodeW (embedW (Lifting.normalForm I)) S' =
@@ -588,8 +576,6 @@ Module CarryVirtual (N V : UsualOrderedType).
     Definition carryEdge (e : C.DependencyElt.t) :
         Wide.Source.DependencyElt.t :=
       let '(q, (h, ws)) := e in (fromCore q, (h, cvW ws)).
-
-    (* Membership, and the recogniser's booleans read as Props. *)
 
     Module CPF := UOTCompareFacts C.Package.
 
@@ -993,8 +979,6 @@ Module CarryVirtual (N V : UsualOrderedType).
             | left; reflexivity].
     Qed.
 
-
-    (* The provides an edge admits make it a provided dependency. *)
     Lemma prov_own : forall D' p n ws m u v,
         C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws)) D' ->
         C.VSet.In (ReducedV.Provider m u v) ws ->
@@ -1013,8 +997,6 @@ Module CarryVirtual (N V : UsualOrderedType).
       intros ws m u [x |] Hw; [cbn [Vt.MemTop] | exact Logic.I].
       apply Lifting.mem_liftVS; right; exists m, u; exact Hw.
     Qed.
-
-    (* Round-Trip. *)
 
     Lemma own_reduce : forall I p n ws,
         C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws))
@@ -1111,7 +1093,6 @@ Module CarryVirtual (N V : UsualOrderedType).
           * intros w' Hw' _; apply C.VSet.singleton_spec in Hw'; exact Hw'.
     Qed.
 
-    (* Every edge of a reduction output has the reduction's shape. *)
     Theorem edgeOK_reduce : forall I e,
         C.DependencyRel.In e (reduceDeps I) ->
         EdgeOK (reduceReal I) (reduceDeps I) (liftProv (reduceDeps I)) e.
@@ -1778,8 +1759,6 @@ Module CarryVirtual (N V : UsualOrderedType).
         rewrite E1, E2; reflexivity.
     Qed.
 
-    (* The fixpoint. *)
-
     Lemma mem_selNames : forall D' n,
         NS.In n (selNames D') <->
         exists q p ws, C.DependencyRel.In (q, (ReducedN.Selector p n, ws)) D'.
@@ -1909,8 +1888,6 @@ Module CarryVirtual (N V : UsualOrderedType).
       exact Hc'.
     Qed.
 
-    (* Round-Trip: on a reduction output every selector name is
-       recognised. *)
     Theorem recN_reduce : forall I p n, HasOwn (reduceDeps I) p n ->
         recN (reduce I) n = true.
     Proof.

@@ -3,13 +3,13 @@ From PackageCalculus Require Import Prelude Core Placement.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Placement's lift.  It goes into Placement over the reduction's own
-   names and versions, so every core package is a package of the lift as
-   it stands.  An original package (a, v) is read
-   as the top-level occupant (Location nil a, Occupant v), a location as
-   the list of those names, and the root as (Root a, Occupant v).  Decode
-   and encode are the reduction's own on the names the lift recognises,
-   and the identity on everything it carries, which sits at the top. *)
+(* The lift goes into Placement over the reduction's own names and
+   versions, so every core package is a package of the lift as it stands.
+   An original package (a, v) is read as the top-level occupant
+   (Location nil a, Occupant v), a location as the list of those names, and
+   the root as (Root a, Occupant v).  The codec is the reduction's on the
+   names the lift recognises, and the identity on everything it carries,
+   which sits at the top. *)
 Module CarryPlacement (N V : UsualOrderedType).
   Module P := Placement N V.
   Import P.Reduction.
@@ -21,15 +21,13 @@ Module CarryPlacement (N V : UsualOrderedType).
     Module NEqb := UOTEqb N.
     Module PEqb := UOTEqb P.Package.
 
-    (* What the reduction erases: the depth.  The root, name and version,
-       is the core's root. *)
+    (* The depth, which the reduction erases. *)
     Definition CarryInput : Type := nat.
     Definition carryInput (I : P.AsReduction.Inst) : CarryInput := snd I.
 
     Definition toCore (p : Wide.Package.t) : C.Package.t := p.
     Definition fromCore (q : C.Package.t) : Wide.Package.t := q.
 
-    (* An instance of Placement, read in the wider names. *)
     Definition embedName (a : N.t) : ReducedN.t := ReducedN.Location [] a.
     Definition embedLoc (l : P.Path.t) : Wide.Path.t :=
       List.map embedName l.
@@ -443,8 +441,6 @@ Module CarryPlacement (N V : UsualOrderedType).
           left; exact (HL _ _ _ (P.reaches_in _ _ _ Hr)).
     Qed.
 
-    (* The embedding into W is a renaming, which Placement's semantics
-       respects. *)
     Lemma embedPkgW_inj : forall p p', embedPkgW p = embedPkgW p' -> p = p'.
     Proof.
       intros [a v] [a' v'] E; unfold embedPkgW, embedName in E.
@@ -777,7 +773,6 @@ Module CarryPlacement (N V : UsualOrderedType).
       cbn [List.map unembedLoc]; rewrite IH; reflexivity.
     Qed.
 
-    (* Every resolution of an embedded instance is an embedded layout. *)
     Lemma res_embedded : forall I L,
         Wide.IsResolution (embedInstW I) L -> L = embedLayout (unembedLayout L).
     Proof.
@@ -810,8 +805,6 @@ Module CarryPlacement (N V : UsualOrderedType).
         cbn in E; injection E as <- <-; exact Hin.
     Qed.
 
-    (* On an embedded instance every name is recognised, and the grid is
-       the reduction's range. *)
     Lemma carriedb_embed : forall I a, carriedb (embedInstW I) a = false.
     Proof.
       intros I a; unfold carriedb.
@@ -897,10 +890,6 @@ Module CarryPlacement (N V : UsualOrderedType).
         reflexivity.
     Qed.
 
-    (* The codec: encodeW at an embedded instance is the reduction's
-       encode there; decodeW at the embedded normal form is the embedding
-       of the reduction's decode at I, on every core resolution of
-       reduce I. *)
     Lemma encodeW_embedInst : forall I0 d L,
         (forall l p, P.LayoutRel.In (l, p) L ->
            P.PackageSet.In p (P.inst_real I0)) ->
@@ -1117,8 +1106,6 @@ Module CarryPlacement (N V : UsualOrderedType).
       - exact Hvu.
     Qed.
 
-    (* The embedded normal form is sound and complete for the reduction's
-       output, read through encodeW and decodeW. *)
     Theorem embedW_correct : forall I,
         K.Sound (embedW (normalForm I)) (P.AsReduction.reduce I) /\
         K.Complete (embedW (normalForm I)) (P.AsReduction.reduce I).
@@ -1143,11 +1130,11 @@ Module CarryPlacement (N V : UsualOrderedType).
         + apply depth_embed; exact Hd.
     Qed.
 
-    (* Recognition is all or nothing: a location is a path over every
-       name, so one name's grid depends on all the others.  The lift
-       recognises when the core instance is, on every name the reduction
-       of lift_0 uses, that reduction (Recog); it then returns the
-       embedding of lift_0.  Otherwise it carries everything at the top. *)
+    (* Recognition is all or nothing: a location is a path over every name,
+       so one name's grid depends on all the others.  The lift recognises when
+       the core instance is, on every name the reduction of Lifting.lift uses,
+       that reduction (Recog); it then returns the embedding of Lifting.lift.
+       Otherwise it carries everything at the top. *)
     Definition SameOn (R' : C.PackageSet.t) (n : ReducedN.t) (ws ws' : C.VSet.t)
         : Prop :=
       forall w, C.PackageSet.In (n, w) R' ->
@@ -1210,13 +1197,11 @@ Module CarryPlacement (N V : UsualOrderedType).
       forallb (matchb (C.inst_real R) (C.inst_deps I'))
         (C.DependencyRel.elements (C.inst_deps R)).
 
-    (* Carrying everything.  The lift is rooted at the core's root r, as it
-       stands, with r's edges.  Every core package not named as r is itself,
-       at the top; every edge from it is a peer edge, so it is met at the
-       top, where encodeW reads.  A core resolution holds r, so no other
-       package under r's name: an edge into that name is met by r alone, so
-       it is dropped when it accepts r's version and is otherwise one no
-       layout meets, an edge to a Root name with no version. *)
+    (* Carrying everything, rooted at the core's root r with r's edges.  Every
+       core package not named as r is itself, at the top, and its edges are
+       peer edges, met at the top, where encodeW reads.  An edge into r's name
+       is met by r alone: it is dropped when it accepts r's version, and is
+       otherwise unsatW's edge, which no layout meets. *)
     Module SOvw := SetOps ReducedV_OT ReducedV_OT C.VSet Wide.VSet.
     Definition vsW (ws : C.VSet.t) : Wide.VSet.t := SOvw.map (fun w => w) ws.
 
@@ -1289,8 +1274,6 @@ Module CarryPlacement (N V : UsualOrderedType).
          (fromCore r),
        Nat.max 1 d).
 
-    (* The root, name and version, is read off the core root by inverting
-       rho. *)
     Definition unrho (q : C.Package.t) : option P.Package.t :=
       match q with
       | (ReducedN.Root a, ReducedV.Occupant v) => Some (a, v)
@@ -1305,7 +1288,6 @@ Module CarryPlacement (N V : UsualOrderedType).
       | None => carryAll d I'
       end.
 
-    (* Proofs.  The recogniser decides Recog. *)
     Lemma nameEqb_iff : forall n m, nameEqb n m = true <-> n = m.
     Proof.
       intros n m; unfold nameEqb; rewrite <- ReducedN.compare_eq_iff.
@@ -1410,7 +1392,6 @@ Module CarryPlacement (N V : UsualOrderedType).
           apply sameOnb_spec, sameOn_sym; exact Hs.
     Qed.
 
-    (* On the reduction's output, Recog holds. *)
     Theorem recog_reduce : forall I, RoundTripHyp I ->
         Recog (P.inst_root (fst I), snd I) (P.AsReduction.reduce I).
     Proof.
@@ -1464,7 +1445,6 @@ Module CarryPlacement (N V : UsualOrderedType).
       rewrite (Lifting.placement_lift_round_trip I d Hd); reflexivity.
     Qed.
 
-    (* The recognised lift, through the embedding. *)
     Lemma decodeW_embedInst : forall I0 d S',
         C.VersionUnique S' ->
         decodeW (embedInstW I0, d) S' =
@@ -1833,8 +1813,6 @@ Module CarryPlacement (N V : UsualOrderedType).
       cbn [List.flat_map List.app]; exact IH.
     Qed.
 
-    (* encodeW reads the carried root as itself, and every package at the
-       top as itself. *)
     Lemma mem_encode_carry : forall x I' L q,
         (forall l p, Wide.LayoutRel.In (l, p) L ->
            Wide.PackageSet.In p (Wide.inst_real (fst (carryAll x I')))) ->
@@ -1913,7 +1891,6 @@ Module CarryPlacement (N V : UsualOrderedType).
         discriminate Hc.
     Qed.
 
-    (* Meets at the top: a walk whose result must lie at the top. *)
     Lemma meets_top : forall L l n ws,
         Wide.Meets L l [] n (vsW ws) false ->
         exists u, Wide.LayoutRel.In ([], (n, u)) L /\ C.VSet.In u ws.
@@ -2091,8 +2068,6 @@ Module CarryPlacement (N V : UsualOrderedType).
         injection E as -> _; change (0 < Nat.max 1 x); lia.
     Qed.
 
-    (* The lift by membership.  Recognised, it is lift_0 of the core
-       instance, read in W by embedInstW; carried, it is carryAll. *)
     Lemma mem_liftReal_any : forall R' a v,
         P.PackageSet.In (a, v) (Lifting.liftReal R') <->
         C.PackageSet.In (ReducedN.Location [] a, ReducedV.Occupant v) R'.
@@ -2212,8 +2187,7 @@ End CarryPlacement.
 
 Module NatCarry := CarryPlacement Nat_as_OT Nat_as_OT.
 
-(* The lift on the reduction's output, and on a core instance it never
-   produces.  More in CarryPlacementExamples.v. *)
+(* More in test/theories/CarryPlacementExamples.v. *)
 Module Examples.
   Import NatCarry P.Reduction Codec.
 
@@ -2221,7 +2195,6 @@ Module Examples.
   Definition occ (l : list nat) (a v : nat) : C.Package.t :=
     (ReducedN.Location l a, ReducedV.Occupant v).
 
-  (* Membership booleans, as in CarryConflictClassExamples.v. *)
   Definition nameEq (n m : ReducedN.t) : bool :=
     match ReducedN.compare n m with Eq => true | _ => false end.
   Definition verEq (v w : ReducedV.t) : bool :=

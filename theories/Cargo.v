@@ -499,8 +499,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
     End ReducedV.
     Module ReducedV_OT := UOTFromCompare ReducedV.
 
-    (* Its core shared, so that the conflict class package calculus at the core's own
-       sorts states its lookups over this Reduced. *)
+    (* Its core shared, so that the conflict class package calculus at the
+       core's own sorts states its lookups over this Reduced. *)
     Module ConflictClass := ConflictClass ReducedN_OT ReducedV_OT.
     Module Reduced := ConflictClass.Source.
 

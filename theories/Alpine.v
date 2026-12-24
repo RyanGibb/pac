@@ -2434,9 +2434,9 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
       Reduction.alpine_completeness I S.
   End AsReduction.
 
-  (* The calculus before the root, whose instance held the world as its own
-     component.  withRoot_iff says the two agree once the world is the
-     dependencies of a root at a name the old instance never mentions. *)
+  (* Old is the calculus whose instance holds the world as a component in
+     place of a root.  withRoot_iff says the two agree once the world is the
+     dependencies of a root at a name Old's instance never mentions. *)
   Module Bridge.
     Module WorldSet := FSetUOT DependencyAtomOT.
 

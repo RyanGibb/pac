@@ -3,11 +3,10 @@ From PackageCalculus Require Import Prelude Core Feature.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Feature's lift.  W is Feature over the reduction's own names,
-   so every core package is a package of W: an original package, or a
-   feature package carried as a package of its own.  Decode and encode are
-   the reduction's own on the feature packages the lift recognises, and the
-   identity on everything it carries. *)
+(* W is Feature over the reduction's own names, so every core package is
+   a package of W: an original package, or a feature package carried as a
+   package of its own.  The codec is the reduction's on the feature packages
+   the lift recognises, and the identity on everything it carries. *)
 Module CarryFeature (N V F : UsualOrderedType).
   Module Fe := Feature N V F.
   Module C := Fe.Reduction.Reduced.
@@ -19,16 +18,12 @@ Module CarryFeature (N V F : UsualOrderedType).
     Module NEqb := UOTEqb N.
     Module VEqb := UOTEqb V.
 
-    (* The lift takes only what the reduction erases, here nothing: the
-       root it reads off the core. *)
     Definition CarryInput := unit.
     Definition carryInput (_ : Fe.Inst) : CarryInput := tt.
 
-    (* W's packages and the core's are the same pairs. *)
     Definition toCore (p : Wide.Package.t) : C.Package.t := p.
     Definition fromCore (q : C.Package.t) : Wide.Package.t := q.
 
-    (* An instance of Feature, read in the wider names. *)
     Definition embedPkgW (p : Fe.Package.t) : Wide.Package.t :=
       let '(n, v) := p in (ReducedN.Orig n, v).
 
@@ -242,7 +237,6 @@ Module CarryFeature (N V F : UsualOrderedType).
       | ReducedN.Orig _ => false
       end.
 
-    (* Whether the root is (Orig m, b) with (FeaturePackage m g, b) real. *)
     Definition rootFP (I' : C.Inst) (m : N.t) (g : F.t) : bool :=
       match C.inst_root I' with
       | (ReducedN.Orig a, b) =>
@@ -273,9 +267,9 @@ Module CarryFeature (N V F : UsualOrderedType).
       (forall b, C.inst_root I' = (ReducedN.Orig m, b) ->
          ~ C.PackageSet.In (ReducedN.FeaturePackage m g, b) (C.inst_real I')).
 
-    (* The lift, for any choice of recognised feature names.  Main's lift
-       reads the original packages, the recognised feature packages and the
-       edges between them; everything else is carried as it is. *)
+    (* The lift, for any choice of recognised feature names.  mainReal and
+       mainDeps keep the original packages, the recognised feature packages and
+       the edges between them; everything else is carried as it is. *)
     Definition Rec := N.t -> F.t -> bool.
 
     Definition isRec (rec : Rec) (h : ReducedN.t) : bool :=
@@ -525,7 +519,6 @@ Module CarryFeature (N V F : UsualOrderedType).
       injection E; intros; subst; auto.
     Qed.
 
-
     Lemma mem_mainReal : forall rec I' q,
         C.PackageSet.In q (mainReal rec I') <->
         C.PackageSet.In q (C.inst_real I') /\ isRec rec (fst q) = true.
@@ -610,11 +603,6 @@ Module CarryFeature (N V F : UsualOrderedType).
         [destruct (Fe.FSet.empty_spec H) | destruct (Wide.FSet.empty_spec H)].
     Qed.
 
-    (* The lift's parameterised dependencies, by membership: an edge
-       between packages of W as it stands; an original's edges to
-       recognised feature packages of one name at one version set,
-       gathered; and a carried feature package's edge to a recognised one,
-       one feature each. *)
     Lemma mem_depsFR : forall rec I' p h vs fs,
         Wide.ParameterisedDependencyRel.In (p, (h, (vs, fs)))
           (Wide.inst_depsF (liftR rec I')) <->
@@ -719,10 +707,6 @@ Module CarryFeature (N V F : UsualOrderedType).
       - subst ws; apply Lifting.liftVS_singleton.
     Qed.
 
-    (* The lift's additional dependencies, by membership: a recognised
-       feature package's edge to a package of W as it stands, but for its
-       edge to its own real package; and its edges to recognised feature
-       packages of one name at one version set, gathered. *)
     Lemma mem_depsAR : forall rec I' p f h vs fs,
         Wide.AdditionalDependencyRel.In ((p, f), (h, (vs, fs)))
           (Wide.inst_depsA (liftR rec I')) <->
@@ -895,8 +879,6 @@ Module CarryFeature (N V F : UsualOrderedType).
       destruct (rec m g); reflexivity.
     Qed.
 
-    (* A core edge from a package of W, and the dependency of the lift it
-       becomes. *)
     Lemma introF : forall rec I' q h ws,
         C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') ->
         isW rec (fst q) = true ->
@@ -964,8 +946,6 @@ Module CarryFeature (N V F : UsualOrderedType).
           apply SOf.singleton_in; reflexivity.
     Qed.
 
-    (* A core edge from a recognised feature package, and the additional
-       dependency it becomes, unless it only restates its own package. *)
     Lemma introA : forall rec I' n f v h ws,
         C.DependencyRel.In ((ReducedN.FeaturePackage n f, v), (h, ws))
           (C.inst_deps I') ->
@@ -1345,8 +1325,6 @@ Module CarryFeature (N V F : UsualOrderedType).
         + destruct (Wide.FSet.empty_spec Hf).
     Qed.
 
-    (* Round-Trip: on a reduction's output every feature name is recognised,
-       nothing is carried, and the lift is lift_0, embedded. *)
     Lemma recB_reduce : forall I,
         (forall f,
            ~ Fe.SupportRel.In (Fe.inst_root I, f) (Fe.inst_support I)) ->
@@ -1487,9 +1465,8 @@ End CarryFeature.
 
 Module NatCarry := CarryFeature Nat_as_OT Nat_as_OT Nat_as_OT.
 
-(* The lift on the reduction's output and on core instances it never
-   produces.  The resolutions on both sides and the codec between them are
-   checked in test/theories/CarryFeatureExamples.v. *)
+(* The resolutions on both sides and the codec between them are checked in
+   test/theories/CarryFeatureExamples.v. *)
 Module Examples.
   Import NatCarry Fe.Reduction Codec.
 

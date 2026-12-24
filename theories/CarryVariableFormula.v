@@ -11,8 +11,8 @@ Module BoolFinite <: FiniteUsualOrderedType.
   Proof. intros [|]; simpl; auto. Qed.
 End BoolFinite.
 
-(* Variable Formula's lift.  W is Variable Formula over the core's
-   own names and versions, so a core package is a W package as it is. *)
+(* W is Variable Formula over the core's own names and versions, so a
+   core package is a W package as it is. *)
 Module CarryVariableFormula (N V : UsualOrderedType)
     (X : FiniteUsualOrderedType) (Y : InhabitedUsualOrderedType).
   Module VF := VariableFormula N V X Y.
@@ -333,9 +333,6 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     reflexivity.
   Qed.
 
-  (* The lift and the normal form by membership.  A dependency of the
-     lift is a core dependency from an original package, read back by
-     Package Formula's liftDependee and then by decodeFormula. *)
   Lemma mem_liftAtoms_any : forall Y_x R' D' p psi,
       DependencyRel.In (p, psi) (Lifting.liftAtoms Y_x R' D') <->
       exists h chi, Reduced.DependencyRel.In (embedPkg p, h) D' /\
@@ -393,11 +390,8 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       VariableFormula FC.Reduction.ReducedN_OT FC.Reduction.ReducedV_OT X Y.
     Module W := Wide.AsReduction.
 
-    (* What the reduction erases: the value sets.  The root is read off the
-       core's root. *)
     Definition CarryInput := (X.t -> YSet.t)%type.
     Definition carryInput (I : AsReduction.Inst) : CarryInput := inst_dom I.
-
 
     Definition toCore (p : Wide.Package.t) : Reduced.Package.t := p.
     Definition fromCore (q : Reduced.Package.t) : Wide.Package.t := q.
@@ -441,7 +435,6 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Module SOdw := SetOps DependencyElt Wide.DependencyElt DependencyRel
       Wide.DependencyRel.
 
-    (* An instance of Variable Formula, read in the core's names. *)
     Definition embedInst (I : Inst) : Wide.Inst :=
       Wide.MkInst (SOpw.map embedPkg (inst_real I))
         (SOdw.map (fun e => (embedPkg (fst e), embF (snd e))) (inst_deps I))
@@ -453,7 +446,6 @@ Module CarryVariableFormula (N V : UsualOrderedType)
         W.Resolution :=
       (SOpw.map embedPkg (fst S), snd S).
 
-    (* Everything but an original package is synthetic. *)
     Definition synth (q : Reduced.Package.t) : bool :=
       match q with
       | (ReducedN.Orig (inl _), ReducedV.Orig (inl _)) => false
@@ -574,7 +566,6 @@ Module CarryVariableFormula (N V : UsualOrderedType)
            if dropped J q then None else Some (fromCore q)) S',
        assignment (domV J) (Reduced.PackageSet.filter (dropped J) S')).
 
-    (* The codec on the reduction's output. *)
     Lemma synth_embedPkg : forall p, synth (embedPkg p) = false.
     Proof. intros [n v]; reflexivity. Qed.
 
@@ -855,8 +846,6 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       Lifting.variable_formula_lift_resolutions I (fst S) (snd S).
     Definition lift_idempotent := Lifting.variable_formula_lift_idempotent.
 
-    (* The codec on reduction outputs: the normal form, read in W, is sound
-       and complete for the reduction of the instance. *)
     Theorem embedW_normalForm_correct : forall I,
         AsReduction.SoundnessHyp I ->
         K.Sound (embedW (normalForm I)) (AsReduction.reduce I) /\
@@ -913,7 +902,6 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Module SOdn := SetOps Reduced.DependencyElt FC.Reduction.ReducedN_OT
       Reduced.DependencyRel NS.
 
-    (* Every name the core instance mentions, and every variable. *)
     Definition allNames (I' : Reduced.Inst) : NS.t :=
       NS.union (SOpn.map fst (Reduced.inst_real I'))
         (NS.union (SOdn.map (fun e => fst (fst e)) (Reduced.inst_deps I'))
@@ -950,8 +938,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
               (markerNames I')))
         (fun z => toWY (Y_x z)) (fromCore (Reduced.inst_root I')).
 
-    (* Every value set is non-empty: Round-Trip asks for it, as the thesis
-       does. *)
+    (* Every value set is non-empty, as Round-Trip asks. *)
     Definition hasValues (Y_x : X.t -> YSet.t) : bool :=
       List.forallb (fun z => negb (YSet.is_empty (Y_x z))) X.enum.
 
@@ -1306,7 +1293,6 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       Qed.
     End CarryAll.
 
-    (* Variable Formula's Round-Trip, which holds with no hypothesis. *)
     Lemma lift_reduce : forall I,
         Lifting.lift (inst_dom I) (inst_root I) (AsReduction.reduce I) =
         normalForm I.
@@ -1372,7 +1358,6 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       rewrite Hv, E, Er, instEqb_refl; reflexivity.
     Qed.
 
-    (* Correct on every core instance, with no hypothesis. *)
     Theorem lift_correct : forall c I',
         Reduced.AsCalculus.FunctionalInName I' ->
         K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
@@ -1406,9 +1391,8 @@ End NatValues.
 Module NatCarry :=
   CarryVariableFormula Nat_as_OT Nat_as_OT BoolFinite NatValues.
 
-(* The lift on the reduction's output and on a core instance it never
-   produces.  The resolutions on both sides and the codec between them are
-   checked in test/theories/CarryVariableFormulaExamples.v. *)
+(* The resolutions on both sides and the codec between them are checked in
+   test/theories/CarryVariableFormulaExamples.v. *)
 Module Examples.
   Import NatCarry VF VF.Reduction Codec Lift.
 

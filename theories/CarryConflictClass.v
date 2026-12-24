@@ -3,10 +3,9 @@ From PackageCalculus Require Import Prelude Core ConflictClass.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Conflict Class's lift.  W is Conflict Class over the wider
-   names Orig N + Carried N and versions Orig V + Carried N, which name
-   every core package: Orig for an original name or version, Carried for
-   a class name or an OfName version. *)
+(* W's names are Orig N + Carried N and its versions Orig V + Carried N,
+   which name every core package: Orig for an original name or version,
+   Carried for a class name or an OfName version. *)
 Module CarryConflictClass (N V : UsualOrderedType).
   Module CC := ConflictClass N V.
   Module C := CC.Reduction.Reduced.
@@ -18,7 +17,6 @@ Module CarryConflictClass (N V : UsualOrderedType).
     Module Wide := ConflictClass NW VW.
     Module W := Wide.AsReduction.
 
-    (* The lift takes only what the reduction erases, here nothing. *)
     Definition CarryInput := unit.
     Definition carryInput (_ : CC.Inst) : CarryInput := tt.
 
@@ -229,8 +227,6 @@ Module CarryConflictClass (N V : UsualOrderedType).
       - intro Hp; exists (n, v); split; [exact Hp | reflexivity].
     Qed.
 
-    (* The codec, on the reduction's output: encodeW and decodeW at the
-       embedded instance are the reduction's encode and decode. *)
     Theorem encodeW_embedW : forall I (T : CC.PackageSet.t),
         encodeW (embedW I) (SOp.map embedPkgW T) = coreResolution I T.
     Proof.
@@ -779,9 +775,8 @@ End CarryConflictClass.
 
 Module NatCarry := CarryConflictClass Nat_as_OT Nat_as_OT.
 
-(* The lift on the reduction's output and on core instances it never
-   produces.  The resolutions on both sides and the codec between them are
-   checked in test/theories/CarryConflictClassExamples.v. *)
+(* The resolutions on both sides and the codec between them are checked in
+   test/theories/CarryConflictClassExamples.v. *)
 Module Examples.
   Import NatCarry CC.Reduction Codec.
 
@@ -839,8 +834,7 @@ Module Examples.
   Proof. reflexivity. Qed.
 
   (* (d) The root (1,1) needs class 0 at name 2 or name 3.  Not the
-     reduction's edge, so class 0 is carried.  In the first design no lift
-     was correct here. *)
+     reduction's edge, so class 0 is carried. *)
   Definition ccD := mkCore [o 1 1; o 2 1; o 3 1; kp 0 2; kp 0 3]
     [(o 1 1, (ReducedN.Class 0, cvs [ReducedV.OfName 2; ReducedV.OfName 3]));
      (o 2 1, (ReducedN.Class 0, cvs [ReducedV.OfName 2]));

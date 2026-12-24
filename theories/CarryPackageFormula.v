@@ -3,11 +3,10 @@ From PackageCalculus Require Import Prelude Core PackageFormula.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Package Formula's lift.  W is Package Formula over the
-   reduction's own names and versions, which name every core package, so
-   a pattern the lift does not recognise can stay as it is.  Decode and
-   encode are the reduction's own on the disjunct names and absent
-   versions the lift recognises, and the identity on the rest. *)
+(* W is Package Formula over the reduction's own names and versions, which
+   name every core package, so a pattern the lift does not recognise can
+   stay as it is.  The codec is the reduction's on the disjunct names and
+   absent versions the lift recognises, and the identity on the rest. *)
 Module CarryPackageFormula (N V : UsualOrderedType).
   Module PF := PackageFormula N V.
   Module C := PF.Reduction.Reduced.
@@ -18,16 +17,12 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       PackageFormula PF.Reduction.ReducedN_OT PF.Reduction.ReducedV_OT.
     Module W := Wide.AsReduction.
 
-    (* The lift takes only what the reduction erases, here nothing: the
-       root it reads off the core. *)
     Definition CarryInput := unit.
     Definition carryInput (_ : PF.Inst) : CarryInput := tt.
 
-    (* W's packages are the core's, so the bijection is the identity. *)
     Definition toCore (p : Wide.Package.t) : C.Package.t := p.
     Definition fromCore (q : C.Package.t) : Wide.Package.t := q.
 
-    (* An instance of Package Formula, read in the wider names. *)
     Definition embedPkgW (p : PF.Package.t) : Wide.Package.t := embedPkg p.
 
     Module SOvw := SetOps V ReducedV_OT PF.VSet Wide.VSet.
@@ -161,9 +156,9 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           | _ => Some (fromCore q)
           end) S'.
 
-    (* The codec on the reduction's output.  The normal form splits
-       conjunctions and pushes negations inward; a negated conjunction
-       becomes a disjunction of negations with the same disjunct name. *)
+    (* The normal form splits conjunctions and pushes negations inward; a
+       negated conjunction becomes a disjunction of negations with the same
+       disjunct name. *)
     Definition negTail (b : PF.Formula) : PF.Formula :=
       match b with
       | PF.FConj b1 b2 => Lifting.unspine (PF.FNeg b1) (negSpine b2)
@@ -240,8 +235,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       rewrite fnames_negTail; reflexivity.
     Qed.
 
-    (* What a formula gives rise to is what its normal form's atoms give
-       rise to, for any measure that follows the formula's shape. *)
     Lemma atoms_gen : forall Vq (M Mn : PF.Formula -> Prop),
         (forall a b, M (PF.FConj a b) <-> M a \/ M b) ->
         (forall a, M (PF.FNeg a) <-> Mn a) ->
@@ -363,7 +356,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         apply mem_nfDeps; exists psi; auto.
     Qed.
 
-    (* The embedding, read back. *)
     Lemma mem_embedVSW : forall vs w,
         Wide.VSet.In w (embedVSW vs) <->
         exists v, PF.VSet.In v vs /\ w = ReducedV.Orig v.
@@ -533,8 +525,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           apply Wide.PackageSet.mem_spec in E; contradiction.
     Qed.
 
-    (* On the reduction's output, encode at the embedded normal form is the
-       reduction's encode at I, and decode is its decode, embedded. *)
     Theorem encodeW_embedW : forall I (T : PF.PackageSet.t),
         encodeW (embedW (Lifting.normalForm I)) (SOp.map embedPkgW T) =
         coreResolution I T.
@@ -853,7 +843,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         (Wide.DependencyRel.union (depsW I') (placeholderDeps I'))
         (C.inst_root I').
 
-    (* Generic facts about the reduction's encoding. *)
     Module PkgFacts := UOTCompareFacts C.Package.
 
     Lemma pkgEqb_spec : forall a b, pkgEqb a b = true <-> a = b.
@@ -1055,8 +1044,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       - cbn [spine] in Hs; rewrite Hs; reflexivity.
     Qed.
 
-    (* Every edge of an encoding leaves its depender or a package the
-       encoding gives rise to. *)
     Lemma encode_sources : forall Vq psi,
         (forall q s h, C.DependencyRel.In (s, h) (encode Vq q psi) ->
            s = q \/ C.PackageSet.In s (arisingPkgs q psi)) /\
@@ -1342,8 +1329,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       - intros n i s m ws H; cbn [encodeConjNeg] in H; ot IA1.
     Qed.
 
-    (* A package an encoding gives rise to has, in that encoding, the edges
-       the reduction gives its alternative. *)
     Lemma own_encode : forall Vq q psi chis i chi h,
         C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
           (arisingPkgs q psi) ->
@@ -1588,7 +1573,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       - intros v' Hv'; exact (Hroot v' (HX _ Hv')).
     Qed.
 
-    (* The lift's packages and edges. *)
     Lemma mem_depsW : forall I' s psi,
         Wide.DependencyRel.In (s, psi) (depsW I') <->
         exists h, C.DependencyRel.In (s, h) (C.inst_deps I') /\
@@ -1870,7 +1854,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         apply names0_lift, botRecognised_spec; exact E.
     Qed.
 
-    (* What the lift's formulas give rise to. *)
     Lemma liftFormula_arising : forall I' h a p y,
         fromWF (liftFormula I' h) = Some a ->
         C.PackageSet.In y (arisingPkgs p a) ->
@@ -1985,7 +1968,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       - intro H; exists w; auto.
     Qed.
 
-    (* A recognised label's encoding, from an edge into it, is in I'. *)
     Lemma label_edges : forall I' p chis u ws,
         GoodP I' chis u -> dropped I' p = false ->
         C.DependencyRel.In (p, (ReducedN.Disjunct chis, ws)) (C.inst_deps I') ->
@@ -2176,8 +2158,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         exact (IHb i chi H y Hy).
     Qed.
 
-    (* A witness the encoding adds comes from a recognised label at a chosen
-       package, whose formula the resolution satisfies. *)
     Lemma wit_lift : forall x I' S y,
         Wide.IsResolution (lift x I') S ->
         C.PackageSet.In y (witnessesW (lift x I') S) ->
@@ -2523,9 +2503,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           reflexivity.
     Qed.
 
-    (* Round-Trip: on the reduction's output every disjunct name and every
-       absent package is recognised, and the lift is the embedded normal
-       form. *)
     Lemma liftVq_reduce : forall I,
         liftVq (C.inst_real (reduce I)) = PF.Source.versions (PF.inst_real I).
     Proof.
@@ -2838,8 +2815,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         lift tt (reduce I) = embedW (Lifting.normalForm I).
     Proof. intro I; exact (lift_round_trip I Logic.I). Qed.
 
-    (* On a reduction output, decode and encode at the lift are the
-       reduction's at the input, read in the wider names. *)
     Theorem lift_encode_agrees : forall I T,
         encodeW (lift tt (reduce I)) (SOp.map embedPkgW T) =
         coreResolution I T.
@@ -2873,9 +2848,8 @@ End CarryPackageFormula.
 
 Module NatCarry := CarryPackageFormula Nat_as_OT Nat_as_OT.
 
-(* The lift on core instances the reduction never produces.  The
-   reduction's output, the resolutions on both sides and the codec between
-   them are checked in test/theories/CarryPackageFormulaExamples.v. *)
+(* The reduction's output, the resolutions on both sides and the codec
+   between them are checked in test/theories/CarryPackageFormulaExamples.v. *)
 Module Examples.
   Import NatCarry PF.Reduction Codec.
 

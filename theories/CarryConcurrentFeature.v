@@ -2,14 +2,11 @@ From Stdlib Require Import Orders OrdersEx List Bool.
 From PackageCalculus Require Import Prelude Core Feature ConcurrentFeature.
 From PackageCalculus Require Signatures.
 
-(* Concurrent Feature's lift.  W is Concurrent Feature over the
-   wider names Orig N + Carried ReducedN and versions Orig V + Carried V.  An
-   original package (n, v) is (Orig n, Orig v), of granule g v: one name
-   spans every granule, as a dependency needs.  A carried core package
-   (h, u) is (Carried h, Carried u), of the one granule every carried
-   version shares, so that it has one version, as in the core.  A granular
-   package is read as original exactly when the instance has an original
-   package of its name and it is at g. *)
+(* W's names are Orig N + Carried ReducedN and its versions Orig V +
+   Carried V.  An original package (Orig n, Orig v) is of granule g v, so
+   one name spans every granule, as a dependency needs.  Every carried
+   version shares one granule, so that a carried name has one version, as
+   in the core. *)
 Module CarryConcurrentFeature (N V F G : UsualOrderedType).
   Module CF := ConcurrentFeature N V F G.
   Module C := CF.Reduction.Reduced.
@@ -27,7 +24,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     Module GEqb := UOTEqb G.
     Module WPEqb := UOTEqb Wide.Package.
 
-    (* The lift takes only what the reduction erases, the granularity. *)
     Definition CarryInput := (V.t -> G.t)%type.
     Definition carryInput (I : CF.Inst) : CarryInput := CF.inst_gran I.
 
@@ -75,7 +71,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       | (h, u) => (NW.Carried h, VW.Carried u)
       end.
 
-    (* An instance of Concurrent Feature, read in the wider types. *)
     Definition embedPkgW (p : CF.Package.t) : Wide.Package.t :=
       (NW.Orig (fst p), VW.Orig (snd p)).
 
@@ -168,8 +163,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     Definition isGO (q : C.Package.t) : bool :=
       match q with (ReducedN.GranularOrig _ _, _) => true | _ => false end.
 
-    (* Kept by decode, as a package: every granular package, and every other
-       package that is not recognised. *)
     Definition kept (J : Wide.Inst) (q : C.Package.t) : bool :=
       isGO q || negb (recognised J q).
 
@@ -201,8 +194,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       SOcF.filterMap (fun q =>
           if kept J q then Some (fromCore J q, featsDec J q S') else None) S'.
 
-    (* A W package is in the decoded set when it is the image of a kept
-       package of S'. *)
     Definition inDec (J : Wide.Inst) (S' : C.PackageSet.t)
         (p : Wide.Package.t) : bool :=
       match toCore J p with
@@ -546,8 +537,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         apply Wide.Feature.FSet.mem_spec, mem_embedFS; exact Hf.
       Qed.
 
-      (* Every package of the reduction's output is recognised by the
-         embedding of its input. *)
       Lemma recognised_real : forall q,
           C.PackageSet.In q (reduceReal J) -> recognised (embedW J) q = true.
       Proof.
@@ -857,8 +846,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         + apply mem_embedPi; exists (m, u), (n, v); auto.
     Qed.
 
-    (* The codec on the embedding of any instance is the reduction's: encode
-       always, decode on sets of the reduction's real packages. *)
     Theorem encodeW_embedW : forall J x,
         encodeW (embedW J) (embedRes x) =
         CF.Reduction.coreResolution J (fst x) (snd x).
@@ -1045,8 +1032,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         split; [exact (Lifting.mergeDepsA_of _ _ _ _ _ Ha) | auto].
     Qed.
 
-    (* On a reduction output: decode at the embedded normal form is the
-       reduction's decode at I, embedded. *)
     Theorem codec_decode : forall I S',
         C.PackageSet.Subset S' (C.inst_real (CF.AsReduction.reduce I)) ->
         decodeW (embedW (Lifting.normalForm I)) S' =
@@ -1059,9 +1044,7 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         exact (Hsub q Hq).
     Qed.
 
-    (* Encode at the embedded normal form is the reduction's encode at the
-       normal form.  It is not always the reduction's encode at I: see
-       EncodeAtI below. *)
+    (* Not always the reduction's encode at I: see EncodeAtI. *)
     Theorem codec_encode : forall I x,
         encodeW (embedW (Lifting.normalForm I)) (embedRes x) =
         CF.AsReduction.encode (Lifting.normalForm I) x.
@@ -1206,7 +1189,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
          has its support edge, and its other edges go to intermediates; not
          when the core root's own package of that name is real, which a
          resolution could take, and decode would give the root a feature. *)
-      (* A feature name of which the core root's own package is real. *)
       Definition rootOwn (n : N.t) (f : F.t) (w : G.t) : bool :=
         match C.inst_root I' with
         | (ReducedN.GranularOrig n' w', v) =>
@@ -1861,7 +1843,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
             apply depEqb_spec; exact E.
       Qed.
 
-      (* Membership in the lift's parts. *)
       Lemma mem_liftReal : forall p,
           Wide.PackageSet.In p (liftReal g I') <->
           exists q, C.PackageSet.In q (C.inst_real I') /\
@@ -2076,7 +2057,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         unfold fromL; rewrite Hg, GEqb.eqb_refl; reflexivity.
       Qed.
 
-      (* A carried dependency from an original goes to an intermediate. *)
       Lemma carF_orig_inter : forall q h ws n x,
           C.PackageSet.In q (C.inst_real I') ->
           C.DependencyRel.In (q, (h, ws)) (C.inst_deps I') ->
@@ -2203,7 +2183,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         apply Wide.Feature.AdditionalDependencyRel.union_spec.
       Qed.
 
-      (* A dependency of the lift between originals is a recognised one. *)
       Lemma recDepF : forall n v m vs fs,
           Wide.Feature.ParameterisedDependencyRel.In
             ((NW.Orig n, VW.Orig v), (NW.Orig m, (vs, fs)))
@@ -2512,7 +2491,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           apply Wide.Feature.FSet.singleton_spec; reflexivity.
       Qed.
 
-      (* What an encoded package comes from. *)
       Lemma enc_view : forall Sx pi q,
           W.IsResolution (lift g I') (Sx, pi) ->
           EncW (lift g I') Sx pi q ->
@@ -2965,7 +2943,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           injection Ha as -> -> -> ->; exact Hg.
       Qed.
 
-      (* The core root's own feature packages are never recognised. *)
       Lemma root_carried : forall n w v f,
           C.inst_root I' = (ReducedN.GranularOrig n w, v) ->
           C.PackageSet.In (ReducedN.GranularFeaturePackage n f w, v)
@@ -2978,7 +2955,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         destruct (Ho v Er Hq).
       Qed.
 
-      (* The lift's parts by membership, for the lift definitions. *)
       Lemma keptL_iff : forall q, keptL g I' q = true <->
           famGoodOf g I' (fst q) = false /\ isGoodGFP g I' q = false.
       Proof.
@@ -3003,9 +2979,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           destruct h; try reflexivity; rewrite Hg; reflexivity.
       Qed.
 
-      (* The real packages: a recognised name's granular packages, read as
-         originals, and every package the lift does not recognise, carried
-         as it is. *)
       Lemma mem_lift_real : forall p,
           Wide.PackageSet.In p (Wide.inst_real (lift g I')) <->
           (exists n v, p = (NW.Orig n, VW.Orig v) /\
@@ -3070,9 +3043,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
               destruct h; try discriminate Ef; reflexivity.
       Qed.
 
-      (* The parameterised dependencies: an original's dependency read off
-         a recognised intermediate, and every edge from a package the lift
-         keeps into no recognised intermediate, carried. *)
       Lemma mem_lift_depsF : forall d,
           Wide.Feature.ParameterisedDependencyRel.In d
             (Wide.inst_depsF (lift g I')) <->
@@ -3113,9 +3083,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
             repeat split; assumption.
       Qed.
 
-      (* The additional dependencies: a feature's dependency read off a
-         recognised intermediate, and a recognised feature package's edge
-         into an intermediate it does not recognise, carried. *)
       Lemma mem_lift_depsA : forall d,
           Wide.Feature.AdditionalDependencyRel.In d
             (Wide.inst_depsA (lift g I')) <->
@@ -3276,8 +3243,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
             exact H2.
         Qed.
 
-        (* The version an intermediate of a recognised family picks, with
-           its feature intermediates and their targets. *)
         Lemma choiceF : forall n v m h ws,
             famGood g I' n v m = true ->
             C.PackageSet.In (go g n v) S' ->
@@ -3377,7 +3342,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
             rewrite <- (S'_uniq _ _ _ Hi Hi1) in HG, Hgf; auto.
         Qed.
 
-        (* A carried edge's target is chosen in the decoded set. *)
         Lemma tgt_complete : forall h ws u a vs0 fs0,
             C.PackageSet.In (h, u) S' -> C.VSet.In u ws ->
             famGoodOf g I' h = false ->
@@ -3482,8 +3446,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           apply orb_false_iff in Ha; exact (proj1 Ha).
         Qed.
 
-        (* An entry of the decoded parent relation: the reduction's, through
-           an intermediate, or a carried edge's. *)
         Lemma entry_view : forall a x p,
             Wide.ParentRel.In ((a, x), p) (decPi (lift g I') S') ->
             (exists n v m u, a = NW.Orig m /\ p = (NW.Orig n, VW.Orig v) /\
@@ -4347,8 +4309,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                                  | exact HS] | exact Hpi].
     Qed.
 
-    (* A dependency of J whose parent edge at x is taken: its merge is
-       active at x. *)
     Lemma activeF_merge : forall J S pi p fs_p a vs fs x,
         W.IsResolution (Wide.Merge.merge J) (S, pi) ->
         Wide.Feature.FeaturedSet.In (p, fs_p) S ->
@@ -4424,9 +4384,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
                  (activeb_sub _ _ _ _ _ _ _ Hs Ha) Hf0).
     Qed.
 
-    (* What encode at J adds and encode at the merge does not: an
-       intermediate of an additional dependency whose feature is not
-       chosen. *)
     Lemma encW_merge_up : forall J S pi q,
         W.IsResolution (Wide.Merge.merge J) (S, pi) -> EncW J S pi q ->
         EncW (Wide.Merge.merge J) S pi q \/
@@ -4485,8 +4442,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           right; exists f'; reflexivity.
     Qed.
 
-    (* An encoded intermediate of the family (n, v, m) is a package of S,
-       or comes with the family's parent edge and its intermediate. *)
     Lemma encW_fam : forall J S pi q n v m,
         EncW J S pi q -> famOf (fst q) = Some (n, v, m) ->
         (exists p fs, Wide.Feature.FeaturedSet.In (p, fs) S /\
@@ -4833,8 +4788,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         rewrite <- (inDec_merge J); exact Hi.
     Qed.
 
-    (* A parent edge decode picks at J for a chosen package's merged
-       dependency, decode picks at the merge too. *)
     Lemma decPi_merge_keep : forall J S' p a x,
         inDec J S' p = true ->
         Wide.ParentRel.In ((a, x), p) (decPi J S') ->
@@ -4910,7 +4863,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         split; [exact Hx | rewrite inDec_merge; exact Hi].
     Qed.
 
-    (* Fewer parent edges, keeping a witness for each dependency. *)
     Lemma res_narrow : forall J S pi pi',
         Wide.IsResolution J S pi ->
         (forall e, Wide.ParentRel.In e pi' -> Wide.ParentRel.In e pi) ->
@@ -4961,7 +4913,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         exact (decPi_merge_keepA _ _ _ _ _ _ _ _ _ Hp Hf Hd Hx Hpi).
     Qed.
 
-    (* Merged, the lift is correct with its own codec too. *)
     Theorem merge_lift_correct_own : forall g I',
         C.AsCalculus.FunctionalInName I' ->
         K.Sound (Wide.Merge.merge (lift g I')) I' /\
@@ -5065,8 +5016,7 @@ Module EncodeAtI.
   Qed.
 End EncodeAtI.
 
-(* The lift on core instances the reduction never produces.  These and the
-   resolutions on both sides are checked in
+(* The lifts here and the resolutions on both sides are checked in
    test/theories/CarryConcurrentFeatureExamples.v. *)
 Module Examples.
   Import ListNotations NatCarry CF.Reduction Codec Lift.

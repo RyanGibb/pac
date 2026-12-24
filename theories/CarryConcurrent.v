@@ -3,19 +3,11 @@ From PackageCalculus Require Import Prelude Core Concurrent.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Concurrent's lift.  W is Concurrent over wider names and
-   versions.  A name is an original name (Orig) or a core name (Carried);
-   a version is an original version (Orig) or a core version (Carried).  The
-   lift is given g: an original version v has granularity g v, and every
-   carried version one granularity of its own, ε.  A granular core package
-   (Granular n (g v), Orig v) has two readings: the original package
-   (Orig n, Orig v), or itself; every other core package has one, itself.
-   Decode reads a granular package as original where the lift's instance
-   has that original package, and drops the intermediates of the split
-   dependencies it has: the reduction's decode on what the instance
-   recognises, and the identity on everything it carries.  Encode is the
-   reduction's encode on those split dependencies, and the identity
-   elsewhere. *)
+(* W's names and versions are original (Orig) or core (Carried).  A
+   granular core package (Granular n (g v), Orig v) is read as the original
+   (Orig n, Orig v) where the lift's instance has that package, and is
+   carried as itself otherwise.  The codec is the reduction's on what the
+   instance recognises and the identity on what it carries. *)
 Module CarryConcurrent (N V G : UsualOrderedType).
   Module CN := Concurrent N V G.
   Module C := CN.Reduction.Reduced.
@@ -31,8 +23,6 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Module VEqb := UOTEqb V.
     Module GWEqb := UOTEqb GW.
 
-    (* The lift takes only what the reduction erases, the granularity; the
-       root it reads off the core. *)
     Definition CarryInput := (V.t -> G.t)%type.
     Definition carryInput (I : CN.Inst) : CarryInput := CN.inst_gran I.
 
@@ -72,7 +62,6 @@ Module CarryConcurrent (N V G : UsualOrderedType).
       split; [intro E; injection E; auto | intros ->; reflexivity].
     Qed.
 
-    (* An instance of Concurrent, read in the wider names. *)
     Definition embedPkgW (p : CN.Package.t) : Wide.Package.t :=
       origW (fst p) (snd p).
 
@@ -199,7 +188,6 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         Wide.ParentRel.t :=
       SOdq.unionMap (parentsOf J S' (decodeSetW J S')) (Wide.inst_deps J).
 
-    (* W's resolution is the pair of a package set and its parents. *)
     Definition encodeW (J : Wide.Inst) (x : W.Resolution) :
         C.PackageSet.t :=
       encodeW' J (fst x) (snd x).
@@ -207,7 +195,6 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         W.Resolution :=
       (decodeSetW J S', decodeParW J S').
 
-    (* The codec on the reduction's output. *)
     Lemma embedPkgW_injective : forall p q, embedPkgW p = embedPkgW q -> p = q.
     Proof.
       intros [n v] [n' v'] E; unfold embedPkgW, origW in E;
@@ -1486,7 +1473,6 @@ Module CarryConcurrent (N V G : UsualOrderedType).
                  isRecInt g R' D' r' q = false ->
                  Wide.PackageSet.In (readPkg g R' D' q) (decodeSetW Lft S'))
         by (intros q Hq B; apply HD; exists q; auto).
-      (* A dependency the lift carries: its target, as the core's. *)
       assert (Hcar : forall q k ws z,
                  C.PackageSet.In q S' -> isRecInt g R' D' r' q = false ->
                  C.DependencyRel.In (q, (k, ws)) D' ->
@@ -2084,8 +2070,6 @@ Module CarryConcurrent (N V G : UsualOrderedType).
       - intros S' H'; exact (lift_complete _ R' D' r' S' H').
     Qed.
 
-    (* The lift creates no mixed package: every package it has, and every
-       package its dependencies name, has a core package. *)
     Theorem lift_canonical : forall x I',
         (forall p, Wide.PackageSet.In p (Wide.inst_real (lift x I')) ->
            toCore (lift x I') p <> None) /\
@@ -2215,9 +2199,8 @@ End CarryConcurrent.
 
 Module NatCarry := CarryConcurrent Nat_as_OT Nat_as_OT Nat_as_OT.
 
-(* The lift on the reduction's output and on core instances it never
-   produces.  The resolutions on both sides and the codec between them are
-   checked in test/theories/CarryConcurrentExamples.v. *)
+(* The resolutions on both sides and the codec between them are checked in
+   test/theories/CarryConcurrentExamples.v. *)
 Module Examples.
   Import NatCarry CN.Reduction Codec.
 
@@ -2233,7 +2216,6 @@ Module Examples.
     C.VSet.ofList (map ReducedV.Gran l).
   Definition sv (l : list nat) : CN.VSet.t := CN.VSet.ofList l.
 
-  (* W packages and version sets. *)
   Definition o (n v : nat) : Wide.Package.t := origW n v.
   Definition cr (q : C.Package.t) : Wide.Package.t := fromCore q.
   Definition ov (l : list nat) : Wide.VSet.t :=

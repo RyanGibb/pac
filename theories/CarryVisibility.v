@@ -3,14 +3,11 @@ From PackageCalculus Require Import Prelude Visibility.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Visibility's lift.  W is Visibility over tagged names: Orig n is the
-   name n of an instance of Visibility, and Carried h is the reduction's
-   name h, kept as it is.  An instance of Visibility is read in W under
-   Orig.  J recognises a core name by what its Orig part has: an Occurrence
-   at one of its origins of a name it mentions, and the Intermediate or
-   Agreement of one of its dependencies.  The reduction's encode and decode
-   act on the Orig part, and every core package (h, v) of a name J does not
-   recognise is carried, as (Carried h, v). *)
+(* W is Visibility over tagged names: Orig n is the name n of an instance
+   of Visibility, and Carried h is the reduction's name h, kept as it is.
+   The reduction's encode and decode act on the Orig part, and every core
+   package (h, v) of a name J does not recognise is carried, as
+   (Carried h, v). *)
 Module CarryVisibility (N V : UsualOrderedType).
   Module Vis := Visibility N V.
   Import Vis Vis.Reduction.
@@ -21,12 +18,9 @@ Module CarryVisibility (N V : UsualOrderedType).
     Module Wide := Visibility NW V.
     Module W := Wide.AsReduction.
 
-    (* The lift is given only what the reduction erases: here, nothing.
-       The root is read off the core. *)
     Definition CarryInput := unit.
     Definition carryInput (_ : Inst) : CarryInput := tt.
 
-    (* Carried packages and core packages correspond one to one. *)
     Definition fromCore (q : C.Package.t) : Wide.Package.t :=
       (NW.Carried (fst q), snd q).
     Definition toCore (p : Wide.Package.t) : option C.Package.t :=
@@ -73,7 +67,6 @@ Module CarryVisibility (N V : UsualOrderedType).
         Wide.PublicDependencyRel.t :=
       SOu.map (fun '(p, m) => (embedPkg p, NW.Orig m)) P.
 
-    (* An instance of Visibility, read in W. *)
     Definition embedW (I : Inst) : Wide.Inst :=
       Wide.MkInst (embS (inst_real I)) (embDeps (inst_deps I))
         (embPub (inst_pub I)) (embedPkg (inst_root I)).
@@ -170,7 +163,6 @@ Module CarryVisibility (N V : UsualOrderedType).
       subIterW pub pi (Wide.PackageSet.cardinal (Wide.subUniverse pi q))
         (Wide.PackageSet.add q (childrenW pi q)).
 
-    (* p is visible from J's root, by J's own publicity. *)
     Definition visibleW (J : Wide.Inst) (pi : Wide.ParentRel.t)
         (p : Wide.Package.t) : bool :=
       Wide.PackageSet.mem p (subW (Wide.inst_pub J) pi (Wide.inst_root J)).
@@ -186,13 +178,11 @@ Module CarryVisibility (N V : UsualOrderedType).
           | None => None
           end) S.
 
-    (* The reduction's encode on the Orig part, and the carried part. *)
     Definition encodeSP (J : Wide.Inst) (S : Wide.PackageSet.t)
         (pi : Wide.ParentRel.t) : C.PackageSet.t :=
       C.PackageSet.union (coreResolution (unembed J) (origS S) (origPi pi))
         (carriedEnc J S pi).
 
-    (* I0 has a package of name n, or a dependency on n. *)
     Definition mentions (I0 : Inst) (n : N.t) : bool :=
       PackageSet.exists_ (fun p => Lifting.NEqb.eqb (fst p) n) (inst_real I0) ||
       Source.DependencyRel.exists_ (fun '(_, (m, _)) => Lifting.NEqb.eqb m n)
@@ -249,8 +239,6 @@ Module CarryVisibility (N V : UsualOrderedType).
 
     Definition encodeW (J : W.Inst) (Sp : W.Resolution) : C.PackageSet.t :=
       encodeSP J (fst Sp) (snd Sp).
-
-    (* The codec on embedded instances. *)
 
     Lemma mem_embedVSW : forall vs v,
         Wide.VSet.In v (embedVSW vs) <-> VSet.In v vs.
@@ -443,7 +431,6 @@ Module CarryVisibility (N V : UsualOrderedType).
       specialize (H _ Hy); discriminate H.
     Qed.
 
-    (* encodeSP at an embedded instance is the reduction's encode. *)
     Lemma encodeW_embedW' : forall X S pi,
         Wide.PackageSet.Subset S (Wide.inst_real (embedW X)) ->
         encodeSP (embedW X) S pi = coreResolution X (origS S) (origPi pi).
@@ -466,8 +453,6 @@ Module CarryVisibility (N V : UsualOrderedType).
       split; [intros [H | H]; [exact H | destruct (C.PackageSet.empty_spec H)]
              | intro H; left; exact H].
     Qed.
-
-    (* The normal form against I, on what the reduction reads. *)
 
     Lemma origins_normal : forall I,
         origins (Lifting.normalForm I) = origins I.
@@ -560,9 +545,9 @@ Module CarryVisibility (N V : UsualOrderedType).
         right; exact E.
     Qed.
 
-    (* On a resolution with Parent Dependency, the normal form encodes as I
-       does.  Outside Parent Dependency a parent edge can read publicity
-       that the normal form drops (Examples.enc_normal). *)
+    (* Outside Parent Dependency a parent edge can read publicity that the
+       normal form drops (enc_normal in
+       test/theories/CarryVisibilityExamples.v). *)
     Theorem coreResolution_normal : forall I S pi,
         IsResolution I S pi ->
         Vis.Concurrent.ParentDependency
@@ -612,8 +597,6 @@ Module CarryVisibility (N V : UsualOrderedType).
           apply (Lifting.normalDeps_real I _ _ _ (Hsub _ HS)); exact HD.
     Qed.
 
-    (* Round-Trip's instance encodes, under Visibility's Resolutions
-       hypothesis, as the reduction does at I. *)
     Theorem encodeW_normal : forall I Sp,
         AsReduction.IsResolution I Sp ->
         OriginVisibility I (fst Sp) (snd Sp) /\
@@ -663,8 +646,6 @@ Module CarryVisibility (N V : UsualOrderedType).
         cbn beta iota; rewrite PackageEqb.eqb_refl, Lifting.NEqb.eqb_refl;
           reflexivity.
     Qed.
-
-    (* The normal form reduces to I's reduction. *)
 
     Lemma normalDeps_exact : forall I p m vs, Lifting.exactb I p m = true ->
         Source.DependencyRel.In (p, (m, vs)) (Lifting.normalDeps I) <->
@@ -855,8 +836,6 @@ Module CarryVisibility (N V : UsualOrderedType).
       destruct (Wide.ParentRel.empty_spec He).
     Qed.
 
-    (* decodeW at an embedded instance is the embedding of the reduction's
-       decode, on any part of the reduction's output. *)
     Theorem decodeW_embedW : forall X S',
         C.PackageSet.Subset S' (reduceReal X) ->
         decodeW (embedW X) S' =
@@ -878,8 +857,6 @@ Module CarryVisibility (N V : UsualOrderedType).
              | intro H; left; exact H].
     Qed.
 
-    (* decodeW at Round-Trip's instance is the embedding of the reduction's
-       decode at I, on any part of the reduction's output. *)
     Theorem decodeW_normal : forall I S',
         C.PackageSet.Subset S' (C.inst_real (reduce I)) ->
         decodeW (embedW (Lifting.normalForm I)) S' =
@@ -912,8 +889,6 @@ Module CarryVisibility (N V : UsualOrderedType).
       Lifting.visibility_lift_resolutions I (fst Sp) (snd Sp)
         (proj1 H) (proj2 H).
     Definition lift_idempotent := Lifting.visibility_lift_idempotent.
-
-    (* Visibility in W, as membership. *)
 
     Module WPF := UOTCompareFacts Wide.Package.
 
@@ -987,8 +962,6 @@ Module CarryVisibility (N V : UsualOrderedType).
         <- Wide.mem_sub.
       reflexivity.
     Qed.
-
-    (* An embedded instance is sound and complete for its reduction. *)
 
     Lemma inSub_embed : forall J pi p0 x0,
         InSub (inst_pub (unembed J)) (origPi pi) p0 x0 ->
@@ -1126,8 +1099,6 @@ Module CarryVisibility (N V : UsualOrderedType).
       exact (res_embW _ _ _ (visibility_soundness X S' Hres)).
     Qed.
 
-    (* Version sets from the core into W, and package equality. *)
-
     Module SOcwv := SetOps V V C.VSet Wide.VSet.
     Definition toWVS (ws : C.VSet.t) : Wide.VSet.t := SOcwv.map (fun v => v) ws.
 
@@ -1154,10 +1125,10 @@ Module CarryVisibility (N V : UsualOrderedType).
                                              eq_refl)).
     Qed.
 
-    (* The lift.  When the reduction of lift_0 is the core instance, set by
-       set, it is lift_0.  Otherwise W is the core instance as it stands,
-       rooted at its own root: every package and edge is carried and
-       public, nothing is Orig, so J recognises nothing. *)
+    (* When the reduction of Lifting.lift is the core instance, set by set,
+       the lift is Lifting.lift.  Otherwise W is the core instance as it stands,
+       rooted at its own root: every package and edge is carried and public,
+       nothing is Orig, so J recognises nothing. *)
 
     Definition imageb (x : Package.t) (I' : C.Inst) : bool :=
       C.PackageSet.equal (reduceReal (Lifting.lift x I')) (C.inst_real I') &&
@@ -1181,7 +1152,6 @@ Module CarryVisibility (N V : UsualOrderedType).
 
     Definition liftImage (x : Package.t) (I' : C.Inst) : Wide.Inst :=
       if imageb x I' then embedW (Lifting.lift x I') else carryCore I'.
-    (* The image branch. *)
 
     Lemma image_reduce : forall x I', imageb x I' = true ->
         reduce (Lifting.lift x I') = I'.
@@ -1226,8 +1196,6 @@ Module CarryVisibility (N V : UsualOrderedType).
       intro I; unfold liftImage.
       rewrite imageb_reduce, Lifting.visibility_lift_round_trip; reflexivity.
     Qed.
-
-    (* What the carried lift is, as membership. *)
 
     Lemma fromCore_inj : forall q q', fromCore q = fromCore q' -> q = q'.
     Proof.
@@ -1356,9 +1324,6 @@ Module CarryVisibility (N V : UsualOrderedType).
       induction H as [| n v He | q n v _ IH He _];
         [exact Hp | exact (Hps _ _ He) | exact (Hps _ _ He)].
     Qed.
-
-    (* The carried lift encodes the chosen packages visible from the root,
-       and decodes a core resolution as itself. *)
 
     Lemma enc_cc : forall I' S pi,
         Wide.PackageSet.Subset S (Wide.inst_real (carryCore I')) ->
@@ -1519,7 +1484,6 @@ Module CarryVisibility (N V : UsualOrderedType).
       exact (conj (carry_sound I') (carry_complete I')).
     Qed.
 
-    (* The root, read off the core's root: the inverse of embedRoot. *)
     Definition rootOfCore (r' : C.Package.t) : option Package.t :=
       match r' with
       | (ReducedN.Occurrence n q, v) =>
@@ -1560,8 +1524,6 @@ Module CarryVisibility (N V : UsualOrderedType).
         | exact (conj (carry_sound I') (carry_complete I'))].
     Qed.
 
-    (* The recogniser, as conditions on I': the root is the Occurrence of
-       some x at x, and I' is the reduction of the image lift at x. *)
     Lemma rootOfCore_spec : forall r' x,
         rootOfCore r' = Some x <-> r' = embedRoot x.
     Proof.
@@ -1588,8 +1550,6 @@ Module CarryVisibility (N V : UsualOrderedType).
       reflexivity.
     Qed.
 
-    (* The lift's two branches: the image lift where I' is recognised, and
-       the carried core instance otherwise. *)
     Theorem lift_spec : forall c I',
         (exists x, C.inst_root I' = embedRoot x /\
            reduce (Lifting.lift x I') = I' /\
@@ -1614,7 +1574,6 @@ Module CarryVisibility (N V : UsualOrderedType).
         intros x Ex; rewrite Ex, rootOfCore_embedRoot in Er; discriminate Er.
     Qed.
 
-    (* The image lift's components by membership. *)
     Lemma mem_liftReal : forall R' n v,
         PackageSet.In (n, v) (Lifting.liftReal R') <->
         exists q, C.PackageSet.In (ReducedN.Occurrence n q, v) R'.
@@ -1706,8 +1665,7 @@ End CarryVisibility.
 
 Module NatCarry := CarryVisibility Nat_as_OT Nat_as_OT.
 
-(* The root the lift reads off the core: the reduction's root, and none
-   for a root of another shape.  More in CarryVisibilityExamples.v. *)
+(* More in test/theories/CarryVisibilityExamples.v. *)
 Module Examples.
   Import NatCarry Vis.Reduction Codec.
 

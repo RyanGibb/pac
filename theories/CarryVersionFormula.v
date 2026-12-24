@@ -3,10 +3,9 @@ From PackageCalculus Require Import Prelude Core VersionFormula.
 From PackageCalculus Require Signatures.
 Import ListNotations.
 
-(* Version Formula's lift.  The reduction keeps the names and
-   versions, so no core package is synthetic and W is Version Formula
-   itself.  What the reduction never produces is a version set naming a
-   version that is not real. *)
+(* The reduction keeps the names and versions, so no core package is
+   synthetic and W is Version Formula itself.  What the reduction never
+   produces is a version set naming a version that is not real. *)
 Module CarryVersionFormula (N V : UsualOrderedType).
   Module VF := VersionFormula N V.
   Module C := VF.Source.
@@ -14,7 +13,6 @@ Module CarryVersionFormula (N V : UsualOrderedType).
   Module Codec <: Signatures.CarryingCodec C.AsCalculus VF.AsReduction.
     Module W := VF.AsReduction.
 
-    (* The reduction erases nothing but the root, which the core keeps. *)
     Definition CarryInput := unit.
     Definition carryInput (_ : VF.Inst) : CarryInput := tt.
 
@@ -36,7 +34,6 @@ Module CarryVersionFormula (N V : UsualOrderedType).
       Lifting.version_formula_lift_resolutions I S.
     Definition lift_idempotent := Lifting.version_formula_lift_idempotent.
 
-    (* Version Formula's lift, rooted at the core's root. *)
     Definition lift (_ : CarryInput) (I' : C.Inst) : VF.Inst :=
       Lifting.lift (C.inst_root I') I'.
 
@@ -293,7 +290,6 @@ Module CarryVersionFormula (N V : UsualOrderedType).
               [left; right; exact H | discriminate E].
     Qed.
 
-    (* The ranges come in ascending order, each above the last. *)
     Theorem ranges_sorted : forall vs l cur,
         Sorted V.lt l ->
         (match cur with
@@ -398,8 +394,7 @@ End CarryVersionFormula.
 
 Module NatCarry := CarryVersionFormula Nat_as_OT Nat_as_OT.
 
-(* The lift on core instances the reduction never produces.  The
-   reduction's own instances, and the resolutions on both sides, are
+(* The reduction's own instances, and the resolutions on both sides, are
    checked in test/theories/CarryVersionFormulaExamples.v. *)
 Module Examples.
   Import NatCarry VF.Reduction.
