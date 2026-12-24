@@ -3,7 +3,6 @@ val entry : string -> format:string -> string -> string
     as written by the code whose digest is [format] (gen_format.exe's). *)
 
 val mkdir_p : string -> unit
-
 val open_entry : string -> in_channel option
 
 val value : in_channel -> 'a option

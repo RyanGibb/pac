@@ -63,8 +63,7 @@ module Make (S : SEARCH) : sig
       clause of its loses its last solution or a package it conflicts with is
       installed. An installed package's own Conflicts reject the other's version
       var first, then its package var. A conflict declared against something
-      installed rejects the declarer's package var first, then its version
-      var. *)
+      installed rejects the declarer's package var, then its version var. *)
 
   type rejection =
     [ `Ver of MultiarchDebian.Package.t | `Pkg of string * string ]

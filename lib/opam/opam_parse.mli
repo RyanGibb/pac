@@ -15,7 +15,6 @@ type filt =
   | FNot of filt
 
 type vc = VTop | VCmp of op * string | VAnd of vc * vc | VOr of vc * vc
-
 type bound = BVer of string | BVal of operand
 
 (** a dependency's or a conflict's brace, its negations pushed to the leaves as

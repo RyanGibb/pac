@@ -72,8 +72,7 @@ module Make
     (Name.t, Resolver.selection, P.t) Pac_common.Order.hooks ->
     (PF.PackageSet.t * int, Pac_common.Report.explanation) result
   (** The core solution goes back through the proved decoder, the one the
-      soundness theorem is stated about, rather than an unproved reading of
-      the ecosystem's packages off it. [check] first runs the calculus's check
-      on the core solution, which raises [Pac_common.Check.Failed] if it
-      fails. *)
+      soundness theorem is stated about, rather than an unproved reading of the
+      ecosystem's packages off it. [check] first runs the calculus's check on
+      the core solution, which raises [Pac_common.Check.Failed] if it fails. *)
 end

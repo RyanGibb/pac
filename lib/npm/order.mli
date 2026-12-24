@@ -10,6 +10,6 @@ module Make
   val hooks :
     (L.t, PName.t, Resolver.selection, PVersion.t) Pac_common.Order.driver
   (** [`Tool] replays build-ideal-tree.js over the solver's decisions: next
-      names the directory npm resolves next, and choose picks what npm would
-      put there. [`Pubgrub] leaves both to PubGrub. *)
+      names the directory npm resolves next, and choose picks what npm would put
+      there. [`Pubgrub] leaves both to PubGrub. *)
 end
