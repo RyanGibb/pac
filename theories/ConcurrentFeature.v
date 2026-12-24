@@ -1727,11 +1727,11 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           [inversion H | destruct (Reduced.VSet.empty_spec H)].
       Qed.
 
-      Theorem dependees_lookupOrig : forall I n y,
-          Reduced.dependees (reduceDeps I) (ReducedN.Orig n, y) =
+      Theorem dependees_lookupOrig : forall I n v,
+          Reduced.dependees (reduceDeps I) (ReducedN.Orig n, v) =
           Reduced.DependeeSet.empty.
       Proof.
-        intros I n y; apply Reduced.dependees_empty_iff; intros [m vs] H.
+        intros I n v; apply Reduced.dependees_empty_iff; intros [m vs] H.
         apply mem_reduceDeps in H; inversion H.
       Qed.
 

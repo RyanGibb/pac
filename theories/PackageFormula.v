@@ -1927,7 +1927,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Definition disjAlt (chis : list Formula) (i : ReducedV.t) :
           option Formula :=
         match i with
-        | ReducedV.Idx k => List.nth_error chis k
+        | ReducedV.Idx i => List.nth_error chis i
         | _ => None
         end.
 
@@ -3113,23 +3113,23 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Lemma arisingPkgs_negNames_aux : forall psi : Formula,
-          (forall (p : Reduced.Package.t) chis v chi m,
-              Reduced.PackageSet.In (ReducedN.Disjunct chis, v)
+          (forall (p : Reduced.Package.t) chis i chi m,
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, i)
                 (arisingPkgs p psi) ->
               List.In chi chis -> NSet.In m (negNames chi) ->
               NSet.In m (negNames psi)) /\
-          (forall (p : Reduced.Package.t) chis v chi m,
-              Reduced.PackageSet.In (ReducedN.Disjunct chis, v)
+          (forall (p : Reduced.Package.t) chis i chi m,
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, i)
                 (arisingNeg p psi) ->
               List.In chi chis -> NSet.In m (negNames chi) ->
               NSet.In m (fnames psi)) /\
-          (forall (n : ReducedN.t) (i : nat) chis v chi m,
-              Reduced.PackageSet.In (ReducedN.Disjunct chis, v)
+          (forall (n : ReducedN.t) (i : nat) chis i' chi m,
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, i')
                 (arisingDisj n i psi) ->
               List.In chi chis -> NSet.In m (negNames chi) ->
               NSet.In m (negNames psi)) /\
-          (forall (n : ReducedN.t) (i : nat) chis v chi m,
-              Reduced.PackageSet.In (ReducedN.Disjunct chis, v)
+          (forall (n : ReducedN.t) (i : nat) chis i' chi m,
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, i')
                 (arisingConjNeg n i psi) ->
               List.In chi chis -> NSet.In m (negNames chi) ->
               NSet.In m (fnames psi)).

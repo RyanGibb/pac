@@ -673,11 +673,11 @@ Module Feature (N V F : UsualOrderedType).
           support.
 
       Lemma mem_supportFibre :
-        forall support (n m : N.t) (v : V.t) (f f' : F.t),
-          SupportRel.In ((m, v), f') (supportFibre support n f) <->
-          SupportRel.In ((m, v), f') support /\ m = n /\ f' = f.
+        forall support (n m : N.t) (u : V.t) (f f' : F.t),
+          SupportRel.In ((m, u), f') (supportFibre support n f) <->
+          SupportRel.In ((m, u), f') support /\ m = n /\ f' = f.
       Proof.
-        intros support n m v f f'; unfold supportFibre.
+        intros support n m u f f'; unfold supportFibre.
         rewrite SupportRel.filter_spec'; cbn beta iota.
         destruct (N.eq_dec m n); [destruct (F.eq_dec f' f) |];
           intuition congruence.

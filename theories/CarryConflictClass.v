@@ -385,11 +385,11 @@ Module CarryConflictClass (N V : UsualOrderedType).
             C.PackageSet.In (ReducedN.Class k, ReducedV.OfName n)
               (C.inst_real I')))
       /\
-      (forall w h, ~ C.DependencyRel.In ((ReducedN.Class k, w), h)
+      (forall u h, ~ C.DependencyRel.In ((ReducedN.Class k, u), h)
                        (C.inst_deps I')) /\
       (forall v, ~ C.PackageSet.In (ReducedN.Class k, ReducedV.Orig v)
                      (C.inst_real I')) /\
-      (forall w, C.inst_root I' <> (ReducedN.Class k, w)).
+      (forall u, C.inst_root I' <> (ReducedN.Class k, u)).
 
     Lemma recog_spec : forall I' k, recog I' k = true <-> RecogP I' k.
     Proof.

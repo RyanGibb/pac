@@ -495,19 +495,19 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
   | CAnd (f1 f2 : CForm)
   | COr (f1 f2 : CForm).
 
-  Fixpoint cfHolds (f : CForm) (v : V.t) : bool :=
+  Fixpoint cfHolds (f : CForm) (u : V.t) : bool :=
     match f with
     | CEmpty => true
-    | CCons omega c => VersionFormula.cmpOpEval omega v c
-    | CAnd f1 f2 => andb (cfHolds f1 v) (cfHolds f2 v)
-    | COr f1 f2 => orb (cfHolds f1 v) (cfHolds f2 v)
+    | CCons omega c => VersionFormula.cmpOpEval omega u c
+    | CAnd f1 f2 => andb (cfHolds f1 u) (cfHolds f2 u)
+    | COr f1 f2 => orb (cfHolds f1 u) (cfHolds f2 u)
     end.
 
-  Fixpoint cfDisj (f : CForm) (v : V.t) : bool :=
+  Fixpoint cfDisj (f : CForm) (u : V.t) : bool :=
     match f with
     | CEmpty => false
-    | COr f1 f2 => orb (cfDisj f1 v) (cfDisj f2 v)
-    | _ => cfHolds f v
+    | COr f1 f2 => orb (cfDisj f1 u) (cfDisj f2 u)
+    | _ => cfHolds f u
     end.
 
   Definition pevalC (sigma : Valuation) : Brace -> Partial CForm :=
@@ -523,11 +523,11 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     | PForm phi => Some phi
     end.
 
-  Definition conflictsAt (sigma : Valuation) (b : Brace) (v : V.t) : bool :=
+  Definition conflictsAt (sigma : Valuation) (b : Brace) (u : V.t) : bool :=
     match pevalC sigma b with
     | PTrue | PForm CEmpty => true
     | PFalse => false
-    | PForm f => cfDisj f v
+    | PForm f => cfDisj f u
     end.
 
   Inductive OFormula : Type :=

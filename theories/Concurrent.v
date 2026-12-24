@@ -219,8 +219,8 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
     Definition gransOfVS (g : V.t -> G.t) (vs : VSet.t) : Reduced.VSet.t :=
       SOvcv.map (fun u => ReducedV.Gran (g u)) vs.
 
-    Definition filterGran (g : V.t -> G.t) (w : V.t) (vs : VSet.t) : VSet.t :=
-      VSet.filter (fun u => granEqb (g u) (g w)) vs.
+    Definition filterGran (g : V.t -> G.t) (v : V.t) (vs : VSet.t) : VSet.t :=
+      VSet.filter (fun u => granEqb (g u) (g v)) vs.
 
     Module SOvtp := SetOps V Reduced.Package VSet Reduced.PackageSet.
     Module SOdtp :=
@@ -291,10 +291,10 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
               (reduceDepsSplitFanout (inst_deps I) (inst_gran I))
               (reduceDepsEmpty (inst_deps I) (inst_gran I)))).
 
-    Lemma mem_filterGran : forall g w vs u,
-        VSet.In u (filterGran g w vs) <-> VSet.In u vs /\ g u = g w.
+    Lemma mem_filterGran : forall g v vs u,
+        VSet.In u (filterGran g v vs) <-> VSet.In u vs /\ g u = g v.
     Proof.
-      intros g w vs u; unfold filterGran.
+      intros g v vs u; unfold filterGran.
       rewrite VSet.filter_spec'.
       rewrite granEqb_iff; reflexivity.
     Qed.
@@ -994,11 +994,11 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
           [inversion H | destruct (Reduced.VSet.empty_spec H)].
       Qed.
 
-      Theorem dependees_lookupOrig : forall I n y,
-          Reduced.dependees (reduceDeps I) (ReducedN.Orig n, y) =
+      Theorem dependees_lookupOrig : forall I n v,
+          Reduced.dependees (reduceDeps I) (ReducedN.Orig n, v) =
           Reduced.DependeeSet.empty.
       Proof.
-        intros I n y; apply Reduced.dependees_empty_iff; intros [m vs] H.
+        intros I n v; apply Reduced.dependees_empty_iff; intros [m vs] H.
         apply mem_reduceDeps in H; inversion H.
       Qed.
 

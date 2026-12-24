@@ -308,7 +308,7 @@ Module Debian (N V : UsualOrderedType).
         (a : Atom.t) (m : N.t)
       : Reduced.VSet.t :=
       Reduced.VSet.add ReducedV.Bot
-        (embedVS (VSet.filter (fun u => negb (matchb Pi (m, u) a))
+        (embedVS (VSet.filter (fun w => negb (matchb Pi (m, w) a))
                     (Source.versions R m))).
 
     Definition confNames (R : PackageSet.t) (Pi : ProvidesRel.t)
@@ -526,21 +526,21 @@ Module Debian (N V : UsualOrderedType).
         exists n, NSet.In n ns /\ p = (ReducedN.Orig n, ReducedV.Bot).
     Proof. intros ns p; unfold absentPkgs; apply SOnt.mem_map. Qed.
 
-    Lemma mem_complement : forall R Pi a m (u' : ReducedV.t),
-        Reduced.VSet.In u' (complement R Pi a m) <->
-        u' = ReducedV.Bot \/
-        exists u, PackageSet.In (m, u) R /\ matchb Pi (m, u) a = false /\
-                  u' = ReducedV.Orig u.
+    Lemma mem_complement : forall R Pi a m (w' : ReducedV.t),
+        Reduced.VSet.In w' (complement R Pi a m) <->
+        w' = ReducedV.Bot \/
+        exists w, PackageSet.In (m, w) R /\ matchb Pi (m, w) a = false /\
+                  w' = ReducedV.Orig w.
     Proof.
-      intros R Pi a m u'; unfold complement.
+      intros R Pi a m w'; unfold complement.
       rewrite SOvw.add_in; unfold embedVS; rewrite SOvw.mem_map.
       split.
-      - intros [-> | [u [Hu ->]]]; [left; reflexivity | right].
+      - intros [-> | [w [Hu ->]]]; [left; reflexivity | right].
         apply VSet.filter_spec' in Hu; destruct Hu as [Hu Hm].
         apply Bool.negb_true_iff in Hm.
-        exists u; split; [apply Source.mem_versions; exact Hu | auto].
-      - intros [-> | [u [HR [Hm ->]]]]; [left; reflexivity | right].
-        exists u; split; [| reflexivity].
+        exists w; split; [apply Source.mem_versions; exact Hu | auto].
+      - intros [-> | [w [HR [Hm ->]]]]; [left; reflexivity | right].
+        exists w; split; [| reflexivity].
         apply VSet.filter_spec'; split;
           [apply Source.mem_versions; exact HR
           | apply Bool.negb_true_iff; exact Hm].
@@ -1708,7 +1708,7 @@ Module Debian (N V : UsualOrderedType).
 
       Lemma mem_providerNames : forall Pi (n m : N.t),
           NSet.In m (providerNames Pi n) <->
-          exists u v, ProvidesRel.In ((m, u), (n, v)) Pi.
+          exists w v, ProvidesRel.In ((m, w), (n, v)) Pi.
       Proof.
         intros Pi n m; unfold providerNames; rewrite SOpin.mem_filterMap_dec.
         split;

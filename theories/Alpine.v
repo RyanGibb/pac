@@ -28,16 +28,16 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
   | CLtPrefix (c : V.t)
   | CHash (c : V.t).
 
-  Definition constrMatch (zeta : Constr) (v : V.t) : bool :=
+  Definition constrMatch (zeta : Constr) (u : V.t) : bool :=
     match zeta with
     | CAny => true
-    | COp omega c => cmpOpEvalBy V.compare omega v c
-    | CPrefix c => ApkVersionMatch.prefix v c
+    | COp omega c => cmpOpEvalBy V.compare omega u c
+    | CPrefix c => ApkVersionMatch.prefix u c
     | CGtPrefix c =>
-        orb (cmpOpEvalBy V.compare OpGt v c) (ApkVersionMatch.prefix v c)
+        orb (cmpOpEvalBy V.compare OpGt u c) (ApkVersionMatch.prefix u c)
     | CLtPrefix c =>
-        orb (cmpOpEvalBy V.compare OpLt v c) (ApkVersionMatch.prefix v c)
-    | CHash c => ApkVersionMatch.hash v c
+        orb (cmpOpEvalBy V.compare OpLt u c) (ApkVersionMatch.prefix u c)
+    | CHash c => ApkVersionMatch.hash u c
     end.
 
   Definition bareMatch (zeta : Constr) : bool :=
@@ -426,15 +426,15 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           base (List.filter (selectableb I) (bareProvL I n))
       else base.
 
-    Definition fromb (p : Package.t) (n : N.t) (w : ReducedV.t) : bool :=
-      match w with
+    Definition fromb (p : Package.t) (n : N.t) (u : ReducedV.t) : bool :=
+      match u with
       | ReducedV.Orig v => PackageEqb.eqb (n, v) p
       | ReducedV.Prov q _ => PackageEqb.eqb q p
       end.
 
     Definition versionsAtExcept (I : Inst) (p : Package.t) (n : N.t)
         (zeta : Constr) : PackageFormula.VSet.t :=
-      PackageFormula.VSet.filter (fun w => negb (fromb p n w))
+      PackageFormula.VSet.filter (fun u => negb (fromb p n u))
         (versionsAt I n zeta).
 
     Definition encPosExcept (I : Inst) (p : Package.t) (n : N.t)

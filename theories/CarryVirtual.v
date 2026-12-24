@@ -467,9 +467,9 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     Module SOcp := SetOps ReducedV_OT Vt.ProvidesElt C.VSet Vt.ProvidesRel.
     Definition provsOf (n : N.t) (ws : C.VSet.t) : Vt.ProvidesRel.t :=
-      SOcp.filterMap (fun w =>
-          match w with
-          | ReducedV.Provider m u v => Some ((m, u), (n, v))
+      SOcp.filterMap (fun u =>
+          match u with
+          | ReducedV.Provider m w v => Some ((m, w), (n, v))
           | _ => None
           end) ws.
 
@@ -497,10 +497,10 @@ Module CarryVirtual (N V : UsualOrderedType).
       | _ => false
       end.
 
-    Definition selTarget (n : N.t) (w : ReducedV.t) : Vt.Package.t :=
-      match w with
+    Definition selTarget (n : N.t) (u : ReducedV.t) : Vt.Package.t :=
+      match u with
       | ReducedV.Orig u => (n, u)
-      | ReducedV.Provider m u _ => (m, u)
+      | ReducedV.Provider m w _ => (m, w)
       end.
 
     Definition cpeqb (a b : C.Package.t) : bool :=
@@ -529,11 +529,11 @@ Module CarryVirtual (N V : UsualOrderedType).
     Definition ownOKb (R' : C.PackageSet.t) (D' : C.DependencyRel.t)
         (Pi : Vt.ProvidesRel.t) (p : Vt.Package.t) (n : N.t)
         (ws : C.VSet.t) : bool :=
-      Vt.ProvidesRel.for_all (fun '((m, u), (n', v)) =>
+      Vt.ProvidesRel.for_all (fun '((m, w), (n', v)) =>
           negb (NEqb.eqb n' n && Vt.memTopb v (Lifting.liftVS ws) &&
-                C.PackageSet.mem (embedPkg (m, u)) R') ||
-          (C.VSet.mem (ReducedV.Provider m u v) ws &&
-           C.PackageSet.mem (ReducedN.Selector p n, ReducedV.Provider m u v)
+                C.PackageSet.mem (embedPkg (m, w)) R') ||
+          (C.VSet.mem (ReducedV.Provider m w v) ws &&
+           C.PackageSet.mem (ReducedN.Selector p n, ReducedV.Provider m w v)
              R'))
         Pi &&
       Vt.VSet.for_all (fun u =>
@@ -541,13 +541,13 @@ Module CarryVirtual (N V : UsualOrderedType).
           (C.VSet.mem (ReducedV.Orig u) ws &&
            C.PackageSet.mem (ReducedN.Selector p n, ReducedV.Orig u) R'))
         (Lifting.liftVS ws) &&
-      C.VSet.for_all (fun w =>
-          negb (C.PackageSet.mem (ReducedN.Selector p n, w) R') ||
-          selOKb R' D' (ReducedN.Selector p n, w) (selTarget n w)) ws.
+      C.VSet.for_all (fun u =>
+          negb (C.PackageSet.mem (ReducedN.Selector p n, u) R') ||
+          selOKb R' D' (ReducedN.Selector p n, u) (selTarget n u)) ws.
 
     Definition hasProvb (ws : C.VSet.t) : bool :=
-      C.VSet.exists_ (fun w =>
-          match w with ReducedV.Provider _ _ _ => true | _ => false end) ws.
+      C.VSet.exists_ (fun u =>
+          match u with ReducedV.Provider _ _ _ => true | _ => false end) ws.
 
     (* An edge into a selector name is its source's own, admits a provider,
        and, from a real source, offers what Virtual would.  An edge into an
@@ -665,24 +665,24 @@ Module CarryVirtual (N V : UsualOrderedType).
       rewrite mem_cvW, mem_origVS; reflexivity.
     Qed.
 
-    Lemma mem_provsOf : forall n ws m u n' v,
-        Vt.ProvidesRel.In ((m, u), (n', v)) (provsOf n ws) <->
-        n' = n /\ C.VSet.In (ReducedV.Provider m u v) ws.
+    Lemma mem_provsOf : forall n ws m w n' v,
+        Vt.ProvidesRel.In ((m, w), (n', v)) (provsOf n ws) <->
+        n' = n /\ C.VSet.In (ReducedV.Provider m w v) ws.
     Proof.
-      intros n ws m u n' v; unfold provsOf; rewrite SOcp.mem_filterMap; split.
+      intros n ws m w n' v; unfold provsOf; rewrite SOcp.mem_filterMap; split.
       - intros [[u0 | m0 w0 v0] [H E]]; cbn beta iota in E; [discriminate E |].
         injection E as E1 E2 E3 E4; subst; split; [reflexivity | exact H].
-      - intros [-> H]; exists (ReducedV.Provider m u v); split;
+      - intros [-> H]; exists (ReducedV.Provider m w v); split;
           [exact H | reflexivity].
     Qed.
 
-    Lemma mem_liftProv : forall D' m u n v,
-        Vt.ProvidesRel.In ((m, u), (n, v)) (liftProv D') <->
+    Lemma mem_liftProv : forall D' m w n v,
+        Vt.ProvidesRel.In ((m, w), (n, v)) (liftProv D') <->
         exists p ws,
           C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws)) D' /\
-          C.VSet.In (ReducedV.Provider m u v) ws.
+          C.VSet.In (ReducedV.Provider m w v) ws.
     Proof.
-      intros D' m u n v; unfold liftProv; rewrite Lifting.SOlp.mem_unionMap.
+      intros D' m w n v; unfold liftProv; rewrite Lifting.SOlp.mem_unionMap.
       split.
       - intros [[[[a | q k] [b | k1 k2 k3]] [[a' | p n'] ws]] [He Hin]];
           cbn beta iota in Hin;
@@ -857,18 +857,18 @@ Module CarryVirtual (N V : UsualOrderedType).
     Definition OwnOK (R' : C.PackageSet.t) (D' : C.DependencyRel.t)
         (Pi : Vt.ProvidesRel.t) (p : Vt.Package.t) (n : N.t)
         (ws : C.VSet.t) : Prop :=
-      (forall m u v, Vt.ProvidesRel.In ((m, u), (n, v)) Pi ->
+      (forall m w v, Vt.ProvidesRel.In ((m, w), (n, v)) Pi ->
          Vt.MemTop v (Lifting.liftVS ws) ->
-         C.PackageSet.In (embedPkg (m, u)) R' ->
-         C.VSet.In (ReducedV.Provider m u v) ws /\
-         C.PackageSet.In (ReducedN.Selector p n, ReducedV.Provider m u v) R') /\
+         C.PackageSet.In (embedPkg (m, w)) R' ->
+         C.VSet.In (ReducedV.Provider m w v) ws /\
+         C.PackageSet.In (ReducedN.Selector p n, ReducedV.Provider m w v) R') /\
       (forall u, Vt.VSet.In u (Lifting.liftVS ws) ->
          C.PackageSet.In (embedPkg (n, u)) R' ->
          C.VSet.In (ReducedV.Orig u) ws /\
          C.PackageSet.In (ReducedN.Selector p n, ReducedV.Orig u) R') /\
-      (forall w, C.VSet.In w ws ->
-         C.PackageSet.In (ReducedN.Selector p n, w) R' ->
-         SelectorOK R' D' (ReducedN.Selector p n, w) (selTarget n w)).
+      (forall u, C.VSet.In u ws ->
+         C.PackageSet.In (ReducedN.Selector p n, u) R' ->
+         SelectorOK R' D' (ReducedN.Selector p n, u) (selTarget n u)).
 
     Lemma ownOKb_iff : forall R' D' Pi p n ws,
         ownOKb R' D' Pi p n ws = true <-> OwnOK R' D' Pi p n ws.
@@ -922,7 +922,7 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     Lemma hasProvb_iff : forall ws,
         hasProvb ws = true <->
-        exists m u v, C.VSet.In (ReducedV.Provider m u v) ws.
+        exists m w v, C.VSet.In (ReducedV.Provider m w v) ws.
     Proof.
       intro ws; unfold hasProvb; rewrite C.VSet.exists_spec'; split.
       - intros [[u | m u v] [Hw Hb]]; cbv beta iota in Hb;
@@ -936,7 +936,7 @@ Module CarryVirtual (N V : UsualOrderedType).
       match e with
       | (q, (ReducedN.Selector p n, ws)) =>
           q = embedPkg p /\
-          (exists m u v, C.VSet.In (ReducedV.Provider m u v) ws) /\
+          (exists m w v, C.VSet.In (ReducedV.Provider m w v) ws) /\
           (C.PackageSet.In (embedPkg p) R' -> OwnOK R' D' Pi p n ws)
       | (q, (ReducedN.Orig m, ws)) =>
           droppedb D' q = false -> ~ Prov Pi m (origVS ws)
@@ -979,23 +979,23 @@ Module CarryVirtual (N V : UsualOrderedType).
             | left; reflexivity].
     Qed.
 
-    Lemma prov_own : forall D' p n ws m u v,
+    Lemma prov_own : forall D' p n ws m w v,
         C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws)) D' ->
-        C.VSet.In (ReducedV.Provider m u v) ws ->
+        C.VSet.In (ReducedV.Provider m w v) ws ->
         Prov (liftProv D') n (Lifting.liftVS ws).
     Proof.
-      intros D' p n ws m u v He Hw; exists (m, u), v; split.
+      intros D' p n ws m w v He Hw; exists (m, w), v; split.
       - apply mem_liftProv; exists p, ws; split; assumption.
       - destruct v as [x |]; [cbn [Vt.MemTop] | exact Logic.I].
-        apply Lifting.mem_liftVS; right; exists m, u; exact Hw.
+        apply Lifting.mem_liftVS; right; exists m, w; exact Hw.
     Qed.
 
-    Lemma memTop_liftVS : forall ws m u v,
-        C.VSet.In (ReducedV.Provider m u v) ws ->
+    Lemma memTop_liftVS : forall ws m w v,
+        C.VSet.In (ReducedV.Provider m w v) ws ->
         Vt.MemTop v (Lifting.liftVS ws).
     Proof.
-      intros ws m u [x |] Hw; [cbn [Vt.MemTop] | exact Logic.I].
-      apply Lifting.mem_liftVS; right; exists m, u; exact Hw.
+      intros ws m w [x |] Hw; [cbn [Vt.MemTop] | exact Logic.I].
+      apply Lifting.mem_liftVS; right; exists m, w; exact Hw.
     Qed.
 
     Lemma own_reduce : forall I p n ws,
@@ -1235,9 +1235,9 @@ Module CarryVirtual (N V : UsualOrderedType).
            droppedX rec (C.inst_deps I') q = false ->
            ~ Prov (liftProv (C.inst_deps I')) n (origVS ws)).
 
-    Lemma mem_liftProvX : forall rec D' m u n v,
-        Vt.ProvidesRel.In ((m, u), (n, v)) (liftProvX rec D') <->
-        rec n = true /\ Vt.ProvidesRel.In ((m, u), (n, v)) (liftProv D').
+    Lemma mem_liftProvX : forall rec D' m w n v,
+        Vt.ProvidesRel.In ((m, w), (n, v)) (liftProvX rec D') <->
+        rec n = true /\ Vt.ProvidesRel.In ((m, w), (n, v)) (liftProv D').
     Proof.
       intros; unfold liftProvX; rewrite Vt.ProvidesRel.filter_spec'.
       cbv beta iota; tauto.
@@ -1405,13 +1405,13 @@ Module CarryVirtual (N V : UsualOrderedType).
         C.inst_deps]; rewrite backProv_embed; reflexivity.
     Qed.
 
-    Lemma prov_ownX : forall rec D' p n ws m u v, rec n = true ->
+    Lemma prov_ownX : forall rec D' p n ws m w v, rec n = true ->
         C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws)) D' ->
-        C.VSet.In (ReducedV.Provider m u v) ws ->
+        C.VSet.In (ReducedV.Provider m w v) ws ->
         Prov (liftProvX rec D') n (Lifting.liftVS ws).
     Proof.
-      intros rec D' p n ws m u v Hr He Hw; apply provX_iff.
-      split; [exact Hr | exact (prov_own D' p n ws m u v He Hw)].
+      intros rec D' p n ws m w v Hr He Hw; apply provX_iff.
+      split; [exact Hr | exact (prov_own D' p n ws m w v He Hw)].
     Qed.
 
     Lemma recognised_liftX : forall rec I' p n, GoodX rec I' ->
@@ -2146,12 +2146,12 @@ Module CarryVirtual (N V : UsualOrderedType).
 
     Lemma mem_lift_prov : forall c I' q h v,
         Wide.ProvidesRel.In (q, (h, v)) (Wide.inst_prov (lift c I')) <->
-        exists p n ws m u v0,
+        exists p n ws m w v0,
           C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws))
             (C.inst_deps I') /\
-          C.VSet.In (ReducedV.Provider m u v0) ws /\
+          C.VSet.In (ReducedV.Provider m w v0) ws /\
           recN I' n = true /\
-          q = embedPkgW (m, u) /\ h = ReducedN.Orig n /\ v = embedTop v0.
+          q = embedPkgW (m, w) /\ h = ReducedN.Orig n /\ v = embedTop v0.
     Proof.
       intros c I' q h v; unfold lift, liftX; cbn [Wide.inst_prov].
       rewrite mem_embedProvW; split.

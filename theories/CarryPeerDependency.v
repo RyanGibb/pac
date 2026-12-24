@@ -31,8 +31,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Definition CarryInput := (V.t -> G.t)%type.
     Definition carryInput (I : PD.Inst) : CarryInput := PD.inst_gran I.
 
-    Definition granW (g : V.t -> G.t) (y : VW.t) : GW.t :=
-      match y with VW.Orig v => inl (g v) | VW.Carried _ => inr tt end.
+    Definition granW (g : V.t -> G.t) (v : VW.t) : GW.t :=
+      match v with VW.Orig v => inl (g v) | VW.Carried _ => inr tt end.
 
     Definition fromCore (q : C.Package.t) : Wide.Package.t :=
       (NW.Carried (fst q), VW.Carried (snd q)).
@@ -932,9 +932,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     (* The reduction's shape, given what is recognised. *)
     Definition okN1 (n : N.t) : bool :=
       C.PackageSet.for_all (fun q => match q with
-          | (ReducedN.Granular n' w, y) =>
+          | (ReducedN.Granular n' w, u) =>
               negb (NEqb.eqb n' n) ||
-              match y with
+              match u with
               | ReducedV.Orig v => GEqb.eqb w (g v)
               | ReducedV.Gran _ => false
               end
@@ -966,9 +966,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       end.
     Definition okD2 (n : N.t) (v : V.t) (m : N.t) : bool :=
       C.PackageSet.for_all (fun q => match q with
-          | (ReducedN.Intermediate n' v' m', y) =>
+          | (ReducedN.Intermediate n' v' m', w) =>
               negb (NEqb.eqb n' n && VEqb.eqb v' v && NEqb.eqb m' m) ||
-              match y with
+              match w with
               | ReducedV.Orig u => C.DependencyRel.for_all (fun '(p, (k, ws)) =>
                     negb (pkgEqb p (itmP n v m u)) || intEdgeOKb n v m u k ws)
                   (C.inst_deps I')
@@ -984,7 +984,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       C.DependencyRel.for_all (fun '(p, (k, ws)) =>
           negb (pkgEqb p (grP g n v)
                 && nameEqb k (ReducedN.Intermediate n v m)) ||
-          C.VSet.for_all (fun x => match x with
+          C.VSet.for_all (fun w => match w with
               | ReducedV.Orig u =>
                   C.PackageSet.mem (itmP n v m u) (C.inst_real I') &&
                   hasS2b n v m u
@@ -1375,9 +1375,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Lemma nameEqb_refl : forall a, nameEqb a a = true.
     Proof. intro a; apply nameEqb_iff; reflexivity. Qed.
 
-    Lemma N1P : forall n, okN n = true -> forall w y,
-        C.PackageSet.In (ReducedN.Granular n w, y) (C.inst_real I') ->
-        exists v, y = ReducedV.Orig v /\ w = g v.
+    Lemma N1P : forall n, okN n = true -> forall w u,
+        C.PackageSet.In (ReducedN.Granular n w, u) (C.inst_real I') ->
+        exists v, u = ReducedV.Orig v /\ w = g v.
     Proof.
       intros n H w y Hq; unfold okN in H; apply andb_true_iff in H.
       destruct H as [H _]; unfold okN1 in H.
@@ -1412,9 +1412,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Lemma D1P : forall n v m, okD n v m = true -> RecN n /\ RecN m.
     Proof. intros n v m H; apply okD_split in H; tauto. Qed.
 
-    Lemma D2P : forall n v m, okD n v m = true -> forall y,
-        C.PackageSet.In (ReducedN.Intermediate n v m, y) (C.inst_real I') ->
-        exists u, y = ReducedV.Orig u /\ forall k ws,
+    Lemma D2P : forall n v m, okD n v m = true -> forall w,
+        C.PackageSet.In (ReducedN.Intermediate n v m, w) (C.inst_real I') ->
+        exists u, w = ReducedV.Orig u /\ forall k ws,
           C.DependencyRel.In (itmP n v m u, (k, ws)) (C.inst_deps I') ->
           (k = ReducedN.Granular m (g u) /\ ws = single u) \/
           (exists m', k = ReducedN.Intermediate n v m' /\ RecD n v m').
@@ -1439,7 +1439,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Lemma D2'P : forall n v m, okD n v m = true -> forall ws,
         C.DependencyRel.In (grP g n v, (ReducedN.Intermediate n v m, ws))
           (C.inst_deps I') ->
-        forall x, C.VSet.In x ws -> exists u, x = ReducedV.Orig u /\
+        forall w, C.VSet.In w ws -> exists u, w = ReducedV.Orig u /\
           C.PackageSet.In (itmP n v m u) (C.inst_real I') /\
           C.DependencyRel.In
             (itmP n v m u, (ReducedN.Granular m (g u), single u))
@@ -1910,9 +1910,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Qed.
 
     Lemma okN1_spec : forall n, okN1 n = true <->
-        forall w y, C.PackageSet.In (ReducedN.Granular n w, y)
+        forall w u, C.PackageSet.In (ReducedN.Granular n w, u)
           (C.inst_real I') ->
-          exists v, y = ReducedV.Orig v /\ w = g v.
+          exists v, u = ReducedV.Orig v /\ w = g v.
     Proof.
       intro n; unfold okN1; rewrite C.PackageSet.for_all_spec'; split.
       - intros H w y Hq; specialize (H _ Hq).
@@ -1952,9 +1952,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Qed.
 
     Lemma okD2_spec : forall n v m, okD2 n v m = true <->
-        forall y,
-          C.PackageSet.In (ReducedN.Intermediate n v m, y) (C.inst_real I') ->
-          exists u, y = ReducedV.Orig u /\ forall k ws,
+        forall w,
+          C.PackageSet.In (ReducedN.Intermediate n v m, w) (C.inst_real I') ->
+          exists u, w = ReducedV.Orig u /\ forall k ws,
             C.DependencyRel.In (itmP n v m u, (k, ws)) (C.inst_deps I') ->
             (k = ReducedN.Granular m (g u) /\ ws = single u) \/
             (exists m', k = ReducedN.Intermediate n v m' /\ RecD n v m').
@@ -1996,7 +1996,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         forall ws,
           C.DependencyRel.In (grP g n v, (ReducedN.Intermediate n v m, ws))
             (C.inst_deps I') ->
-          forall x, C.VSet.In x ws -> exists u, x = ReducedV.Orig u /\
+          forall w, C.VSet.In w ws -> exists u, w = ReducedV.Orig u /\
             C.PackageSet.In (itmP n v m u) (C.inst_real I') /\
             C.DependencyRel.In
               (itmP n v m u, (ReducedN.Granular m (g u), single u))

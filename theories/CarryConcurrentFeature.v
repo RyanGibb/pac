@@ -27,8 +27,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     Definition CarryInput := (V.t -> G.t)%type.
     Definition carryInput (I : CF.Inst) : CarryInput := CF.inst_gran I.
 
-    Definition granW (g : V.t -> G.t) (x : VW.t) : GW.t :=
-      match x with VW.Orig v => inl (g v) | VW.Carried _ => inr tt end.
+    Definition granW (g : V.t -> G.t) (v : VW.t) : GW.t :=
+      match v with VW.Orig v => inl (g v) | VW.Carried _ => inr tt end.
 
     (* The codec sees only W, so it reads g off W's granularity. *)
     Definition granAt (J : Wide.Inst) (v : V.t) : option G.t :=

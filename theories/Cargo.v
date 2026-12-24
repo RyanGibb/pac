@@ -526,16 +526,16 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
     Definition SlotOwned (g : V.t -> G.t) (Sigma : SlotRel.t) (r : Package.t)
         (n : N.t) (w : G.t) (d : DependencyRecord.t) : Prop :=
-      exists v, g v = w /\ SlotRel.In ((n, v), d) Sigma /\
-        slotActive r (n, v) d = true.
+      exists u, g u = w /\ SlotRel.In ((n, u), d) Sigma /\
+        slotActive r (n, u) d = true.
 
     Definition DecisionOwned (g : V.t -> G.t) (Df : FeatureDefinitionRel.t)
         (Sigma : SlotRel.t)
         (r : Package.t) (n : N.t) (w : G.t) (f : F.t) (d : DependencyRecord.t)
         (f' : F.t) : Prop :=
-      exists v e, g v = w /\ FeatureDefinitionRel.In (((n, v), f), e) Df /\
+      exists u e, g u = w /\ FeatureDefinitionRel.In (((n, u), f), e) Df /\
         entryDelivers e = Some (sAlias d, f') /\
-        SlotRel.In ((n, v), d) Sigma /\ slotActive r (n, v) d = true.
+        SlotRel.In ((n, u), d) Sigma /\ slotActive r (n, u) d = true.
 
     Definition rootPkg : Reduced.Package.t := (ReducedN.CRoot, ReducedV.WUnit).
 

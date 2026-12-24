@@ -1203,10 +1203,10 @@ Module Virtual (N V : UsualOrderedType).
             | exact Hu | exact (PackageSetFibred.tailFibre_subset _ _ _ HuR)].
       Qed.
 
-      Theorem dependees_lookupSelector : forall I (p : Package.t) n u',
-          Reduced.dependees (reduceDeps I) (ReducedN.Selector p n, u') =
+      Theorem dependees_lookupSelector : forall I (p : Package.t) n v,
+          Reduced.dependees (reduceDeps I) (ReducedN.Selector p n, v) =
           Reduced.dependees (reduceDeps (selectorPkgSubInst I p n))
-            (ReducedN.Selector p n, u').
+            (ReducedN.Selector p n, v).
       Proof.
         intros I p n u'; apply Reduced.dependees_ext; intros [m' vs'];
           rewrite !mem_reduceDeps.

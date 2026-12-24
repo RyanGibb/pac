@@ -467,8 +467,8 @@ End SetSpecs.
 Module GranularityFibre (N V G : UsualOrderedType)
     (P : UsualOrderedType with Definition t := (N.t * V.t)%type) (S : SetsOn P).
   Definition granFibre (g : V.t -> G.t) (R : S.t) (n : N.t) (w : G.t) : S.t :=
-    S.filter (fun '(m, v) =>
-        if N.eq_dec m n then if G.eq_dec (g v) w then true else false
+    S.filter (fun '(m, u) =>
+        if N.eq_dec m n then if G.eq_dec (g u) w then true else false
         else false) R.
 
   Lemma mem_granFibre : forall g R (n m : N.t) (w : G.t) (u : V.t),

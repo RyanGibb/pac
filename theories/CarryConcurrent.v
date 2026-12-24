@@ -28,8 +28,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
 
     (* ε is inr tt: one granularity for every carried version, so a carried
        name has at most one version in a resolution, as a core name does. *)
-    Definition granW (g : V.t -> G.t) (y : VW.t) : GW.t :=
-      match y with VW.Orig v => inl (g v) | VW.Carried _ => inr tt end.
+    Definition granW (g : V.t -> G.t) (v : VW.t) : GW.t :=
+      match v with VW.Orig v => inl (g v) | VW.Carried _ => inr tt end.
 
     Definition fromCore (q : C.Package.t) : Wide.Package.t :=
       (NW.Carried (fst q), VW.Carried (snd q)).
@@ -551,8 +551,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
        real package of an original name. *)
     Definition origsAt (g : V.t -> G.t) (w : G.t) (ws : C.VSet.t) :
         Wide.VSet.t :=
-      SOvw.filterMap (fun y =>
-          match y with
+      SOvw.filterMap (fun u =>
+          match u with
           | ReducedV.Orig u => if granEqb (g u) w then Some (VW.Orig u)
             else None
           | ReducedV.Gran _ => None
@@ -565,8 +565,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
        intermediate at g u is admissible and every edge from it admits u. *)
     Definition fanVS (g : V.t -> G.t) (R' : C.PackageSet.t)
         (D' : C.DependencyRel.t) (n : N.t) (v : V.t) (m : N.t) : Wide.VSet.t :=
-      Wide.VSet.filter (fun y =>
-          match y with
+      Wide.VSet.filter (fun u =>
+          match u with
           | VW.Orig u =>
               admW R' D' n v m (g u) &&
               C.DependencyRel.for_all (fun e =>
@@ -759,8 +759,8 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Definition Lft : Wide.Inst := liftAt g R' D' r'.
 
     Definition RecNameP (m : N.t) : Prop :=
-      (forall w y, C.PackageSet.In (ReducedN.Granular m w, y) R' ->
-         exists v, y = ReducedV.Orig v /\ w = g v)
+      (forall w u, C.PackageSet.In (ReducedN.Granular m w, u) R' ->
+         exists v, u = ReducedV.Orig v /\ w = g v)
       /\
       (forall q k1 ws1 k2 ws2 s1 s2,
          C.DependencyRel.In (q, (k1, ws1)) D' ->
@@ -826,9 +826,9 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         cbn [negb orb]; apply C.VSet.mem_spec; exact (H q ws He).
     Qed.
 
-    Lemma mem_fanVS : forall n v m y,
-        Wide.VSet.In y (fanVS g R' D' n v m) <->
-        exists u, y = VW.Orig u /\ AdmW n v m (g u) /\
+    Lemma mem_fanVS : forall n v m w,
+        Wide.VSet.In w (fanVS g R' D' n v m) <->
+        exists u, w = VW.Orig u /\ AdmW n v m (g u) /\
           (exists k ws, C.DependencyRel.In
              ((ReducedN.Intermediate n v m, ReducedV.Gran (g u)), (k, ws)) D' /\
              C.VSet.In (ReducedV.Orig u) ws) /\

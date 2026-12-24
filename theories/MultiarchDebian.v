@@ -2267,16 +2267,16 @@ Module MultiarchDebian (N V : UsualOrderedType)
       Theorem dependees_lookupSelector :
         forall I (alpha : Architecture.t) (m : N.t) (x : ArchitectureQualifier)
                (phi : Debian.VersionFormula.Formula)
-               (w : Debian.Reduction.ReducedV.t),
+               (v : Debian.Reduction.ReducedV.t),
           dependees I
             (Debian.Reduction.ReducedN.Selector
-              (reduceAtom alpha (m, (x, phi))), w) =
-          match w with
-          | Debian.Reduction.ReducedV.Ref m' u =>
+              (reduceAtom alpha (m, (x, phi))), v) =
+          match v with
+          | Debian.Reduction.ReducedV.Ref o w =>
               Debian.Reduction.Reduced.DependeeSet.singleton
-                (Debian.Reduction.ReducedN.Orig m',
+                (Debian.Reduction.ReducedN.Orig o,
                  Debian.Reduction.Reduced.VSet.singleton
-                   (Debian.Reduction.ReducedV.Orig u))
+                   (Debian.Reduction.ReducedV.Orig w))
           | Debian.Reduction.ReducedV.RefReal u =>
               Debian.Reduction.Reduced.DependeeSet.singleton
                 (Debian.Reduction.ReducedN.Orig
@@ -2285,7 +2285,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
                    (Debian.Reduction.ReducedV.Orig u))
           | _ => Debian.Reduction.Reduced.DependeeSet.empty
           end.
-      Proof. intros I alpha m x phi w; destruct w; reflexivity. Qed.
+      Proof. intros I alpha m x phi v; destruct v; reflexivity. Qed.
 
     End Locality.
 
