@@ -391,6 +391,31 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     | VFNot phi' => negb (vfHolds phi' v)
     end.
 
+  (* The first clause of the formula's CNF (OpamFormula.cnf_of_formula):
+     0install takes its alternatives as written, each a virtual
+     implementation (opam_0install_cudf's model.ml, group_ors). *)
+  Fixpoint firstClause (phi : VFormula) : list VFormula :=
+    match phi with
+    | VFOr phi1 phi2 => firstClause phi1 ++ firstClause phi2
+    | VFAnd phi1 _ => firstClause phi1
+    | _ => phi :: nil
+    end.
+
+  Lemma firstClause_cover : forall phi v,
+      vfHolds phi v = true ->
+      exists c, In c (firstClause phi) /\ vfHolds c v = true.
+  Proof.
+    induction phi as [| omega c | phi1 IH1 phi2 _ | phi1 IH1 phi2 IH2 | phi' _];
+      intros v H; cbn [firstClause];
+      try (eexists; split; [left; reflexivity | exact H]).
+    - cbn [vfHolds] in H; apply andb_prop in H; destruct H as [H _].
+      exact (IH1 v H).
+    - cbn [vfHolds] in H; apply orb_prop in H.
+      destruct H as [H | H];
+        [destruct (IH1 v H) as [c [Hc Hv]] | destruct (IH2 v H) as [c [Hc Hv]]];
+        exists c; split; try exact Hv; apply in_or_app; auto.
+  Qed.
+
   (* A version constraint's operand: a version, such as the declarer's own,
      or a value read as one. *)
   Inductive Bound : Type :=
@@ -741,11 +766,43 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
       : PackageFormula.VSet.t :=
       SOvv.map ReducedV.RV (VSet.filter f (Vq n)).
 
+    Definition altAtom (vs : VSet.t) (n : N.t) (f : V.t -> bool) :
+        PackageFormula.Formula :=
+      PackageFormula.FAtom (ReducedN.Real n)
+        (SOvv.map ReducedV.RV (VSet.filter f vs)).
+
+    Definition altOf (phi c : VFormula) (v : V.t) : bool :=
+      andb (vfHolds c v) (vfHolds phi v).
+
+    Fixpoint encAlts (vs : VSet.t) (n : N.t) (phi : VFormula)
+        (acc : PackageFormula.Formula) (cs : list VFormula) :
+        PackageFormula.Formula :=
+      match cs with
+      | nil => acc
+      | c :: cs' =>
+          encAlts vs n phi
+            (PackageFormula.FDisj (altAtom vs n (altOf phi c)) acc) cs'
+      end.
+
+    (* An atom whose first clause has alternatives is their disjunction,
+       each within the whole formula and the first written last, as for
+       ROr, so that the resolver prefers it as 0install does.  Where the
+       first already admits every version, the atom stays whole. *)
+    Definition encAtom (vs : VSet.t) (n : N.t) (phi : VFormula) :
+        PackageFormula.Formula :=
+      match firstClause phi with
+      | c :: ((_ :: _) as cs) =>
+          if VSet.equal (VSet.filter (altOf phi c) vs)
+               (VSet.filter (vfHolds phi) vs)
+          then altAtom vs n (vfHolds phi)
+          else encAlts vs n phi (altAtom vs n (altOf phi c)) cs
+      | _ => altAtom vs n (vfHolds phi)
+      end.
+
     Fixpoint encR (Vq : N.t -> VSet.t) (d : RFormula) :
         PackageFormula.Formula :=
       match d with
-      | RAtom n phi =>
-        PackageFormula.FAtom (ReducedN.Real n) (versSetBy Vq n (vfHolds phi))
+      | RAtom n phi => encAtom (Vq n) n phi
       | RAnd d1 d2 => PackageFormula.FConj (encR Vq d1) (encR Vq d2)
       | ROr d1 d2 => PackageFormula.FDisj (encR Vq d2) (encR Vq d1)
       end.
@@ -1104,6 +1161,81 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
         [reflexivity | split; [exact Hp | exact Hpk]].
     Qed.
 
+    Lemma altAtom_correct : forall Vq S',
+        (forall n v,
+            PackageSet.In (n, v) (opamResolution S') -> VSet.In v (Vq n)) ->
+        forall n f, PackageFormula.Satisfies S' (altAtom (Vq n) n f) <->
+          exists v, PackageSet.In (n, v) (opamResolution S') /\ f v = true.
+    Proof.
+      intros Vq S' HV n f; unfold altAtom; cbn [PackageFormula.Satisfies].
+      change (SOvv.map ReducedV.RV (VSet.filter f (Vq n)))
+        with (versSetBy Vq n f).
+      split.
+      - intros [u [Hu Hm]].
+        apply mem_versSetBy in Hu; destruct Hu as [v [-> [_ Hh]]].
+        exists v; split; [apply mem_opamResolution; exact Hm | exact Hh].
+      - intros [v [Hv Hh]].
+        assert (Hvq := HV _ _ Hv).
+        apply mem_opamResolution in Hv.
+        exists (ReducedV.RV v); split; [| exact Hv].
+        apply mem_versSetBy; exists v; split;
+          [reflexivity | split; [exact Hvq | exact Hh]].
+    Qed.
+
+    Lemma encAlts_correct : forall Vq S',
+        (forall n v,
+            PackageSet.In (n, v) (opamResolution S') -> VSet.In v (Vq n)) ->
+        forall n phi cs acc,
+          PackageFormula.Satisfies S' (encAlts (Vq n) n phi acc cs) <->
+          PackageFormula.Satisfies S' acc \/
+          exists c v, In c cs /\ PackageSet.In (n, v) (opamResolution S') /\
+            altOf phi c v = true.
+    Proof.
+      intros Vq S' HV n phi cs; induction cs as [| c cs IH]; intro acc;
+        cbn [encAlts].
+      - split; [intro H; left; exact H |].
+        intros [H | [c [v [Hc _]]]]; [exact H | destruct Hc].
+      - rewrite IH; cbn [PackageFormula.Satisfies In].
+        rewrite (altAtom_correct Vq S' HV).
+        split.
+        + intros [[[v [Hv Ha]] | Hacc] | [c' [v [Hc' [Hv Ha]]]]].
+          * right; exists c, v; split; [left; reflexivity | auto].
+          * left; exact Hacc.
+          * right; exists c', v; split; [right; exact Hc' | auto].
+        + intros [Hacc | [c' [v [[<- | Hc'] [Hv Ha]]]]].
+          * left; right; exact Hacc.
+          * left; left; exists v; auto.
+          * right; exists c', v; auto.
+    Qed.
+
+    Lemma encAtom_correct : forall Vq S',
+        (forall n v,
+            PackageSet.In (n, v) (opamResolution S') -> VSet.In v (Vq n)) ->
+        forall n phi,
+          PackageFormula.Satisfies S' (encAtom (Vq n) n phi) <->
+          exists v, PackageSet.In (n, v) (opamResolution S') /\
+            vfHolds phi v = true.
+    Proof.
+      intros Vq S' HV n phi; unfold encAtom.
+      destruct (firstClause phi) as [| c [| c2 cs]] eqn:Ef; cbv beta iota;
+        try exact (altAtom_correct Vq S' HV n (vfHolds phi)).
+      destruct (VSet.equal _ _);
+        [exact (altAtom_correct Vq S' HV n (vfHolds phi)) |].
+      rewrite (encAlts_correct Vq S' HV), (altAtom_correct Vq S' HV).
+      split.
+      - intros [[v [Hv Ha]] | [c' [v [_ [Hv Ha]]]]];
+          exists v; split; try exact Hv;
+          unfold altOf in Ha; apply andb_prop in Ha; apply Ha.
+      - intros [v [Hv Hh]].
+        destruct (firstClause_cover phi v Hh) as [c' [Hc' Hc'v]].
+        rewrite Ef in Hc'; cbn [In] in Hc'.
+        destruct Hc' as [<- | Hc'].
+        + left; exists v; split;
+            [exact Hv | unfold altOf; rewrite Hc'v, Hh; reflexivity].
+        + right; exists c', v; split; [exact Hc' | split];
+            [exact Hv | unfold altOf; rewrite Hc'v, Hh; reflexivity].
+    Qed.
+
     Lemma encR_correct : forall Vq S',
         (forall n v,
             PackageSet.In (n, v) (opamResolution S') -> VSet.In v (Vq n)) ->
@@ -1111,17 +1243,9 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
           rSat (opamResolution S') d.
     Proof.
       intros Vq S' HV.
-      induction d as [n phi | d1 IHd1 d2 IHd2 | d1 IHd1 d2 IHd2]; simpl.
-      - split.
-        + intros [u [Hu Hm]].
-          apply mem_versSetBy in Hu; destruct Hu as [v [-> [_ Hh]]].
-          exists v; split; [apply mem_opamResolution; exact Hm | exact Hh].
-        + intros [v [Hv Hh]].
-          assert (Hvq := HV _ _ Hv).
-          apply mem_opamResolution in Hv.
-          exists (ReducedV.RV v); split; [| exact Hv].
-          apply mem_versSetBy; exists v; split;
-            [reflexivity | split; [exact Hvq | exact Hh]].
+      induction d as [n phi | d1 IHd1 d2 IHd2 | d1 IHd1 d2 IHd2];
+        cbn [encR rSat PackageFormula.Satisfies].
+      - exact (encAtom_correct Vq S' HV n phi).
       - rewrite IHd1, IHd2; reflexivity.
       - rewrite IHd1, IHd2; tauto.
     Qed.
@@ -1600,9 +1724,9 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
             | exact (IHd1 Hd1 _ eq_refl) | exact (IHd2 Hd2 _ eq_refl)].
         destruct (atomPhi (peval sigma b)) as [phi |];
           cbn [option_map] in Hred; [| discriminate].
-        injection Hred as <-; simpl.
-        rewrite (versSetBy_agree Vq Vq' n (vfHolds phi)); [reflexivity |].
-        apply H; simpl; apply NSet.singleton_spec; reflexivity.
+        injection Hred as <-; cbn [encR].
+        rewrite (H n); [reflexivity |].
+        simpl; apply NSet.singleton_spec; reflexivity.
       Qed.
 
       Lemma encodeOF_agree : forall sigma Vq Vq' d,
@@ -1825,6 +1949,34 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
           split; [split; [exact Hq | exact Hf0] | reflexivity].
       Qed.
 
+      Lemma negNames_encAtom : forall vs n phi m,
+          ~ PackageFormula.Reduction.NSet.In m
+            (PackageFormula.Reduction.Locality.negNames (encAtom vs n phi)).
+      Proof.
+        assert (Ha : forall vs n f m,
+                   ~ PackageFormula.Reduction.NSet.In m
+                     (PackageFormula.Reduction.Locality.negNames
+                        (altAtom vs n f)))
+          by (intros; unfold altAtom;
+              cbn [PackageFormula.Reduction.Locality.negNames];
+              apply PackageFormula.Reduction.NSet.empty_spec).
+        assert (Hs : forall vs n phi cs acc m,
+                   ~ PackageFormula.Reduction.NSet.In m
+                     (PackageFormula.Reduction.Locality.negNames acc) ->
+                   ~ PackageFormula.Reduction.NSet.In m
+                     (PackageFormula.Reduction.Locality.negNames
+                        (encAlts vs n phi acc cs))).
+        { intros vs n phi cs; induction cs as [| c cs IH]; intros acc m Hacc;
+            cbn [encAlts]; [exact Hacc |].
+          apply IH; cbn [PackageFormula.Reduction.Locality.negNames].
+          rewrite PackageFormula.Reduction.NSet.union_spec.
+          intros [H | H]; [exact (Ha _ _ _ _ H) | exact (Hacc H)]. }
+        intros vs n phi m; unfold encAtom.
+        destruct (firstClause phi) as [| c [| c2 cs]]; cbv beta iota;
+          try apply Ha.
+        destruct (VSet.equal _ _); [apply Ha | apply Hs, Ha].
+      Qed.
+
       Lemma negNames_encR : forall Vq d m,
           ~ PackageFormula.Reduction.NSet.In m
             (PackageFormula.Reduction.Locality.negNames (encR Vq d)).
@@ -1832,7 +1984,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
         intros Vq d m;
           induction d as [n phi | d1 IHd1 d2 IHd2 | d1 IHd1 d2 IHd2];
           cbn [encR PackageFormula.Reduction.Locality.negNames].
-        - apply PackageFormula.Reduction.NSet.empty_spec.
+        - apply negNames_encAtom.
         - rewrite PackageFormula.Reduction.NSet.union_spec; tauto.
         - rewrite PackageFormula.Reduction.NSet.union_spec; tauto.
       Qed.

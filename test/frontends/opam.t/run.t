@@ -30,15 +30,26 @@ does, so both ends of (>= "2" < "4") bind and dep.9 is out of range:
   encoded solution: 3 core nodes (3 lookups)
   loaded: 2 names, 3 versions
 
-A version disjunction inside one brace is one set of versions, as opam reads
-it, so dep takes the newest version in either range, not the lower range's
-dep.3 for being written first:
+A version disjunction inside one brace offers 0install the alternatives of
+the first clause of its CNF, here >= "1" and >= "5".  The first admits every
+version the brace does, so dep takes the newest version in either range, not
+the lower range's dep.3 for being written first:
 
   $ untimed ../../../bin/main.exe opam --check . bdisj
   packages (2):
     bdisj 1
     dep 9
   encoded solution: 3 core nodes (3 lookups)
+  loaded: 2 names, 3 versions
+
+Where the first alternative admits fewer, it is tried first, as 0install
+tries it, so dep.3, written first, is taken over the newer dep.9:
+
+  $ untimed ../../../bin/main.exe opam --check . beq
+  packages (2):
+    beq 1
+    dep 3
+  encoded solution: 4 core nodes (4 lookups)
   loaded: 2 names, 3 versions
 
 A brace mixing a filter into the disjunction stays one atom, its brace a
