@@ -177,7 +177,7 @@ struct
 
   (* only an original name has the absent version; asking the partial
      solution about a disjunct would compare its formulas *)
-  let admits_bot ~assigned (tn : Reduction.ReducedN.t) =
+  let bot_satisfies ~assigned (tn : Reduction.ReducedN.t) =
     match tn with
     | Reduction.ReducedN.Orig _ -> (
         match assigned tn with
@@ -188,13 +188,13 @@ struct
   (* Absence is the greatest version but the last decision: decided early,
      by PubGrub's fewest-candidates order, a name a negated atom reaches goes
      to ⊥ before the packages that need it, narrowing them.  So a name whose
-     range admits ⊥ waits until every name that must be present is decided:
+     range ⊥ satisfies waits until every name that must be present is decided:
      then either something needs it and its range excludes ⊥, or ⊥ is
      right.  The names [last] holds wait behind those. *)
   let defer_bot ?(last = fun _ -> false) ~assigned
       (open_names : (Reduction.ReducedN.t * int) list) =
     let rank (n, _) =
-      if last n then 2 else if admits_bot ~assigned n then 1 else 0
+      if last n then 2 else if bot_satisfies ~assigned n then 1 else 0
     in
     fst
       (List.fold_left

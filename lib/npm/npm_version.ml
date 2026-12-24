@@ -267,12 +267,12 @@ let comp_match ct v =
       | Lt -> s < 0
       | Eq -> s = 0)
 
-let cs_admits cs v =
-  Semver.Loose.admits v
+let cs_permits cs v =
+  Semver.Loose.permits v
     (List.filter_map (function Any -> None | Cmp (_, c) -> Some c) cs)
 
 let cs_holds cs v =
-  List.for_all (fun ct -> comp_match ct v) cs && cs_admits cs v
+  List.for_all (fun ct -> comp_match ct v) cs && cs_permits cs v
 
 let holds (v : string) (rg : range) : bool =
   List.exists (fun cs -> cs_holds cs v) rg

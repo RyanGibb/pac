@@ -27,7 +27,7 @@ Module Semver (V : UsualOrderedType) (VSet : SetsOn V)
     | COp omega c => cmpOpEvalBy V.compare omega v c
     end.
 
-  Definition csAdmits (cs : CompSet) (v : V.t) : bool :=
+  Definition csPermits (cs : CompSet) (v : V.t) : bool :=
     orb (negb (SemverMatch.isPre v))
       (existsb (fun ct =>
            match ct with
@@ -36,7 +36,7 @@ Module Semver (V : UsualOrderedType) (VSet : SetsOn V)
            end) cs).
 
   Definition csHolds (cs : CompSet) (v : V.t) : bool :=
-    andb (forallb (fun ct => compMatch ct v) cs) (csAdmits cs v).
+    andb (forallb (fun ct => compMatch ct v) cs) (csPermits cs v).
 
   Definition rgHolds (rg : Range) (v : V.t) : bool :=
     existsb (fun cs => csHolds cs v) rg.

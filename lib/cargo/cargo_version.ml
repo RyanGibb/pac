@@ -117,8 +117,8 @@ let comparator (s : string) : req =
 let parse_req (s : string) : req =
   List.concat_map comparator (String.split_on_char ',' s)
 
-let admits (v : string) (r : req) : bool =
-  Semver.Strict.admits v (List.map snd r)
+let permits (v : string) (r : req) : bool =
+  Semver.Strict.permits v (List.map snd r)
 
 let holds (v : string) (r : req) : bool =
   List.for_all
@@ -131,7 +131,7 @@ let holds (v : string) (r : req) : bool =
       | Lt -> s < 0
       | Eq -> s = 0)
     r
-  && admits v r
+  && permits v r
 
 let string_of_op = function
   | Ge -> ">="

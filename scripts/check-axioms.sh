@@ -471,7 +471,7 @@ Cargo.Reduction.reduceDeps
 Cargo.Reduction.reduceReal
 Cargo.Reduction.versions
 Cargo.Reduction.versions_class_reduceReal
-Cargo.csAdmits
+Cargo.csPermits
 Cargo.csHolds
 Cargo.rangeEval
 Cargo.rgHolds

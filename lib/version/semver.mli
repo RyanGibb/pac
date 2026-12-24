@@ -24,7 +24,7 @@ module Strict : sig
   val parse : string -> t
   val is_prerelease : string -> bool
   val same_core : string -> string -> bool
-  val admits : string -> string list -> bool
+  val permits : string -> string list -> bool
   val parse_partial : string -> comp * comp * comp * string
   val top : string -> string
   val compare_parsed : string -> string -> int
@@ -37,7 +37,7 @@ module Loose : sig
   val parse : string -> t
   val is_prerelease : string -> bool
   val same_core : string -> string -> bool
-  val admits : string -> string list -> bool
+  val permits : string -> string list -> bool
   val parse_partial : string -> comp * comp * comp * string
   val compare : string -> string -> int
 end

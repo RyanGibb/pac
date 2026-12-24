@@ -154,12 +154,12 @@ struct
   let is_prerelease v = (parse v).pre <> []
   let same_core a b = same_core_parsed (parse a) (parse b)
 
-  (* A requirement admits a prerelease candidate only when one of its own
+  (* A requirement permits a prerelease candidate only when one of its own
      comparators names a prerelease at the same release core: the semver
      crate's pre_is_compatible (eval.rs) and node-semver's testSet
      (classes/range.js).  [bounds] are the versions a comparator set
      names. *)
-  let admits v bounds =
+  let permits v bounds =
     (not (is_prerelease v))
     || List.exists (fun c -> is_prerelease c && same_core v c) bounds
 

@@ -238,12 +238,12 @@ module Make (S : Apt_reject.SEARCH) = struct
     |> kept_filter t n
     |> narrowed_filter st ~assigned n
 
-  (* A name only conflicts have reached admits absence and is decided last:
+  (* A name only conflicts have reached, which ⊥ satisfies, is decided last:
      deciding it earlier would forbid a dependency that later comes to
      require it.  apt has no work item for such a name.  Only a real name
      has the absent version; asking about a clause name would compare its
      atom set. *)
-  let admits_bot ~assigned tn =
+  let bot_satisfies ~assigned tn =
     match tn with
     | MultiarchDebian.Debian.Reduction.ReducedN.Orig _ -> (
         match assigned tn with
@@ -266,7 +266,7 @@ module Make (S : Apt_reject.SEARCH) = struct
    fun order query ->
     let next pick ~assigned open_names =
       match
-        List.filter (fun (tn, _) -> not (admits_bot ~assigned tn)) open_names
+        List.filter (fun (tn, _) -> not (bot_satisfies ~assigned tn)) open_names
       with
       | [] -> fst (List.hd open_names)
       | req -> pick ~assigned req
