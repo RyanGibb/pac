@@ -1313,19 +1313,19 @@ Module Feature (N V F : UsualOrderedType).
       Module SOe := SetOps E E R R.
 
       Definition mergedVS (D : R.t) (k : K.t) (n : N.t) : VSet.t :=
-        VSet.filter (fun v => R.for_all (fun '(k', (m, (vs, _))) =>
+        VSet.filter (fun v => R.for_all (fun '(k', (n', (vs', _))) =>
             if K.eq_dec k' k
-            then if N.eq_dec m n then VSet.mem v vs else true
+            then if N.eq_dec n' n then VSet.mem v vs' else true
             else true) D)
-          (SOv.unionMap (fun '(k', (m, (vs, _))) =>
+          (SOv.unionMap (fun '(k', (n', (vs', _))) =>
              if K.eq_dec k' k
-             then if N.eq_dec m n then vs else VSet.empty
+             then if N.eq_dec n' n then vs' else VSet.empty
              else VSet.empty) D).
 
       Definition mergedFS (D : R.t) (k : K.t) (n : N.t) : FSet.t :=
-        SOf.unionMap (fun '(k', (m, (_, fs))) =>
+        SOf.unionMap (fun '(k', (n', (_, fs'))) =>
             if K.eq_dec k' k
-            then if N.eq_dec m n then fs else FSet.empty
+            then if N.eq_dec n' n then fs' else FSet.empty
             else FSet.empty) D.
 
       Definition merge (D : R.t) : R.t :=

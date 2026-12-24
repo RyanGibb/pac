@@ -79,14 +79,14 @@ Module Debian (N V : UsualOrderedType).
   Module NEqb := UOTEqb N.
   Module PackageEqb := UOTEqb Package.
 
-  Definition matchb (Pi : ProvidesRel.t) '((m', u) : Package.t) (a : Atom.t)
+  Definition matchb (Pi : ProvidesRel.t) '((m, u) : Package.t) (a : Atom.t)
       : bool :=
     orb
-      (andb (NEqb.eqb m' (aname a))
+      (andb (NEqb.eqb m (aname a))
         (VersionFormula.satisfiesb u (aform a)))
-      (ProvidesRel.exists_ (fun '(p, (m, v)) =>
-           andb (PackageEqb.eqb p (m', u))
-             (andb (NEqb.eqb m (aname a)) (vtMatchb v (aform a))))
+      (ProvidesRel.exists_ (fun '(p, (n, v)) =>
+           andb (PackageEqb.eqb p (m, u))
+             (andb (NEqb.eqb n (aname a)) (vtMatchb v (aform a))))
          Pi).
 
   Lemma matchb_iff : forall Pi q a, matchb Pi q a = true <-> Match Pi q a.
@@ -245,8 +245,8 @@ Module Debian (N V : UsualOrderedType).
       exists q v, ProvidesRel.In (q, (n, v)) Pi /\ vtMatchb v phi = true.
 
     Definition provb (Pi : ProvidesRel.t) (a : Atom.t) : bool :=
-      ProvidesRel.exists_ (fun '(_, (m, v)) =>
-          andb (NEqb.eqb m (aname a)) (vtMatchb v (aform a)))
+      ProvidesRel.exists_ (fun '(_, (n, v)) =>
+          andb (NEqb.eqb n (aname a)) (vtMatchb v (aform a)))
         Pi.
 
     Lemma provb_iff : forall Pi a, provb Pi a = true <-> Prov Pi a.

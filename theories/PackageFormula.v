@@ -300,8 +300,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     Fixpoint encode (Vq : N.t -> VSet.t) (p : Reduced.Package.t) (psi : Formula)
       : Reduced.DependencyRel.t :=
       match psi with
-      | FAtom m vs =>
-          Reduced.DependencyRel.singleton (p, (ReducedN.Orig m, embedVS vs))
+      | FAtom n vs =>
+          Reduced.DependencyRel.singleton (p, (ReducedN.Orig n, embedVS vs))
       | FConj psiL psiR =>
           Reduced.DependencyRel.union (encode Vq p psiL) (encode Vq p psiR)
       | FDisj psiL psiR =>
@@ -316,9 +316,9 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       (psi : Formula)
       : Reduced.DependencyRel.t :=
       match psi with
-      | FAtom m vs =>
+      | FAtom n' vs =>
           Reduced.DependencyRel.singleton
-            ((n, ReducedV.Idx i), (ReducedN.Orig m, embedVS vs))
+            ((n, ReducedV.Idx i), (ReducedN.Orig n', embedVS vs))
       | FConj psiL psiR =>
           Reduced.DependencyRel.union (encode Vq (n, ReducedV.Idx i) psiL)
             (encode Vq (n, ReducedV.Idx i) psiR)
@@ -331,9 +331,9 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       (psi : Formula)
       : Reduced.DependencyRel.t :=
       match psi with
-      | FAtom m vs =>
+      | FAtom n vs =>
           Reduced.DependencyRel.singleton
-            (p, (ReducedN.Orig m, complementVS Vq m vs))
+            (p, (ReducedN.Orig n, complementVS Vq n vs))
       | FConj psiL psiR =>
           let n := ReducedN.Disjunct (FNeg psiL :: negSpine psiR) in
           Reduced.DependencyRel.add
@@ -349,8 +349,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
     with encodeConjNeg (Vq : N.t -> VSet.t) (n : ReducedN.t) (i : nat)
         (psi : Formula) : Reduced.DependencyRel.t :=
       match psi with
-      | FAtom m vs =>
-          Reduced.DependencyRel.singleton ((n, ReducedV.Idx i), (ReducedN.Orig m, complementVS Vq m vs))
+      | FAtom n' vs =>
+          Reduced.DependencyRel.singleton ((n, ReducedV.Idx i), (ReducedN.Orig n', complementVS Vq n' vs))
       | FConj psiL psiR =>
           Reduced.DependencyRel.union (encodeNNFneg Vq (n, ReducedV.Idx i) psiL)
             (encodeConjNeg Vq n (S i) psiR)
@@ -2358,13 +2358,13 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           + intros n i q m vs H; simpl in H; exact (IHa1 _ _ _ _ H).
       Qed.
 
-      Lemma reachable_instNames : forall I (m : N.t),
+      Lemma reachable_instNames : forall I (n : N.t),
           (exists p vs,
-            Reduced.DependencyRel.In (p, (ReducedN.Orig m, vs))
+            Reduced.DependencyRel.In (p, (ReducedN.Orig n, vs))
               (reduceDeps I)) ->
-          NSet.In m (instNames (inst_real I) (inst_deps I)).
+          NSet.In n (instNames (inst_real I) (inst_deps I)).
       Proof.
-        intros [R D r] m [p [vs Hd]]; apply mem_reduceDeps in Hd;
+        intros [R D r] n [p [vs Hd]]; apply mem_reduceDeps in Hd;
           cbn [inst_real inst_deps] in *.
         destruct Hd as [q [psi [Hq He]]].
         apply mem_instNames; right; apply mem_depNames; exists q, psi.
@@ -2475,12 +2475,12 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Definition ownNegDepNames (D : DependencyRel.t) : NSet.t :=
         SOen.unionMap (fun '(_, psi) => ownNegNames psi) D.
 
-      Lemma mem_ownNegDepNames : forall D (n : N.t),
-          NSet.In n (ownNegDepNames D) <->
+      Lemma mem_ownNegDepNames : forall D (m : N.t),
+          NSet.In m (ownNegDepNames D) <->
           exists p psi, DependencyRel.In (p, psi) D /\
-            NSet.In n (ownNegNames psi).
+            NSet.In m (ownNegNames psi).
       Proof.
-        intros D n; unfold ownNegDepNames; rewrite SOen.mem_unionMap.
+        intros D m; unfold ownNegDepNames; rewrite SOen.mem_unionMap.
         split.
         - intros [[q psi] [He Hn]]; exists q, psi; split; [exact He | exact Hn].
         - intros [q [psi [Hq Hn]]]; exists (q, psi); split;
@@ -2569,24 +2569,24 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                    (fun m Hm => eq_sym (Hag p psi m Hd Hm)) _ _ _ _ He).
       Qed.
 
-      Lemma dependees_tailFibreBy : forall Vq D m v,
+      Lemma dependees_tailFibreBy : forall Vq D n v,
           Reduced.dependees (reduceDepsBy Vq D)
-            (ReducedN.Orig m, ReducedV.Orig v) =
+            (ReducedN.Orig n, ReducedV.Orig v) =
           Reduced.dependees
-            (reduceDepsBy Vq (DependencyRelFibred.tailFibre D (m, v)))
-            (ReducedN.Orig m, ReducedV.Orig v).
+            (reduceDepsBy Vq (DependencyRelFibred.tailFibre D (n, v)))
+            (ReducedN.Orig n, ReducedV.Orig v).
       Proof.
-        intros Vq D m v; apply Reduced.dependees_ext; intro h.
+        intros Vq D n v; apply Reduced.dependees_ext; intro h.
         rewrite !mem_reduceDepsBy.
         split.
         - intros [p [psi [Hd He]]].
           assert (E := proj1 (encode_depender_orig_aux Vq psi) _ _ _ _ He).
-          destruct p as [n v']; unfold embedPkg in E; injection E as -> ->.
-          exists (m, v), psi; split; [| exact He].
+          destruct p as [m v']; unfold embedPkg in E; injection E as -> ->.
+          exists (n, v), psi; split; [| exact He].
           apply DependencyRelFibred.mem_tailFibre; auto.
         - intros [p [psi [Hd He]]].
           apply DependencyRelFibred.mem_tailFibre in Hd; destruct Hd as [HD ->].
-          exists (m, v), psi; split; [exact HD | exact He].
+          exists (n, v), psi; split; [exact HD | exact He].
       Qed.
 
       Theorem dependees_lookupOrigBy : forall I Vq n v,
@@ -3321,7 +3321,7 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Fixpoint atoms (Vq : N.t -> VSet.t) (psi : Formula) :
           PackageFormulaSet.t :=
         match psi with
-        | FAtom m vs => PackageFormulaSet.singleton (FAtom m vs)
+        | FAtom n vs => PackageFormulaSet.singleton (FAtom n vs)
         | FConj psiL psiR =>
             PackageFormulaSet.union (atoms Vq psiL) (atoms Vq psiR)
         | FDisj psiL psiR => PackageFormulaSet.singleton (FDisj psiL psiR)
@@ -3330,11 +3330,11 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       with atomsNeg (Vq : N.t -> VSet.t) (psi : Formula) :
           PackageFormulaSet.t :=
         match psi with
-        | FAtom m vs =>
+        | FAtom n vs =>
             PackageFormulaSet.singleton
-              (if AbsentNames.hasAbsent m
-               then FNeg (FAtom m (VSet.inter (Vq m) vs))
-               else FAtom m (VSet.diff (Vq m) vs))
+              (if AbsentNames.hasAbsent n
+               then FNeg (FAtom n (VSet.inter (Vq n) vs))
+               else FAtom n (VSet.diff (Vq n) vs))
         | FConj psiL psiR =>
             PackageFormulaSet.singleton (unspine (FNeg psiL) (negSpine psiR))
         | FDisj psiL psiR =>

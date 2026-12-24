@@ -409,16 +409,16 @@ Module Conflict (N V : UsualOrderedType).
         FibredLabelledRel Package N VSet.AsUOT ConflictElt ConflictRel.
 
       Definition conflictNames (G : ConflictRel.t) : NSet.t :=
-        SOcn.map (fun '(_, (n, _)) => n) G.
+        SOcn.map (fun '(_, (m, _)) => m) G.
 
-      Lemma mem_conflictNames : forall G n,
-          NSet.In n (conflictNames G) <->
-          exists p vs, ConflictRel.In (p, (n, vs)) G.
+      Lemma mem_conflictNames : forall G m,
+          NSet.In m (conflictNames G) <->
+          exists p vs, ConflictRel.In (p, (m, vs)) G.
       Proof.
-        intros G n; unfold conflictNames; rewrite SOcn.mem_map; split.
-        - intros [[p [m vs]] [HG Hm]]; cbn beta iota in Hm; subst m.
+        intros G m; unfold conflictNames; rewrite SOcn.mem_map; split.
+        - intros [[p [n vs]] [HG Hm]]; cbn beta iota in Hm; subst n.
           exists p, vs; exact HG.
-        - intros [p [vs HG]]; exists (p, (n, vs)); split;
+        - intros [p [vs HG]]; exists (p, (m, vs)); split;
             [exact HG | reflexivity].
       Qed.
 

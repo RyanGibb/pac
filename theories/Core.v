@@ -966,14 +966,14 @@ Module Core (N V : UsualOrderedType).
         (n : N.t) : VSet.t :=
       VSet.filter
         (fun v => DependencyRel.for_all
-            (fun '(q, (m, vs)) =>
+            (fun '(q, (n', vs')) =>
                       if Package.eq_dec q p
-                      then if N.eq_dec m n then VSet.mem v vs else true
+                      then if N.eq_dec n' n then VSet.mem v vs' else true
                       else true)
             D)
-        (DependencyRel.fold (fun '(q, (m, vs)) acc =>
+        (DependencyRel.fold (fun '(q, (n', vs')) acc =>
              if Package.eq_dec q p
-             then if N.eq_dec m n then VSet.union vs acc else acc
+             then if N.eq_dec n' n then VSet.union vs' acc else acc
              else acc)
            D VSet.empty).
 
@@ -1030,8 +1030,8 @@ Module Core (N V : UsualOrderedType).
     Qed.
 
     Definition merge (D : DependencyRel.t) : DependencyRel.t :=
-      DependencyRel.fold (fun '(q, (n, _)) acc =>
-          DependencyRel.add (q, (n, mergedVS D q n)) acc)
+      DependencyRel.fold (fun '(p, (n, _)) acc =>
+          DependencyRel.add (p, (n, mergedVS D p n)) acc)
         D DependencyRel.empty.
 
     Module SOdd :=

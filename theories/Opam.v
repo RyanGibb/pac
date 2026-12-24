@@ -734,8 +734,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
 
     Definition pinOKb (P : PackageSet.t) '((n, v) : Package.t) : bool :=
       PackageSet.for_all
-        (fun '(m, w) =>
-           if N.eq_dec m n
+        (fun '(n', w) =>
+           if N.eq_dec n' n
            then if V.eq_dec w v then true else false
            else true)
         P.
@@ -804,10 +804,10 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
         (d : OFormula) : option PackageFormula.Formula :=
       option_map (encR Vq) (reduceFormula sigma d).
 
-    Definition confVS (Vq : N.t -> VSet.t) (p : Package.t) (n : N.t)
+    Definition confVS (Vq : N.t -> VSet.t) (p : Package.t) (m : N.t)
         (f : V.t -> bool) : PackageFormula.VSet.t :=
-      if N.eq_dec (fst p) n then PackageFormula.VSet.empty else
-        versSetBy Vq n f.
+      if N.eq_dec (fst p) m then PackageFormula.VSet.empty else
+        versSetBy Vq m f.
 
     Module PackageFormulaSet := PackageFormula.PackageFormulaSet.
     Module NSet := Source.NSet.

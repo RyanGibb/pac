@@ -1019,18 +1019,18 @@ Module Virtual (N V : UsualOrderedType).
           Source.DependencyRel.
       Module DependencyRelKeys :=
         RelKeys N Source.DependencyElt Source.DependencyRel.
-      Definition hasDepNameb (Dp : Source.DependencyRel.t) (n : N.t) : bool :=
-        DependencyRelKeys.hasKey DependencyRelFibred.node Dp n.
+      Definition hasDepNameb (Dp : Source.DependencyRel.t) (m : N.t) : bool :=
+        DependencyRelKeys.hasKey DependencyRelFibred.node Dp m.
 
-      Lemma hasDepNameb_iff : forall Dp n,
-          hasDepNameb Dp n = true <-> exists q vs,
-            Source.DependencyRel.In (q, (n, vs)) Dp.
+      Lemma hasDepNameb_iff : forall Dp m,
+          hasDepNameb Dp m = true <-> exists q vs,
+            Source.DependencyRel.In (q, (m, vs)) Dp.
       Proof.
-        intros Dp n; unfold hasDepNameb;
+        intros Dp m; unfold hasDepNameb;
           rewrite DependencyRelKeys.hasKey_iff; split.
-        - intros [[q [m vs]] [He Hm]]; cbn [DependencyRelFibred.node] in Hm;
-            subst m; exists q, vs; exact He.
-        - intros [q [vs He]]; exists (q, (n, vs));
+        - intros [[q [n vs]] [He Hm]]; cbn [DependencyRelFibred.node] in Hm;
+            subst n; exists q, vs; exact He.
+        - intros [q [vs He]]; exists (q, (m, vs));
             split; [exact He | reflexivity].
       Qed.
 

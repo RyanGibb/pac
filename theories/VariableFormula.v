@@ -796,25 +796,25 @@ Module VariableFormula (N V : UsualOrderedType)
         exact (proj1 (ownNegNames_liftFormula Y_x psi m) Hm).
       Qed.
 
-      Lemma liftDeps_tailFibre : forall Y_x D (m : N.t) (v : V.t),
+      Lemma liftDeps_tailFibre : forall Y_x D (n : N.t) (v : V.t),
           FormulaCalculus.Reduction.Locality.DependencyRelFibred.tailFibre
             (liftDeps Y_x D)
-            (inl m, inl v) =
-          liftDeps Y_x (DependencyRelFibred.tailFibre D (m, v)).
+            (inl n, inl v) =
+          liftDeps Y_x (DependencyRelFibred.tailFibre D (n, v)).
       Proof.
-        intros Y_x D m v; apply FormulaCalculus.DependencyRel.ext;
+        intros Y_x D n v; apply FormulaCalculus.DependencyRel.ext;
           intros [p' psi'].
         rewrite FormulaCalculus.Reduction.Locality.DependencyRelFibred.mem_tailFibre, !mem_liftDeps.
         split.
         - intros [[[m' v'] [psi [Hd E]]] ->].
           unfold liftPkg in E; cbn [fst snd] in E; injection E as <- <- ->.
-          exists (m, v), psi; split; [| reflexivity].
+          exists (n, v), psi; split; [| reflexivity].
           apply DependencyRelFibred.mem_tailFibre; split;
             [exact Hd | reflexivity].
         - intros [p [psi [Hd E]]].
           apply DependencyRelFibred.mem_tailFibre in Hd; destruct Hd as [Hd ->].
           injection E as -> ->.
-          split; [exists (m, v), psi; split; [exact Hd | reflexivity] |].
+          split; [exists (n, v), psi; split; [exact Hd | reflexivity] |].
           reflexivity.
       Qed.
 
@@ -1044,12 +1044,12 @@ Module VariableFormula (N V : UsualOrderedType)
         SOyd.filterMap (fun w =>
           match w with inl _ => None | inr y => Some y end) ws.
 
-      (* The calculus has no false constant; m at no version serves. *)
-      Fixpoint valuesFormula (m : N.t) (x : X.t) (ys : list Y.t) : Formula :=
+      (* The calculus has no false constant; n at no version serves. *)
+      Fixpoint valuesFormula (n : N.t) (x : X.t) (ys : list Y.t) : Formula :=
         match ys with
-        | nil => FAtom m VSet.empty
+        | nil => FAtom n VSet.empty
         | y :: nil => FVarCmp x OpEq y
-        | y :: ys' => FDisj (FVarCmp x OpEq y) (valuesFormula m x ys')
+        | y :: ys' => FDisj (FVarCmp x OpEq y) (valuesFormula n x ys')
         end.
 
       Definition negOp (omega : CmpOp) : CmpOp :=
@@ -1219,22 +1219,22 @@ Module VariableFormula (N V : UsualOrderedType)
       (* A variable atom is read back as one atom x omega y, with y in Y_x or
          Y.y0, when one has its values, so that the normal form reduces as
          the instance does. *)
-      Fixpoint decodeFormula (Y_x : X.t -> YSet.t) (m : N.t)
+      Fixpoint decodeFormula (Y_x : X.t -> YSet.t) (n : N.t)
           (chi : FormulaCalculus.Formula) : Formula :=
         match chi with
-        | FormulaCalculus.FAtom (inl n) ws => FAtom n (decodeVS ws)
+        | FormulaCalculus.FAtom (inl m) ws => FAtom m (decodeVS ws)
         | FormulaCalculus.FAtom (inr x) ws =>
             match findCmp (Y_x x) (YSet.inter (decodeYS ws) (Y_x x)) with
             | Some (omega, y) => FVarCmp x omega y
             | None =>
-                valuesFormula m x
+                valuesFormula n x
                   (YSet.elements (YSet.inter (decodeYS ws) (Y_x x)))
             end
         | FormulaCalculus.FConj a b =>
-            FConj (decodeFormula Y_x m a) (decodeFormula Y_x m b)
+            FConj (decodeFormula Y_x n a) (decodeFormula Y_x n b)
         | FormulaCalculus.FDisj a b =>
-            FDisj (decodeFormula Y_x m a) (decodeFormula Y_x m b)
-        | FormulaCalculus.FNeg a => FNeg (decodeFormula Y_x m a)
+            FDisj (decodeFormula Y_x n a) (decodeFormula Y_x n b)
+        | FormulaCalculus.FNeg a => FNeg (decodeFormula Y_x n a)
         end.
 
       Module SOal :=
@@ -1245,7 +1245,7 @@ Module VariableFormula (N V : UsualOrderedType)
           DependencyRel.t :=
         SOal.filterMap (fun '(q, chi) =>
             match q with
-            | (inl m, inl v) => Some ((m, v), decodeFormula Y_x m chi)
+            | (inl n, inl v) => Some ((n, v), decodeFormula Y_x n chi)
             | _ => None
             end) (FCLifting.liftAtoms R' D').
 
@@ -1309,15 +1309,15 @@ Module VariableFormula (N V : UsualOrderedType)
         destruct (Y.compare y' y); split; intro H; congruence.
       Qed.
 
-      Lemma valuesFormula_cons2 : forall m x y y' ys,
-          valuesFormula m x (y :: y' :: ys) =
-          FDisj (FVarCmp x OpEq y) (valuesFormula m x (y' :: ys)).
+      Lemma valuesFormula_cons2 : forall n x y y' ys,
+          valuesFormula n x (y :: y' :: ys) =
+          FDisj (FVarCmp x OpEq y) (valuesFormula n x (y' :: ys)).
       Proof. reflexivity. Qed.
 
-      Lemma sat_valuesFormula : forall S sigma m x ys,
-          Satisfies S sigma (valuesFormula m x ys) <-> List.In (sigma x) ys.
+      Lemma sat_valuesFormula : forall S sigma n x ys,
+          Satisfies S sigma (valuesFormula n x ys) <-> List.In (sigma x) ys.
       Proof.
-        intros S sigma m x ys; induction ys as [| y ys IH].
+        intros S sigma n x ys; induction ys as [| y ys IH].
         - cbn [valuesFormula Satisfies List.In]; split; [| intros []].
           intros [v [Hv _]]; exact (VSet.empty_spec Hv).
         - destruct ys as [| y' ys].
@@ -1330,15 +1330,15 @@ Module VariableFormula (N V : UsualOrderedType)
             * intros [<- | H]; [left; reflexivity | right; exact H].
       Qed.
 
-      Lemma sat_decodeFormula : forall Y_x S sigma m chi,
+      Lemma sat_decodeFormula : forall Y_x S sigma n chi,
           (forall x, YSet.In (sigma x) (Y_x x)) ->
-          Satisfies S sigma (decodeFormula Y_x m chi) <->
+          Satisfies S sigma (decodeFormula Y_x n chi) <->
           FormulaCalculus.Satisfies (liftModel S sigma) chi.
       Proof.
-        intros Y_x S sigma m chi Hs;
-          induction chi as [n ws | chiL IHL chiR IHR | chiL IHL chiR IHR
+        intros Y_x S sigma n chi Hs;
+          induction chi as [m ws | chiL IHL chiR IHR | chiL IHL chiR IHR
                            | chi' IH].
-        - destruct n as [n | x]; cbn [decodeFormula].
+        - destruct m as [m | x]; cbn [decodeFormula].
           + cbn [Satisfies FormulaCalculus.Satisfies]; split.
             * intros [v [Hv HS]]; exists (inl v); split;
                 [apply mem_decodeVS; exact Hv |].
@@ -1562,12 +1562,12 @@ Module VariableFormula (N V : UsualOrderedType)
         congruence.
       Qed.
 
-      Lemma liftFormula_decodeFormula : forall Y_x m chi, GoodF Y_x chi ->
-          liftFormula Y_x (decodeFormula Y_x m chi) = chi.
+      Lemma liftFormula_decodeFormula : forall Y_x n chi, GoodF Y_x chi ->
+          liftFormula Y_x (decodeFormula Y_x n chi) = chi.
       Proof.
-        intros Y_x m chi;
-          induction chi as [n ws | a IHa b IHb | a IHa b IHb | a IHa]; intro Hg.
-        - destruct n as [n | x]; cbn [decodeFormula GoodF] in *.
+        intros Y_x n chi;
+          induction chi as [m ws | a IHa b IHb | a IHa b IHb | a IHa]; intro Hg.
+        - destruct m as [m | x]; cbn [decodeFormula GoodF] in *.
           + cbn [liftFormula]; f_equal; apply FormulaCalculus.VSet.ext; intro w.
             rewrite mem_liftVS; split.
             * intros [v [Hv ->]]; apply mem_decodeVS in Hv; exact Hv.

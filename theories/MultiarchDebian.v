@@ -1632,28 +1632,29 @@ Module MultiarchDebian (N V : UsualOrderedType)
               else NSet.empty)
           D.
 
-      Lemma mem_atomNames : forall D (p : Package.t) (m : N.t),
-          NSet.In m (atomNames D p) <->
+      Lemma mem_atomNames : forall D (p : Package.t) (o : N.t),
+          NSet.In o (atomNames D p) <->
           exists as_, DependencyRel.In (p, as_) D /\
-                      NSet.In m (clauseNames as_).
+                      NSet.In o (clauseNames as_).
       Proof.
-        intros D p m; unfold atomNames; rewrite SOcn.mem_unionMap_dec.
+        intros D p o; unfold atomNames; rewrite SOcn.mem_unionMap_dec.
         split; [intros [[q as_] [Hc [Hq Hm]]]; cbn in Hq; subst q; eauto |].
         intros [as_ [Hc Hm]]; exists (p, as_); auto.
       Qed.
 
       Module SOpn := SetOps ProvidesElt N ProvidesRel NSet.
-      Definition providerNames (Pi : ProvidesRel.t) (n : N.t) : NSet.t :=
+      Definition providerNames (Pi : ProvidesRel.t) (o' : N.t) : NSet.t :=
         SOpn.filterMap (fun e =>
-            if N.eq_dec (fst (snd e)) n then Some (pname (fst e)) else None) Pi.
+            if N.eq_dec (fst (snd e)) o' then Some (pname (fst e)) else None)
+          Pi.
 
-      Lemma mem_providerNames : forall Pi (n m : N.t),
-          NSet.In m (providerNames Pi n) <->
-          exists q v, ProvidesRel.In (q, (n, v)) Pi /\ pname q = m.
+      Lemma mem_providerNames : forall Pi (o' o : N.t),
+          NSet.In o (providerNames Pi o') <->
+          exists q v, ProvidesRel.In (q, (o', v)) Pi /\ pname q = o.
       Proof.
-        intros Pi n m; unfold providerNames; rewrite SOpn.mem_filterMap_dec.
-        split; [intros [[q [m0 v]] [He [Hm ->]]]; cbn in Hm; subst m0; eauto |].
-        intros [q [v [He <-]]]; exists (q, (n, v)); auto.
+        intros Pi o' o; unfold providerNames; rewrite SOpn.mem_filterMap_dec.
+        split; [intros [[q [o0 v]] [He [Hm ->]]]; cbn in Hm; subst o0; eauto |].
+        intros [q [v [He <-]]]; exists (q, (o', v)); auto.
       Qed.
 
       Module SOgn := SetOps ConflictElt N ConflictRel NSet.
@@ -1664,11 +1665,11 @@ Module MultiarchDebian (N V : UsualOrderedType)
                else NSet.empty)
              G).
 
-      Lemma mem_confAtomNames : forall G (p : Package.t) (m : N.t),
-          NSet.In m (confAtomNames G p) <->
-          m = pname p \/ exists a, ConflictRel.In (p, a) G /\ m = aname a.
+      Lemma mem_confAtomNames : forall G (p : Package.t) (o : N.t),
+          NSet.In o (confAtomNames G p) <->
+          o = pname p \/ exists a, ConflictRel.In (p, a) G /\ o = aname a.
       Proof.
-        intros G p m; unfold confAtomNames.
+        intros G p o; unfold confAtomNames.
         rewrite NSet.add_spec, SOgn.mem_unionMap_dec.
         apply or_iff_compat_l; setoid_rewrite NSet.singleton_spec.
         split; [intros [[q a] [Hg [Hq Hm]]]; cbn in Hq; subst q; eauto |].
@@ -1678,16 +1679,16 @@ Module MultiarchDebian (N V : UsualOrderedType)
       Module SOnn := SetOps N N NSet NSet.
       Definition confRead (Pi : ProvidesRel.t) (G : ConflictRel.t)
           (p : Package.t) : NSet.t :=
-        SOnn.unionMap (fun n => NSet.add n (providerNames Pi n))
+        SOnn.unionMap (fun o' => NSet.add o' (providerNames Pi o'))
           (confAtomNames G p).
 
-      Lemma mem_confRead : forall Pi G (p : Package.t) (m : N.t),
-          NSet.In m (confRead Pi G p) <->
-          exists n, NSet.In n (confAtomNames G p) /\
-                    (m = n \/ NSet.In m (providerNames Pi n)).
+      Lemma mem_confRead : forall Pi G (p : Package.t) (o : N.t),
+          NSet.In o (confRead Pi G p) <->
+          exists o', NSet.In o' (confAtomNames G p) /\
+                     (o = o' \/ NSet.In o (providerNames Pi o')).
       Proof.
-        intros Pi G p m; unfold confRead; rewrite SOnn.mem_unionMap.
-        split; intros [n [Hm Hm']]; exists n; (split; [exact Hm |]);
+        intros Pi G p o; unfold confRead; rewrite SOnn.mem_unionMap.
+        split; intros [o' [Hm Hm']]; exists o'; (split; [exact Hm |]);
           [apply NSet.add_spec in Hm'; exact Hm' | apply NSet.add_spec; exact Hm'].
       Qed.
 
