@@ -44,9 +44,21 @@ tree() {
     ln -s "$REPOS" "$TREE/repos"
 }
 
+# the tree is no git checkout, so the flake is given as the whole tree
+# with nix/ its directory, which lets it reach ../; its shell is kept as a
+# profile, so that the tree, which soon holds _build, is copied in once
+shell() {
+  nix develop --profile "$BASE/pac-shell" "path:$TREE?dir=nix#pac" -c true
+}
+
 dn() {  # <dune args...>
-  (cd "$TREE" && PATH=${SWITCH:+$SWITCH/bin:}$PATH \
-    dune build --root . --cache=disabled "$@")
+  if [ -n "$SWITCH" ]; then
+    (cd "$TREE" && PATH=$SWITCH/bin:$PATH \
+      dune build --root . --cache=disabled "$@")
+  else
+    (cd "$TREE" && nix develop "$BASE/pac-shell" -c \
+      dune build --root . --cache=disabled "$@")
+  fi
 }
 
 build() {
@@ -76,6 +88,7 @@ figures() {
 
 step inputs inputs
 step tree tree
+[ -n "$SWITCH" ] || step shell shell
 step build build
 step runtest dn @runtest
 step axioms dn @axioms

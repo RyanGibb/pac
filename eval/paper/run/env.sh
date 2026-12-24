@@ -1,7 +1,8 @@
 # The inputs are read from INPUTS, the unpacked inputs archive, laid out
 # as eval/SNAPSHOTS names them (repos/, foreign/) beside queries/;
 # INPUTS=iphito names the paths the thesis's runs read there.
-# Any path below set in the environment is kept.
+# Any path below set in the environment is kept.  pac is built in
+# nix develop ./nix#pac, or in the opam switch SWITCH names.
 BASE=$(realpath -m "${1:?usage: all.sh <base-dir>}")
 : "${TREE:=$BASE/tree}" "${PAC_EXE:=$BASE/pac.exe}" "${INPUTS:=$BASE/inputs}"
 if [ "$INPUTS" = iphito ]; then
@@ -12,7 +13,7 @@ if [ "$INPUTS" = iphito ]; then
   : "${FUZZ_SAMPLES:=/mnt/disk1/ryan/pac-final/runs/samples}"
 else
   : "${REPOS:=$INPUTS/repos}"
-  : "${SWITCH:=${OPAM_SWITCH_PREFIX:-}}"
+  : "${SWITCH:=}"
   : "${I386_INDEX:=$INPUTS/foreign/debian/Packages.i386}"
   : "${MULTIARCH_QUERIES:=$INPUTS/queries/multiarch}"
   : "${FUZZ_SAMPLES:=$INPUTS/queries/samples}"
