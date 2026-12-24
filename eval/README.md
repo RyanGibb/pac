@@ -13,7 +13,7 @@ dune build @axioms                   # Print Assumptions over the names scripts/
 ## Setup
 
 Recorded answers hold only against the index snapshots listed in `eval/SNAPSHOTS`.
-`scripts/fetch-repos.sh` pins nothing, so copy `repos/` or check out those commits rather than fetching afresh; `scale.sh` refuses a `repos/` that doesn't match.
+`scripts/fetch-repos.sh` fetches today's indexes and pins nothing, so take `repos/` from the inputs archive, `<archive DOI>` (Reproducing the thesis's numbers, below), rather than fetching afresh; `scale.sh` refuses a `repos/` that doesn't match.
 
 The tools are pinned by `nix/flake.lock`. Run the harness inside:
 
@@ -21,7 +21,7 @@ The tools are pinned by `nix/flake.lock`. Run the harness inside:
 nix develop ./nix
 ```
 
-Build pac with opam as usual. Each `setup.sh` (and cargo's `scale.sh`) refuses a tool at any other version.
+Build pac with opam or Nix (README.md, Build). Each `setup.sh` (and cargo's `scale.sh`) refuses a tool at any other version.
 Run Alpine as an ordinary user, not root. opam refuses to run with `ocamlc` on `PATH`.
 
 ## The harness
@@ -229,14 +229,11 @@ Extra fields: opam `mccs`; npm `twall` (the tool's wall time, `-` under `--regre
 | `unchecked` | we answer, but the check, the comparison, or the pin that would say which gap, could not run |
 | `unrecorded` | `--regress` found no recorded answer |
 
-The paper's figures and tables come from `eval/paper/figures.py`, which reads the run directories its conf files name:
+The thesis's figures and tables come from `eval/paper/figures.py`, which reads the run directories its conf files name (its usage gives the format); `eval/paper/run/all.sh` writes the conf for its own runs:
 
 ```sh
-eval/paper/figures.py eval/paper/sources.conf eval/paper/level2.conf <out-dir> [--pdf]
+eval/paper/figures.py <conf>... <out-dir> [--pdf | --thesis] [--no-npm]
 ```
-
-A later conf's lines replace an earlier's, so `sources.conf` comes first and `level2.conf`, the regression runs on the current binary, over it.
-`level2.conf` alone lacks the rows only `sources.conf` holds, and figures.py refuses it.
 
 ## Benchmarks
 
@@ -299,16 +296,16 @@ Rows land in `$RUN/res/<step>/<set>/<query>.csv`; `summary.py` gathers them into
 The thesis evaluates Debian, Alpine, opam and Cargo.
 npm's frontend and harness are here too, but no claim of the thesis rests on them.
 
-Its inputs, the snapshots `eval/SNAPSHOTS` records with the query files the runs ask, come as an inputs archive, and the c0a813e run's results as a results archive; `eval/paper/run/README.md` lists them.
+Its inputs, the snapshots `eval/SNAPSHOTS` records with the query files the runs ask, come as an inputs archive, `<archive DOI>`, and the thesis run's results as a results archive beside it; `eval/paper/run/README.md` lists them.
 Unpack both into a base directory outside the checkout.
 
-The short path, under an hour on 8 cores: pac built, `@runtest` and `@axioms`, the four ecosystems' regression sets in both orders, and the figures and tables remade from the stored results:
+The short path, which needs Nix alone: pac built in `nix develop ./nix#pac`, `@runtest` and `@axioms`, the four ecosystems' regression sets in both orders, and the figures and tables remade from the stored results:
 
 ```sh
 eval/paper/run/quick.sh <base-dir>
 ```
 
-The full run, about 17 hours on 256 threads, makes those results afresh:
+The full run, on a large machine, makes those results afresh:
 
 ```sh
 NPM=0 eval/paper/run/all.sh <base-dir>

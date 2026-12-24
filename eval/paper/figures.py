@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
 """The evaluation's figures and tables, from the run directories alone.
 
-usage: figures.py <sources.conf>... <out-dir> [--pdf | --thesis]
-                  [--no-npm]
+usage: figures.py <conf>... <out-dir> [--pdf | --thesis] [--no-npm]
 
-sources.conf names every run directory read (see its header); a later
-conf's rows replace an earlier's, as level2.conf's do sources.conf's.
+A conf names every run directory read, one per line, as all.sh writes it:
+
+  kind | id | path | set | flags | note
+
+kind: current (the commit the numbers should come from), binary (a
+pac.exe's sha256 prefix, or its path, and its commit), run (a scale.sh
+run), fuzz, bench (a bench.sh RUN, with res/), totals (index totals),
+causes.  A path of - is data not yet measured: its cells print as missing.
+flags: provisional:<order>, that order's correspondence is not final.
+Variables in a path are expanded from the environment.  A later conf's
+rows replace an earlier's.
 
 The default target is the paper's 9pt page.  --thesis lays every figure
 and table out for the thesis instead (a 455pt text block at 12pt, its
@@ -1370,7 +1378,7 @@ def main():
                                                     ("bench", conf.bench, sorted({c["bench"] for c in COMPS})))
              for i in ids if i not in have_]
     if lack:
-        raise SystemExit("figures.py: no conf line for %s (is sources.conf first?)" % ", ".join(lack))
+        raise SystemExit("figures.py: no conf line for %s" % ", ".join(lack))
     out = Out(args[-1])
     prov = Prov(conf)
     oc = outcome_counts(conf, prov)

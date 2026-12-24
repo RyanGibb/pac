@@ -260,19 +260,17 @@ Every table and figure is written by `eval/paper/figures.py`, from the run
 directories that `eval/paper/run/all.sh <base>` makes at one commit:
 
 ```sh
-eval/paper/run/all.sh <base>       # build, the runs, bench, triage, figures
+NPM=0 eval/paper/run/all.sh <base> # build, the runs, bench, triage, figures
 python3 eval/paper/figures.py <base>/figures.conf <out> \
-  --thesis --no-npm-heldout        # the thesis's version of each
+  --thesis --no-npm                # the thesis's version of each
 ```
 
 `all.sh` writes `<base>/figures.conf`, naming each run below, and runs
-`figures.py` without `--no-npm-heldout`; the thesis leaves out npm and
-Cargo's held-out sets, which that flag drops. The thesis's tables and
-figures come from the runs at commit c0a813e. §7.5's counts for opam in the
-tool's order do not: they are pac at 0cc7043 asked the same queries, with
-opam asked again only of the four answers that changed, by scripts outside
-this repository. `data/*.tsv` beside the outputs holds the numbers behind
-each, and `provenance.md` each source's run, binary and commit.
+`figures.py`, with `--no-npm` under `NPM=0`: the thesis leaves out npm,
+which that flag drops. The thesis's tables and figures come from the run
+whose results archive [eval/paper/run/README.md](eval/paper/run/README.md)
+names. `data/*.tsv` beside the outputs holds the numbers behind each, and
+`provenance.md` each source's run, binary and commit.
 
 | Thesis | Output of `figures.py` | Runs (under `<base>/runs/`) | Made by (`eval/paper/run/`) |
 |---|---|---|---|

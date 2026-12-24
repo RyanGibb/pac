@@ -19,11 +19,13 @@ Or build with Nix, every dependency pinned by `nix/flake.lock`: `nix build ./nix
 
 ## Usage
 
-Fetch an index for each ecosystem into `repos/` (or name a subset):
+Fetch today's index for each ecosystem into `repos/` (or name a subset):
 
 ```sh
 scripts/fetch-repos.sh
 ```
+
+It pins nothing, so to reproduce the thesis's numbers use the snapshots in the inputs archive, `<archive DOI>`, instead (Evaluation, below).
 
 ```sh
 pac debian --native amd64 repos/debian/Packages nano
@@ -47,14 +49,14 @@ The `--order` hooks are not: they only choose among what PubGrub offers.
 See [eval/README.md](eval/README.md) for the tests and for comparing pac against apt, apk, opam, cargo and npm.
 
 The thesis's evaluation covers Debian, Alpine, opam and Cargo; npm is in the code, but not part of the thesis's claims.
-To check it, unpack the inputs and results archives ([eval/paper/run/README.md](eval/paper/run/README.md)) into a directory outside the checkout, and take the short path first, under an hour on 8 cores:
+To check it, unpack the inputs and results archives, `<archive DOI>` ([eval/paper/run/README.md](eval/paper/run/README.md)), into a directory outside the checkout, and take the short path first, which needs Nix alone:
 
 ```sh
 eval/paper/run/quick.sh <base-dir>
 ```
 
-It builds pac, runs `@runtest`, `@axioms` and the four ecosystems' regression sets, and remakes the thesis's figures and tables from the stored results.
-The full run, about 17 hours on 256 threads, makes those results afresh:
+It builds pac in `nix develop ./nix#pac`, runs `@runtest`, `@axioms` and the four ecosystems' regression sets, and remakes the thesis's figures and tables from the stored results.
+The full run, on a large machine, makes those results afresh:
 
 ```sh
 NPM=0 eval/paper/run/all.sh <base-dir>
