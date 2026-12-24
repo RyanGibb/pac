@@ -1,13 +1,17 @@
+# a TOML basic string, as a JSON string is one: the index's values may
+# carry quotes, and its feature names dots, which a bare key splits on
+def q: tojson;
+
 def line:
   "  " + (.name)
-  + " = { version = \"" + (.req) + "\""
+  + " = { version = " + (.req | q)
   + (if .optional then ", optional = true" else "" end)
   # NOT `// true`: jq's // treats explicit false as missing
   + (if .default_features == false then ", default-features = false" else "" end)
   + (if ((.features // []) | length) > 0
-     then ", features = [" + ((.features | map("\"" + . + "\"")) | join(", ")) + "]"
+     then ", features = [" + ((.features | map(q)) | join(", ")) + "]"
      else "" end)
-  + (if .package then ", package = \"" + .package + "\"" else "" end)
+  + (if .package then ", package = " + (.package | q) else "" end)
   + " }";
 
 # features2 carries the v2-schema dep:/dep?/ entries the index moved out
@@ -32,15 +36,15 @@ def sections:
   | map(header(.[0].target; .[0].kind) + "\n" + ((. | map(.body)) | join("\n")))
   | join("\n\n");
 
-(if .rust_version then "rust-version = \"" + .rust_version + "\"\n" else "" end) as $rv
+(if .rust_version then "rust-version = " + (.rust_version | q) + "\n" else "" end) as $rv
 # cargo refuses a links key without a build script; build_manifest writes one
-| (if .links then "links = \"" + .links + "\"\nbuild = \"build.rs\"\n" else "" end) as $links
-| "[package]\nname = \"" + .name + "\"\nversion = \"" + .vers
+| (if .links then "links = " + (.links | q) + "\nbuild = \"build.rs\"\n" else "" end) as $links
+| "[package]\nname = " + (.name | q) + "\nversion = " + (.vers | q)
 # the index carries no edition, and 2015 imposes no rustc floor of its
 # own, so the declared rust-version stays the only rustc constraint
-+ "\"\nedition = \"2015\"\nresolver = \"3\"\n" + $rv + $links + "\n"
++ "\nedition = \"2015\"\nresolver = \"3\"\n" + $rv + $links + "\n"
 + "[lib]\npath = \"src/lib.rs\"\n\n[features]\n"
 + (mergedFeatures | to_entries
-   | map(.key + " = [" + ((.value | map("\"" + . + "\"")) | join(", ")) + "]")
+   | map((.key | q) + " = [" + ((.value | map(q)) | join(", ")) + "]")
    | join("\n"))
 + "\n\n" + sections + "\n"
