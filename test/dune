@@ -1,0 +1,18 @@
+; cmdliner styles its errors unless TERM is dumb or unset or NO_COLOR is
+; set, and unstyled it quotes names, so lines wrap elsewhere; the expected
+; outputs are styled ones, which dune strips of their escapes
+
+(env
+ (_
+  (env-vars
+   (TERM xterm-256color)
+   (NO_COLOR ""))))
+
+; dune's cache keys a rule on the variables it depends on, not on
+; env-vars: without these deps, outputs cached under another TERM are reused
+
+(cram
+ (applies_to :whole_subtree)
+ (deps
+  (env_var TERM)
+  (env_var NO_COLOR)))
