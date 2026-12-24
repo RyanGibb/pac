@@ -8,6 +8,7 @@ for r in full-debian:debian ma-tgt-debian:debian ma-sample-debian:debian full-al
          regress-debian:debian regress-debian-ma:debian regress-alpine:alpine regress-opam:opam regress-cargo:cargo \
          regress-npm:npm regress-shared:npm regress-placement:npm; do
   run=${r%%:*} e=${r##*:}
+  case $r in *:npm|heldout-cargo:*|new-cargo:*) [ "$NPM_HELDOUT" = 1 ] || continue ;; esac
   run -o "$R/$run.triage" -e "$R/$run.triage.err" nd python3 eval/$e/triage.py "$R/$run"
   log "triage $run rc=$?"
 done

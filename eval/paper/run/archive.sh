@@ -5,11 +5,12 @@ A=$BASE/archive
 ids() {
   echo "# ids of the snapshots the runs read, recomputed at archive time"
   (cd "$TREE/repos" &&
-    echo "repos/npm $(cd npm && find . -type f -printf '%P\n' | LC_ALL=C sort | tr '\n' '\0' | xargs -0 sha256sum | awk '{print $1}' | LC_ALL=C sort | sha256sum | cut -d' ' -f1)" &&
+    { [ "$NPM_HELDOUT" != 1 ] ||
+      echo "repos/npm $(cd npm && find . -type f -printf '%P\n' | LC_ALL=C sort | tr '\n' '\0' | xargs -0 sha256sum | awk '{print $1}' | LC_ALL=C sort | sha256sum | cut -d' ' -f1)"; } &&
     sha256sum debian/Packages alpine/APKINDEX | awk '{print "repos/" $2, $1}' &&
     echo "repos/opam-repository $(git -C opam-repository rev-parse HEAD) $(git -C opam-repository status --porcelain | wc -l) dirty" &&
     echo "repos/crates.io-index $(git -C crates.io-index rev-parse HEAD) $(git -C crates.io-index status --porcelain | wc -l) dirty")
-  echo "held-out/crates.io-index $(git -C "$HELDOUT_INDEX" rev-parse HEAD)"
+  [ "$NPM_HELDOUT" != 1 ] || echo "held-out/crates.io-index $(git -C "$HELDOUT_INDEX" rev-parse HEAD)"
   echo "foreign/debian/Packages.i386 $(sha256sum "$I386_INDEX" | cut -d' ' -f1)"
   echo "pac.exe $(sha256sum "$X" | cut -d' ' -f1)"
 }

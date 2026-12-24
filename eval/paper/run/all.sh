@@ -31,11 +31,13 @@ step() {  # <script>
 step build
 step prep
 step regress
-for l in laneA laneB laneC laneD; do
+lanes="laneA laneB laneC laneD"
+[ "$NPM_HELDOUT" = 1 ] || lanes="laneA laneB laneD"
+for l in $lanes; do
   if [ "$DRY_RUN" = 1 ]; then step $l; else step $l & fi
 done
 wait
-for l in laneA laneB laneC laneD; do [ "$DRY_RUN" = 1 ] || [ -e "$BASE/$l.done" ] || exit 1; done
+for l in $lanes; do [ "$DRY_RUN" = 1 ] || [ -e "$BASE/$l.done" ] || exit 1; done
 step post
 step bench
 step triage
@@ -43,7 +45,10 @@ step triage
 conf() {
   echo "current | $COMMIT"
   echo "binary | $X | $COMMIT"
-  while read -r kind id run set; do echo "$kind | $id | $R/$run | $set"; done <<'EOF'
+  while read -r kind id run set; do
+    case $id in npm*|cargo-heldout|cargo-newindex) [ "$NPM_HELDOUT" = 1 ] || continue ;; esac
+    echo "$kind | $id | $R/$run | $set"
+  done <<'EOF'
 run debian full-debian full
 run debian-ma-tgt ma-tgt-debian targeted
 run debian-ma-sample ma-sample-debian i386 sample
@@ -80,6 +85,7 @@ EOF
 
 [ "$DRY_RUN" != 1 ] || { echo "== figures"; conf | sed 's/^/  /'; }
 run -o "$BASE/figures.conf" conf
-st figures nix develop ./nix#paper -c python3 eval/paper/figures.py "$BASE/figures.conf" "$BASE/figs" --thesis || exit 1
+st figures nix develop ./nix#paper -c python3 eval/paper/figures.py "$BASE/figures.conf" "$BASE/figs" --thesis \
+  $([ "$NPM_HELDOUT" = 1 ] || echo --no-npm-heldout) || exit 1
 [ "$DRY_RUN" = 1 ] || tail -n 1 "$R/figures.log"
 step archive

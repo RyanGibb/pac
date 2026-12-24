@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/lib.sh"
 C=$BASE/rtcheck
+[ -n "$SWITCH" ] || { echo "$0: set SWITCH or OPAM_SWITCH_PREFIX to pac's opam switch" >&2; exit 1; }
 
 dn() {  # <dir> <dune args...>
   local d=$1; shift

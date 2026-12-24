@@ -10,10 +10,12 @@ st full-cargo env P=$P_LANE PORT=$((PORT0 + 31)) nix develop ./nix -c bash eval/
 reask full-cargo cargo PORT=$((PORT0 + 31))
 st tgt-cargo env P=$P_LANE PORT=$((PORT0 + 32)) nix develop ./nix -c bash eval/cargo/scale.sh "$X" "$R/tgt-cargo" "$R/cargo-targets.q"
 reask tgt-cargo cargo PORT=$((PORT0 + 32))
-st heldout-cargo env P=$P_LANE PORT=$((PORT0 + 33)) SEED=$SEED_HELDOUT nix develop ./nix -c bash eval/cargo/scale.sh "$X" "$R/heldout-cargo"
-reask heldout-cargo cargo PORT=$((PORT0 + 33))
-st new-cargo env P=$P_LANE PORT=$((PORT0 + 34)) SEED=$SEED_HELDOUT CARGO_INDEX=$HELDOUT_INDEX nix develop ./nix -c bash eval/cargo/scale.sh "$X" "$R/new-cargo"
-reask new-cargo cargo PORT=$((PORT0 + 34)) CARGO_INDEX=$HELDOUT_INDEX
+if [ "$NPM_HELDOUT" = 1 ]; then
+  st heldout-cargo env P=$P_LANE PORT=$((PORT0 + 33)) SEED=$SEED_HELDOUT nix develop ./nix -c bash eval/cargo/scale.sh "$X" "$R/heldout-cargo"
+  reask heldout-cargo cargo PORT=$((PORT0 + 33))
+  st new-cargo env P=$P_LANE PORT=$((PORT0 + 34)) SEED=$SEED_HELDOUT CARGO_INDEX=$HELDOUT_INDEX nix develop ./nix -c bash eval/cargo/scale.sh "$X" "$R/new-cargo"
+  reask new-cargo cargo PORT=$((PORT0 + 34)) CARGO_INDEX=$HELDOUT_INDEX
+fi
 st fuzz-reg-cargo env FUZZ=$FUZZ_K TIMEOUT=$FUZZ_TIMEOUT_REGRESS P=$P_LANE PORT=$((PORT0 + 35)) nix develop ./nix -c bash eval/cargo/scale.sh --regress "$X" "$R/fuzz-reg-cargo" &
 st fuzz-cargo env FUZZ=$FUZZ_K TIMEOUT=$FUZZ_TIMEOUT_SAMPLE P=$P_FUZZ_CARGO PORT=$((PORT0 + 36)) nix develop ./nix -c bash eval/cargo/scale.sh "$X" "$R/fuzz-cargo" "$R/samples/cargo.q" &
 wait
