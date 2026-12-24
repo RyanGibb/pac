@@ -53,7 +53,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
   | FlTrue
   | FlFalse
   | FlOp (a : Operand)
-  | FlCmp (omega : CmpOp) (a b : Operand)
+  | FlCmp (omega : CmpOp) (a1 a2 : Operand)
   | FlDef (xi' : Filter)
   | FlAnd (xi1 xi2 : Filter)
   | FlOr (xi1 xi2 : Filter)
@@ -131,8 +131,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     | FlTrue => FVBool true
     | FlFalse => FVBool false
     | FlOp a => opValue sigma a
-    | FlCmp omega a b =>
-        match opString sigma a, opString sigma b with
+    | FlCmp omega a1 a2 =>
+        match opString sigma a1, opString sigma a2 with
         | Some y, Some y' => FVBool (cmpOpEvalBy Y.compare omega y y')
         | _, _ => FVUndef
         end
@@ -400,7 +400,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
 
   Lemma firstClause_cover : forall phi v,
       vfHolds phi v = true ->
-      exists c, In c (firstClause phi) /\ vfHolds c v = true.
+      exists phi', In phi' (firstClause phi) /\ vfHolds phi' v = true.
   Proof.
     induction phi as [| omega c | phi1 IH1 phi2 _ | phi1 IH1 phi2 IH2 | phi' _];
       intros v H; cbn [firstClause];
@@ -433,8 +433,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
   Inductive Brace : Type :=
   | BrFilter (xi : Filter)
   | BrCons (omega : CmpOp) (k : Bound)
-  | BrAnd (b1 b2 : Brace)
-  | BrOr (b1 b2 : Brace).
+  | BrAnd (beta1 beta2 : Brace)
+  | BrOr (beta1 beta2 : Brace).
 
   (* opam's partial evaluation of a brace under sigma
      (OpamFormula.partial_eval, opamFilter.ml filter_constraints): true,
@@ -465,16 +465,16 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
 
   Fixpoint pevalWith {A : Type} (sigma : Valuation)
       (leaf : CmpOp -> option V.t -> Partial A) (mkAnd mkOr : A -> A -> A)
-      (b : Brace) : Partial A :=
-    match b with
+      (beta : Brace) : Partial A :=
+    match beta with
     | BrFilter xi => if defTrue sigma xi then PTrue else PFalse
     | BrCons omega k => leaf omega (boundVersion sigma k)
-    | BrAnd b1 b2 =>
-        pAnd mkAnd (pevalWith sigma leaf mkAnd mkOr b1)
-          (pevalWith sigma leaf mkAnd mkOr b2)
-    | BrOr b1 b2 =>
-        pOr mkOr (pevalWith sigma leaf mkAnd mkOr b1)
-          (pevalWith sigma leaf mkAnd mkOr b2)
+    | BrAnd beta1 beta2 =>
+        pAnd mkAnd (pevalWith sigma leaf mkAnd mkOr beta1)
+          (pevalWith sigma leaf mkAnd mkOr beta2)
+    | BrOr beta1 beta2 =>
+        pOr mkOr (pevalWith sigma leaf mkAnd mkOr beta1)
+          (pevalWith sigma leaf mkAnd mkOr beta2)
     end.
 
   (* In a dependency a constraint by an undefined variable is the filter
@@ -523,15 +523,15 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     | PForm phi => Some phi
     end.
 
-  Definition conflictsAt (sigma : Valuation) (b : Brace) (u : V.t) : bool :=
-    match pevalC sigma b with
+  Definition conflictsAt (sigma : Valuation) (beta : Brace) (u : V.t) : bool :=
+    match pevalC sigma beta with
     | PTrue | PForm CEmpty => true
     | PFalse => false
     | PForm f => cfDisj f u
     end.
 
   Inductive OFormula : Type :=
-  | OFAtom (n : N.t) (b : Brace)
+  | OFAtom (n : N.t) (beta : Brace)
   | OFAnd (d1 d2 : OFormula)
   | OFOr (d1 d2 : OFormula).
 
@@ -550,7 +550,7 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
 
   Fixpoint reduceFormula (sigma : Valuation) (d : OFormula) : option RFormula :=
     match d with
-    | OFAtom n b => option_map (RAtom n) (atomPhi (peval sigma b))
+    | OFAtom n beta => option_map (RAtom n) (atomPhi (peval sigma beta))
     | OFAnd d1 d2 =>
         rMerge RAnd (reduceFormula sigma d1) (reduceFormula sigma d2)
     | OFOr d1 d2 =>
@@ -601,9 +601,9 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
         forall d, In (p, d) (inst_dep I) -> oSat sigma S d
     ; res_conflict_avoidance :
         forall n v, PackageSet.In (n, v) S ->
-        forall m b, In ((n, v), (m, b)) (inst_cfl I) ->
+        forall m beta, In ((n, v), (m, beta)) (inst_cfl I) ->
         ~ exists u, PackageSet.In (m, u) S /\ m <> n /\
-                    conflictsAt sigma b u = true
+                    conflictsAt sigma beta u = true
     ; res_class_exclusion : ConflictClass.ClassExclusion (inst_cls I) S
     ; res_pin_depends :
         forall p, PackageSet.In p S -> PackageSet.In p (inst_pins I) ->
@@ -764,17 +764,17 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
       PackageFormula.FAtom (ReducedN.Real n)
         (SOvv.map ReducedV.RV (VSet.filter f vs)).
 
-    Definition altOf (phi c : VFormula) (v : V.t) : bool :=
-      andb (vfHolds c v) (vfHolds phi v).
+    Definition altOf (phi phi' : VFormula) (v : V.t) : bool :=
+      andb (vfHolds phi' v) (vfHolds phi v).
 
     Fixpoint encAlts (vs : VSet.t) (n : N.t) (phi : VFormula)
-        (acc : PackageFormula.Formula) (cs : list VFormula) :
+        (acc : PackageFormula.Formula) (phis : list VFormula) :
         PackageFormula.Formula :=
-      match cs with
+      match phis with
       | nil => acc
-      | c :: cs' =>
+      | phi' :: phis' =>
           encAlts vs n phi
-            (PackageFormula.FDisj (altAtom vs n (altOf phi c)) acc) cs'
+            (PackageFormula.FDisj (altAtom vs n (altOf phi phi')) acc) phis'
       end.
 
     (* An atom whose first clause has alternatives is their disjunction,
@@ -784,11 +784,11 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     Definition encAtom (vs : VSet.t) (n : N.t) (phi : VFormula) :
         PackageFormula.Formula :=
       match firstClause phi with
-      | c :: ((_ :: _) as cs) =>
-          if VSet.equal (VSet.filter (altOf phi c) vs)
+      | phi1 :: ((_ :: _) as phis) =>
+          if VSet.equal (VSet.filter (altOf phi phi1) vs)
                (VSet.filter (vfHolds phi) vs)
           then altAtom vs n (vfHolds phi)
-          else encAlts vs n phi (altAtom vs n (altOf phi c)) cs
+          else encAlts vs n phi (altAtom vs n (altOf phi phi1)) phis
       | _ => altAtom vs n (vfHolds phi)
       end.
 
@@ -838,26 +838,27 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
                (confVS Vq p (fst nc) (conflictsAt sigma (snd nc)))))
       end.
 
-    Lemma cflForm_some : forall sigma Vq p m b psi,
-        cflForm sigma Vq p (m, b) = Some psi ->
+    Lemma cflForm_some : forall sigma Vq p m beta psi,
+        cflForm sigma Vq p (m, beta) = Some psi ->
         psi = PackageFormula.FNeg
                 (PackageFormula.FAtom (ReducedN.Real m)
-                   (confVS Vq p m (conflictsAt sigma b))).
+                   (confVS Vq p m (conflictsAt sigma beta))).
     Proof.
-      intros sigma Vq p m b psi; unfold cflForm; cbn [fst snd].
-      destruct (pevalC sigma b); intro H; try discriminate H;
+      intros sigma Vq p m beta psi; unfold cflForm; cbn [fst snd].
+      destruct (pevalC sigma beta); intro H; try discriminate H;
         injection H as <-; reflexivity.
     Qed.
 
-    Lemma cflForm_conflicts : forall sigma Vq p m b u,
-        conflictsAt sigma b u = true ->
-        cflForm sigma Vq p (m, b) =
+    Lemma cflForm_conflicts : forall sigma Vq p m beta u,
+        conflictsAt sigma beta u = true ->
+        cflForm sigma Vq p (m, beta) =
         Some (PackageFormula.FNeg
                 (PackageFormula.FAtom (ReducedN.Real m)
-                   (confVS Vq p m (conflictsAt sigma b)))).
+                   (confVS Vq p m (conflictsAt sigma beta)))).
     Proof.
-      intros sigma Vq p m b u; unfold cflForm, conflictsAt at 1; cbn [fst snd].
-      destruct (pevalC sigma b); intro H; try discriminate H; reflexivity.
+      intros sigma Vq p m beta u; unfold cflForm, conflictsAt at 1;
+        cbn [fst snd].
+      destruct (pevalC sigma beta); intro H; try discriminate H; reflexivity.
     Qed.
 
     Definition cflForms (sigma : Valuation) (Vq : N.t -> VSet.t) (I : Inst)
@@ -1731,11 +1732,11 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
           [f_equal; exact (encR_agree sigma Vq Vq' d H d' Hred) | reflexivity].
       Qed.
 
-      Lemma cflForm_agree : forall sigma Vq Vq' p n b,
+      Lemma cflForm_agree : forall sigma Vq Vq' p n beta,
           Vq n = Vq' n ->
-          cflForm sigma Vq p (n, b) = cflForm sigma Vq' p (n, b).
+          cflForm sigma Vq p (n, beta) = cflForm sigma Vq' p (n, beta).
       Proof.
-        intros sigma Vq Vq' p n b H; unfold cflForm, confVS;
+        intros sigma Vq Vq' p n beta H; unfold cflForm, confVS;
           cbn [fst snd].
         destruct (N.eq_dec (fst p) n); [reflexivity |].
         rewrite (versSetBy_agree Vq Vq' n _ H); reflexivity.
@@ -2251,9 +2252,9 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
             forall d, In (p, d) (inst_dep I) -> oSat sigma S d
         ; res_conflict_avoidance :
             forall n v, PackageSet.In (n, v) S ->
-            forall m b, In ((n, v), (m, b)) (inst_cfl I) ->
+            forall m beta, In ((n, v), (m, beta)) (inst_cfl I) ->
             ~ exists u, PackageSet.In (m, u) S /\ m <> n /\
-                        conflictsAt sigma b u = true
+                        conflictsAt sigma beta u = true
         ; res_class_exclusion : ConflictClass.ClassExclusion (inst_cls I) S
         ; res_pin_depends :
             forall p, PackageSet.In p S -> PackageSet.In p (inst_pins I) ->
@@ -2272,8 +2273,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
       (exists v x, In ((n, v), x) (Old.inst_depexts I)) \/
       (exists p d, In (p, d) (Old.inst_dep I) /\
          Source.NSet.In n (Reduction.Locality.ofNames d)) \/
-      (exists p c, In (p, (n, c)) (Old.inst_cfl I)) \/
-      (exists p u y, In (p, ((n, u), y)) (Old.inst_pind I)) \/
+      (exists p beta, In (p, (n, beta)) (Old.inst_cfl I)) \/
+      (exists p u url, In (p, ((n, u), url)) (Old.inst_pind I)) \/
       (exists v, PackageSet.In (n, v) (Old.inst_pins I)) \/
       (exists v xi, In ((n, v), xi) (Old.inst_av I)) \/
       (exists v k, ConflictClassRel.In ((n, v), k) (Old.inst_cls I)) \/

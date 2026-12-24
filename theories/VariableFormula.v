@@ -1230,11 +1230,11 @@ Module VariableFormula (N V : UsualOrderedType)
                 valuesFormula n x
                   (YSet.elements (YSet.inter (decodeYS ws) (Y_x x)))
             end
-        | FormulaCalculus.FConj a b =>
-            FConj (decodeFormula Y_x n a) (decodeFormula Y_x n b)
-        | FormulaCalculus.FDisj a b =>
-            FDisj (decodeFormula Y_x n a) (decodeFormula Y_x n b)
-        | FormulaCalculus.FNeg a => FNeg (decodeFormula Y_x n a)
+        | FormulaCalculus.FConj chi chi' =>
+            FConj (decodeFormula Y_x n chi) (decodeFormula Y_x n chi')
+        | FormulaCalculus.FDisj chi chi' =>
+            FDisj (decodeFormula Y_x n chi) (decodeFormula Y_x n chi')
+        | FormulaCalculus.FNeg chi => FNeg (decodeFormula Y_x n chi)
         end.
 
       Module SOal :=
@@ -1496,9 +1496,9 @@ Module VariableFormula (N V : UsualOrderedType)
             forall w, FormulaCalculus.VSet.In w ws -> exists v, w = inl v
         | FormulaCalculus.FAtom (inr x) ws =>
             exists omega y, ws = cmpVersionSet Y_x x omega y
-        | FormulaCalculus.FConj a b => GoodF Y_x a /\ GoodF Y_x b
-        | FormulaCalculus.FDisj a b => GoodF Y_x a /\ GoodF Y_x b
-        | FormulaCalculus.FNeg a => GoodF Y_x a
+        | FormulaCalculus.FConj chi chi' => GoodF Y_x chi /\ GoodF Y_x chi'
+        | FormulaCalculus.FDisj chi chi' => GoodF Y_x chi /\ GoodF Y_x chi'
+        | FormulaCalculus.FNeg chi => GoodF Y_x chi
         end.
 
       Lemma cmpVersionSet_cmpSet : forall Y_x x omega y,

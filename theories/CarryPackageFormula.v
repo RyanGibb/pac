@@ -670,7 +670,8 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     (* What a formula gives rise to does not depend on its depender. *)
     Definition p0 : C.Package.t := (ReducedN.Disjunct nil, ReducedV.Bot).
-    Definition arisingOf (u : PF.Formula) : C.PackageSet.t := arisingPkgs p0 u.
+    Definition arisingOf (psi : PF.Formula) : C.PackageSet.t :=
+      arisingPkgs p0 psi.
 
     Definition unspineL (chis : list PF.Formula) : option PF.Formula :=
       match chis with c :: cs => Some (Lifting.unspine c cs) | nil => None end.
@@ -726,15 +727,15 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Definition agree (I' : C.Inst) (chis : list PF.Formula) : bool :=
       match unspineL chis with
       | None => false
-      | Some u =>
-          let A := arisingOf u in
+      | Some psi =>
+          let A := arisingOf psi in
           C.PackageSet.mem (ReducedN.Disjunct chis, ReducedV.Idx 0) A &&
           C.PackageSet.for_all (fun q =>
               C.PackageSet.mem q (C.inst_real I') &&
               ownOK (liftVq (C.inst_real I')) (C.inst_deps I') q) A &&
           C.DependencyRel.for_all (fun '(_, (n, ws)) =>
               negb (hasName A n) || idxSetEqb n ws) (C.inst_deps I') &&
-          NSet.for_all (botRec I') (fnames u) &&
+          NSet.for_all (botRec I') (fnames psi) &&
           negb (hasName A (fst (C.inst_root I')))
       end.
 
@@ -750,7 +751,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           | ReducedN.Disjunct chis =>
               isOrigName q && agree I' chis &&
               match unspineL chis with
-              | Some u => hasName (arisingOf u) n
+              | Some psi => hasName (arisingOf psi) n
               | None => false
               end
           | ReducedN.Orig _ => false
@@ -779,7 +780,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           else Wide.FAtom n (toWVS ws)
       | ReducedN.Disjunct chis =>
           match dnName I' n, unspineL chis with
-          | true, Some u => embedF u
+          | true, Some psi => embedF psi
           | _, _ => Wide.FAtom n (toWVS ws)
           end
       end.
@@ -896,10 +897,11 @@ Module CarryPackageFormula (N V : UsualOrderedType).
        disjunction within it, which gives rise to no more than it does. *)
     Definition Nest (chis : list PF.Formula) (v : ReducedV.t)
         (X : C.PackageSet.t) (psi : PF.Formula) : Prop :=
-      exists u, unspineL chis = Some u /\ (exists a b, u = PF.FDisj a b) /\
-        spine u = chis /\ (exists i, v = ReducedV.Idx i /\ i < length chis) /\
-        C.PackageSet.Subset (arisingOf u) X /\
-        NSet.Subset (fnames u) (fnames psi).
+      exists psi', unspineL chis = Some psi' /\
+        (exists psiL psiR, psi' = PF.FDisj psiL psiR) /\ spine psi' = chis /\
+        (exists i, v = ReducedV.Idx i /\ i < length chis) /\
+        C.PackageSet.Subset (arisingOf psi') X /\
+        NSet.Subset (fnames psi') (fnames psi).
 
     Lemma nest_sub : forall chis v X Y psi psi',
         Nest chis v X psi -> C.PackageSet.Subset X Y ->
@@ -1032,12 +1034,14 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         Nest chis v (arisingOf u) u.
     Proof. intros u chis v H; exact (proj1 (arising_nest u) _ _ _ H). Qed.
 
-    Lemma top_arising : forall chis u i,
-        unspineL chis = Some u -> (exists a b, u = PF.FDisj a b) ->
-        spine u = chis -> i < length chis ->
-        C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i) (arisingOf u).
+    Lemma top_arising : forall chis psi i,
+        unspineL chis = Some psi ->
+        (exists psiL psiR, psi = PF.FDisj psiL psiR) ->
+        spine psi = chis -> i < length chis ->
+        C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
+          (arisingOf psi).
     Proof.
-      intros chis u i _ [a [b ->]] Hs Hi; unfold arisingOf;
+      intros chis psi i _ [psiL [psiR ->]] Hs Hi; unfold arisingOf;
         cbn [arisingPkgs]; apply C.PackageSet.union_spec; left.
       apply mem_idxPkgs; exists i; split.
       - cbn [spine] in Hs; rewrite Hs; exact Hi.
@@ -1346,10 +1350,10 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       - exact (proj1 (Locality.arisingPkgs_alt_aux Vq psi) _ _ _ _ _ Ha Hc H).
     Qed.
 
-    Lemma sat_read : forall S u,
-        Wide.Satisfies S (embedF u) <-> PF.Satisfies (origPart S) u.
+    Lemma sat_read : forall S psi,
+        Wide.Satisfies S (embedF psi) <-> PF.Satisfies (origPart S) psi.
     Proof.
-      intros S u; induction u as [m vs | a IHa b IHb | a IHa b IHb | a IHa];
+      intros S psi; induction psi as [m vs | a IHa b IHb | a IHa b IHb | a IHa];
         cbn [embedF Wide.Satisfies PF.Satisfies].
       - split.
         + intros [w [Hw Hm]]; apply mem_embedVSW in Hw.
@@ -1453,16 +1457,16 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Qed.
 
     Definition AgreeP (I' : C.Inst) (chis : list PF.Formula) : Prop :=
-      exists u, unspineL chis = Some u /\
+      exists psi, unspineL chis = Some psi /\
         C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx 0)
-          (arisingOf u) /\
-        (forall q, C.PackageSet.In q (arisingOf u) ->
+          (arisingOf psi) /\
+        (forall q, C.PackageSet.In q (arisingOf psi) ->
            C.PackageSet.In q (C.inst_real I') /\
            OwnP (liftVq (C.inst_real I')) (C.inst_deps I') q) /\
         (forall p n ws, C.DependencyRel.In (p, (n, ws)) (C.inst_deps I') ->
-           (exists v, C.PackageSet.In (n, v) (arisingOf u)) -> IdxP n ws) /\
-        (forall m, NSet.In m (fnames u) -> BotRecP I' m) /\
-        (forall v, ~ C.PackageSet.In (fst (C.inst_root I'), v) (arisingOf u)).
+           (exists v, C.PackageSet.In (n, v) (arisingOf psi)) -> IdxP n ws) /\
+        (forall m, NSet.In m (fnames psi) -> BotRecP I' m) /\
+        (forall v, ~ C.PackageSet.In (fst (C.inst_root I'), v) (arisingOf psi)).
 
     Lemma agree_spec : forall I' chis, agree I' chis = true <-> AgreeP I' chis.
     Proof.
@@ -1503,20 +1507,20 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Qed.
 
     Lemma dnName_spec : forall I' n, dnName I' n = true <->
-        exists q chis ws u,
+        exists q chis ws psi,
           C.DependencyRel.In (q, (ReducedN.Disjunct chis, ws))
             (C.inst_deps I') /\
-          isOrigName q = true /\ AgreeP I' chis /\ unspineL chis = Some u /\
-          exists v, C.PackageSet.In (n, v) (arisingOf u).
+          isOrigName q = true /\ AgreeP I' chis /\ unspineL chis = Some psi /\
+          exists v, C.PackageSet.In (n, v) (arisingOf psi).
     Proof.
       intros I' n; unfold dnName; rewrite C.DependencyRel.exists_spec'; split.
       - intros [[q [n0 ws]] [Hd H]]; cbn beta iota in H.
         destruct n0 as [m | chis]; [discriminate H |].
         rewrite !andb_true_iff in H; destruct H as [[Ho Ha] Hh].
-        destruct (unspineL chis) as [u |] eqn:Hu; [| discriminate Hh].
+        destruct (unspineL chis) as [psi |] eqn:Hu; [| discriminate Hh].
         apply hasName_spec in Hh; apply agree_spec in Ha.
-        exists q, chis, ws, u; auto.
-      - intros (q & chis & ws & u & Hd & Ho & Ha & Hu & Hh).
+        exists q, chis, ws, psi; auto.
+      - intros (q & chis & ws & psi & Hd & Ho & Ha & Hu & Hh).
         exists (q, (ReducedN.Disjunct chis, ws)); split; [exact Hd |].
         cbn beta iota; rewrite Ho, (proj2 (agree_spec _ _) Ha), Hu.
         apply hasName_spec; exact Hh.
@@ -1534,18 +1538,18 @@ Module CarryPackageFormula (N V : UsualOrderedType).
 
     (* A recognised disjunct name: its label's encoding is in I' as the
        reduction makes it, and everything it gives rise to is recognised. *)
-    Definition GoodP (I' : C.Inst) (chis : list PF.Formula) (u : PF.Formula) :
+    Definition GoodP (I' : C.Inst) (chis : list PF.Formula) (psi : PF.Formula) :
         Prop :=
-      unspineL chis = Some u /\ (exists a b, u = PF.FDisj a b) /\
-      spine u = chis /\
-      (forall q, C.PackageSet.In q (arisingOf u) ->
+      unspineL chis = Some psi /\
+      (exists psiL psiR, psi = PF.FDisj psiL psiR) /\ spine psi = chis /\
+      (forall q, C.PackageSet.In q (arisingOf psi) ->
          C.PackageSet.In q (C.inst_real I') /\
          OwnP (liftVq (C.inst_real I')) (C.inst_deps I') q /\
          dropped I' q = true) /\
       (forall p n ws, C.DependencyRel.In (p, (n, ws)) (C.inst_deps I') ->
-         (exists v, C.PackageSet.In (n, v) (arisingOf u)) -> IdxP n ws) /\
-      (forall m, NSet.In m (fnames u) -> BotRecP I' m) /\
-      (forall v, ~ C.PackageSet.In (fst (C.inst_root I'), v) (arisingOf u)).
+         (exists v, C.PackageSet.In (n, v) (arisingOf psi)) -> IdxP n ws) /\
+      (forall m, NSet.In m (fnames psi) -> BotRecP I' m) /\
+      (forall v, ~ C.PackageSet.In (fst (C.inst_root I'), v) (arisingOf psi)).
 
     Lemma dn_good : forall I' chis, dnName I' (ReducedN.Disjunct chis) = true ->
         exists u, GoodP I' chis u.
@@ -1675,9 +1679,9 @@ Module CarryPackageFormula (N V : UsualOrderedType).
             (exists m ws, h = (ReducedN.Orig m, ws) /\
                ~ (C.VSet.In ReducedV.Bot ws /\ BotRecP I' m) /\
                psi = Wide.FAtom (ReducedN.Orig m) (toWVS ws)) \/
-            (exists chis ws u, h = (ReducedN.Disjunct chis, ws) /\
+            (exists chis ws psi', h = (ReducedN.Disjunct chis, ws) /\
                dnName I' (ReducedN.Disjunct chis) = true /\
-               unspineL chis = Some u /\ psi = embedF u) \/
+               unspineL chis = Some psi' /\ psi = embedF psi') \/
             (exists chis ws, h = (ReducedN.Disjunct chis, ws) /\
                (dnName I' (ReducedN.Disjunct chis) = false \/
                 unspineL chis = None) /\
@@ -1857,9 +1861,9 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Lemma liftFormula_arising : forall I' h a p q,
         fromWF (liftFormula I' h) = Some a ->
         C.PackageSet.In q (arisingPkgs p a) ->
-        exists chis u, fst h = ReducedN.Disjunct chis /\
-          dnName I' (ReducedN.Disjunct chis) = true /\ unspineL chis = Some u /\
-          a = u /\ liftFormula I' h = embedF u.
+        exists chis psi, fst h = ReducedN.Disjunct chis /\
+          dnName I' (ReducedN.Disjunct chis) = true /\
+          unspineL chis = Some psi /\ a = psi /\ liftFormula I' h = embedF psi.
     Proof.
       intros I' [[m | chis] ws] a p q Hf Hy; cbn [liftFormula] in Hf |- *.
       - destruct (C.VSet.mem ReducedV.Bot ws && botRec I' m).
@@ -1870,10 +1874,10 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           injection Hf as <-; cbn [arisingPkgs] in Hy.
           destruct (C.PackageSet.empty_spec Hy).
       - destruct (dnName I' (ReducedN.Disjunct chis)) eqn:E;
-          destruct (unspineL chis) as [u |] eqn:Hu;
+          destruct (unspineL chis) as [psi |] eqn:Hu;
           try (cbn [fromWF] in Hf; discriminate Hf).
         rewrite fromWF_embedF in Hf; injection Hf as <-.
-        exists chis, u; rewrite E, Hu; auto.
+        exists chis, psi; rewrite E, Hu; auto.
     Qed.
 
     Lemma recDisj_lift : forall x I' chis,
