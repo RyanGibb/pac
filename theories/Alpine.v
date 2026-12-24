@@ -511,9 +511,9 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     Module SOtf :=
       SetOps InstallIfRuleElt PackageFormula.PackageFormulaOT InstallIfRuleRel
       PackageFormulaSet.
-    Definition dependees (I : Inst) (q : PackageFormula.Package.t) :
+    Definition dependees (I : Inst) (p : PackageFormula.Package.t) :
         PackageFormulaSet.t :=
-      match q with
+      match p with
       | (n, ReducedV.Orig v) =>
           PackageFormulaSet.union
             (SOdf.map (fun '(_, d) => encDep I (n, v) d)

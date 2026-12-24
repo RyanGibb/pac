@@ -362,20 +362,20 @@ Module MultiarchDebian (N V : UsualOrderedType)
         (inst_conf I).
 
     Definition dependees (I : Inst)
-        (p' : Debian.Reduction.Reduced.Package.t) :
+        (p : Debian.Reduction.Reduced.Package.t) :
         Debian.Reduction.Reduced.DependeeSet.t :=
-      match p' with
+      match p with
       | (Debian.Reduction.ReducedN.Orig (n, QAArch alpha),
          Debian.Reduction.ReducedV.Orig v) =>
           Debian.Reduction.Reduced.DependeeSet.union
-            (Debian.Reduction.dependees (reduceInst I) p')
+            (Debian.Reduction.dependees (reduceInst I) p)
             (declDependees I ((n, alpha), v))
-      | _ => Debian.Reduction.dependees (reduceInst I) p'
+      | _ => Debian.Reduction.dependees (reduceInst I) p
       end.
 
-    Definition versions (I : Inst) (m : Debian.Reduction.ReducedN.t) :
+    Definition versions (I : Inst) (n : Debian.Reduction.ReducedN.t) :
         Debian.Reduction.Reduced.VSet.t :=
-      Debian.Reduction.versions (reduceInst I) m.
+      Debian.Reduction.versions (reduceInst I) n.
 
     Definition coreDeps (I : Inst) : Debian.Reduction.Reduced.DependencyRel.t :=
       Debian.Reduction.SOse.unionMap

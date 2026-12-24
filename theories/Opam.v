@@ -913,8 +913,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
       SetOps Package PackageFormula.Dependee PackageSet PackageFormulaSet.
 
     Definition dependeesBy (sigma : Valuation) (Vq : N.t -> VSet.t)
-        (I : Inst) (q : PackageFormula.Package.t) : PackageFormulaSet.t :=
-      match q with
+        (I : Inst) (p : PackageFormula.Package.t) : PackageFormulaSet.t :=
+      match p with
       | (ReducedN.Real n, ReducedV.RV v) =>
           PackageFormulaSet.union (SOlf.ofList (depForms sigma Vq I (n, v)))
             (PackageFormulaSet.union (SOlf.ofList (cflForms sigma Vq I (n, v)))
@@ -924,13 +924,13 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
       end.
 
     Definition dependees (sigma : Valuation) (I : Inst)
-        (q : PackageFormula.Package.t)
+        (p : PackageFormula.Package.t)
       : PackageFormulaSet.t :=
-      let R := effRepo sigma I in dependeesBy sigma (Source.versions R) I q.
+      let R := effRepo sigma I in dependeesBy sigma (Source.versions R) I p.
 
-    Definition versions (sigma : Valuation) (I : Inst) (m : ReducedN.t)
+    Definition versions (sigma : Valuation) (I : Inst) (n : ReducedN.t)
       : PackageFormula.VSet.t :=
-      match m with
+      match n with
       | ReducedN.Real n => SOvv.map ReducedV.RV (srcVersions sigma I n)
       | ReducedN.Class k => clsVersions (inst_cls I) k
       end.

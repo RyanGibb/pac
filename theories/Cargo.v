@@ -618,8 +618,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       SetOps LinksElt Reduced.Dependee LinksRel Reduced.DependeeSet.
     Module SOfsh := SetOps F Reduced.Dependee FSet Reduced.DependeeSet.
 
-    Definition versions (I : Inst) (m : ReducedN.t) : Reduced.VSet.t :=
-      match m with
+    Definition versions (I : Inst) (n : ReducedN.t) : Reduced.VSet.t :=
+      match n with
       | ReducedN.CRoot => Reduced.VSet.singleton ReducedV.WUnit
       | ReducedN.CGranular n w =>
           SOpv2.filterMap (fun '(n', v) =>

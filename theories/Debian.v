@@ -327,8 +327,8 @@ Module Debian (N V : UsualOrderedType).
            else Some (ReducedN.Orig m, complement R Pi a m))
         (confNames R Pi a).
 
-    Definition versions (I : Inst) (m : ReducedN.t) : Reduced.VSet.t :=
-      match m with
+    Definition versions (I : Inst) (n : ReducedN.t) : Reduced.VSet.t :=
+      match n with
       | ReducedN.Orig n =>
           let vs := Source.versions (inst_real I) n in
           if VSet.is_empty vs then Reduced.VSet.empty

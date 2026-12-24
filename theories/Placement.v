@@ -1232,9 +1232,9 @@ Module Placement (N V : UsualOrderedType).
              end)
       end.
 
-    Definition dependees (I : Inst) (q : Reduced.Package.t) :
+    Definition dependees (I : Inst) (p : Reduced.Package.t) :
         Reduced.DependeeSet.t :=
-      match q with
+      match p with
       | (ReducedN.Root _, ReducedV.Occupant _) => edgeAtoms I (inst_root I) nil
       | (ReducedN.Location l a, ReducedV.Occupant v) =>
         edgeAtoms I (a, v) (a :: l)
