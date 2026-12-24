@@ -43,9 +43,9 @@ module Make
   val lookups : t -> int
 
   val process : t -> PF.Package.t -> (unit -> PF.coq_Formula list) -> unit
-  (** [dependees] is PF.Reduction's dependees lookup at the package, read off
-      the sub-instance the driver builds for it; a thunk, so a package asked
-      about twice builds it once *)
+  (** In [process st q dependees], [dependees ()] is [q]'s formulas, read off
+      the sub-instance the driver builds for it: a thunk, so that a package
+      processed twice builds it once. *)
 
   val dependees :
     t -> PF.Reduction.Reduced.Package.t -> PF.Reduction.Reduced.Dependee.t list
@@ -71,10 +71,9 @@ module Make
     touch:(PF.Reduction.Reduced.Package.t -> unit) ->
     (Name.t, Resolver.selection, P.t) Pac_common.Order.hooks ->
     (PF.PackageSet.t * int, Pac_common.Report.explanation) result
-  (** The core solution back through the proved decoder to the package formula's
-      packages. Reading the ecosystem's packages off the solution directly would
-      be a further, unproved, decoder, and it is the decoded one the soundness
-      theorem is stated about. [check] runs the calculus's check on the core
-      solution first, which raises [Pac_common.Check.Failed] on one that fails
-      it. *)
+  (** The core solution goes back through the proved decoder, the one the
+      soundness theorem is stated about, rather than an unproved reading of
+      the ecosystem's packages off it. [check] first runs the calculus's check
+      on the core solution, which raises [Pac_common.Check.Failed] if it
+      fails. *)
 end

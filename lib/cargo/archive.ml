@@ -1,7 +1,7 @@
 (* A crate is parsed when a sub-instance first reads its name, as cargo's
    sparse protocol fetches it.  A links value's declarers are named by no
    one crate, so links_table holds those among the names loaded so far.
-   The resolver contract allows this: the value's versions only grow
+   The resolver contract permits this: the value's versions only grow
    (versions_class_mono), its package has no dependees, and every range
    onto it is its declarer's singleton, loaded before its edges are
    asked. *)

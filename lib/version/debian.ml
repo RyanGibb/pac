@@ -82,14 +82,12 @@ let epoch s =
   | _ -> (0, 0)
 
 (* compare equates distinct strings only where verrevcmp
-   (lib/dpkg/version.c:82-122) does.  A non-digit run equals only itself.
-   A digit run is its number, leading zeros skipped (:102-105), so an
-   absent last run is 0.  An absent epoch (lib/dpkg/parsehelp.c:271-288)
-   is 0 and an absent revision (:301) is "", which is "0".  So the
-   canonical form writes each digit run without leading zeros, appends a 0
-   to a part ending in a non-digit, and drops a 0 epoch and a "0" revision,
-   unless the rest has a ':', which would then read as the epoch's, or the
-   upstream version a '-', whose last would then read as the revision's. *)
+   (lib/dpkg/version.c:82-122) does. A digit run is its number, leading
+   zeros skipped (:102-105), so an absent last run is 0. An absent epoch
+   (lib/dpkg/parsehelp.c:271-288) is 0 and an absent revision (:301) is "",
+   which is "0". A 0 epoch or "0" revision is kept where the rest has a ':'
+   or the upstream version a '-', which would then read as the epoch's or
+   the revision's. *)
 let canonical v =
   let n = String.length v in
   let e, i = epoch v in

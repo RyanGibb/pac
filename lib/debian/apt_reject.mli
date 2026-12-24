@@ -61,13 +61,10 @@ module Make (S : SEARCH) : sig
   (** apt's Reject propagation (Solver::Propagate, solver.cc), which PubGrub
       learns only on deciding the package. A package is rejected once a hard
       clause of its loses its last solution or a package it conflicts with is
-      installed. The rejection cascades one queue entry at a time, as apt
-      assigns a rejection at once and propagates it when the queue reaches it.
-      An installed package's own Conflicts reject the other's version var first,
-      then its package var; a conflict declared against something installed
-      rejects the declarer's package var first, then its version var. A solution
-      is the var apt made it: the package var for an unversioned atom on a name
-      nothing provides (Defer-Version-Selection), else a version var. *)
+      installed. An installed package's own Conflicts reject the other's version
+      var first, then its package var. A conflict declared against something
+      installed rejects the declarer's package var first, then its version
+      var. *)
 
   type rejection =
     [ `Ver of MultiarchDebian.Package.t | `Pkg of string * string ]

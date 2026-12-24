@@ -1,7 +1,6 @@
-(* An entry is a function of its key and of the code that wrote it alone,
-   so it is stored under a digest of each, as cargo keeps the index entries
-   it has read under CARGO_HOME: a changed input or a rebuilt pac misses
-   the cache rather than reading a stale or differently laid out entry,
+(* An entry depends only on its key and on the code that wrote it, so it is
+   stored under a digest of each, as cargo keeps the index entries it has
+   read under CARGO_HOME. A changed input or a rebuilt pac misses the cache,
    and no entry is ever invalidated. *)
 let entry dir ~format key =
   let ( / ) = Filename.concat in

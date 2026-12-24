@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Every reduction product and every theorem the artifact claims must be
+# Every reduction product and every theorem pac claims must be
 # axiom-free: the products are what extraction compiles, and a theorem
 # resting on an Admitted lemma would be a claim nothing backs.  The audit
 # list below is the only thing to edit when a theorem is added; the

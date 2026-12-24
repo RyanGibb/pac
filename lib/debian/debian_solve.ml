@@ -180,15 +180,13 @@ module Make (AP : Tables.ARCH) = struct
            reduced clause hangs there *)
         MultiarchDebian.Debian.Reduction.Reduced.DependeeSet.empty
 
-  (* apt 3.3.7's CompareProviders3 (apt-pkg/depsolver.cc; solver3.cc before
-     3.3.5) sorts the candidates of one alternative and takes the first
-     undecided.  From an empty system with no pins its live keys are, in order:
-     the Essential flag, the Important flag (which the Protected field also
-     sets, in deblistparser.cc), the native architecture, the Priority field,
-     and the package name.  Its earlier keys (a pin, the upgrade candidate, the
-     installed version, obsoleteness, a Multi-Arch:same package with another
-     arch installed) an empty system cannot distinguish, except "same group as
-     the target", which provider_compare reads. *)
+  (* apt 3.3.7's CompareProviders3 (apt-pkg/depsolver.cc) sorts the
+     candidates of one alternative and takes the first undecided.  From an
+     empty system with no pins its live keys are, in order: the Essential
+     flag, the Important flag (which the Protected field also sets, in
+     deblistparser.cc), the native architecture, the Priority field, and the
+     package name.  Its earlier keys an empty system cannot distinguish,
+     except "same group as the target", which provider_compare reads. *)
   type pref = {
     pess : bool;
     pimp : bool;
@@ -291,10 +289,9 @@ module Make (AP : Tables.ARCH) = struct
         | _ -> None
 
       (* PubGrub decides the greatest candidate, so preference lives here.
-         Real versions in dpkg order.  The leftmost alternative first, as apt
-         sorts solutions within an alternative and keeps the field's order
-         between them (TranslateOrGroup, apt-pkg/depsolver.cc).  A selector's
-         candidates in apt's provider order.  The escape below every
+         The leftmost alternative first, as apt sorts solutions within an
+         alternative and keeps the field's order between them
+         (TranslateOrGroup, apt-pkg/depsolver.cc).  The escape below every
          alternative, so a soft disjunct tries them all.  Absence greatest,
          so a name nothing requires is decided absent.  The escape's rank
          contradicts ReducedV_OT's safely: only one name's candidates are
@@ -631,14 +628,13 @@ type source =
   | Entry of in_channel
   | Parsed of Deb_packages.stanza list * int * string list option
 
-(* A cache entry holds the parsed index, its drop count and the tables
-   built with no version named.  A query naming a version cuts the other
-   candidates under Strict-Pinning, so it builds its own tables and writes
-   no entry.  An entry is keyed by each file's device, inode, size and
-   times, so a hit reads none of it.  A file changed under two seconds
-   before the run is parsed but not cached: a write within the previous
-   change's clock tick leaves the ctime where it was.  The entry keeps its
-   source's digests, which --debug checks on a hit. *)
+(* A query naming a version cuts the other candidates under
+   Strict-Pinning, so it builds its own tables and writes no entry.  An
+   entry is keyed by each file's device, inode, size and times, so a hit
+   reads none of it.  A file changed under two seconds before the run is
+   parsed but not cached: a write within the previous change's clock tick
+   leaves the ctime where it was.  The entry keeps its source's digests,
+   which --debug checks on a hit. *)
 let solve_files ~debug ~check ~order ~recommends ~strict_pinning ~native ~cache
     ~paths ~query : (result, string) Stdlib.result =
   Pubgrub.set_debug debug;

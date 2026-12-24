@@ -12,13 +12,12 @@ val walk :
   dependees:('name * 'version -> ('name * 'version list) list) ->
   'name list ->
   ('name, 'version) t
-(** The core instance reachable from [roots], through the same lookups the
-    driver hands PubGrub. The walk is to a fixpoint, since a lazily loaded name
-    can gain versions after it was first expanded, and it expands every version
-    rather than the ones a solve would try, so it is meant for small instances.
-    A driver hands back its walk beside its answer, for the caller to run once
-    it has read the answer's counts and times, so that what the walk loads
-    reaches neither the search nor them. *)
+(** [walk ~versions ~dependees roots] is the core instance reachable from
+    [roots]. It walks to a fixpoint, since a lazily loaded name can gain
+    versions after it was first expanded. It expands every version, not only
+    those a solve would try, so it is meant for small instances. A driver hands
+    it back unrun, to run after the answer's counts and times are read, which
+    what it loads would change. *)
 
 val print :
   pp_name:(Format.formatter -> 'name -> unit) ->

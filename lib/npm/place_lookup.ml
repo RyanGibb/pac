@@ -163,7 +163,7 @@ module Make (Place_encoding : Place_encoding.S) = struct
      versions.  A manifest aliasing another package there grows it, so it is
      rebuilt then: the one place the driver's instance is the explored part
      of npm's rather than the whole.  A location's and a walk's versions
-     then only grow, which the resolver contract allows. *)
+     then only grow, which the resolver contract permits. *)
   let key_inst st (a : string) : Placement.coq_Inst =
     let ns = key_names st a in
     let g = List.length ns in

@@ -22,8 +22,8 @@ let rec sift_up h hole top value =
     sift_up h parent top value)
   else h.arr.(hole) <- value
 
-(* __adjust_heap: the hole walks to a leaf along the greater child -- the
-   right one when they tie -- and the displaced value is then sifted back
+(* __adjust_heap: the hole walks to a leaf along the greater child, the
+   right one when they tie, and the displaced value is then sifted back
    up *)
 let adjust h top len value =
   let a = h.arr in

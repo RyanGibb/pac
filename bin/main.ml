@@ -105,8 +105,6 @@ let user_cache eco =
 let user_cache_absent eco =
   Printf.sprintf "$(b,\\$XDG_CACHE_HOME)/pac/%s, else ~/.cache/pac/%s" eco eco
 
-(* --cache and --no-cache for a cache of what a parser makes of an index,
-   in the user's cache by default *)
 let parse_cache eco ~what =
   let dir =
     Arg.(
@@ -468,9 +466,6 @@ let cargo_cmd =
       & pos 1 (some string) None
       & info [] ~docv:"CARGO_TOML" ~doc:"The root package's Cargo.toml.")
   in
-  (* unset, the root gets every feature it declares, which is the
-     resolution cargo writes to Cargo.lock; named features are resolved
-     afresh, not filtered out of that lock as cargo does *)
   let features =
     Arg.(
       value & opt_all string []

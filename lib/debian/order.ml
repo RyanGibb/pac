@@ -172,9 +172,7 @@ module Make (S : Apt_reject.SEARCH) = struct
      first undecided), and so is a rejected provider or version of a
      selector's name.  Trying either would burn a backtrack and permute the
      shadow heap where apt's never moves, so it is ranked out whenever a live
-     alternative, or the escape, remains.  A decision apt kept across a Pop
-     that PubGrub undid is made again, to the same version.  A folded clause
-     takes the first undecided solution of the intersection. *)
+     alternative, or the escape, remains. *)
   let keep f cands = match List.filter f cands with [] -> cands | live -> live
 
   let live_filter st ~assigned n cands =
@@ -194,11 +192,15 @@ module Make (S : Apt_reject.SEARCH) = struct
         | _ -> true)
       cands
 
+  (* a decision apt kept across a Pop that PubGrub undid is made again, to
+     the same version *)
   let kept_filter t n cands =
     match Heap.kept t n with
     | Some v when List.exists (fun c -> PVersion.compare c v = 0) cands -> [ v ]
     | _ -> cands
 
+  (* a folded clause takes the first undecided solution of the
+     intersection *)
   let narrowed_filter st ~assigned n cands =
     match
       List.find_opt (fun (p, _) -> installed_at ~assigned p) (narrowings st n)

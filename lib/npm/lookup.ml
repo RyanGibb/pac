@@ -149,12 +149,10 @@ module Make (Encoding : Encoding.S) = struct
     if List.mem_assoc d.Npm_parse.d_dir st.ovr_raw then d.Npm_parse.d_dir
     else d.Npm_parse.d_name
 
-  (* Whether some published version of the dependee name matches the range,
-     as the calculus reads both: through the extracted rgHolds, under the
-     override on the dependency's directory.  Only the "*" rewrite's engines
-     test (star_range) evaluates in OCaml.  The repository read is the
-     dependee name's alone, so the check reuses what the sub-instances
-     built in repo_at. *)
+  (* The range is read as the calculus reads it: through the extracted
+     rgHolds, under the override on the dependency's directory.  Only the "*"
+     rewrite's engines test (star_range) evaluates in OCaml.  The repository
+     read is the dependee name's alone, so the check reuses repo_at. *)
   let matches_published st (d : Npm_parse.dep) : bool =
     let n = effective_name st d in
     let rg =
@@ -171,12 +169,11 @@ module Make (Encoding : Encoding.S) = struct
 
   (* An optional dependency is abandoned only when no published version of
      its dependee name matches the range (ENOTARGET).  npm's other grounds
-     (#pruneFailedOptional, #checkEngineAndPlatform) are not modelled: an
-     optional package the host cannot run stays in the answer, as npm only
-     marks it inert and still locks it (fsevents on linux).  Tested where a
-     dependency is read, since testing at load time would resolve every
-     optional dependee name eagerly.  The shared reading keeps it, as Yarn
-     Berry fails on one no version matches (YN0082). *)
+     (#pruneFailedOptional, #checkEngineAndPlatform) are not modelled: npm
+     marks a package the host cannot run inert and still locks it (fsevents
+     on linux).  Tested where a dependency is read, as testing at load time
+     would resolve every optional dependee name.  The shared reading keeps
+     it, as Yarn Berry fails on one no version matches (YN0082). *)
   let dep_keep st (d : Npm_parse.dep) : bool =
     (not d.Npm_parse.d_optional)
     || Archive.shared st.ar || matches_published st d
@@ -296,7 +293,7 @@ module Make (Encoding : Encoding.S) = struct
      directory that the manifests loaded so far declare, so a
      root-installable peer loaded later can fill a directory that answered
      empty.  Their versions only grow (versions_intermediate_mono), which
-     the resolver contract allows, so they are asked afresh rather than
+     the resolver contract permits, so they are asked afresh rather than
      memoized.  Every other name's versions are fixed once asked. *)
   let grows st (n : Npm.ReducedN.name) =
     match n with

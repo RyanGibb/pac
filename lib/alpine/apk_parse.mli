@@ -21,5 +21,5 @@ val parse_file :
 val world_of_args : string list -> (dep list, string) result
 (** A world argument is an /etc/apk/world line: a dependency atom. apk refuses
     the whole world over an atom it cannot parse, one whose version is not a
-    version, or one tagged with a repository it lacks -- and no repository here
-    is tagged -- and skips an empty one. *)
+    version, or one tagged with a repository it lacks (no repository here is
+    tagged). It skips an empty one. *)

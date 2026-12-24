@@ -170,10 +170,9 @@ module Strict = struct
   include Reading (struct
     let split = split_hyphen
 
-    (* compare sits under every range operation a solve makes, and parsing
-       afresh there was most of a large cargo solve's time; a run meets a
-       few thousand distinct version strings (about 3,400 at most), though
-       a large query loads tens of thousands of versions *)
+    (* compare sits under every range operation a solve makes. A run meets
+       a few thousand distinct version strings (about 3,400 at most), though
+       a large query loads tens of thousands of versions. *)
     let size = 65536
   end)
 
@@ -259,11 +258,10 @@ module Strict = struct
   (* The semver crate's Version order, cargo's: precedence, then the build
      metadata, since cargo keeps two versions that differ only there apart
      (PackageId's equality is Version's) and sorts its candidates by this
-     order (VersionPreferences::sort_summaries).  The release cores are
-     compared off the strings themselves, a field at a time and no further
-     than the first that differs: even a table of parsed versions costs a
-     hash of the string.  Sound only for the strict reading, where the core
-     ends at the first '-' or '+'. *)
+     order (VersionPreferences::sort_summaries). The release cores are read
+     off the strings a field at a time, as a table of parses costs a hash of
+     the string. Sound only for the strict reading, where the core ends at
+     the first '-' or '+'. *)
   let compare (a : string) (b : string) : int =
     let na = String.length a and nb = String.length b in
     let ia = ref 0 and ib = ref 0 in

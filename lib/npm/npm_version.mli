@@ -21,11 +21,9 @@ val holds : string -> range -> bool
     the real version set by the calculus, not here *)
 
 val holds_pre : string -> range -> bool
-(** semver's includePrerelease, which checkEngine passes and a dependency range
-    never does: cs_admits is dropped, so a prerelease version is ordered by an
-    ordinary comparator rather than refused by one that names no prerelease. It
-    matters only for a prerelease host, as an engines range is matched against
-    the running node or npm, and the range must be parsed with
-    [~include_prerelease] for its -0 bounds. *)
+(** [holds_pre v rg] is semver's includePrerelease, which checkEngine passes
+    and a dependency range never does: a prerelease [v] is ordered by an
+    ordinary comparator rather than refused by one that names no prerelease.
+    [rg] must be parsed with [~include_prerelease] for its -0 bounds. *)
 
 val string_of_range : range -> string

@@ -48,9 +48,9 @@ module Make () = struct
         (Cargo.FeaturedSet.elements (Cargo.Reduction.features s))
     in
     (* A lazy run has no global relation to hand parents.  The decoded
-       crates' fibres are all it reads: it looks at Sigma and Df only at
-       the owner a slot node names, and keeps the node only when that owner
-       is decoded. *)
+       crates' fibres are all it reads: it looks at the slots and feature
+       definitions only at the owner a slot node names, and keeps the node
+       only when that owner is decoded. *)
     let fibres =
       List.map (Lookups.slots_and_fdefs st) (Lookups.root st :: crates)
     in

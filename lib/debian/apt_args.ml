@@ -1,17 +1,18 @@
 type accepts = Any | Only of string
 
+(* an arch:all stanza is the native architecture's
+   (pkgCacheGenerator::NewPackage) *)
+let stanza_key ~native (st : Deb_packages.stanza) =
+  (st.package, if st.architecture = "all" then native else st.architecture)
+
 (* apt's Strict-Pinning (on by default: FromDepCache, depsolver.cc) rejects
    every version but the candidate, so the index is cut to candidates
    before any table is built.  With no pin or Release file, priorities tie,
    so the candidate is the newest (pkgPolicy::GetCandidateVer) unless the
    query names a version string (TryToInstall), and of two stanzas at one
-   version the first read.  An arch:all stanza is the native architecture's
-   (pkgCacheGenerator::NewPackage).  A named version is matched by its
-   string: apt keeps two versions that compare equal apart when their
-   hashes differ (pkgCacheGenerator::MergeListVersion). *)
-let stanza_key ~native (st : Deb_packages.stanza) =
-  (st.package, if st.architecture = "all" then native else st.architecture)
-
+   version the first read.  A named version is matched by its string: apt
+   keeps two versions that compare equal apart when their hashes differ
+   (pkgCacheGenerator::MergeListVersion). *)
 let pin_candidates ~native ~named (index : Deb_packages.stanza list) =
   let key = stanza_key ~native in
   let best = Hashtbl.create 65536 in

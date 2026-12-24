@@ -96,11 +96,8 @@ module Make () : S = struct
      the rule is materialised only once that condition is selected.  Alpine
      writes the switch name (docs, openrc) first and almost nothing depends
      on those, where the least positive condition lands on a name most of
-     the archive carries.  So the first-listed positive condition is
-     recorded as the set is built, keyed by the element list, which is
-     canonical where the set's own representation need not be.  The
-     reduction takes the designation as a module, so the table is built
-     with it. *)
+     the archive carries.  The key is the element list, which is canonical
+     where the set's own representation need not be. *)
   let designations : (Alpine.coq_Dep list, Alpine.Atom.t) Hashtbl.t =
     Hashtbl.create 4096
 
@@ -280,12 +277,10 @@ module Make () : S = struct
     }
 
   (* repoPreimage and provPreimage, built from the archive's tables rather
-     than by filtering a whole-archive instance, which is what makes a
-     per-lookup sub-instance cheap.  Locality.subInst's inst_prio is the k:
-     lines of its repository.  Preference lives in PVersion.compare, but
-     whether provider_priority is non-zero also decides whether a provides
-     without a version is selected automatically, which the calculus reads
-     off inst_prio. *)
+     than by filtering a whole-archive instance.  Locality.subInst's
+     inst_prio is the k: lines of its repository: whether provider_priority
+     is non-zero decides whether a provides without a version is selected
+     automatically, which the calculus reads off inst_prio. *)
   let preimages_at ar (ns : string list) =
     let repo = ref [] and prov = ref [] in
     List.iter
@@ -451,15 +446,13 @@ module Make () : S = struct
 
   and pp_alp_name fmt (n : string) = Format.fprintf fmt "%s" n
 
-  (* The rank an unversioned-provider disjunction's branches are compared
-     on.  The k: line where a provider carries one.  [rank_unranked] below
-     all of them where it does not: apk-package(5) says such a provider is
-     not selected automatically, and encReq admits it only when the world
-     names its owner.  [rank_pkg] for the branch holding the name's own
-     versions, above every unversioned provider, since those offer no
-     version at the name and apk's first key between providers it has not
-     disqualified is the offered version.  [rank_none] for a branch that
-     offers nothing. *)
+  (* An unversioned provider ranks by its k: line.  [rank_unranked] sits
+     below every k: line: apk-package(5) says a provider without one is not
+     selected automatically, and encReq admits it only when the world names
+     its owner.  [rank_pkg] puts the name's own versions above every
+     unversioned provider, which offers no version at the name, as apk's
+     first key between providers it has not disqualified is the offered
+     version. *)
   let rank_pkg = max_int
   let rank_unranked = -1
   let rank_none = min_int
@@ -508,16 +501,13 @@ module Make () : S = struct
 
   (* apk's compare_providers (solver.c): the version offered at the name
      [pv], provider_priority [rank], then index order [ord], as
-     select_package keeps the first provider it meets.  The
-     newer-own-version key (solver.c:651-661) never separates packages an
-     index lists once, and the solver-state keys (solver.c:578-595) only
-     rank a provider apk has not disqualified above one it has, which
-     PubGrub's ranges and backtracking do.  Among [Idx] alternatives the
-     earliest wins, so an install-if fires only once its conditions hold.
-     The keys ride on the version, as a comparator sees no name.  [tag]
-     sets them from the (name, version) pair for the versions lookup and
-     every range alike, so the order stays total.  [bot] is greatest, so a
-     name only a negated requirement reaches is left out. *)
+     select_package keeps the first provider it meets.  Its other keys are
+     moot: the newer-own-version key (solver.c:651-661) as an index lists a
+     package once, and the solver-state keys (solver.c:578-595) as PubGrub's
+     ranges and backtracking rule out what apk disqualifies.  Among [Idx]
+     alternatives the earliest wins, so an install-if fires only once its
+     conditions hold.  [bot] is greatest, so a name only a negated
+     requirement reaches is left out. *)
   module PVersion = struct
     type t = {
       pv : string option;

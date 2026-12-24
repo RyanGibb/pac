@@ -58,9 +58,8 @@ let class_members ar k = Pac_common.Tbl.find_list ar.class_table k
    whose versions compare equal (5.5.0+introcaml and 5.5.0+introcaml0) are
    one package to it, name and opam file both the directory its loader
    reads last (OpamRepositoryState.load_opams_from_dir, whose Map.add
-   replaces the key too).  opam sorts the listing since 2.6 (2.5 took it
-   in filesystem order), so the later name in byte order wins, and of each
-   class this keeps that one. *)
+   replaces the key too).  opam 2.6 sorts the listing, so the later name in
+   byte order wins, and of each class this keeps that one. *)
 let one_per_version (vs : (string * Opam_parse.pkg_meta) list) =
   let rec last_of_each = function
     | (v, _) :: ((w, _) :: _ as rest) when compare_version v w = 0 ->
@@ -88,12 +87,9 @@ let names_root (m : Opam_parse.pkg_meta) =
   || List.exists (fun ((n, _), _) -> n = r) m.pindeps
 
 (* A name's versions are one directory listing (packages/<n>/<n>.<v>/opam),
-   so a name is parsed whole the first time a sub-instance reads it, and a
-   run touches only the names the solver asks about.  There is no cone
-   pass, so each lookup's sub-instance must be complete when it answers.
-   That holds by construction for every lookup but class_inst: versions
-   reads names load_name takes whole, pkg_inst and root_inst one package's
-   own declarations, and depexts_of the selected packages' own. *)
+   so a name is parsed whole the first time a sub-instance reads it.  There
+   is no cone pass, so each lookup's sub-instance must be complete when it
+   answers, which holds by construction for every lookup but class_inst. *)
 let load_name ar (name : string) : (string * Opam_parse.pkg_meta) list =
   match Hashtbl.find_opt ar.pkgs name with
   | Some vs -> vs
@@ -254,13 +250,11 @@ type request = {
   platform : (string * string) list;
 }
 
-(* The package-local flags are Booleans, the platform, opam-version and
-   name strings, as opam binds them.  [build] and [post] hold, as opam
-   builds what it installs; [dev] does not, as nothing is pinned; [pinned]
-   is undefined, as opam binds it in none of these fields
-   (opamPackageVar.ml:52-55, 86-89).  with-test, with-doc and
-   with-dev-setup hold for every version of exactly the names the query
-   lists (OpamSwitchState.universe and package_env_t,
+(* [build] and [post] hold, as opam builds what it installs; [dev] does
+   not, as nothing is pinned; [pinned] is undefined, as opam binds it in
+   none of these fields (opamPackageVar.ml:52-55, 86-89).  with-test,
+   with-doc and with-dev-setup hold for every version of exactly the names
+   the query lists (OpamSwitchState.universe and package_env_t,
    opamSwitchState.ml:948-961, 1011-1014), so each package's is its own. *)
 let rho (rq : request) : string -> (bool, string) Pac.sum option =
   let globals = ("opam-version", rq.opam_version) :: rq.platform in
@@ -450,10 +444,8 @@ let pp_name fmt (n : PackageFormulaReduction.ReducedN.t) =
    one of its name, then opam's order, as builtin-0install sorts
    (opam_0install_cudf.ml:15-23; opam flags deprecated versions
    avoid-version, opamSwitchState.ml:926-935).  [avoid] rides on the
-   version, as a comparator sees no name.  [tag] sets it from the (name,
-   version) pair for the versions lookup and every range alike, so the
-   order stays total.  [bot] is greatest, so a name only a conflict reaches
-   is left out. *)
+   version, as a comparator sees no name.  [bot] is greatest, so a name
+   only a conflict reaches is left out. *)
 module PVersion = struct
   type t = { avoid : bool; v : PackageFormulaReduction.ReducedV.t }
 

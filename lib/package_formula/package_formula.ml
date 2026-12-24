@@ -25,9 +25,8 @@ struct
   module Name = struct
     type t = Reduction.ReducedN.t
 
-    (* ReducedN_OT is a UsualOrderedType, so a name compares Eq to itself;
-       the pointer test only skips the walk on interned names (see [intern]),
-       and leaves the order PubGrub sees exactly as ReducedN_OT gives it *)
+    (* ReducedN_OT is a UsualOrderedType, so a name compares Eq to itself
+       and the pointer test leaves the order unchanged *)
     let compare a b =
       if a == b then 0 else r2c (Reduction.ReducedN_OT.compare a b)
 
@@ -83,12 +82,10 @@ struct
     unless_volatile st st.oracle_memo n (fun () -> st.oracle n)
 
   (* A Disjunct name carries its formulas, so comparing two equal names
-     walks both in full, and PubGrub does that on every dependency-list
-     scan and map hit.  Each version's reduction builds its own copy of a
-     synthetic name shared across versions; one representative per name
-     lets [Name.compare] answer equality by pointer.  The map is keyed by
-     ReducedN_OT itself, so which names unify is exactly ReducedN_OT
-     equality and the order PubGrub sees is unchanged. *)
+     walks both in full, on every dependency-list scan and map hit PubGrub
+     makes. Each version's reduction builds its own copy of a synthetic name
+     shared across versions, so one representative per name lets
+     [Name.compare] answer equality by pointer. *)
   let intern st (m : Reduction.ReducedN.t) : Reduction.ReducedN.t =
     match NameMap.find_opt m st.canon with
     | Some c -> c

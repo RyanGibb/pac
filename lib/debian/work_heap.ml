@@ -556,14 +556,12 @@ module Make (D : DRIVER) = struct
     replay t ~assigned
 
   (* A fallen suffix of the trail is a PubGrub backjump.  apt's Pop undoes
-     exactly one level and asserts the negation of its choice (solver.cc).
-     PubGrub's conflict resolution jumps to the previous satisfier's level,
-     which may be lower.  The levels apt keeps are kept here too: their
-     entries stay on the trail as decisions to make again, first and to the
-     same versions, their slots, work items and rejections untouched, and
-     only the topmost level is unwound.  A redo entry PubGrub decides
-     otherwise, or a fall with no wide decision in it, unwinds the whole
-     suffix level by level. *)
+     exactly one level and asserts the negation of its choice (solver.cc),
+     where PubGrub may jump lower.  The levels apt keeps are kept here too,
+     their entries left on the trail to be decided again first and to the
+     same versions, with their slots, work items and rejections, and only
+     the topmost level is unwound.  A redo entry PubGrub decides otherwise,
+     or a fall with no wide decision in it, unwinds the whole suffix. *)
   let sync t ~assigned =
     let cut =
       let c = ref t.tlen in

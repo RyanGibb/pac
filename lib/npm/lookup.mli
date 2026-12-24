@@ -24,8 +24,8 @@ module Make (Encoding : Encoding.S) : sig
       distinct (dependee name, range) pairs *)
 
   val active_dependencies : t -> string * string -> Npm.coq_Dependency list
-  (** p's dependencies with the root's override on each one's directory applied
-  *)
+  (** [active_dependencies t p] is p's dependencies, dev ones for the root
+      only, with the root's override on each one's directory applied. *)
 
   val desc_name :
     t -> string * string -> string * string -> Npm.ReducedN.name option
@@ -45,13 +45,16 @@ module Make (Encoding : Encoding.S) : sig
       offers itself or nothing. *)
 
   val desc_dirs : t -> Npm.ReducedN.name -> Npm.ReducedN.name list
-  (** the directories opened so far that read descriptor [x] *)
+  (** [desc_dirs t x] is the directories opened so far that read descriptor
+      [x]. *)
 
   val dependees : t -> Reduced.Package.t -> Reduced.Dependee.t list
 
   val links_into : t -> Npm.ReducedN.name -> Npm.ReducedN.name list
-  (** the links opened so far whose holder shows the name in directory [h] *)
+  (** [links_into t h] is the links opened so far whose holder shows the name
+      in directory [h]. *)
 
   val dirs : t -> (string * string) * string -> Npm.ReducedN.name list
-  (** the directories of p's copy the solver has opened so far *)
+  (** [dirs t (k, v)] is the directories of the copy [k] at [v] the solver
+      has opened so far. *)
 end

@@ -40,10 +40,9 @@ module Make (Lk : Lookups.S) = struct
   (* apk never asserts a condition false: it installs the augmented package
      when all the conditions hold and otherwise does nothing.  PubGrub has
      to decide the disjunct either way, so it is discharged on a condition
-     the solution already falsifies (a positive one whose atom it does not
-     hold, or a negated one whose atom it does), constraining nothing, and
-     the augmented package is taken only when it falsifies none.  A negated
-     condition's alternative is doubly negated (encCond). *)
+     the solution already falsifies, constraining nothing, and the augmented
+     package is taken only when it falsifies none.  A negated condition's
+     alternative is doubly negated (encCond). *)
   let choose ar ~install_if ~assigned (tn : PackageFormulaReduction.ReducedN.t)
       (cands : PVersion.t list) =
     let held f =

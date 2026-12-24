@@ -297,13 +297,11 @@ struct
 
   (* PlaceDep: from the requirer up, the shallowest node_modules npm can put
      the copy in, stopping at the first that holds another version of the
-     name (can-place-dep.js checkCanPlaceCurrent, CONFLICT, as npm neither
+     name (can-place-dep.js checkCanPlaceCurrent, CONFLICT: npm neither
      replaces nor keeps there when the lookup below already failed).  A
-     level is refused if its own package wants a version the copy is not,
-     or if a package below it that already reaches a copy further up would
-     no longer be satisfied; a level whose package peers on the name is
-     passed over.  Replacing an older copy, which npm does when every edge
-     into it accepts the newer, is not modelled. *)
+     level whose package peers on the name is passed over.  Replacing an
+     older copy, which npm does when every edge into it accepts the newer,
+     is not modelled. *)
   let rec climb st (x : copy) (m : string * string) u (t : copy) best =
     let onward b = match t.up with Some p -> climb st x m u p b | None -> b in
     if t.up <> None && peers_at st t (fst m) then onward best

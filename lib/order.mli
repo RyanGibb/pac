@@ -30,10 +30,9 @@ val random :
   ('name, 'selection, 'version) hooks
 (** Every open name and every candidate is a sound pick, so a random one
     exercises answers neither ordered search reaches. The pick is uniform over
-    the candidates [viable] keeps, all of them unless a driver gives it: where
-    one constraint per version ties names together, a pick the others already
-    rule out costs a conflict and rules out only itself, so a driver may keep
-    what they leave open, and must keep a candidate. *)
+    the candidates [viable] keeps, all of them without it. A pick the assigned
+    names already rule out costs a conflict and rules out only itself, so a
+    driver may keep just what they leave open, but must keep a candidate. *)
 
 val greatest : ('v -> 'v -> int) -> 'v list -> 'v
 (** The first of the greatest, which is PubGrub's own choice. *)

@@ -79,10 +79,9 @@ let local_vars =
 (* opam reads a conflict's filter and a depext's in the switch's
    environment (get_conflicts and depexts, through
    OpamPackageVar.resolve_switch), where only name and version are the
-   package's own.  Any other variable is a switch or global one, and none
-   is called with-test or build, so there they are undefined, even under
-   --with-test, as the manual has it: with-test is limited to depends,
-   depopts and the commands, build and post to depends and depopts. *)
+   package's own.  So with-test and build are undefined there, even under
+   --with-test: the manual limits with-test to depends, depopts and the
+   commands, and build and post to depends and depopts. *)
 let switch_local_vars = [ "name"; "version" ]
 let qualify ~locals ~owner x = if List.mem x locals then owner ^ ":" ^ x else x
 

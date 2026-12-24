@@ -160,14 +160,12 @@ let peer_of ~reject ?(berry_only = []) ~aliases
       reject ();
       None
 
-(* Berry's normalizePackage (Configuration.ts:1919-2015), for the shared
-   reading: the built-in packageExtensions matching the version add
-   dependencies and peers the manifest lacks and set peer meta, and a
-   peerDependenciesMeta name with no peer is a peer on *.  The optional
-   peer on its @types package that Berry gives each other peer is left
-   out: those peers are optional and on *, so they never make Berry reject
-   an answer, and asking them would tie every @types copy to one version
-   per holder (jest's @types/babel__core), which neither tool requires. *)
+(* Berry's normalizePackage (Configuration.ts:1919-2015): a
+   peerDependenciesMeta name with no peer is a peer on *.  The optional peer
+   on its @types package that Berry gives each other peer is left out: being
+   optional and on *, it never makes Berry reject an answer, and asking it
+   would tie every @types copy to one version per holder (jest's
+   @types/babel__core). *)
 let extend (name : string) (vers : string) (j : Yojson.Safe.t) :
     Yojson.Safe.t * string list =
   let fields = assoc_of j in
