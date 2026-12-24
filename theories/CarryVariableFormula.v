@@ -1358,9 +1358,9 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       rewrite Hv, E, Er, instEqb_refl; reflexivity.
     Qed.
 
-    Theorem lift_correct : forall c I',
+    Theorem lift_correct : forall Y_x I',
         Reduced.AsCalculus.FunctionalInName I' ->
-        K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
+        K.Sound (lift Y_x I') I' /\ K.Complete (lift Y_x I') I'.
     Proof.
       intros Y_x I' _; unfold lift.
       assert (Hc : K.Sound (carryAll (fillDom Y_x) I') I' /\

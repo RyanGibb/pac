@@ -497,9 +497,9 @@ Module CarryConflict (N V : UsualOrderedType).
         + exists (q, (n, ws)); split; [exact He | apply Hm; auto].
     Qed.
 
-    Lemma mem_lift_deps : forall x I' p m ws',
+    Lemma mem_lift_deps : forall z I' p m ws',
         Wide.Source.DependencyRel.In (p, (m, ws'))
-          (Wide.inst_deps (lift x I')) <->
+          (Wide.inst_deps (lift z I')) <->
         (exists ws, C.DependencyRel.In (p, (m, ws)) (C.inst_deps I') /\
            ~ (recog I' m = true /\ C.VSet.In ReducedV.Bot ws) /\
            ws' = toWVS ws) \/
@@ -508,7 +508,7 @@ Module CarryConflict (N V : UsualOrderedType).
          ((exists w, C.PackageSet.In (m, w) (C.inst_real I')) \/
           (exists q ws, C.DependencyRel.In (q, (m, ws)) (C.inst_deps I')))).
     Proof.
-      intros x I' p m ws'; cbn [lift Wide.inst_deps]; unfold liftDeps.
+      intros z I' p m ws'; cbn [lift Wide.inst_deps]; unfold liftDeps.
       rewrite Wide.Source.DependencyRel.union_spec, mem_tryDeps, mem_markers.
       split.
       - intros [[ws [He [Hc ->]]] | [n [E [Hn Hu]]]].
@@ -523,15 +523,15 @@ Module CarryConflict (N V : UsualOrderedType).
         + right; exists m; split; [reflexivity | split; assumption].
     Qed.
 
-    Lemma mem_lift_conf : forall x I' p m ws',
-        Wide.ConflictRel.In (p, (m, ws')) (Wide.inst_conf (lift x I')) <->
+    Lemma mem_lift_conf : forall z I' p m ws',
+        Wide.ConflictRel.In (p, (m, ws')) (Wide.inst_conf (lift z I')) <->
         exists ws, C.DependencyRel.In (p, (m, ws)) (C.inst_deps I') /\
           recog I' m = true /\ C.VSet.In ReducedV.Bot ws /\
           (forall w, Wide.VSet.In w ws' <->
              C.PackageSet.In (m, w) (C.inst_real I') /\ w <> ReducedV.Bot /\
              ~ C.VSet.In w ws).
     Proof.
-      intros x I' p m ws'; cbn [lift Wide.inst_conf]; unfold liftConf.
+      intros z I' p m ws'; cbn [lift Wide.inst_conf]; unfold liftConf.
       rewrite mem_tryConfs.
       assert (Hv : forall ws w, recog I' m = true ->
                 (Wide.VSet.In w (Wide.VSet.diff
@@ -574,10 +574,10 @@ Module CarryConflict (N V : UsualOrderedType).
         rewrite Hv, Cf.VSet.inter_spec, Cf.Source.mem_versions; reflexivity.
     Qed.
 
-    Lemma carried_recog : forall x I' n, recog I' n = true ->
-        carried (lift x I') n = false.
+    Lemma carried_recog : forall z I' n, recog I' n = true ->
+        carried (lift z I') n = false.
     Proof.
-      intros x I' n Hr; pose proof Hr as Hr'.
+      intros z I' n Hr; pose proof Hr as Hr'.
       apply recog_spec in Hr'; destruct Hr' as [HR [Hno _]].
       apply not_true_iff_false; rewrite carried_true;
         cbn [lift Wide.inst_real Wide.inst_deps Wide.inst_conf].
@@ -604,12 +604,12 @@ Module CarryConflict (N V : UsualOrderedType).
         rewrite (proj2 HB n eq_refl) in Hr; discriminate Hr.
     Qed.
 
-    Lemma carried_notrecog : forall x I' n, recog I' n = false ->
+    Lemma carried_notrecog : forall z I' n, recog I' n = false ->
         C.PackageSet.In (n, ReducedV.Bot) (C.inst_real I') \/
-        Wide.Reduction.NSet.In n (Wide.Reduction.instNames (lift x I')) ->
-        carried (lift x I') n = true.
+        Wide.Reduction.NSet.In n (Wide.Reduction.instNames (lift z I')) ->
+        carried (lift z I') n = true.
     Proof.
-      intros x I' n Hr Hn; apply carried_true;
+      intros z I' n Hr Hn; apply carried_true;
         cbn [lift Wide.inst_real Wide.inst_deps Wide.inst_conf].
       destruct (C.PackageSet.mem (n, ReducedV.Bot) (C.inst_real I')) eqn:E.
       - apply C.PackageSet.mem_spec in E; left; apply mem_liftReal.
@@ -639,18 +639,18 @@ Module CarryConflict (N V : UsualOrderedType).
         apply mem_markers; exists n; auto.
     Qed.
 
-    Theorem lift_sound : forall x I', K.Sound (lift x I') I'.
+    Theorem lift_sound : forall z I', K.Sound (lift z I') I'.
     Proof.
-      intros x I' S [[Hsub Hroot Hdep Huniq] Hav].
+      intros z I' S [[Hsub Hroot Hdep Huniq] Hav].
       cbn [lift Wide.inst_real Wide.inst_deps Wide.inst_conf Wide.inst_root
            Wide.Source.inst_real Wide.Source.inst_deps Wide.Source.inst_root]
         in Hsub, Hroot, Hdep, Hav.
       assert (Hpad : forall n,
                 Wide.Reduction.NSet.In n
-                  (Wide.Reduction.instNames (lift x I')) ->
-                carried (lift x I') n = false -> recog I' n = true).
+                  (Wide.Reduction.instNames (lift z I')) ->
+                carried (lift z I') n = false -> recog I' n = true).
       { intros n Hn Hc; destruct (recog I' n) eqn:Hr; [reflexivity |].
-        rewrite (carried_notrecog x I' n Hr (or_intror Hn)) in Hc.
+        rewrite (carried_notrecog z I' n Hr (or_intror Hn)) in Hc.
         discriminate Hc. }
       constructor.
       - intros q Hq; apply mem_encodeW in Hq.
@@ -702,18 +702,18 @@ Module CarryConflict (N V : UsualOrderedType).
         + injection E as -> ->; injection E' as -> ->; reflexivity.
     Qed.
 
-    Theorem lift_complete : forall x I', K.Complete (lift x I') I'.
+    Theorem lift_complete : forall z I', K.Complete (lift z I') I'.
     Proof.
-      intros x I' S' [Hsub' Hroot' Hdep' Huniq'].
+      intros z I' S' [Hsub' Hroot' Hdep' Huniq'].
       assert (Hcar : forall n,
                 C.PackageSet.In (n, ReducedV.Bot) (C.inst_real I') ->
-                carried (lift x I') n = true <-> recog I' n = false).
+                carried (lift z I') n = true <-> recog I' n = false).
       { intros n HR; split.
         - intro Hc; destruct (recog I' n) eqn:Hr; [| reflexivity].
-          rewrite (carried_recog x I' n Hr) in Hc; discriminate Hc.
-        - intro Hr; exact (carried_notrecog x I' n Hr (or_introl HR)). }
+          rewrite (carried_recog z I' n Hr) in Hc; discriminate Hc.
+        - intro Hr; exact (carried_notrecog z I' n Hr (or_introl HR)). }
       assert (HT : forall p,
-                Wide.PackageSet.In p (decodeW (lift x I') S') <->
+                Wide.PackageSet.In p (decodeW (lift z I') S') <->
                 C.PackageSet.In p S' /\
                 (forall n, p = (n, ReducedV.Bot) -> recog I' n = false)).
       { intro p; rewrite mem_decodeW; split; intros [Hp H];
@@ -754,10 +754,10 @@ Module CarryConflict (N V : UsualOrderedType).
         apply Hw, mem_toWVS; exact Hw'.
     Qed.
 
-    Theorem lift_correct : forall c I', C.AsCalculus.FunctionalInName I' ->
-        K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
+    Theorem lift_correct : forall z I', C.AsCalculus.FunctionalInName I' ->
+        K.Sound (lift z I') I' /\ K.Complete (lift z I') I'.
     Proof.
-      intros c I' _; split; [apply lift_sound | apply lift_complete].
+      intros z I' _; split; [apply lift_sound | apply lift_complete].
     Qed.
 
     Lemma recog_reduce : forall I n,

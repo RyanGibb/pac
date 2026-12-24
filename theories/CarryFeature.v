@@ -1412,10 +1412,10 @@ Module CarryFeature (N V F : UsualOrderedType).
       f_equal.
     Qed.
 
-    Theorem lift_correct : forall c I', C.AsCalculus.FunctionalInName I' ->
-        K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
+    Theorem lift_correct : forall z I', C.AsCalculus.FunctionalInName I' ->
+        K.Sound (lift z I') I' /\ K.Complete (lift z I') I'.
     Proof.
-      intros c I' _; split.
+      intros z I' _; split.
       - intros T HT; exact (liftR_sound _ _ _ HT).
       - intros S' HS'; apply liftR_complete; [| | exact HS'].
         + intros m f Hr; apply recB_spec; exact Hr.
@@ -1427,19 +1427,19 @@ Module CarryFeature (N V F : UsualOrderedType).
        of W.  Merged, it is functional in name, and correct with the same
        codec: decode reads only the support, which merging keeps, and
        encode reads nothing of J. *)
-    Theorem merge_lift_functionalInName : forall c I',
+    Theorem merge_lift_functionalInName : forall z I',
         Wide.Reduction.Lifting.ParameterisedFunctionalInName
-          (Wide.inst_depsF (Wide.Merge.merge (lift c I'))) /\
+          (Wide.inst_depsF (Wide.Merge.merge (lift z I'))) /\
         Wide.Reduction.Lifting.AdditionalFunctionalInName
-          (Wide.inst_depsA (Wide.Merge.merge (lift c I'))).
-    Proof. intros c I'; apply Wide.Merge.merge_functionalInName. Qed.
+          (Wide.inst_depsA (Wide.Merge.merge (lift z I'))).
+    Proof. intros z I'; apply Wide.Merge.merge_functionalInName. Qed.
 
-    Theorem merge_lift_correct : forall c I',
+    Theorem merge_lift_correct : forall z I',
         C.AsCalculus.FunctionalInName I' ->
-        K.Sound (Wide.Merge.merge (lift c I')) I' /\
-        K.Complete (Wide.Merge.merge (lift c I')) I'.
+        K.Sound (Wide.Merge.merge (lift z I')) I' /\
+        K.Complete (Wide.Merge.merge (lift z I')) I'.
     Proof.
-      intros c I' Hfn; destruct (lift_correct c I' Hfn) as [Hs Hc]; split.
+      intros z I' Hfn; destruct (lift_correct z I' Hfn) as [Hs Hc]; split.
       - intros T HT; apply Hs, Wide.Merge.merge_resolution_iff; exact HT.
       - intros S' HS'; apply Wide.Merge.merge_resolution_iff.
         exact (Hc S' HS').

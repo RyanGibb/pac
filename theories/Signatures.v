@@ -65,17 +65,17 @@ Module Carrying (Target : CoreCalculus) (Source : Reduction Target)
         Source.IsResolution (normalForm I) S <-> Source.IsResolution I S.
     Parameter lift_idempotent : forall I,
         normalForm (normalForm I) = normalForm I.
-    Parameter lift_correct : forall c I', Target.FunctionalInName I' ->
-        Sound (lift c I') I' /\ Complete (lift c I') I'.
+    Parameter lift_correct : forall z I', Target.FunctionalInName I' ->
+        Sound (lift z I') I' /\ Complete (lift z I') I'.
   End IsLift.
 
   Module Merged (Lf : IsLift).
-    Theorem merge_lift_correct : forall c I',
-        Sound (Lf.lift c (Target.merge I')) I' /\
-        Complete (Lf.lift c (Target.merge I')) I'.
+    Theorem merge_lift_correct : forall z I',
+        Sound (Lf.lift z (Target.merge I')) I' /\
+        Complete (Lf.lift z (Target.merge I')) I'.
     Proof.
-      intros c I'.
-      destruct (Lf.lift_correct c _ (Target.merge_functionalInName I'))
+      intros z I'.
+      destruct (Lf.lift_correct z _ (Target.merge_functionalInName I'))
         as [Hs Hc]; split.
       - intros S HS; apply Target.merge_resolution_iff; exact (Hs S HS).
       - intros S' HS'; apply Hc, Target.merge_resolution_iff; exact HS'.

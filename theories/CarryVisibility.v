@@ -1515,10 +1515,10 @@ Module CarryVisibility (N V : UsualOrderedType).
       rewrite rootOfCore_embedRoot; apply liftImage_round_trip.
     Qed.
 
-    Theorem lift_correct : forall c I', C.AsCalculus.FunctionalInName I' ->
-        K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
+    Theorem lift_correct : forall z I', C.AsCalculus.FunctionalInName I' ->
+        K.Sound (lift z I') I' /\ K.Complete (lift z I') I'.
     Proof.
-      intros c I' _; unfold lift.
+      intros z I' _; unfold lift.
       destruct (rootOfCore (C.inst_root I')) as [r |];
         [exact (liftImage_correct r I')
         | exact (conj (carry_sound I') (carry_complete I'))].
@@ -1550,15 +1550,15 @@ Module CarryVisibility (N V : UsualOrderedType).
       reflexivity.
     Qed.
 
-    Theorem lift_spec : forall c I',
+    Theorem lift_spec : forall z I',
         (exists r, C.inst_root I' = embedRoot r /\
            reduce (Lifting.lift r I') = I' /\
-           lift c I' = embedW (Lifting.lift r I')) \/
+           lift z I' = embedW (Lifting.lift r I')) \/
         ((forall r, C.inst_root I' = embedRoot r ->
             reduce (Lifting.lift r I') <> I') /\
-         lift c I' = carryCore I').
+         lift z I' = carryCore I').
     Proof.
-      intros c I'; unfold lift.
+      intros z I'; unfold lift.
       destruct (rootOfCore (C.inst_root I')) as [r |] eqn:Er.
       - apply rootOfCore_spec in Er; unfold liftImage.
         destruct (imageb r I') eqn:Ei.

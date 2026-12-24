@@ -1648,27 +1648,27 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       - intros [Hy ->]; exists q; auto.
     Qed.
 
-    Lemma mem_liftReal : forall x I' q,
-        Wide.PackageSet.In q (Wide.inst_real (lift x I')) <->
+    Lemma mem_liftReal : forall z I' q,
+        Wide.PackageSet.In q (Wide.inst_real (lift z I')) <->
         Wide.PackageSet.In q (realBase I') \/
         Wide.PackageSet.In q (keptBots I') \/
         Wide.PackageSet.In q (placeholders I').
     Proof.
-      intros x I' q; unfold lift; cbn [Wide.inst_real].
+      intros z I' q; unfold lift; cbn [Wide.inst_real].
       rewrite !Wide.PackageSet.union_spec; reflexivity.
     Qed.
 
-    Lemma mem_liftDeps : forall x I' e,
-        Wide.DependencyRel.In e (Wide.inst_deps (lift x I')) <->
+    Lemma mem_liftDeps : forall z I' e,
+        Wide.DependencyRel.In e (Wide.inst_deps (lift z I')) <->
         Wide.DependencyRel.In e (depsW I') \/
         Wide.DependencyRel.In e (placeholderDeps I').
     Proof.
-      intros x I' e; unfold lift; cbn [Wide.inst_deps].
+      intros z I' e; unfold lift; cbn [Wide.inst_deps].
       rewrite Wide.DependencyRel.union_spec; reflexivity.
     Qed.
 
-    Lemma mem_lift_deps : forall x I' s psi,
-        Wide.DependencyRel.In (s, psi) (Wide.inst_deps (lift x I')) <->
+    Lemma mem_lift_deps : forall z I' s psi,
+        Wide.DependencyRel.In (s, psi) (Wide.inst_deps (lift z I')) <->
         (exists h, C.DependencyRel.In (s, h) (C.inst_deps I') /\
            dropped I' s = false /\
            ((exists m ws, h = (ReducedN.Orig m, ws) /\
@@ -1691,7 +1691,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
            ~ C.PackageSet.In s (C.inst_real I') /\
            psi = Wide.FAtom (ReducedN.Orig m) Wide.VSet.empty).
     Proof.
-      intros x I' s psi; unfold lift; cbn [Wide.inst_deps].
+      intros z I' s psi; unfold lift; cbn [Wide.inst_deps].
       rewrite Wide.DependencyRel.union_spec, mem_depsW, mem_placeholderDeps,
         mem_placeholders.
       split.
@@ -1750,8 +1750,8 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       reflexivity.
     Qed.
 
-    Lemma real_lift_cases : forall x I' q,
-        Wide.PackageSet.In q (Wide.inst_real (lift x I')) ->
+    Lemma real_lift_cases : forall z I' q,
+        Wide.PackageSet.In q (Wide.inst_real (lift z I')) ->
         (C.PackageSet.In q (C.inst_real I') /\ dropped I' q = false /\
          forall m, q = (ReducedN.Orig m, ReducedV.Bot) -> botRecognised I' m =
            false)
@@ -1759,7 +1759,7 @@ Module CarryPackageFormula (N V : UsualOrderedType).
               Wide.Source.NSet.In (ReducedN.Orig m) (names0 I') /\
               ~ C.PackageSet.In q (C.inst_real I')).
     Proof.
-      intros x I' q H; apply mem_liftReal in H.
+      intros z I' q H; apply mem_liftReal in H.
       destruct H as [H | [H | H]].
       - apply mem_realBase in H; destruct H as [Hy [Hd Hb]]; left.
         split; [exact Hy |]; split; [exact Hd |].
@@ -1770,23 +1770,23 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       - right; apply mem_placeholders; exact H.
     Qed.
 
-    Lemma recognised_not_real : forall x I' m,
+    Lemma recognised_not_real : forall z I' m,
         botRecognised I' m = true ->
         ~ Wide.PackageSet.In (ReducedN.Orig m, ReducedV.Bot)
-          (Wide.inst_real (lift x I')).
+          (Wide.inst_real (lift z I')).
     Proof.
-      intros x I' m E H; apply real_lift_cases in H.
+      intros z I' m E H; apply real_lift_cases in H.
       destruct H as [[_ [_ H]] | [m' [E' [_ Hn]]]].
       - rewrite (H m eq_refl) in E; discriminate E.
       - injection E' as <-; apply botRecognised_spec in E.
         exact (Hn (proj1 (proj1 E))).
     Qed.
 
-    Lemma names0_lift : forall x I' n,
+    Lemma names0_lift : forall z I' n,
         Wide.Source.NSet.In n (names0 I') ->
-        Wide.Source.NSet.In n (wNames (lift x I')).
+        Wide.Source.NSet.In n (wNames (lift z I')).
     Proof.
-      intros x I' n H; unfold names0, wNames in *.
+      intros z I' n H; unfold names0, wNames in *.
       rewrite Wide.Reduction.mem_instNames, Wide.Reduction.mem_depNames
         in H |- *.
       destruct H as [[u Hu] | [p [psi [Hd Hn]]]].
@@ -1795,12 +1795,12 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         exact Hn.
     Qed.
 
-    Lemma wNames_lift : forall x I' m,
-        Wide.Source.NSet.In (ReducedN.Orig m) (wNames (lift x I')) ->
+    Lemma wNames_lift : forall z I' m,
+        Wide.Source.NSet.In (ReducedN.Orig m) (wNames (lift z I')) ->
         Wide.Source.NSet.In (ReducedN.Orig m) (names0 I') \/
         Wide.PackageSet.In (ReducedN.Orig m, ReducedV.Bot) (keptBots I').
     Proof.
-      intros x I' m H; unfold wNames, names0 in *.
+      intros z I' m H; unfold wNames, names0 in *.
       rewrite Wide.Reduction.mem_instNames, Wide.Reduction.mem_depNames in H.
       rewrite Wide.Reduction.mem_instNames, Wide.Reduction.mem_depNames.
       destruct H as [[u Hu] | [p [psi [Hd Hn]]]].
@@ -1825,14 +1825,14 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           left; exact Hm.
     Qed.
 
-    Lemma padded_rec : forall x I' m,
-        Wide.Source.NSet.In (ReducedN.Orig m) (wNames (lift x I')) ->
+    Lemma padded_rec : forall z I' m,
+        Wide.Source.NSet.In (ReducedN.Orig m) (wNames (lift z I')) ->
         ~ Wide.PackageSet.In (ReducedN.Orig m, ReducedV.Bot)
-          (Wide.inst_real (lift x I')) ->
+          (Wide.inst_real (lift z I')) ->
         botRecognised I' m = true.
     Proof.
-      intros x I' m Hn Hr.
-      destruct (wNames_lift x I' m Hn) as [H | H];
+      intros z I' m Hn Hr.
+      destruct (wNames_lift z I' m Hn) as [H | H];
         [| exfalso; apply Hr, mem_liftReal; right; left; exact H].
       destruct (botRecognised I' m) eqn:E; [reflexivity | exfalso].
       destruct (C.PackageSet.mem (ReducedN.Orig m, ReducedV.Bot)
@@ -1845,16 +1845,16 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         congruence.
     Qed.
 
-    Lemma padded_lift : forall x I' m,
+    Lemma padded_lift : forall z I' m,
         C.PackageSet.In (ReducedN.Orig m, ReducedV.Bot) (C.inst_real I') ->
-        (padded (lift x I') m = true <-> botRecognised I' m = true).
+        (padded (lift z I') m = true <-> botRecognised I' m = true).
     Proof.
-      intros x I' m Hm; unfold padded.
+      intros z I' m Hm; unfold padded.
       rewrite andb_true_iff, Wide.Source.NSet.mem_spec, negb_true_iff,
         <- Bool.not_true_iff_false, Wide.PackageSet.mem_spec.
       split.
-      - intros [Hn Hr]; exact (padded_rec x I' m Hn Hr).
-      - intro E; split; [| exact (recognised_not_real x I' m E)].
+      - intros [Hn Hr]; exact (padded_rec z I' m Hn Hr).
+      - intro E; split; [| exact (recognised_not_real z I' m E)].
         apply names0_lift, botRecognised_spec; exact E.
     Qed.
 
@@ -1880,11 +1880,11 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         exists chis, psi; rewrite E, Hu; auto.
     Qed.
 
-    Lemma recDisj_lift : forall x I' chis,
-        recDisj (lift x I') chis = true <->
+    Lemma recDisj_lift : forall z I' chis,
+        recDisj (lift z I') chis = true <->
         dnName I' (ReducedN.Disjunct chis) = true.
     Proof.
-      intros x I' chis; rewrite recDisj_spec; split.
+      intros z I' chis; rewrite recDisj_spec; split.
       - intros (p & psi & a & q & Hd & Ha & Hq & Eq).
         apply mem_liftDeps in Hd; destruct Hd as [Hd | Hd].
         + apply mem_depsW in Hd; destruct Hd as [h [_ [_ ->]]].
@@ -1921,13 +1921,13 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         + split; [rewrite <- arisingOf_eq; exact Hv | reflexivity].
     Qed.
 
-    Lemma decodeW_lift : forall x I' S' q,
+    Lemma decodeW_lift : forall z I' S' q,
         C.PackageSet.Subset S' (C.inst_real I') ->
-        (Wide.PackageSet.In q (decodeW (lift x I') S') <->
+        (Wide.PackageSet.In q (decodeW (lift z I') S') <->
          C.PackageSet.In q S' /\
-         Wide.PackageSet.In q (Wide.inst_real (lift x I'))).
+         Wide.PackageSet.In q (Wide.inst_real (lift z I'))).
     Proof.
-      intros x I' S' y Hsub; unfold decodeW; rewrite SOd'.mem_filterMap.
+      intros z I' S' y Hsub; unfold decodeW; rewrite SOd'.mem_filterMap.
       split.
       - intros [q [Hq Hf]]; destruct q as [[m | chis] v].
         + destruct v as [v | i |]; cbn beta iota in Hf.
@@ -1937,30 +1937,30 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           * injection Hf as <-; split; [exact Hq |].
             apply mem_liftReal; left; apply mem_realBase.
             split; [exact (Hsub _ Hq) |]; split; reflexivity.
-          * destruct (padded (lift x I') m) eqn:E; [discriminate Hf |].
+          * destruct (padded (lift z I') m) eqn:E; [discriminate Hf |].
             injection Hf as <-; split; [exact Hq |].
             apply mem_liftReal; right; left; apply mem_keptBots.
             exists m; split; [reflexivity |]; split; [exact (Hsub _ Hq) |].
             destruct (botRecognised I' m) eqn:Eb; [| reflexivity].
-            apply (padded_lift x I' m (Hsub _ Hq)) in Eb; congruence.
+            apply (padded_lift z I' m (Hsub _ Hq)) in Eb; congruence.
         + cbn beta iota in Hf.
-          destruct (recDisj (lift x I') chis) eqn:E; [discriminate Hf |].
+          destruct (recDisj (lift z I') chis) eqn:E; [discriminate Hf |].
           injection Hf as <-; split; [exact Hq |].
           apply mem_liftReal; left; apply mem_realBase.
           split; [exact (Hsub _ Hq) |]; split; [| reflexivity].
           unfold dropped, fromCore; cbn [fst].
           destruct (dnName I' (ReducedN.Disjunct chis)) eqn:Ed; [| reflexivity].
-          apply (recDisj_lift x) in Ed; congruence.
+          apply (recDisj_lift z) in Ed; congruence.
       - intros [Hy Hr]; exists y; split; [exact Hy |].
         destruct y as [[m | chis] v].
         + destruct v as [v | i |]; cbn beta iota; try reflexivity.
-          destruct (padded (lift x I') m) eqn:E; [| reflexivity].
-          exfalso; apply (padded_lift x I' m (Hsub _ Hy)) in E.
-          exact (recognised_not_real x I' m E Hr).
+          destruct (padded (lift z I') m) eqn:E; [| reflexivity].
+          exfalso; apply (padded_lift z I' m (Hsub _ Hy)) in E.
+          exact (recognised_not_real z I' m E Hr).
         + cbn beta iota.
-          destruct (recDisj (lift x I') chis) eqn:E; [| reflexivity].
+          destruct (recDisj (lift z I') chis) eqn:E; [| reflexivity].
           exfalso; apply recDisj_lift in E.
-          destruct (real_lift_cases x I' _ Hr) as [[_ [Hd _]] | [m [Em _]]];
+          destruct (real_lift_cases z I' _ Hr) as [[_ [Hd _]] | [m [Em _]]];
             [| discriminate Em].
           unfold dropped in Hd; cbn [fst] in Hd; congruence.
     Qed.
@@ -2017,11 +2017,11 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         + exact He.
     Qed.
 
-    Lemma root_lift : forall x I',
+    Lemma root_lift : forall z I',
         C.PackageSet.In (C.inst_root I') (C.inst_real I') ->
-        Wide.PackageSet.In (C.inst_root I') (Wide.inst_real (lift x I')).
+        Wide.PackageSet.In (C.inst_root I') (Wide.inst_real (lift z I')).
     Proof.
-      intros x I' Hr; apply mem_liftReal.
+      intros z I' Hr; apply mem_liftReal.
       destruct (C.inst_root I') as [[m | chis] v] eqn:Er.
       - destruct v as [v | i |].
         + left; apply mem_realBase; split; [exact Hr |]; split; reflexivity.
@@ -2041,16 +2041,16 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         subst u; cbn [spine] in Hs; rewrite <- Hs; cbn [length]; lia.
     Qed.
 
-    Theorem lift_complete : forall x I', K.Complete (lift x I') I'.
+    Theorem lift_complete : forall z I', K.Complete (lift z I') I'.
     Proof.
-      intros x I' S' HS'.
+      intros z I' S' HS'.
       assert (Hsub := C.res_subset _ _ HS').
       assert (HD : forall q,
-          Wide.PackageSet.In q (decodeW (lift x I') S') <->
+          Wide.PackageSet.In q (decodeW (lift z I') S') <->
           C.PackageSet.In q S' /\
-          Wide.PackageSet.In q (Wide.inst_real (lift x I')))
+          Wide.PackageSet.In q (Wide.inst_real (lift z I')))
         by (intro q; apply decodeW_lift; exact Hsub).
-      assert (Horig : origPart (decodeW (lift x I') S') =
+      assert (Horig : origPart (decodeW (lift z I') S') =
                       packageFormulaResolution S').
       { apply PF.PackageSet.ext; intros [m v].
         rewrite mem_origPart, HD, mem_packageFormulaResolution; split;
@@ -2063,9 +2063,9 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         by (destruct I'; exact HS').
       constructor.
       - intros q Hy; apply HD in Hy; exact (proj2 Hy).
-      - apply HD; change (Wide.inst_root (lift x I')) with (C.inst_root I').
+      - apply HD; change (Wide.inst_root (lift z I')) with (C.inst_root I').
         split; [exact (C.res_root_mem _ _ HS') |].
-        apply (root_lift x), Hsub, (C.res_root_mem _ _ HS').
+        apply (root_lift z), Hsub, (C.res_root_mem _ _ HS').
       - intros p Hp psi Hd; apply HD in Hp; destruct Hp as [HpS Hpr].
         apply mem_liftDeps in Hd; destruct Hd as [Hd | Hd].
         + apply mem_depsW in Hd; destruct Hd as [[n ws] [Hd [Hnd ->]]].
@@ -2162,14 +2162,14 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         exact (IHb i chi H q Hy).
     Qed.
 
-    Lemma wit_lift : forall x I' S q,
-        Wide.IsResolution (lift x I') S ->
-        C.PackageSet.In q (witnessesW (lift x I') S) ->
+    Lemma wit_lift : forall z I' S q,
+        Wide.IsResolution (lift z I') S ->
+        C.PackageSet.In q (witnessesW (lift z I') S) ->
         exists p chis u, Wide.PackageSet.In p S /\ GoodP I' chis u /\
           Wide.DependencyRel.In (p, embedF u) (depsW I') /\
           PF.Satisfies (origPart S) u /\
           C.PackageSet.Subset (witnessSet (origPart S) u)
-            (witnessesW (lift x I') S) /\
+            (witnessesW (lift z I') S) /\
           C.PackageSet.In q (witnessSet (origPart S) u).
     Proof.
       intros x I' S q HS Hy; apply mem_witnessesW in Hy.
@@ -2200,20 +2200,20 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         destruct (C.PackageSet.empty_spec Hya).
     Qed.
 
-    Lemma wit_dropped : forall x I' S q,
-        Wide.IsResolution (lift x I') S ->
-        C.PackageSet.In q (witnessesW (lift x I') S) ->
+    Lemma wit_dropped : forall z I' S q,
+        Wide.IsResolution (lift z I') S ->
+        C.PackageSet.In q (witnessesW (lift z I') S) ->
         dropped I' q = true.
     Proof.
-      intros x I' S q HS Hy.
-      destruct (wit_lift x I' S q HS Hy)
+      intros z I' S q HS Hy.
+      destruct (wit_lift z I' S q HS Hy)
         as (p & chis & u & _ & Hg & _ & _ & _ & Hyu).
       destruct Hg as (_ & _ & _ & Hall & _).
       apply Hall; rewrite (arisingOf_eq p).
       exact (witnessSet_subset_arisingPkgs _ p u _ Hyu).
     Qed.
 
-    Theorem lift_sound : forall x I', K.Sound (lift x I') I'.
+    Theorem lift_sound : forall z I', K.Sound (lift z I') I'.
     Proof.
       intros x I' S HS.
       set (SP := origPart S).
@@ -2832,10 +2832,10 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       intros I U H; rewrite lift_reduce; exact (decodeW_embedW I U H).
     Qed.
 
-    Theorem lift_correct : forall c I', C.AsCalculus.FunctionalInName I' ->
-        K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
+    Theorem lift_correct : forall z I', C.AsCalculus.FunctionalInName I' ->
+        K.Sound (lift z I') I' /\ K.Complete (lift z I') I'.
     Proof.
-      intros c I' _; split; [apply lift_sound | apply lift_complete].
+      intros z I' _; split; [apply lift_sound | apply lift_complete].
     Qed.
 
     Corollary embedW_correct : forall I,

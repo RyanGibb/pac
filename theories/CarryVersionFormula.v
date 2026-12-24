@@ -340,9 +340,9 @@ Module CarryVersionFormula (N V : UsualOrderedType).
         rewrite <- Lifting.eval_rangesFormula, VF.mem_eval in H; apply H.
     Qed.
 
-    Theorem lift_sound : forall c I', K.Sound (lift c I') I'.
+    Theorem lift_sound : forall z I', K.Sound (lift z I') I'.
     Proof.
-      intros c [R' D' r'] S [Hsub Hroot Hdep Huniq].
+      intros z [R' D' r'] S [Hsub Hroot Hdep Huniq].
       cbn [lift Lifting.lift VF.inst_real VF.inst_deps VF.inst_root
            C.inst_real C.inst_deps C.inst_root] in Hsub, Hroot, Hdep.
       constructor; cbn [C.inst_real C.inst_deps C.inst_root].
@@ -357,9 +357,9 @@ Module CarryVersionFormula (N V : UsualOrderedType).
       - exact Huniq.
     Qed.
 
-    Theorem lift_complete : forall c I', K.Complete (lift c I') I'.
+    Theorem lift_complete : forall z I', K.Complete (lift z I') I'.
     Proof.
-      intros c [R' D' r'] S [Hsub Hroot Hdep Huniq].
+      intros z [R' D' r'] S [Hsub Hroot Hdep Huniq].
       cbn [C.inst_real C.inst_deps C.inst_root] in Hsub, Hroot, Hdep.
       constructor;
         cbn [lift Lifting.lift VF.inst_real VF.inst_deps VF.inst_root
@@ -374,10 +374,10 @@ Module CarryVersionFormula (N V : UsualOrderedType).
       - exact Huniq.
     Qed.
 
-    Theorem lift_correct : forall c I', C.AsCalculus.FunctionalInName I' ->
-        K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
+    Theorem lift_correct : forall z I', C.AsCalculus.FunctionalInName I' ->
+        K.Sound (lift z I') I' /\ K.Complete (lift z I') I'.
     Proof.
-      intros c I' _; split; [apply lift_sound | apply lift_complete].
+      intros z I' _; split; [apply lift_sound | apply lift_complete].
     Qed.
 
     (* The reduction keeps the root as it is. *)

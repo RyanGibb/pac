@@ -2031,10 +2031,10 @@ Module CarryVirtual (N V : UsualOrderedType).
         end.
     Qed.
 
-    Theorem lift_correct : forall c I', C.AsCalculus.FunctionalInName I' ->
-        K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
+    Theorem lift_correct : forall z I', C.AsCalculus.FunctionalInName I' ->
+        K.Sound (lift z I') I' /\ K.Complete (lift z I') I'.
     Proof.
-      intros c I' Hfn; unfold lift.
+      intros z I' Hfn; unfold lift.
       assert (Hfin : OwnFINX (recN I') I')
         by (intros p n ws ws' _ _ He He'; exact (Hfn _ _ _ _ He He')).
       split.
@@ -2099,21 +2099,21 @@ Module CarryVirtual (N V : UsualOrderedType).
           split; assumption.
     Qed.
 
-    Lemma mem_lift_real : forall c I' q,
-        Wide.PackageSet.In q (Wide.inst_real (lift c I')) <->
+    Lemma mem_lift_real : forall z I' q,
+        Wide.PackageSet.In q (Wide.inst_real (lift z I')) <->
         C.PackageSet.In q (C.inst_real I') /\
         ~ (exists p n w, q = (ReducedN.Selector p n, w) /\
              recN I' n = true /\
              HasOwn (C.inst_deps I') p n).
     Proof.
-      intros c I' q; unfold lift, liftX; cbn [Wide.inst_real].
+      intros z I' q; unfold lift, liftX; cbn [Wide.inst_real].
       rewrite mem_liftRealX; apply and_iff_compat_l.
       rewrite <- not_true_iff_false, droppedX_iff; reflexivity.
     Qed.
 
-    Lemma mem_lift_deps : forall c I' q h ws,
+    Lemma mem_lift_deps : forall z I' q h ws,
         Wide.Source.DependencyRel.In (q, (h, ws))
-          (Wide.inst_deps (lift c I')) <->
+          (Wide.inst_deps (lift z I')) <->
         (exists p n ws0,
            C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws0))
              (C.inst_deps I') /\
@@ -2127,7 +2127,7 @@ Module CarryVirtual (N V : UsualOrderedType).
                 HasOwn (C.inst_deps I') p n) /\
            ~ (exists p n, h = ReducedN.Selector p n /\ recN I' n = true)).
     Proof.
-      intros c I' q h ws; unfold lift, liftX; cbn [Wide.inst_deps].
+      intros z I' q h ws; unfold lift, liftX; cbn [Wide.inst_deps].
       pose proof (recN_good I') as HG.
       rewrite mem_liftDepsX; apply or_iff_compat_l; split.
       - intros (ws0 & He & -> & Hd & Hown); exists ws0.
@@ -2144,8 +2144,8 @@ Module CarryVirtual (N V : UsualOrderedType).
         exfalso; apply Hs; exists p, n; split; [exact Eh | exact Hr].
     Qed.
 
-    Lemma mem_lift_prov : forall c I' q h v,
-        Wide.ProvidesRel.In (q, (h, v)) (Wide.inst_prov (lift c I')) <->
+    Lemma mem_lift_prov : forall z I' q h v,
+        Wide.ProvidesRel.In (q, (h, v)) (Wide.inst_prov (lift z I')) <->
         exists p n ws m w v0,
           C.DependencyRel.In (embedPkg p, (ReducedN.Selector p n, ws))
             (C.inst_deps I') /\
@@ -2153,7 +2153,7 @@ Module CarryVirtual (N V : UsualOrderedType).
           recN I' n = true /\
           q = embedPkgW (m, w) /\ h = ReducedN.Orig n /\ v = embedTop v0.
     Proof.
-      intros c I' q h v; unfold lift, liftX; cbn [Wide.inst_prov].
+      intros z I' q h v; unfold lift, liftX; cbn [Wide.inst_prov].
       rewrite mem_embedProvW; split.
       - intros (m & u & n & v0 & Hin & -> & -> & ->).
         apply mem_liftProvX in Hin; destruct Hin as [Hr Hin].
