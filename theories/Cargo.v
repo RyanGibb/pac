@@ -39,7 +39,7 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
   Module FeatureEntry.
     Inductive fentry : Type :=
-    | EFeat (f : F.t)
+    | EFeat (f' : F.t)
     | EDep (a : N.t)
     | EDepFeat (a : N.t) (f' : F.t)
     | EWeakFeat (a : N.t) (f' : F.t).
@@ -684,9 +684,9 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
                  else
                    Reduced.DependeeSet.union
                      (match e with
-                      | FeatureEntry.EFeat f2 =>
+                      | FeatureEntry.EFeat f'' =>
                           Reduced.DependeeSet.singleton
-                            (ReducedN.CFeaturePackage n f2 (inst_gran I v),
+                            (ReducedN.CFeaturePackage n f'' (inst_gran I v),
                              Reduced.VSet.singleton (ReducedV.WOrig v))
                       | _ => Reduced.DependeeSet.empty
                       end)

@@ -135,7 +135,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
       | GranularOrig (n : N.t) (w : G.t)
       | GranularFeaturePackage (n : N.t) (f : F.t) (w : G.t)
       | Intermediate (n : N.t) (v : V.t) (m : N.t)
-      | IntermediateF (n : N.t) (v : V.t) (m : N.t) (f : F.t)
+      | IntermediateF (n : N.t) (v : V.t) (m : N.t) (f' : F.t)
       | IntermediateA (n : N.t) (v : V.t) (f : F.t) (m : N.t) (f' : F.t).
       Definition t := name.
 
@@ -225,7 +225,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         (Df : Feature.ParameterisedDependencyRel.t) : Reduced.PackageSet.t :=
       SOfp.unionMap (fun '((n, v), (m, (vs, fs))) =>
           SOvp.unionMap (fun u =>
-              SOfsp.map (fun f => (ReducedN.IntermediateF n v m f, u)) fs)
+              SOfsp.map (fun f' => (ReducedN.IntermediateF n v m f', u)) fs)
             vs)
         Df.
 
@@ -293,9 +293,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         (Df : Feature.ParameterisedDependencyRel.t) (g : V.t -> G.t) :
         Reduced.DependencyRel.t :=
       SOfd.unionMap (fun '((n, v), (m, (vs, fs))) =>
-          SOfsd.map (fun f =>
+          SOfsd.map (fun f' =>
               ((ReducedN.GranularOrig n (g v), v),
-               (ReducedN.IntermediateF n v m f, embedVS vs)))
+               (ReducedN.IntermediateF n v m f', embedVS vs)))
             fs)
         Df.
 
@@ -304,9 +304,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         Reduced.DependencyRel.t :=
       SOfd.unionMap (fun '((n, v), (m, (vs, fs))) =>
           SOvd.unionMap (fun u =>
-              SOfsd.map (fun f =>
-                  ((ReducedN.IntermediateF n v m f, u),
-                   (ReducedN.GranularFeaturePackage m f (g u), singVS u)))
+              SOfsd.map (fun f' =>
+                  ((ReducedN.IntermediateF n v m f', u),
+                   (ReducedN.GranularFeaturePackage m f' (g u), singVS u)))
                 fs)
             vs)
         Df.
@@ -314,9 +314,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Definition fIntermediateFeatToIntermediateEdges
         (Df : Feature.ParameterisedDependencyRel.t) : Reduced.DependencyRel.t :=
       SOfd.unionMap (fun '((n, v), (m, (vs, fs))) =>
-          SOfsd.unionMap (fun f =>
+          SOfsd.unionMap (fun f' =>
               SOvd.map (fun u =>
-                  ((ReducedN.IntermediateF n v m f, u),
+                  ((ReducedN.IntermediateF n v m f', u),
                    (ReducedN.Intermediate n v m, singVS u)))
                 vs)
             fs)
@@ -474,12 +474,12 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           (inst_depsF I) ->
           VSet.In u vs ->
         RealMember I (ReducedN.Intermediate n v m, u)
-    | RealFIntermediateF : forall n v m vs fs u f,
+    | RealFIntermediateF : forall n v m vs fs u f',
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
           (inst_depsF I) ->
           VSet.In u vs ->
-        Feature.FSet.In f fs ->
-        RealMember I (ReducedN.IntermediateF n v m f, u)
+        Feature.FSet.In f' fs ->
+        RealMember I (ReducedN.IntermediateF n v m f', u)
     | RealAIntermediate : forall n v f m vs fs u,
         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
           (inst_depsA I) ->
@@ -531,28 +531,28 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         EncodedEdge I
           ((ReducedN.Intermediate n v m, u),
            (ReducedN.GranularOrig m (inst_gran I u), singVS u))
-    | EdgeFDepToIntermediateFeat : forall n v m vs fs f,
+    | EdgeFDepToIntermediateFeat : forall n v m vs fs f',
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
           (inst_depsF I) ->
-          Feature.FSet.In f fs ->
+          Feature.FSet.In f' fs ->
         EncodedEdge I
           ((ReducedN.GranularOrig n (inst_gran I v), v),
-           (ReducedN.IntermediateF n v m f, embedVS vs))
-    | EdgeFIntermediateToFeat : forall n v m vs fs u f,
+           (ReducedN.IntermediateF n v m f', embedVS vs))
+    | EdgeFIntermediateToFeat : forall n v m vs fs u f',
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
           (inst_depsF I) ->
           VSet.In u vs ->
-        Feature.FSet.In f fs ->
+        Feature.FSet.In f' fs ->
         EncodedEdge I
-          ((ReducedN.IntermediateF n v m f, u),
-           (ReducedN.GranularFeaturePackage m f (inst_gran I u), singVS u))
-    | EdgeFIntermediateFeatToIntermediate : forall n v m vs fs f u,
+          ((ReducedN.IntermediateF n v m f', u),
+           (ReducedN.GranularFeaturePackage m f' (inst_gran I u), singVS u))
+    | EdgeFIntermediateFeatToIntermediate : forall n v m vs fs f' u,
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
           (inst_depsF I) ->
-          Feature.FSet.In f fs ->
+          Feature.FSet.In f' fs ->
         VSet.In u vs ->
         EncodedEdge I
-          ((ReducedN.IntermediateF n v m f, u),
+          ((ReducedN.IntermediateF n v m f', u),
            (ReducedN.Intermediate n v m, singVS u))
     | EdgeADepToIntermediate : forall n v f m vs fs,
         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
@@ -985,10 +985,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
                     (inst_depsA I))
                  (Reduced.PackageSet.union
                     (SOfp.unionMap (fun '((n, v), (m, (vs, fs))) =>
-                         SOfsp.unionMap (fun f =>
+                         SOfsp.unionMap (fun f' =>
                              SOvp.filterMap (fun u =>
                                  if activeb S_CF pi (n, v) fs m u
-                                 then Some (ReducedN.IntermediateF n v m f, u)
+                                 then Some (ReducedN.IntermediateF n v m f', u)
                                  else None)
                                vs)
                            fs)
@@ -1071,12 +1071,12 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           VSet.In u vs ->
         activeb S_CF pi (n, v) fs m u = true ->
         CoreMember I S_CF pi (ReducedN.Intermediate n v m, u)
-    | CoreFIntermediateF : forall n v m vs fs f u,
+    | CoreFIntermediateF : forall n v m vs fs f' u,
         Feature.ParameterisedDependencyRel.In ((n, v), (m, (vs, fs)))
           (inst_depsF I) ->
-          Feature.FSet.In f fs ->
+          Feature.FSet.In f' fs ->
         VSet.In u vs -> activeb S_CF pi (n, v) fs m u = true ->
-        CoreMember I S_CF pi (ReducedN.IntermediateF n v m f, u)
+        CoreMember I S_CF pi (ReducedN.IntermediateF n v m f', u)
     | CoreAIntermediateA : forall n v f m vs fs f' u,
         Feature.AdditionalDependencyRel.In (((n, v), f), (m, (vs, fs)))
           (inst_depsA I) ->
@@ -1770,10 +1770,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           (ws : Reduced.VSet.t) : Feature.FSet.t :=
         SOdf.filterMap (fun y =>
             match y with
-            | (_, (ReducedN.IntermediateF _ _ _ f, _)) =>
+            | (_, (ReducedN.IntermediateF _ _ _ f', _)) =>
                 match Reduced.DependencyElt.compare y
-                        (q, (ReducedN.IntermediateF n v m f, ws)) with
-                | Eq => Some f
+                        (q, (ReducedN.IntermediateF n v m f', ws)) with
+                | Eq => Some f'
                 | _ => None
                 end
             | _ => None
@@ -1799,11 +1799,12 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
           Reduced.DependencyElt.compare y y = Eq.
       Proof. intro y; apply DependencyEltFacts.compare_eq_iff; reflexivity. Qed.
 
-      Lemma mem_gatherF : forall D' q n v m ws f,
-          Feature.FSet.In f (gatherF D' q n v m ws) <->
-          Reduced.DependencyRel.In (q, (ReducedN.IntermediateF n v m f, ws)) D'.
+      Lemma mem_gatherF : forall D' q n v m ws f',
+          Feature.FSet.In f' (gatherF D' q n v m ws) <->
+          Reduced.DependencyRel.In (q, (ReducedN.IntermediateF n v m f', ws))
+            D'.
       Proof.
-        intros D' q n v m ws f; unfold gatherF; rewrite SOdf.mem_filterMap.
+        intros D' q n v m ws f'; unfold gatherF; rewrite SOdf.mem_filterMap.
         split.
         - intros [[q' [h ws']] [Hy E]]; destruct h; cbn beta iota in E;
             try discriminate.
@@ -1811,7 +1812,7 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
             try discriminate.
           apply DependencyEltFacts.compare_eq_iff in C.
           injection E as <-; rewrite <- C; exact Hy.
-        - intro H; exists (q, (ReducedN.IntermediateF n v m f, ws)).
+        - intro H; exists (q, (ReducedN.IntermediateF n v m f', ws)).
           split; [exact H | cbn beta iota; rewrite compare_refl_eq].
           reflexivity.
       Qed.
