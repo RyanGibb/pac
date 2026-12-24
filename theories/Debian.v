@@ -242,7 +242,8 @@ Module Debian (N V : UsualOrderedType).
       VersionFormula.eval (aform a) (Source.versions R (aname a)).
 
     Definition Prov (Pi : ProvidesRel.t) '((n, phi) : Atom.t) : Prop :=
-      exists q v, ProvidesRel.In (q, (n, v)) Pi /\ vtMatchb v phi = true.
+      exists m w v, ProvidesRel.In ((m, w), (n, v)) Pi /\
+        vtMatchb v phi = true.
 
     Definition provb (Pi : ProvidesRel.t) (a : Atom.t) : bool :=
       ProvidesRel.exists_ (fun '(_, (n, v)) =>
@@ -254,13 +255,13 @@ Module Debian (N V : UsualOrderedType).
       intros Pi [n phi]; unfold provb, Prov; cbn [fst snd].
       rewrite ProvidesRel.exists_spec'.
       unfold ProvidesRel.Exists; split.
-      - intros [e [He Hb]]; destruct e as [q [n' v]];
+      - intros [e [He Hb]]; destruct e as [[m w] [n' v]];
           cbn [aname aform fst snd] in Hb.
         apply andb_prop in Hb; destruct Hb as [Hn Hm].
         apply NEqb.eqb_true_iff in Hn as ->.
-        exists q, v; split; assumption.
-      - intros [q [v [Hin Hm]]].
-        exists (q, (n, v)); split; [exact Hin | cbn [aname aform fst snd]].
+        exists m, w, v; split; assumption.
+      - intros [m [w [v [Hin Hm]]]].
+        exists ((m, w), (n, v)); split; [exact Hin | cbn [aname aform fst snd]].
         rewrite NEqb.eqb_refl; cbn [andb]; exact Hm.
     Qed.
 
@@ -1358,7 +1359,7 @@ Module Debian (N V : UsualOrderedType).
           destruct HM as [[Hfq Hh] | [v [Hin Hv]]].
           2:{ exfalso.
               assert (Hpb2 : provb (inst_prov I) (n, phi) = true)
-                by (apply provb_iff; exists (m, u), v; split; assumption).
+                by (apply provb_iff; exists m, u, v; split; assumption).
               congruence. }
           exists (ReducedV.Orig u); split.
           + unfold embedVS; apply SOvw.mem_map;

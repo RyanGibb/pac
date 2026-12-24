@@ -227,9 +227,9 @@ Module Virtual (N V : UsualOrderedType).
       SetOps ProvidesElt Reduced.Package ProvidesRel Reduced.PackageSet.
     Definition realProviderBlock (Pi : ProvidesRel.t) (p : Package.t) (n : N.t)
         (vs : VSet.t) : Reduced.PackageSet.t :=
-      SOpp.filterMap (fun '(q, (n', v)) =>
+      SOpp.filterMap (fun '((m, w), (n', v)) =>
           if andb (NEqb.eqb n' n) (memTopb v vs)
-          then Some (ReducedN.Selector p n, ReducedV.Provider (fst q) (snd q) v)
+          then Some (ReducedN.Selector p n, ReducedV.Provider m w v)
           else None)
         Pi.
 
@@ -333,9 +333,9 @@ Module Virtual (N V : UsualOrderedType).
     Definition selectorVersions (R : PackageSet.t) (Pi : ProvidesRel.t)
         (n : N.t) (vs : VSet.t) : Reduced.VSet.t :=
       Reduced.VSet.union
-        (SOpv.filterMap (fun '(q, (n', v)) =>
+        (SOpv.filterMap (fun '((m, w), (n', v)) =>
              if andb (NEqb.eqb n' n) (memTopb v vs)
-             then Some (ReducedV.Provider (fst q) (snd q) v)
+             then Some (ReducedV.Provider m w v)
              else None)
            Pi)
         (SOvv.filterMap (fun u =>
@@ -371,12 +371,11 @@ Module Virtual (N V : UsualOrderedType).
       Reduced.DependencyRel.
     Definition depsProviderBlock (Pi : ProvidesRel.t) (p : Package.t) (n : N.t)
         (vs : VSet.t) : Reduced.DependencyRel.t :=
-      SOpd.filterMap (fun '(q, (n', v)) =>
+      SOpd.filterMap (fun '((m, w), (n', v)) =>
           if andb (NEqb.eqb n' n) (memTopb v vs)
-          then Some ((ReducedN.Selector p n,
-                      ReducedV.Provider (fst q) (snd q) v),
-                     (ReducedN.Orig (fst q),
-                      Reduced.VSet.singleton (ReducedV.Orig (snd q))))
+          then Some ((ReducedN.Selector p n, ReducedV.Provider m w v),
+                     (ReducedN.Orig m,
+                      Reduced.VSet.singleton (ReducedV.Orig w)))
           else None)
         Pi.
 
@@ -569,13 +568,12 @@ Module Virtual (N V : UsualOrderedType).
     Definition rhoBlock (Pi : ProvidesRel.t) (S : Reduced.PackageSet.t)
         (p : Package.t)
         (n : N.t) (vs : VSet.t) : ProviderRel.t :=
-      SOpr.filterMap (fun '(q, (n', v)) =>
+      SOpr.filterMap (fun '(((m, w) as q), (n', v)) =>
           if andb (NEqb.eqb n' n)
                (andb (memTopb v vs)
                   (andb (Reduced.PackageSet.mem (embedPkg p) S)
                      (Reduced.PackageSet.mem
-                        (ReducedN.Selector p n,
-                         ReducedV.Provider (fst q) (snd q) v) S)))
+                        (ReducedN.Selector p n, ReducedV.Provider m w v) S)))
           then Some (q, (n, p))
           else None)
         Pi.
@@ -755,7 +753,7 @@ Module Virtual (N V : UsualOrderedType).
         (Pi : ProvidesRel.t) (p : Package.t) (n : N.t) (vs : VSet.t) :
         ReducedV.t :=
       match ProvidesRel.min_elt (rhoProvides S_Pi rho Pi p n vs) with
-      | Some (q, (_, v)) => ReducedV.Provider (fst q) (snd q) v
+      | Some ((m, w), (_, v)) => ReducedV.Provider m w v
       | None =>
           let cand2 := VSet.filter (fun u => PackageSet.mem (n, u) S_Pi) vs in
           match VSet.min_elt cand2 with
@@ -781,12 +779,11 @@ Module Virtual (N V : UsualOrderedType).
       intros S_Pi rho Pi p n vs Hcase; unfold chooseSelector.
       match goal with
       | |- context [ProvidesRel.min_elt ?c] =>
-          destruct (ProvidesRel.min_elt c) as [[q1 [n1 v1]] |] eqn:H1
+          destruct (ProvidesRel.min_elt c) as [[[m1 w1] [n1 v1]] |] eqn:H1
       end.
       - apply ProvidesRel.min_elt_spec1, mem_rhoProvides in H1.
         destruct H1 as (HP & Hq1S & -> & Hm & _).
-        left; exists (fst q1), (snd q1), v1.
-        rewrite <- surjective_pairing; auto.
+        left; exists m1, w1, v1; auto.
       - match goal with
         | |- context [VSet.min_elt ?c] =>
             destruct (VSet.min_elt c) as [u1 |] eqn:H2
@@ -961,8 +958,8 @@ Module Virtual (N V : UsualOrderedType).
           rename E into Ec end.
         unfold chooseSelector in Ec.
         match type of Ec with context [ProvidesRel.min_elt ?c] =>
-          destruct (ProvidesRel.min_elt c) as [[q [n1 v1]] |] eqn:H1 end.
-        + injection Ec as <- <- _; rewrite <- surjective_pairing.
+          destruct (ProvidesRel.min_elt c) as [[[m1 w1] [n1 v1]] |] eqn:H1 end.
+        + injection Ec as <- <- _.
           apply ProvidesRel.min_elt_spec1, mem_rhoProvides in H1.
           destruct H1 as (_ & _ & _ & _ & Hq); exact Hq.
         + match type of Ec with context [VSet.min_elt ?c] =>

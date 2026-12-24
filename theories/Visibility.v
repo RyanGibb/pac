@@ -1529,8 +1529,8 @@ Module Visibility (N V : UsualOrderedType).
           (exists p vs,
            Reduced.DependencyRel.In (p, (ReducedN.Occurrence n q, vs))
                          (reduceDeps I)) \/
-          ReducedN.Occurrence n q =
-            ReducedN.Occurrence (fst (inst_root I)) (inst_root I) ->
+          (let '(n_r, v_r) := inst_root I in
+           ReducedN.Occurrence n q = ReducedN.Occurrence n_r (n_r, v_r)) ->
           Reduced.versions (reduceReal I) (ReducedN.Occurrence n q) =
           Reduced.versions (reduceReal (occurrenceSubInst I n q))
             (ReducedN.Occurrence n q).
@@ -1541,8 +1541,9 @@ Module Visibility (N V : UsualOrderedType).
           - apply (reduceDeps_dependee_potentialOrigin I p
                      (ReducedN.Occurrence n q) vs q Hin).
             left; exists n; reflexivity.
-          - injection Heq as _ ->.
-            apply mem_origins; left; reflexivity. }
+          - destruct (inst_root I) as [n_r v_r] eqn:Er.
+            injection Heq as _ ->.
+            apply mem_origins; left; rewrite Er; reflexivity. }
         apply Reduced.VSet.ext; intro v.
         rewrite !Reduced.mem_versions.
         split.
