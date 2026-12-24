@@ -16,9 +16,27 @@
         "type": "github"
       }
     },
+    "pubgrub": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797012063,
+        "narHash": "sha256-KYLQ1ardPEjr9zqOu5/BOZPoM22RL1EuzFsrXQHBa+M=",
+        "owner": "RyanGibb",
+        "repo": "ocaml-pubgrub",
+        "rev": "e38acf993e79eb2f8644102af6eefeb4e5d7fa97",
+        "type": "github"
+      },
+      "original": {
+        "owner": "RyanGibb",
+        "repo": "ocaml-pubgrub",
+        "rev": "e38acf993e79eb2f8644102af6eefeb4e5d7fa97",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "pubgrub": "pubgrub"
       }
     }
   },

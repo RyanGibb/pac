@@ -15,6 +15,8 @@ opam install . --deps-only
 dune build
 ```
 
+Or build with Nix, every dependency pinned by `nix/flake.lock`: `nix build ./nix#pac` leaves pac in `result/bin`, `nix develop ./nix#pac` gives a shell in which `dune build` works, and `nix flake check ./nix` runs the tests and the axiom audit.
+
 ## Usage
 
 Fetch an index for each ecosystem into `repos/` (or name a subset):
