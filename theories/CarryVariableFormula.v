@@ -402,11 +402,6 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Definition toCore (p : Wide.Package.t) : Reduced.Package.t := p.
     Definition fromCore (q : Reduced.Package.t) : Wide.Package.t := q.
 
-    Lemma toCore_fromCore : forall q, toCore (fromCore q) = q.
-    Proof. reflexivity. Qed.
-    Lemma fromCore_toCore : forall p, fromCore (toCore p) = p.
-    Proof. reflexivity. Qed.
-
     (* W's sets of values are a type of their own. *)
     Module SOyw := SetOps Y Y YSet Wide.YSet.
     Module SOwy := SetOps Y Y Wide.YSet YSet.

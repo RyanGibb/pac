@@ -29,11 +29,6 @@ Module CarryPlacement (N V : UsualOrderedType).
     Definition toCore (p : Wide.Package.t) : C.Package.t := p.
     Definition fromCore (q : C.Package.t) : Wide.Package.t := q.
 
-    Lemma toCore_fromCore : forall q, toCore (fromCore q) = q.
-    Proof. reflexivity. Qed.
-    Lemma fromCore_toCore : forall p, fromCore (toCore p) = p.
-    Proof. reflexivity. Qed.
-
     (* An instance of Placement, read in the wider names. *)
     Definition embedName (a : N.t) : ReducedN.t := ReducedN.Location [] a.
     Definition embedLoc (l : P.Path.t) : Wide.Path.t :=

@@ -75,15 +75,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       | (h, u) => (NW.Carried h, VW.Carried u)
       end.
 
-    Definition Consistent (J : Wide.Inst) (p : Wide.Package.t) : Prop :=
-      match p with
-      | (NW.Orig n, VW.Orig v) => recName J n = true /\ granAt J v <> None
-      | (NW.Carried (ReducedN.GranularOrig n w), VW.Carried v) =>
-          origAt J n w v = false
-      | (NW.Carried _, VW.Carried _) => True
-      | _ => False
-      end.
-
     (* An instance of Concurrent Feature, read in the wider types. *)
     Definition embedPkgW (p : CF.Package.t) : Wide.Package.t :=
       (NW.Orig (fst p), VW.Orig (snd p)).
@@ -371,31 +362,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       apply GEqb.eqb_true_iff in E; subst w'; reflexivity.
     Qed.
 
-    Lemma fromCore_consistent : forall J q, Consistent J (fromCore J q).
-    Proof.
-      intros J [[n0 | n w | n f w | n v m | n v m f | n v f m f'] u];
-        cbn [fromCore Consistent fst]; try exact I.
-      destruct (origAt J n w u) eqn:E; cbn [Consistent]; [| exact E].
-      unfold origAt, atGran in E; apply andb_true_iff in E.
-      destruct E as [E1 E].
-      split; [exact E1 |]; destruct (granAt J u); [discriminate | ].
-      discriminate E.
-    Qed.
-
-    Lemma fromCore_toCore : forall J p q, Consistent J p ->
-        toCore J p = Some q -> fromCore J q = p.
-    Proof.
-      intros J [[n | h] [v | u]] q Hc E; cbn [Consistent] in Hc;
-        cbn [toCore] in E; try discriminate E; try contradiction.
-      - destruct (granAt J v) as [w |] eqn:Eg; [| discriminate E].
-        injection E as <-; cbn [fromCore]; unfold origAt, atGran.
-        rewrite (proj1 Hc), Eg, GEqb.eqb_refl; reflexivity.
-      - injection E as <-.
-        destruct h as [n0 | n w | n f w | n v m | n v m f | n v f m f'];
-          cbn [fromCore fst] in Hc |- *; try reflexivity.
-        rewrite Hc; reflexivity.
-    Qed.
-
     Lemma embedPkgW_inj : forall p q, embedPkgW p = embedPkgW q -> p = q.
     Proof.
       intros [n v] [n' v'] E; cbn in E; injection E; intros; subst.
@@ -422,20 +388,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     Proof.
       intros fs f; unfold embedFS.
       exact (SOf.mem_map_inj (fun f => f) fs f (fun a b H => H)).
-    Qed.
-
-    Lemma embedFS_inj : forall fs fs', embedFS fs = embedFS fs' -> fs = fs'.
-    Proof.
-      intros fs fs' E; apply CF.Feature.FSet.ext; intro f.
-      rewrite <- !mem_embedFS, E; reflexivity.
-    Qed.
-
-    Lemma embedFS_empty : embedFS CF.Feature.FSet.empty =
-        Wide.Feature.FSet.empty.
-    Proof.
-      apply Wide.Feature.FSet.ext; intro f; rewrite mem_embedFS; split; intro H;
-        [destruct (CF.Feature.FSet.empty_spec H)
-        | destruct (Wide.Feature.FSet.empty_spec H)].
     Qed.
 
     Lemma embedFS_subset : forall fs fs',

@@ -28,12 +28,6 @@ Module CarryFeature (N V F : UsualOrderedType).
     Definition toCore (p : Wide.Package.t) : C.Package.t := p.
     Definition fromCore (q : C.Package.t) : Wide.Package.t := q.
 
-    Lemma toCore_fromCore : forall q, toCore (fromCore q) = q.
-    Proof. reflexivity. Qed.
-
-    Lemma fromCore_toCore : forall p, fromCore (toCore p) = p.
-    Proof. reflexivity. Qed.
-
     (* An instance of Feature, read in the wider names. *)
     Definition embedPkgW (p : Fe.Package.t) : Wide.Package.t :=
       let '(n, v) := p in (ReducedN.Orig n, v).

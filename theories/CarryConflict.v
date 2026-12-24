@@ -28,12 +28,6 @@ Module CarryConflict (N V : UsualOrderedType).
     Definition toCore (p : Wide.Package.t) : C.Package.t := (fst p, snd p).
     Definition fromCore (q : C.Package.t) : Wide.Package.t := (fst q, snd q).
 
-    Lemma toCore_fromCore : forall q, toCore (fromCore q) = q.
-    Proof. intros [n w]; reflexivity. Qed.
-
-    Lemma fromCore_toCore : forall p, fromCore (toCore p) = p.
-    Proof. intros [n w]; reflexivity. Qed.
-
     (* An instance of Conflict, read with every version original. *)
     Definition embedPkgW (p : Cf.Package.t) : Wide.Package.t :=
       (fst p, ReducedV.Orig (snd p)).
@@ -103,9 +97,6 @@ Module CarryConflict (N V : UsualOrderedType).
           end) S'.
 
     Lemma toCore_embedPkgW : forall p, toCore (embedPkgW p) = embedPkg p.
-    Proof. intros [n v]; reflexivity. Qed.
-
-    Lemma fromCore_embedPkg : forall p, fromCore (embedPkg p) = embedPkgW p.
     Proof. intros [n v]; reflexivity. Qed.
 
     Lemma carried_embedW : forall I n, carried (embedW I) n = false.

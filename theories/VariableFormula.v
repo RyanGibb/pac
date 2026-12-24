@@ -63,23 +63,6 @@ Module VariableFormula (N V : UsualOrderedType)
     - reflexivity.
   Qed.
 
-  Lemma satisfiesb_false_iff : forall S sigma psi,
-      satisfiesb S sigma psi = false <-> ~ Satisfies S sigma psi.
-  Proof.
-    intros S sigma psi; split.
-    - intros E Hs; apply satisfiesb_iff in Hs; congruence.
-    - intro Hn; destruct (satisfiesb S sigma psi) eqn:E; [| reflexivity].
-      exfalso; apply Hn, satisfiesb_iff; exact E.
-  Qed.
-
-  Lemma satisfies_double_neg : forall S sigma psi,
-      ~ ~ Satisfies S sigma psi -> Satisfies S sigma psi.
-  Proof.
-    intros S sigma psi Hnn; destruct (satisfiesb S sigma psi) eqn:E.
-    - apply satisfiesb_iff; exact E.
-    - exfalso; apply Hnn, satisfiesb_false_iff; exact E.
-  Qed.
-
   Module VariableComparison := TripleUOT X ComparisonOperatorOT Y.
   Module VariableComparisonFacts := UOTCompareFacts VariableComparison.
   Module NFacts := UOTCompareFacts N.

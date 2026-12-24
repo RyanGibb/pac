@@ -27,12 +27,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Definition toCore (p : Wide.Package.t) : C.Package.t := p.
     Definition fromCore (q : C.Package.t) : Wide.Package.t := q.
 
-    Lemma fromCore_toCore : forall p, fromCore (toCore p) = p.
-    Proof. reflexivity. Qed.
-
-    Lemma toCore_fromCore : forall q, toCore (fromCore q) = q.
-    Proof. reflexivity. Qed.
-
     (* An instance of Package Formula, read in the wider names. *)
     Definition embedPkgW (p : PF.Package.t) : Wide.Package.t := embedPkg p.
 
