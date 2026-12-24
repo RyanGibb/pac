@@ -226,7 +226,7 @@ and Idempotent are the calculus's own `Reduction.Lifting` lemmas, which
 | Thm 6.2.8 opam Locality | `Opam.Reduction.Locality.versions_lookupOrig`<br>`Opam.Reduction.Locality.dependeesBy_lookupOrig`<br>`Opam.Reduction.Locality.versions_lookupClass` | Opam.v | yes | a class's dependees are empty by `Opam.Reduction.dependeesBy`'s definition, with no lemma of their own |
 | Def. 6.3.1 Alpine Package Calculus | `Alpine.Inst`<br>`Alpine.ApkVersionMatch` | Alpine.v | no | |
 | Def. 6.3.2 Alpine Resolution | `Alpine.IsResolution`<br>`Alpine.Match`<br>`Alpine.Bridge.withRoot_iff` | Alpine.v | partly | `withRoot_iff`: the world realised as a root |
-| Def. 6.3.3 Alpine Reduction | `Alpine.Reduction.reduce`<br>`Alpine.Reduction.reduceReal`<br>`Alpine.Reduction.dependees`<br>`Alpine.Reduction.installIfForm` | Alpine.v | yes | proved for any designation (the functor `Alpine.ReductionUnder`); `Alpine.Reduction` is its instance at the least |
+| Def. 6.3.3 Alpine Reduction | `Alpine.Reduction.reduce`<br>`Alpine.Reduction.reduceReal`<br>`Alpine.Reduction.mem_reduceReal`<br>`Alpine.Reduction.dependees`<br>`Alpine.Reduction.installIfForm` | Alpine.v | yes | proved for any designation (the functor `Alpine.ReductionUnder`); `Alpine.Reduction` is its instance at the least |
 | Thm 6.3.4 Alpine Soundness | `Alpine.Reduction.alpine_soundness`<br>`Alpine.Reduction.alpine_core_soundness` | Alpine.v | yes | assumes `Alpine.Reduction.WfInstallIf`, which Def. 6.3.1 assumes of every instance |
 | Thm 6.3.5 Alpine Completeness | `Alpine.Reduction.alpine_completeness`<br>`Alpine.Reduction.alpine_core_completeness` | Alpine.v | yes | |
 | Thm 6.3.6 Alpine Retraction | `Alpine.Reduction.alpine_retraction`<br>`Alpine.Reduction.alpine_core_retraction` | Alpine.v | yes | |

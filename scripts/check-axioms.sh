@@ -496,6 +496,7 @@ Alpine.Reduction.encReq
 Alpine.Reduction.installIfFibre
 Alpine.Reduction.installIfForm
 Alpine.Reduction.match_attachAt
+Alpine.Reduction.mem_reduceReal
 Alpine.Reduction.reduce
 Alpine.Reduction.reduceDeps
 Alpine.Reduction.reduceReal

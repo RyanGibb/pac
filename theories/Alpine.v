@@ -757,6 +757,16 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
         reduceReal I = coreResolution I (inst_real I).
     Proof. reflexivity. Qed.
 
+    Lemma mem_reduceReal : forall I p',
+        PackageFormula.PackageSet.In p' (reduceReal I) <->
+        (exists p, PackageSet.In p (inst_real I) /\ p' = embedPkg p) \/
+        (exists q m u, ProvidesRel.In (q, (m, PVer u)) (inst_prov I) /\
+           PackageSet.In q (inst_real I) /\
+           p' = (m, ReducedV.Prov q u)).
+    Proof.
+      intros I p'; rewrite reduceReal_coreResolution; apply mem_coreResolution.
+    Qed.
+
     (* Each of the core's names draws its versions from one branch of
        coreResolution, so the callers name the branch they mean rather than
        its position. *)
