@@ -889,18 +889,19 @@ printf '%s\n' "$names" | awk -v jobs="$jobs" -v dir="$work" '
   }'
 for c in "$work"/*.*.*; do audit "$c" "${c##*.}" & done
 wait
-out=$(for c in "$work"/*.*.*; do
+# not $out, which a Nix shell exports: at this size no command could run
+printed=$(for c in "$work"/*.*.*; do
         case "$c" in *.out) ;; *) cat "$c.out" ;; esac
       done)
 rm -rf "$work"
 
-if printf '%s\n' "$out" | grep -q 'Error'; then
-  printf '%s\n' "$out" | grep -A3 'Error'
+if printf '%s\n' "$printed" | grep -q 'Error'; then
+  printf '%s\n' "$printed" | grep -A3 'Error'
   echo "FAIL: a name in the audit list no longer resolves"
   exit 1
 fi
 
-closed=$(printf '%s\n' "$out" | grep -c 'Closed under the global context' \
+closed=$(printf '%s\n' "$printed" | grep -c 'Closed under the global context' \
          || true)
 echo "axiom-free: $closed/$expected"
 
@@ -909,12 +910,12 @@ if [ "$closed" -ne "$expected" ]; then
   # position in the output is the name that failed.
   tmp=$(mktemp)
   printf '%s\n' "$names" > "$tmp"
-  printf '%s\n' "$out" \
+  printf '%s\n' "$printed" \
     | awk 'NR==FNR { n[++k] = $0; next }
            /Closed under the global context/ { i++; next }
            /Axioms:/ { i++; print "NOT CLOSED: " n[i] }' "$tmp" -
   rm -f "$tmp"
-  printf '%s\n' "$out" | grep -A4 'Axioms:'
+  printf '%s\n' "$printed" | grep -A4 'Axioms:'
   echo "FAIL: a product or theorem depends on an axiom"
   exit 1
 fi
