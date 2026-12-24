@@ -9,7 +9,7 @@ per directory: the lock's path and the registry package there.  c needs b
 a directory holding another package.  op's optional peer on oq ^1 would see
 the root's oq 2.0.0 from or's node_modules, so op and an oq 1.x sit under
 or.  od's optional gone ^9 matches no published version, so nothing is
-placed for it, while its optional b ^2 is met, as npm fetches it.  ap's
+placed for it, while its optional b ^2 is satisfied, as npm fetches it.  ap's
 peer on pb is itself an alias of baz, which the root's pb holds.
 
   $ untimed ../../../bin/main.exe npm --check --reading=placement --offline --cache . ./place-app/package.json

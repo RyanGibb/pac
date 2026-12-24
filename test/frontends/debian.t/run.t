@@ -83,8 +83,8 @@ newline is not part of the atom that follows it:
   encoded solution: 4 core nodes (4 lookups)
   loaded: 176 names, 176 versions
 
-Provides makes a package a provider of a name, not a package of it: a real package is
-preferred over anything claiming its name.  altlib alone would not
+Provides makes a package a provider of a name, not a package of it: a real
+package is preferred over anything claiming its name.  altlib alone would not
 discriminate -- it sorts before lib, so the referent ordering hides the
 question; zzlib sorts after it and does not:
 
@@ -173,7 +173,7 @@ decides cflb to ⊥, and the answer lists what is present.
 A clause's alternatives are tried in its own order, whichever clause listing
 the same alternatives the solver read first.  ordapp recommends ordx | ordy
 and depends on orddep, which depends on ordy | ordx; apt takes ordy for
-orddep, and the recommendation is then already met:
+orddep, and the recommendation is then already satisfied:
 
   $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages ordapp
   packages (3):
@@ -425,7 +425,7 @@ apt's Pop rejects the choice it undoes, and the rejection stands as long as
 the level below does, through any later Pop above it (Solver::Pop,
 solver.cc).  vgoal tries wa, which fails, then vb's vp, which fails too; by
 the time vq's Recommends are counted, wa | wxc has one solution left, so it
-pops ahead of wyd | wxc and wxc meets both:
+pops ahead of wyd | wxc and wxc satisfies both:
 
   $ untimed ../../../bin/main.exe debian --check --order=tool --native amd64 Packages wgoal
   packages (3):
@@ -445,11 +445,12 @@ pops ahead of wyd | wxc and wxc meets both:
   loaded: 176 names, 176 versions
 
 A clause with an obsolete solution is worked on after every other clause of
-its eagerness that is not unit (Solver::workLess, the SatisfyObsolete group): obsp's source obssrc also
-builds obsnew at the newer source version 2, so obsgoal's obsp | obsq waits
-behind its obsq | obsr, which takes obsq, and obsp | obsq then finds obsq
-installed.  obsgoal2 is the same with obsx, which nothing makes obsolete, and
-its first clause goes first:
+its eagerness that is not unit (Solver::workLess, the SatisfyObsolete
+group): obsp's source obssrc also builds obsnew at the newer source
+version 2, so obsgoal's obsp | obsq waits behind its obsq | obsr, which
+takes obsq, and obsp | obsq then finds obsq installed.  obsgoal2 is the
+same with obsx, which nothing makes obsolete, and its first clause goes
+first:
 
   $ untimed ../../../bin/main.exe debian --check --order=tool --native amd64 Packages obsgoal
   packages (2):
@@ -724,11 +725,11 @@ still provides dupvirt2 beside its amd64 twin:
 With a second architecture configured, apt satisfies an atom qualified
 with an explicit architecture b only with b's own package, or with a
 Provides one of b's packages declares: a Multi-Arch: foreign package of
-another architecture meets an unqualified atom, but never a qualified one
-("if a dependency has an explicit arch-qualifier then the value foreign is
-ignored", deb-control(5)).  apt, with i386 configured beside amd64, refuses
-xdep, whose xfor:i386 only the foreign xfor:amd64 could meet, while it
-meets the unqualified xfor of xunq:i386:
+another architecture satisfies an unqualified atom, but never a qualified
+one ("if a dependency has an explicit arch-qualifier then the value foreign
+is ignored", deb-control(5)).  apt, with i386 configured beside amd64,
+refuses xdep, whose xfor:i386 only the foreign xfor:amd64 could satisfy,
+while it satisfies the unqualified xfor of xunq:i386:
 
   $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.multiarch xdep
   unsatisfiable:
@@ -765,10 +766,10 @@ but only at i386:
   loaded: 17 names, 18 versions
   [1]
 
-A declared Provides meets an explicit qualifier from its own architecture
-alone: the foreign xvprov:amd64 does not meet xvdep's xvirt:i386, while
-xvprov2:i386 meets xvok's xvirt2:i386; and where b's own package exists it
-is taken, as xfor2:i386 is for xboth:
+A declared Provides satisfies an explicit qualifier from its own
+architecture alone: the foreign xvprov:amd64 does not satisfy xvdep's
+xvirt:i386, while xvprov2:i386 satisfies xvok's xvirt2:i386.  Where b's own
+package exists it is taken, as xfor2:i386 is for xboth:
 
   $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.multiarch xvdep
   unsatisfiable:
@@ -797,8 +798,8 @@ is taken, as xfor2:i386 is for xboth:
   encoded solution: 4 core nodes (4 lookups)
   loaded: 17 names, 18 versions
 
-An unqualified atom meets a package of its own architecture and a
-Multi-Arch: foreign one of another alike.  apt ranks them on the target's
+A package of an unqualified atom's own architecture and a Multi-Arch:
+foreign one of another satisfy it alike.  apt ranks them on the target's
 group first, which aptool:amd64 and aptool:i386 share, and then on the
 native architecture, so apdep:i386 takes aptool:amd64 in both orders:
 
@@ -856,7 +857,7 @@ and so takes it:
 A package that is not Multi-Arch: same conflicts with its own name at every
 other architecture, and installing it rejects those at once.  gct:amd64
 rejects gct:i386, so gcw:i386's gct | gcu has one solution left, gcu:i386,
-which apt installs straight away; gcu's gcy then meets gca's gcx | gcy
+which apt installs straight away; gcu's gcy then satisfies gca's gcx | gcy
 before that clause is worked, and gcx is never installed:
 
   $ untimed ../../../bin/main.exe debian --check --order=tool --native amd64 Packages.group gca gct gcw:i386
@@ -912,7 +913,7 @@ waves and one added back:
   loaded: 4 names, 4 versions
 
 A Conflicts or Breaks on pkg:b is apt's negative on the same
-pseudo-package, so it reaches what the atom would meet as a dependency:
+pseudo-package, so it reaches what would satisfy the atom as a dependency:
 xcfl's Conflicts: xfc:i386 spares the foreign xfc:amd64 it depends on, and
 xcfl2's xvc:i386 the foreign xpc:amd64 providing xvc, while xcfl3's
 xvc3:i386 excludes the xpc3:i386 it needs:
@@ -990,9 +991,9 @@ rejections it propagated, while abgoal's abc rejects the allowed abm:i386:
   encoded solution: 6 core nodes (6 lookups)
   loaded: 10 names, 10 versions
 
-A Conflicts or Breaks never meets a provider in its declarer's own group,
-and, when the declarer is Multi-Arch: same, never a real package of that
-group either (DepIterator::IsIgnorable, pkgcache.cc), so a library goes in
+A provider in a Conflicts or Breaks declarer's own group never satisfies
+it, and, when the declarer is Multi-Arch: same, nor does a real package of
+that group (DepIterator::IsIgnorable, pkgcache.cc), so a library goes in
 at two architectures though it conflicts with a name it provides, or with
 its own name.  apt, with i386 configured beside amd64, installs a1 at both,
 each conflicting with the v1 (<< 2) each provides; a2 at both, with an
@@ -1036,9 +1037,9 @@ refuses it beside bar7, which provides v7 too:
   loaded: 17 names, 20 versions
   [1]
 
-The exemption is for the declarer's group alone: a4's Conflicts: v4, a name
-it provides, still meets bar4 1, which provides v4 too, and not bar4 2,
-which neither is v4 nor provides it.  apt installs a4 with bar4=2 and
+The exemption is for the declarer's group alone: bar4 1, which provides v4
+too, still satisfies a4's Conflicts: v4, a name a4 provides, and bar4 2,
+which neither is v4 nor provides it, does not.  apt installs a4 with bar4=2 and
 refuses it with bar4=1:
 
   $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.exemption a4 bar4=2
@@ -1055,8 +1056,8 @@ refuses it with bar4=1:
   loaded: 17 names, 20 versions
   [1]
 
-A versioned conflict on a name only another package provides meets that
-provider at a matching version: apt refuses a5, conflicting with v5 (<< 2),
+A provider at a matching version satisfies a versioned conflict on a name
+only another package provides: apt refuses a5, conflicting with v5 (<< 2),
 beside baz5, which provides v5 (= 1):
 
   $ untimed ../../../bin/main.exe debian --check --order=pubgrub --native amd64 Packages.exemption a5 baz5
@@ -1236,7 +1237,7 @@ apt keeps both exv stanzas, at 1.0 and 1.00, as two versions, since their
 hashes differ (pkgcachegen.cc:415-445).  Policy 5.6.12 orders 1.0 and 1.00
 as one version, and the model identifies a package by name, architecture
 and version, so pac refuses the second, counting it.  NAME=VERSION matches
-the string (pkgVersionMatch::MatchVer), so exv=1.00 now names no version,
+the string (pkgVersionMatch::MatchVer), so exv=1.00 names no version,
 and exv=1.0 is the stanza with the missing dependency:
 
   $ untimed ../../../bin/main.exe debian --check --native amd64 Packages.versions exv=1.00
@@ -1277,8 +1278,8 @@ eqy | eqz:
   loaded: 7 names, 7 versions
   parser dropped 1 declarations
 
-The model's version is its canonical form, so ivgoal's iv (= 1.00) is
-met by iv 1.0, and two packages' versions written two ways are one
+The model's version is its canonical form, so iv 1.0 satisfies ivgoal's
+iv (= 1.00), and two packages' versions written two ways are one
 version; each still prints as its stanza writes it, iw as 1.00.  A second
 iv stanza, at 1.00, is refused as exv's is:
 

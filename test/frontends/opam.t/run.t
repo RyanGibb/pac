@@ -93,8 +93,7 @@ here, so pind.1's entry for dep.dev constrains nothing:
 
 Depexts constrain nothing: they are read off the finished resolution, so
 what is reported is the union over the selected packages of the depext
-entries whose
-filter holds under the environment.  sys.1 asks for libfoo-dev and
+entries whose filter holds under the environment.  sys.1 asks for libfoo-dev and
 pkg-config on a debian family and libbar-dev on alpine; helper.1 asks
 unconditionally for pkg-config, which is named once:
 
@@ -176,15 +175,15 @@ this is what falls out:
   loaded: 4 names, 4 versions
 
 A conflict class admits at most one name.  cc-a.1, cc-b.1 and cc-b.2 all
-declare the class "ccls"; the class package for it has one version per
+declare the class "ccls".  The class package for it has one version per
 declaring name, each declarer depends on it at its own name, and version
-uniqueness does the excluding -- so two versions of cc-b never exclude each
-other, exactly as opam's own rule, which removes the declarer's own name
-from the member map, does not.  cc-pick prefers cc-b, being the alternative
-written first, but cannot have it beside cc-a and falls back to cc-plain.
-The class name is also a package name here, and ccls.1 is installed
+uniqueness does the excluding.  So two versions of cc-b never exclude each
+other, as under opam's own rule, which removes the declarer's own name
+from the member map.  cc-pick prefers cc-b, being the alternative written
+first, but cannot have it beside cc-a and falls back to cc-plain.  The
+class name is also a package name here, and ccls.1 is installed
 regardless: a class and a real package of the same name are separate
-dependee names, as opam's ocaml-system -- both a class and a package --
+dependee names, as opam's ocaml-system, both a class and a package,
 requires.
 
   $ untimed ../../../bin/main.exe opam --check . cc-pick
@@ -212,7 +211,7 @@ conflicts with cfl-b and cfl-c.1 depends on cfl-a; asking for cfl-c and
 cfl-b.1 has PubGrub decide cfl-b before it reaches cfl-c, let alone cfl-a.
 The conflict is cfl-a's own edge: every name has an absent version ⊥
 besides its real ones, and a conflict on cfl-b is a dependency on cfl-b at
-the versions the conflict does not name, or absent -- here ⊥ alone, the
+the versions the conflict does not name, or absent: here ⊥ alone, the
 conflict naming every version.  Nothing hangs on cfl-b's side, so the order
 in which the two are decided cannot lose it:
 
@@ -234,10 +233,9 @@ the greatest version, and PubGrub decides the greatest:
   encoded solution: 4 core nodes (4 lookups)
   loaded: 3 names, 4 versions
 
-A request is a query -- a set of names, each with a set of acceptable
-versions -- realised as the dependencies of a root package.  Naming
-two packages asks for both, and each is solved against the same
-repository:
+A query is a set of names, each with a set of acceptable versions,
+realised as the dependencies of a root package.  Naming two packages asks
+for both, and each is solved against the same repository:
 
   $ untimed ../../../bin/main.exe opam --check . app tool
   packages (4):
@@ -359,9 +357,8 @@ mlib is reached, not asked for.
 
 In opam a conflict's filter sees only switch and global variables and the
 package's own name and version.  So with-test is undefined there even for
-a queried name, and cflt.1's conflict
-on dep >= "5" under with-test is void, while its conflict on lib >= "3" on
-linux holds:
+a queried name, and cflt.1's conflict on dep >= "5" under with-test is
+void, while its conflict on lib >= "3" on linux holds:
 
   $ untimed ../../../bin/main.exe opam --check --with-test . cflt
   packages (3):
@@ -374,8 +371,7 @@ linux holds:
 opam-version is the one global variable opam answers with its own version
 (unless OPAMVAR_opam_version or a variable overrides it), so the valuation
 carries the version of the opam whose answers are being matched, 2.6.1
-unless told otherwise.  ov.1 is available
-below 2.3 and ov.2 from 2.3 on:
+unless told otherwise.  ov.1 is available below 2.3 and ov.2 from 2.3 on:
 
   $ untimed ../../../bin/main.exe opam --check . ov
   packages (1):
@@ -680,7 +676,7 @@ otherwise read as a version the name does not have:
   [3]
   $ chmod 644 unread/packages/u/u.1/opam
 
-opam install refuses an atom no package of the repository meets, whether
+opam install refuses an atom no package of the repository satisfies, whether
 or not it is available, and first matches a name that differs only in case
 from one other name:
 

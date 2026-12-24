@@ -13,10 +13,10 @@ exit status:
 
 apk picks among the providers of a name with compare_providers, whose first
 key between providers it has not disqualified is the version the provider
-offers *at the requested name* -- a package's own version where it claims
-the name itself, the p: operand where it is a versioned provides, and the empty version
-where the provides carries no version at all.  provider_priority (k:) is only the
-key after that.
+offers *at the requested name*: a package's own version where it claims
+the name itself, the p: operand where it is a versioned provides, and the
+empty version where the provides carries no version at all.
+provider_priority (k:) is only the key after that.
 
 An unversioned provides offers the empty version, which loses to every real
 one, so k: ranks it only against other unversioned providers.  nano and
@@ -163,7 +163,7 @@ out of scope here because it depends on why a package is present:
 
 apk never chooses among the providers of a name that is already taken:
 selecting a package assigns it every name it provides, so a later
-dependency on one of them is already met.  ru-lo and ru-hi both provide
+dependency on one of them is already satisfied.  ru-lo and ru-hi both provide
 ru-virt, and ru-app needs ru-lo directly and ru-virt through ru-user, so
 apk keeps ru-lo for ru-virt and never adds ru-hi despite its higher k:
 
@@ -224,9 +224,9 @@ first, beats tie2-a:
 
 LUA is the part of the snapshot's APKINDEX that lua5.1-lyaml and dmvpn can
 reach.  lua-stdlib-debug depends on the bare name lua, which lua5.1 to
-lua5.4 all provide with k:, and each goal already needs one of them:
-lua5.1-lyaml needs lua5.1, and dmvpn needs lua5.2.  apk installs no other
-lua:
+lua5.4 all provide with k:, and each package queried already needs one of
+them: lua5.1-lyaml needs lua5.1, and dmvpn needs lua5.2.  apk installs no
+other lua:
 
   $ untimed ../../../bin/main.exe alpine --check LUA lua5.1-lyaml
   packages (7):
@@ -248,7 +248,7 @@ requires !negb and negc requires nega; asking for negc and negb=1.0 has
 PubGrub decide negb before it reaches negc, let alone nega.  The requirement
 is nega's own edge: every name has an absent version ⊥ besides its real
 ones, and !negb is a dependency on negb at the versions the requirement
-does not exclude, or absent -- here ⊥ alone.  Nothing hangs on negb's side,
+does not exclude, or absent (here ⊥ alone).  Nothing hangs on negb's side,
 so the order in which the two are decided cannot lose it:
 
   $ untimed ../../../bin/main.exe alpine --check NEGDEP negc negb=1.0
@@ -384,10 +384,10 @@ and ni-b 1.0 falsifies both:
   loaded: 8 names, 9 versions, 3 provides entries, 4 install_if rules
 
 apk gives a bare provides the empty version, which it orders below every
-version, so a bare provides meets a constrained atom exactly when the
+version, so a bare provides satisfies a constrained atom exactly when the
 constraint admits a version below all others: bv-virt<2 but not
 bv-virt>=1, in every place an atom is read.  bv-prov provides bv-virt
-bare, with k:, and so meets bv-lt's requirement:
+bare, with k:, and so satisfies bv-lt's requirement:
 
   $ untimed ../../../bin/main.exe alpine --check BAREVER bv-lt
   packages (2):
@@ -567,8 +567,8 @@ it in beside ru-lo:
   encoded solution: 6 core nodes (6 lookups)
   loaded: 10 names, 10 versions, 6 provides entries, 0 install_if rules
 
-selfv provides its own name at 2.0, which WfProvides assumes away and apk
-refuses to install (eval/alpine/controls.sh, f22-ownversioned).  Its
+selfv provides its own name at 2.0, which apk refuses to install
+(eval/alpine/controls.sh, f22-ownversioned).  Its
 provides entry and selfv 1.0 each depend on the other, two versions of one
 name, so there is no resolution:
 

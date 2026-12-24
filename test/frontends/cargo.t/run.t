@@ -36,7 +36,7 @@ q publishes 1.0.0-alpha.1 alone, which ^1.0.0-alpha reaches.
 
 A dev-dependency participates only from the root crate.  k declares m both
 as an optional normal dependency and as a dev-dependency; from root h, k is
-not the root, so neither record installs m -- the optional one is never
+not the root, so neither record installs m: the optional one is never
 activated and the dev one does not participate.
 
   $ untimed ../../../bin/main.exe cargo --check index manifests/h.toml
@@ -62,11 +62,10 @@ slot, two parent edges onto the one installed crate.
   loaded: 2 names, 2 versions
 
 Naming features instead resolves afresh with those features and, as in
-cargo, the root's default, and
-under default alone nothing activates the optional normal record: the
-mandatory dev record installs m by itself.  The two stay
-separate slots -- conjoined, the dev record's non-optionality would bind
-on every depender, which is the h case above.
+cargo, the root's default.  Under default alone nothing activates the
+optional normal record: the mandatory dev record installs m by itself.
+The two stay separate slots.  Conjoined, the dev record's non-optionality
+would bind on every depender, which is the h case above.
 
   $ untimed ../../../bin/main.exe cargo --check index manifests/k.toml --features ""
   root k 1.0.0 with default features
@@ -80,9 +79,9 @@ Crates are parsed as the solver first asks for them, so a link's declarers
 can be discovered after the link has been asked about.  x 1.0.0 and z 1.0.0
 both claim links=foo, so they cannot coexist; x is reached from the root's
 own records but z only through y, and links:foo is decided while x alone is
-known.  z must still be admitted once it arrives -- the answer is the older,
-link-free x beside z, not a rejection of z against a version set fixed
-without it.
+known.  z must still be admitted once it arrives: the answer is the
+older, link-free x beside z, not a rejection of z against a version set
+fixed without it.
 
   $ untimed ../../../bin/main.exe cargo --check index manifests/r.toml
   root r 1.0.0
@@ -148,9 +147,9 @@ the rust-versions list is empty, and the same index takes the newest.
 A crate declaring no MSRV is compatible with every toolchain rather than
 with none: msrv_compat_count returns the full count when a summary carries
 no rust-version.  d2 publishes 1.0.0 needing 1.90, 1.1.0 declaring nothing
-and 1.2.0 needing 1.95, so under 1.70 the field-less 1.1.0 wins -- neither
-the newest nor the oldest, which no other reading of the missing field
-would give.
+and 1.2.0 needing 1.95, so under 1.70 the field-less 1.1.0 wins.  It is
+neither the newest nor the oldest, which no other reading of the missing
+field would give.
 
   $ untimed ../../../bin/main.exe cargo --check index manifests/m2.toml --rust-version 1.70
   root m2 1.0.0 for rust 1.70
@@ -231,7 +230,7 @@ and e at 0.2 give two packages, as t's do.
 A crate's feature set is the one cargo's version resolver records for it
 (Resolve::features, what `cargo metadata --all-features` prints), and two of that
 resolver's rules are about names it adds on its own.  A crate declaring no
-default feature gets none -- cargo's handle_default requires the key -- so
+default feature gets none, as cargo's handle_default requires the key, so
 a depender's default-features request lands on nothing, and every crate in
 this index but u shows no default at all.  And a strong a/feat entry over
 an optional dependency a also enables the feature named a when the crate

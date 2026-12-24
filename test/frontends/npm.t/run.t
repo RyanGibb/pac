@@ -5,13 +5,13 @@ exit status:
 
 A mandatory peer dependency is installed beside its declarer: app depends
 on plugin and widget but on neither core nor theme.  plugin's peer on core
-is not optional, so core arrives as app's own sibling of plugin; widget's
+is not optional, so core arrives as app's own sibling of plugin.  widget's
 peer on theme is optional, so theme is not installed at all.  core 2.1.0
-declares os win32 and is still the newest ^2 -- resolution does not read
-os -- so it is the one installed, although npm then refuses this tree
-off win32 (EBADPLATFORM).  lodash is an alias
-directory holding the util-lib package, and tester is a devDependency, so
-it participates only from the root.
+declares os win32 and is still the newest ^2, as resolution does not read
+os, so it is the one installed, although npm then refuses this tree off
+win32 (EBADPLATFORM).  lodash is an alias directory holding the util-lib
+package, and tester is a devDependency, so it participates only from the
+root.
 
 The root's own peers get the same treatment, from the calculus rather than
 from the driver: nothing installs the root, so the edges that install its
@@ -111,16 +111,14 @@ prerelease, so 1.0.0 is installed.
 An optionalDependencies entry is an ordinary dependency, abandoned
 only where npm abandons it: when its manifest cannot be fetched.  opt-app
 lists three.  gadget ^1 resolves and is installed exactly as a plain
-dependency would be -- and it also demonstrates the override rule, since
-opt-app's dependencies name gadget ^9, which no version satisfies: the
-optional entry replaces that dependency rather than standing beside it.
-native ^9 names a package that exists at 1.0.0 only, so the range matches
-nothing and the dependency goes; absent ^1 names a package with no
-packument at
-all, the other half of the same failure.  native-core is in the cache and
-native 1.0.0 depends on it, but nothing else does, so dropping the
-dependency
-takes it with it: transitivity needs no separate rule.
+dependency would be.  opt-app's dependencies also name gadget ^9, which no
+version satisfies: the optional entry replaces that dependency rather than
+standing beside it.  native ^9 names a package that exists at 1.0.0 only,
+so the range matches nothing and the dependency goes.  absent ^1 names a
+package with no packument at all, the other half of the same failure.
+native-core is in the cache and native 1.0.0 depends on it, but nothing
+else does, so dropping the dependency takes it with it: transitivity needs
+no separate rule.
 
   $ untimed ../../../bin/main.exe npm --check --offline --cache . --tree ./opt-app/package.json
   root opt-app 1.0.0
@@ -191,11 +189,10 @@ npm's third class, peer, is refused rather than ignored:
 os, cpu and libc are not read at all: npm-pick-manifest reads none of
 them, and an optional package the host cannot run stays in the lock.
 nativefs publishes only 1.0.0 and only for darwin, and the host here is
-linux, yet opt-plat-app's optional dependency on it stands -- and brings
-native-core, which nativefs depends on and nothing else does.  This is
-fsevents, the best-known optional dependency, and npm puts it in the
-lockfile on linux too; dropping it here would make our answer smaller than npm's on every
-platform but macOS.
+linux, yet opt-plat-app's optional dependency on it stands, and brings
+native-core, which nativefs depends on and nothing else does.  npm locks
+fsevents on linux the same way.  Dropping such a package would make our
+answer smaller than npm's on every platform but macOS.
 
   $ untimed ../../../bin/main.exe npm --check --offline --cache . --tree ./opt-plat-app/package.json
   root opt-plat-app 1.0.0
@@ -234,8 +231,9 @@ not npm's answer.
 A satisfiable optional entry that conflicts is a conflict, not a drop.
 opt-peer-app depends on host, whose peer on gadget is ^2, and optionally
 on gadget ^1; gadget publishes both, so the dependency's manifest is
-fetchable and the dependency stands.  The two ranges fill the same directory and cannot
-agree, which is npm's ERESOLVE rather than a reason to abandon the entry.
+fetchable and the dependency stands.  The two ranges fill the same
+directory and cannot agree, which is npm's ERESOLVE rather than a reason
+to abandon the entry.
 
   $ untimed ../../../bin/main.exe npm --check --offline --cache . --tree ./opt-peer-app/package.json
   root opt-peer-app 1.0.0
@@ -262,7 +260,7 @@ A root override binds a peer slot too, and wins over the peer's own range
 rather than being intersected with it.  ovr-peer-app depends on host and
 on nothing else; host's mandatory peer on gadget is ^2, so gadget is a
 directory only the peer asks for.  The root overrides gadget to 1.0.0,
-which ^2 refuses, and 1.0.0 is what installs -- the override replaces a
+which ^2 refuses, and 1.0.0 is what installs: the override replaces a
 peer dependency's range exactly as it replaces a dependency's.
 
   $ untimed ../../../bin/main.exe npm --check --offline --cache . --tree ./ovr-peer-app/package.json
@@ -608,7 +606,7 @@ in preset's.
   loaded: 5 names, 10 versions, 0 packuments fetched
 
 However deep the chain of dependencies that each peer on the name, the
-last one's range is met too.  deep-preset peers on compiler ^7.0.0 ||
+last one's range is satisfied too.  deep-preset peers on compiler ^7.0.0 ||
 ^8.0.0 and so does each of deep-1 to deep-4, each depending on the next;
 only deep-5, five dependencies down, peers on ^7.0.0.  npm installs one
 compiler, 7.0.0, at the top, which every peer in the chain sees:
@@ -766,7 +764,7 @@ engines.node: engine's 2.0.0 wants node >=99 and engine-npm's wants npm
 >=99, and both fall back to 1.0.0.  engine-depr fixes the order of the two
 keys against each other.  Its 1.0.0 is deprecated and buildable, its 2.0.0
 is current and unbuildable, and npm sorts on (not deprecated and engine
-ok) before engine ok before not deprecated -- the first key ties at false,
+ok) before engine ok before not deprecated.  The first key ties at false,
 so the engine key decides and the deprecated 1.0.0 wins.
 
   $ untimed ../../../bin/main.exe npm --check --offline --cache . --tree --node-version v24.19.0 --npm-version 11.17.0 ./engine-app/package.json
@@ -993,10 +991,10 @@ The cases from here to the fetch race pin where we deliberately differ
 from npm; each states npm's answer, taken from npm 11.17.0 over the same
 fixtures.
 
-A dependency is met only by the package it names: a source name pairs
-the key with the package installed under it.  npm reads the version
+A dependency is satisfied only by the package it names: a source name
+pairs the key with the package installed under it.  npm reads the version
 alone, so a node_modules/tok holding any package at a version in range
-meets a dependency on tok (arborist dep-valid.js:66-74,82-84).
+satisfies a dependency on tok (arborist dep-valid.js:66-74,82-84).
 alias-sat-app installs mark 3.0.2 at tok, as an alias, and depends on
 needer, whose tok is ^3.0.0.  npm finds 3.0.2 at tok and installs no tok
 at all; here needer gets a tok 3.0.2 of its own.
@@ -1042,8 +1040,8 @@ finds it.  listy's rstream 2.0.0, nested under listy, wants buf ~5.1.1,
 which the top refuses, so npm places 5.1.2 in listy's node_modules, the
 highest level whose packages accept it (arborist can-place-dep.js:325-345),
 and listy's edge now resolves there: npm has listy on buf 5.1.2.  Here
-listy keeps 5.2.1 and only rstream takes 5.1.2.  Both answers meet every
-range, so the difference is one of preference, not validity.
+listy keeps 5.2.1 and only rstream takes 5.1.2.  Both answers satisfy
+every range, so the difference is one of preference, not validity.
 
   $ untimed ../../../bin/main.exe npm --check --offline --cache . --tree ./live-app/package.json
   root live-app 1.0.0
@@ -1086,7 +1084,7 @@ never published; npm takes that copy, nested in bundler, while here tok
 An optional dependency is abandoned only when its own range matches
 nothing, not when something below it fails.  opt-deep-app optionally
 depends on frail, whose tok ^9.0.0 matches nothing.  Here frail stands,
-its dependency cannot be met, and nothing resolves; npm records frail,
+its dependency cannot be satisfied, and nothing resolves; npm records frail,
 optional, and no tok.
 
   $ untimed ../../../bin/main.exe npm --check --offline --cache . --tree ./opt-deep-app/package.json
@@ -1176,8 +1174,8 @@ A package with no packument in the cache cannot be fetched when offline.
 Only a 404 says the registry has no such package.  Any other failure to
 fetch says nothing about the registry, so it stops the run with status 3
 rather than reading the name as unpublished.  plugin is cached and its
-peer core is not: with the registry answering 404 the peer cannot be met,
-and with it unreachable, or failing, there is no answer at all.
+peer core is not: with the registry answering 404 the peer cannot be
+satisfied, and with it unreachable, or failing, there is no answer at all.
 
   $ mkdir partial gone down broken
   $ cp plugin.json partial/
@@ -1287,9 +1285,9 @@ rather than fall back on the working directory:
 
 The shared reading refuses what npm and Yarn Berry read apart.  A version
 with a peer spec npm cannot read is left out: badp 2.0.0's peer on redux
-=>4.0.0 fails npm's install (EINVALIDTAGNAME) where Berry reads it as *, so
-the shared reading takes badp 1.0.0, and npm's own reading, which drops the peer,
-2.0.0.
+=>4.0.0 fails npm's install (EINVALIDTAGNAME) where Berry reads it as *,
+so the shared reading takes badp 1.0.0, and npm's own reading, which drops
+the peer, 2.0.0.
 
   $ between node_modules encoded ../../../bin/main.exe npm --check --reading=shared --offline --cache . --tree badp
   node_modules (1):

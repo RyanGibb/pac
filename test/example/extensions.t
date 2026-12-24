@@ -88,8 +88,8 @@ The reduction has 8 edges.
     D 3.0.0 <- C 1.0.0
 
 Peer dependencies, g(v) = v: A 1 depends on B 1 and on C 2 or 3, and B 1
-peers on C 1 or 2.  The reduction has 6 edges, and <C,1> 1, which no edge
-reaches, since (<A,1,C>,1) has no dependency.
+peers on C 1 or 2.  The reduction has 6 edges, and no edge reaches
+<C,1> 1, since (<A,1,C>,1) has no dependency.
 
   $ ./extensions/extensions.exe peer
   core: 9 packages, 6 edges
