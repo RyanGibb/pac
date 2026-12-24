@@ -19,16 +19,16 @@ for f in pac-*.tar.zst; do tar -I zstd -xf "$f" -C <base-dir>; done
 ```
 
 `inputs/MANIFEST` gives each file's sha256 and each git checkout's commit, which `eval/SNAPSHOTS` records too.
-npm's snapshot (`repos/npm`) and the held-out crates.io index (`held-out/crates.io-index`) are not in the archive: the thesis reports neither.
+npm's snapshot (`repos/npm`) is not in the archive: the thesis does not report npm.
 
 ## Variables
 
 `eval/paper/run/env.sh` sets every path and parameter, keeping any already set in the environment.
 
-- `INPUTS`: the unpacked `inputs/` (default `<base-dir>/inputs`); its paths are `REPOS`, `I386_INDEX`, `HELDOUT_INDEX`, `MULTIARCH_QUERIES` and `FUZZ_SAMPLES`. `INPUTS=iphito` names the paths of the machine the thesis's runs were made on.
+- `INPUTS`: the unpacked `inputs/` (default `<base-dir>/inputs`); its paths are `REPOS`, `I386_INDEX`, `MULTIARCH_QUERIES` and `FUZZ_SAMPLES`. `INPUTS=iphito` names the paths of the machine the thesis's runs were made on.
 - `SWITCH`: the opam switch pac is built in (default `OPAM_SWITCH_PREFIX`).
 - `NPROC`: the threads to use (default `nproc`). The job counts, `P_*`, were sized for 256 and scale with it.
-- `NPM_HELDOUT=0`: leaves out npm and Cargo's held-out sample and index, whose inputs the archive lacks, and passes figures.py `--no-npm-heldout`.
+- `NPM=0`: leaves out npm, whose snapshot the archive lacks, and passes figures.py `--no-npm`.
 
 ## The short path
 
@@ -48,20 +48,20 @@ The times are iphito's, its run pinned to 8 cores (`taskset -c 16-23`) at 0cc704
 | `runtest` | `@runtest` | 2 min 50 s |
 | `axioms` | `@axioms` | 5 min 24 s |
 | `regress-<eco>` | Debian's, Alpine's, opam's and Cargo's regression sets in the tool's order and PubGrub's, under `--regress`, against `eval/<eco>/baseline/`; no answer may be invalid. The summary lines are printed beside the thesis run's | Debian 2 min 23 s, Alpine 5 s, opam 2 min 19 s, Cargo 26 s |
-| `figures` | figures.py `--thesis --no-npm-heldout` over `results/figures.conf`, which must make `results/figs` again, `provenance.md` aside (its paths differ) | 23 s |
+| `figures` | figures.py `--thesis --no-npm` over `results/figures.conf`, which must make `results/figs` again, `provenance.md` aside (its paths differ) | 23 s |
 | total | | 20 min 44 s |
 
 ## The full run
 
 ```sh
-NPM_HELDOUT=0 eval/paper/run/all.sh <base-dir>
+NPM=0 eval/paper/run/all.sh <base-dir>
 ```
 
 Run it from a git checkout of the commit to evaluate: the tree it builds and runs in is that commit's files alone.
 It needs, beyond the short path's, an opam switch (`SWITCH`), `nix develop ./nix#paper` for figures.py, an otherwise idle machine for the benchmark, and the sudo rule for `drop_caches` (eval/README.md, Benchmarks).
-Without `NPM_HELDOUT=0` it runs npm and the held-out sets too, which need `repos/npm` and `held-out/crates.io-index` in `INPUTS`.
+Without `NPM=0` it runs npm too, which needs `repos/npm` in `INPUTS`.
 
-The stages, each a script beside `all.sh`, with their wall time in the thesis's run (c0a813e, 256 threads, `NPM_HELDOUT=1`) and how many queries each runs at once there, `P`:
+The stages, each a script beside `all.sh`, with their wall time in the thesis's run (c0a813e, 256 threads, npm included) and how many queries each runs at once there, `P`:
 
 | stage | what | wall | at once |
 |---|---|---|---|
@@ -70,7 +70,7 @@ The stages, each a script beside `all.sh`, with their wall time in the thesis's 
 | `prep.sh` | the query files | 2 min 33 s | 1 |
 | `regress.sh` | each `controls.sh`, and each regression set under `--regress`, all at once | 4 min 5 s | 4 to 48 per set |
 | `laneA.sh` | Debian: the full set, the multi-arch targeted set and i386 sample, the fuzz runs | 8 h 52 min | 64 to 160 |
-| `laneB.sh` | Alpine and Cargo: the full sets, Cargo's targeted and held-out sets and its later index, the fuzz runs | 5 h 44 min, 1 h 11 min of it held-out | 48, then 48 and 64 side by side |
+| `laneB.sh` | Alpine and Cargo: the full sets, Cargo's targeted set, the fuzz runs | 5 h 44 min, of which 1 h 11 min for two Cargo sets since removed | 48, then 48 and 64 side by side |
 | `laneC.sh` | npm in its three readings | 3 h 12 min | 48 |
 | `laneD.sh` | opam: the full set, with and without `--with-test`, the fuzz runs | 7 h 5 min | 48 |
 | `post.sh` | mccs over the full opam set, once the lanes are done | 16 min 52 s | 48 |

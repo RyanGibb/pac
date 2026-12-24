@@ -12,7 +12,7 @@ log "bench start"
 run mkdir -p "$B" "$STRAT"
 ecos="debian alpine opam cargo npm" npm="npm npm-cold npm-first npm-shared npm-shared-cold npm-shared-first
   npm-placement npm-placement-cold npm-placement-first"
-[ "$NPM_HELDOUT" = 1 ] || ecos="debian alpine opam cargo" npm=
+[ "$NPM" = 1 ] || ecos="debian alpine opam cargo" npm=
 for e in $ecos; do
   [ -s "$STRAT/$e.q" ] || run -o "$STRAT/$e.q" nd python3 eval/bench/stratify.py $e "$R/full-$e" "$SEED_STRAT"
 done

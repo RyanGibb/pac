@@ -70,7 +70,7 @@ regress() {  # <eco>
 
 figures() {
   nd python3 eval/paper/figures.py "$RESULTS/figures.conf" "$BASE/figs" \
-    --thesis --no-npm-heldout &&
+    --thesis --no-npm &&
     diff -r -x provenance.md "$RESULTS/figs" "$BASE/figs"
 }
 

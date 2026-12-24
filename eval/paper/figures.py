@@ -2,7 +2,7 @@
 """The evaluation's figures and tables, from the run directories alone.
 
 usage: figures.py <sources.conf>... <out-dir> [--pdf | --thesis]
-                  [--no-npm-heldout]
+                  [--no-npm]
 
 sources.conf names every run directory read (see its header); a later
 conf's rows replace an earlier's, as level2.conf's do sources.conf's.
@@ -13,10 +13,10 @@ tables rotated onto 731pt at \\footnotesize, unscaled), prints no source
 superscripts, and writes provenance.md but no provenance.tex, preview
 or PDFs.
 
---no-npm-heldout leaves out npm and Cargo's held-out sample and index,
-which the thesis no longer reports: their rows, panels, fuzz rows and
-comparisons, Table D, the columns and colours only npm fills, and B and
-C's halves, as a rotated page holds each whole without them.
+--no-npm leaves out npm, which the thesis no longer reports: its rows,
+panels, fuzz rows and comparisons, Table D, the columns and colours only
+npm fills, and B and C's halves, as a rotated page holds each whole
+without them.
 
 The outputs land in <out-dir>:
 
@@ -65,8 +65,7 @@ import summary  # noqa: E402
 ORDERS = ("tool", "pubgrub")
 ORDER_NAME = {"tool": "tool", "pubgrub": "PubGrub"}
 THESIS = False  # --thesis
-NO_NPM = False  # --no-npm-heldout
-DROPPED = ("npm", "cargo-heldout", "cargo-newindex")  # the ids' prefixes
+NO_NPM = False  # --no-npm
 NPM_SEGS = ("relexact", "platform")
 
 
@@ -270,7 +269,7 @@ def causes(conf):
 ROWS_A = [("debian", "Debian, amd64"), ("debian-ma-tgt", "Debian, amd64+i386"),
           ("debian-ma-sample", "Debian, amd64+i386"),
           ("alpine", "Alpine"), ("opam", "opam"), ("opam-wt", "opam"),
-          ("cargo", "Cargo"), ("cargo-heldout", "Cargo"), ("cargo-newindex", "Cargo"),
+          ("cargo", "Cargo"),
           ("npm", "npm, npm reading"), ("npm-shared", "npm, shared reading"),
           ("npm-placement", "npm, placement reading")]
 ROWS_BC = ROWS_A[:7] + [("cargo-tgt", "Cargo")] + ROWS_A[7:] + \
@@ -1352,13 +1351,13 @@ def pdf(d, sets):
 def main():
     global THESIS, NO_NPM
     THESIS = "--thesis" in sys.argv
-    NO_NPM = "--no-npm-heldout" in sys.argv
+    NO_NPM = "--no-npm" in sys.argv
     if NO_NPM:
         for xs in (ROWS_A, ROWS_BC, FUZZ_ROWS):
-            xs[:] = [x for x in xs if not x[0].startswith(DROPPED)]
-        COMPS[:] = [c for c in COMPS if not c["id"].startswith(DROPPED)]
+            xs[:] = [x for x in xs if not x[0].startswith("npm")]
+        COMPS[:] = [c for c in COMPS if not c["id"].startswith("npm")]
         SEGS[:] = [x for x in SEGS if x[0] not in NPM_SEGS]
-    flags = ("--pdf", "--thesis", "--no-npm-heldout")
+    flags = ("--pdf", "--thesis", "--no-npm")
     args = [a for a in sys.argv[1:] if a not in flags]
     if len(args) < 2:
         raise SystemExit(__doc__)

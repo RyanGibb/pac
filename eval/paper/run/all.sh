@@ -32,7 +32,7 @@ step build
 step prep
 step regress
 lanes="laneA laneB laneC laneD"
-[ "$NPM_HELDOUT" = 1 ] || lanes="laneA laneB laneD"
+[ "$NPM" = 1 ] || lanes="laneA laneB laneD"
 for l in $lanes; do
   if [ "$DRY_RUN" = 1 ]; then step $l; else step $l & fi
 done
@@ -46,7 +46,7 @@ conf() {
   echo "current | $COMMIT"
   echo "binary | $X | $COMMIT"
   while read -r kind id run set; do
-    case $id in npm*|cargo-heldout|cargo-newindex) [ "$NPM_HELDOUT" = 1 ] || continue ;; esac
+    case $id in npm*) [ "$NPM" = 1 ] || continue ;; esac
     echo "$kind | $id | $R/$run | $set"
   done <<'EOF'
 run debian full-debian full
@@ -57,8 +57,6 @@ run opam full-opam full
 run opam-wt wt-opam full, --with-test
 run cargo full-cargo sample
 run cargo-tgt tgt-cargo targeted
-run cargo-heldout heldout-cargo held-out sample
-run cargo-newindex new-cargo held-out index
 run npm full-npm names
 run npm-shared shared-npm names
 run npm-placement place-npm names
@@ -86,6 +84,6 @@ EOF
 [ "$DRY_RUN" != 1 ] || { echo "== figures"; conf | sed 's/^/  /'; }
 run -o "$BASE/figures.conf" conf
 st figures nix develop ./nix#paper -c python3 eval/paper/figures.py "$BASE/figures.conf" "$BASE/figs" --thesis \
-  $([ "$NPM_HELDOUT" = 1 ] || echo --no-npm-heldout) || exit 1
+  $([ "$NPM" = 1 ] || echo --no-npm) || exit 1
 [ "$DRY_RUN" = 1 ] || tail -n 1 "$R/figures.log"
 step archive

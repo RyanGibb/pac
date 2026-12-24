@@ -57,7 +57,7 @@ It builds pac, runs `@runtest`, `@axioms` and the four ecosystems' regression se
 The full run, about 17 hours on 256 threads, makes those results afresh:
 
 ```sh
-NPM_HELDOUT=0 eval/paper/run/all.sh <base-dir>
+NPM=0 eval/paper/run/all.sh <base-dir>
 ```
 
 *Programmed with [Claude Code](https://claude.ai/code)*

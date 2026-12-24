@@ -1,6 +1,6 @@
 # The inputs are read from INPUTS, the unpacked inputs archive, laid out
-# as eval/SNAPSHOTS names them (repos/, held-out/, foreign/) beside
-# queries/; INPUTS=iphito names the paths the thesis's runs read there.
+# as eval/SNAPSHOTS names them (repos/, foreign/) beside queries/;
+# INPUTS=iphito names the paths the thesis's runs read there.
 # Any path below set in the environment is kept.
 BASE=$(realpath -m "${1:?usage: all.sh <base-dir>}")
 : "${TREE:=$BASE/tree}" "${PAC_EXE:=$BASE/pac.exe}" "${INPUTS:=$BASE/inputs}"
@@ -8,26 +8,24 @@ if [ "$INPUTS" = iphito ]; then
   : "${REPOS:=/mnt/disk1/ryan/pac-vfix-repos}"
   : "${SWITCH:=/mnt/disk1/ryan/pac/_opam}"
   : "${I386_INDEX:=/mnt/disk1/ryan/pac-snap-i386/debian/Packages.i386}"
-  : "${HELDOUT_INDEX:=/mnt/disk1/ryan/pac-snap2/crates.io-index}"
   : "${MULTIARCH_QUERIES:=/mnt/disk1/ryan/pac-multiarch/q}"
   : "${FUZZ_SAMPLES:=/mnt/disk1/ryan/pac-final/runs/samples}"
 else
   : "${REPOS:=$INPUTS/repos}"
   : "${SWITCH:=${OPAM_SWITCH_PREFIX:-}}"
   : "${I386_INDEX:=$INPUTS/foreign/debian/Packages.i386}"
-  : "${HELDOUT_INDEX:=$INPUTS/held-out/crates.io-index}"
   : "${MULTIARCH_QUERIES:=$INPUTS/queries/multiarch}"
   : "${FUZZ_SAMPLES:=$INPUTS/queries/samples}"
 fi
 
 export CHECK=1
-: "${SEED_SAMPLE:=20260923}" "${SEED_HELDOUT:=20260927}" "${CARGO_TARGETS:=150}"
+: "${SEED_SAMPLE:=20260923}" "${CARGO_TARGETS:=150}"
 : "${ACCEPT_REGRESS:=10}" "${ACCEPT_FULL:=50}" "${SEED_ACCEPT:=20260928}"
 : "${FUZZ_K:=20}" "${FUZZ_TIMEOUT_REGRESS:=300}" "${FUZZ_TIMEOUT_SAMPLE:=120}" "${FUZZ_TIMEOUT_NPM:=300}"
 : "${REASK_TIMEOUT:=3600}" "${PLACEMENT_DEPTH:=8}"
-# NPM_HELDOUT=0 leaves out npm and Cargo's held-out sample and index, as
-# figures.py's --no-npm-heldout does, and so needs neither's inputs
-: "${NPM_HELDOUT:=1}"
+# NPM=0 leaves out npm, as figures.py's --no-npm does, and so needs no
+# repos/npm
+: "${NPM:=1}"
 # the job counts were sized for iphito's 256 threads
 : "${NPROC:=$(nproc)}"
 scaled() { local n=$(($1 * NPROC / 256)); echo $((n < 1 ? 1 : n)); }

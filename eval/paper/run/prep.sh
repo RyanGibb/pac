@@ -2,7 +2,7 @@
 . "$(dirname "$0")/lib.sh"
 F=$(dirname "$FUZZ_SAMPLES")
 qs="cargo-targets.q npm-targeted.q opam-wt.q"
-[ "$NPM_HELDOUT" = 1 ] || qs="cargo-targets.q opam-wt.q"
+[ "$NPM" = 1 ] || qs="cargo-targets.q opam-wt.q"
 
 with_test() { ls repos/opam-repository/packages | sed 's/^/--with-test /'; }
 
@@ -23,7 +23,7 @@ run cp -p "$FUZZ_SAMPLES"/*.q "$R/samples/"
 run cp -p "$MULTIARCH_QUERIES/targeted.q" "$R/samples/ma-targeted.q"
 run cp -p "$MULTIARCH_QUERIES/sample.q" "$R/samples/ma-sample.q"
 run -o "$R/cargo-targets.q" nd python3 eval/cargo/scale.py targets "$SEED_SAMPLE" "$CARGO_TARGETS"
-[ "$NPM_HELDOUT" != 1 ] || run -o "$R/npm-targeted.q" nd node eval/npm/queries.js repos/npm targeted
+[ "$NPM" != 1 ] || run -o "$R/npm-targeted.q" nd node eval/npm/queries.js repos/npm targeted
 run -o "$R/opam-wt.q" with_test
 run -o "$BASE/prep.txt" compare
 finish prep

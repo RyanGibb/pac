@@ -190,13 +190,7 @@ node eval/npm/queries.js repos/npm targeted > /tmp/ranges.txt && eval/npm/scale.
 opam is asked about Debian 12 on x86_64, pac's default platform, through the global variables of the root `eval/opam/setup.sh` builds.
 `PLATFORM=<var=value,...>` asks both sides about another (`eval/opam/platform.sh`): `setup.sh` pins it into the root, and pac is handed, as `--environment`, what that root holds. `--regress` and `--record` refuse it, the baselines being of the default.
 
-Cargo's sample is seeded by `SEED`, 20260923 by default, the sample the development ran on; 20260927 draws the held-out one, of the same size and by the same method.
-`CARGO_INDEX` points both sides at another index, which must be one `eval/SNAPSHOTS` records, such as its held-out row:
-
-```sh
-SEED=20260927 eval/cargo/scale.sh _build/default/bin/main.exe /tmp/scale/cargo-heldout
-CARGO_INDEX=/path/to/held-out/crates.io-index SEED=20260927 eval/cargo/scale.sh _build/default/bin/main.exe /tmp/scale/cargo-new
-```
+Cargo's sample is seeded by `SEED`, 20260923 by default, the sample the development ran on.
 
 ## Results
 
@@ -303,7 +297,7 @@ Rows land in `$RUN/res/<step>/<set>/<query>.csv`; `summary.py` gathers them into
 ## Reproducing the thesis's numbers
 
 The thesis evaluates Debian, Alpine, opam and Cargo.
-npm's frontend and harness are here too, but no claim of the thesis rests on them, nor on Cargo's held-out sets.
+npm's frontend and harness are here too, but no claim of the thesis rests on them.
 
 Its inputs, the snapshots `eval/SNAPSHOTS` records with the query files the runs ask, come as an inputs archive, and the c0a813e run's results as a results archive; `eval/paper/run/README.md` lists them.
 Unpack both into a base directory outside the checkout.
@@ -317,7 +311,7 @@ eval/paper/run/quick.sh <base-dir>
 The full run, about 17 hours on 256 threads, makes those results afresh:
 
 ```sh
-NPM_HELDOUT=0 eval/paper/run/all.sh <base-dir>
+NPM=0 eval/paper/run/all.sh <base-dir>
 ```
 
 `eval/paper/run/env.sh` sets every path and parameter: `INPUTS`, the unpacked inputs (default `<base-dir>/inputs`), `P`, ports, seeds, `FUZZ`, timeouts, `REPS` and `PIN`.
