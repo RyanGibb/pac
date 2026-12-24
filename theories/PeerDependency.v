@@ -797,19 +797,19 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
 
       Definition peersOfDeps (D : Source.DependencyRel.t)
           (Th : PeerDependencyRel.t) (p : Package.t)
-          (o : N.t) : PeerDependencyRel.t :=
-        PeerDependencyRel.filter (fun '(q, (o', _)) =>
-            andb (NEqb.eqb o' o) (dependsOnb D p q))
+          (m : N.t) : PeerDependencyRel.t :=
+        PeerDependencyRel.filter (fun '(q, (m', _)) =>
+            andb (NEqb.eqb m' m) (dependsOnb D p q))
           Th.
 
       Lemma mem_peersOfDeps :
-        forall D Th (p : Package.t) (m : N.t) (u : V.t) (o o' : N.t)
+        forall D Th (p : Package.t) (o : N.t) (u : V.t) (m m' : N.t)
                (ws : VSet.t),
-          PeerDependencyRel.In ((m, u), (o', ws)) (peersOfDeps D Th p o) <->
-          PeerDependencyRel.In ((m, u), (o', ws)) Th /\ o' = o /\
-          (exists vs, Source.DependencyRel.In (p, (m, vs)) D /\ VSet.In u vs).
+          PeerDependencyRel.In ((o, u), (m', ws)) (peersOfDeps D Th p m) <->
+          PeerDependencyRel.In ((o, u), (m', ws)) Th /\ m' = m /\
+          (exists us, Source.DependencyRel.In (p, (o, us)) D /\ VSet.In u us).
       Proof.
-        intros D Th p m u o o' ws; unfold peersOfDeps.
+        intros D Th p o u m m' ws; unfold peersOfDeps.
         rewrite PeerDependencyRel.filter_spec'; cbn beta iota.
         rewrite Bool.andb_true_iff, NEqb.eqb_true_iff, dependsOnb_iff.
         tauto.
@@ -831,11 +831,11 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
          ; inst_gran := inst_gran I
          ; inst_root := inst_root I |}.
 
-      Definition intermediateSubInst (I : Inst) (p : Package.t) (o : N.t) :
+      Definition intermediateSubInst (I : Inst) (p : Package.t) (m : N.t) :
           Inst :=
         {| inst_real := PackageSet.empty
          ; inst_deps := DependencyRelFibred.tailFibre (inst_deps I) p
-         ; inst_peers := peersOfDeps (inst_deps I) (inst_peers I) p o
+         ; inst_peers := peersOfDeps (inst_deps I) (inst_peers I) p m
          ; inst_gran := inst_gran I
          ; inst_root := inst_root I |}.
 
@@ -876,21 +876,21 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         split; [exact HD | reflexivity].
       Qed.
 
-      Theorem versions_lookupIntermediate : forall I n v o,
-          Reduced.versions (reduceReal I) (ReducedN.Intermediate n v o) =
-          Reduced.versions (reduceReal (intermediateSubInst I (n, v) o))
-            (ReducedN.Intermediate n v o).
+      Theorem versions_lookupIntermediate : forall I n v m,
+          Reduced.versions (reduceReal I) (ReducedN.Intermediate n v m) =
+          Reduced.versions (reduceReal (intermediateSubInst I (n, v) m))
+            (ReducedN.Intermediate n v m).
       Proof.
-        intros I n v o; apply Reduced.versions_ext; intro u'.
+        intros I n v m; apply Reduced.versions_ext; intro u'.
         rewrite !mem_reduceReal;
           cbn [intermediateSubInst inst_real inst_deps inst_peers inst_gran].
         split; intro H;
           inversion H as [| n' v' m' vs u HD Hu
-                          | n' v' m' vs2 o' us u ws w HD2 HD Hu HTh Hw]; subst.
-        - apply (PkgIntermediate _ _ _ _ n v o vs u); [| exact Hu].
+                          | n' v' m' vs2 o us u ws w HD2 HD Hu HTh Hw]; subst.
+        - apply (PkgIntermediate _ _ _ _ n v m vs u); [| exact Hu].
           apply DependencyRelFibred.mem_tailFibre; split;
             [exact HD | reflexivity].
-        - apply (PkgPeer _ _ _ _ n v o vs2 o' us u ws w); try assumption.
+        - apply (PkgPeer _ _ _ _ n v m vs2 o us u ws w); try assumption.
           + apply DependencyRelFibred.mem_tailFibre; split;
               [exact HD2 | reflexivity].
           + apply DependencyRelFibred.mem_tailFibre; split;
@@ -898,34 +898,34 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
           + apply mem_peersOfDeps; split; [exact HTh |].
             split; [reflexivity | exists us; split; [exact HD | exact Hu]].
         - apply DependencyRelFibred.mem_tailFibre in HD as [HD _].
-          apply (PkgIntermediate _ _ _ _ n v o vs u); assumption.
+          apply (PkgIntermediate _ _ _ _ n v m vs u); assumption.
         - apply DependencyRelFibred.mem_tailFibre in HD as [HD _].
           apply DependencyRelFibred.mem_tailFibre in HD2 as [HD2 _].
           apply mem_peersOfDeps in HTh as [HTh _].
-          apply (PkgPeer _ _ _ _ n v o vs2 o' us u ws w); assumption.
+          apply (PkgPeer _ _ _ _ n v m vs2 o us u ws w); assumption.
       Qed.
 
-      Theorem dependees_lookupIntermediate : forall I n v o u,
+      Theorem dependees_lookupIntermediate : forall I n v m u,
           Reduced.dependees (reduceDeps I)
-            (ReducedN.Intermediate n v o, ReducedV.Orig u) =
+            (ReducedN.Intermediate n v m, ReducedV.Orig u) =
           Reduced.dependees
-            (reduceDeps (intermediatePkgSubInst I (n, v) (o, u)))
-            (ReducedN.Intermediate n v o, ReducedV.Orig u).
+            (reduceDeps (intermediatePkgSubInst I (n, v) (m, u)))
+            (ReducedN.Intermediate n v m, ReducedV.Orig u).
       Proof.
-        intros I n v o u; apply Reduced.dependees_ext; intros [m vs].
+        intros I n v m u; apply Reduced.dependees_ext; intros [m0 vs].
         split; [| intro H;
                   exact (reduceDeps_mono I
-                    (intermediatePkgSubInst I (n, v) (o, u)) _ eq_refl
+                    (intermediatePkgSubInst I (n, v) (m, u)) _ eq_refl
                     (DependencyRelFibred.tailFibre_subset _ _)
                     (PeerDependencyRelFibred.tailFibre_subset _ _) H)].
         intro H; apply mem_reduceDeps in H; apply mem_reduceDeps.
         cbn [intermediatePkgSubInst inst_deps inst_peers inst_gran].
         inversion H as [| n' v' m' vs' u' HD Hu
-                        | m'' u' m' vs2 o' us0 u0 ws' HD2 HD1 Hu0 HTh]; subst.
-        - apply (EdgeIntermediateToDep _ _ _ n v o vs' u); [| exact Hu].
+                        | m'' u' o vs2 m' us0 u0 ws' HD2 HD1 Hu0 HTh]; subst.
+        - apply (EdgeIntermediateToDep _ _ _ n v m vs' u); [| exact Hu].
           apply DependencyRelFibred.mem_tailFibre; split;
             [exact HD | reflexivity].
-        - apply (EdgePeer _ _ _ n v m' vs2 o us0 u ws'); [| | exact Hu0 |].
+        - apply (EdgePeer _ _ _ n v o vs2 m us0 u ws'); [| | exact Hu0 |].
           + apply DependencyRelFibred.mem_tailFibre; split;
               [exact HD2 | reflexivity].
           + apply DependencyRelFibred.mem_tailFibre; split;
@@ -934,13 +934,13 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
               [exact HTh | reflexivity].
       Qed.
 
-      Theorem dependees_lookupIntermediateGran : forall I n v o (w : G.t),
+      Theorem dependees_lookupIntermediateGran : forall I n v m (w : G.t),
           Reduced.dependees (reduceDeps I)
-            (ReducedN.Intermediate n v o, ReducedV.Gran w) =
+            (ReducedN.Intermediate n v m, ReducedV.Gran w) =
           Reduced.DependeeSet.empty.
       Proof.
-        intros I n v o w; apply Reduced.dependees_empty_iff;
-          intros [m vs] H.
+        intros I n v m w; apply Reduced.dependees_empty_iff;
+          intros [m0 vs] H.
         apply mem_reduceDeps in H; inversion H.
       Qed.
 
