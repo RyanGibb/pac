@@ -25,6 +25,8 @@
   (source_tree %{workspace_root}/bin)
   (source_tree %{workspace_root}/eval)
   (source_tree %{workspace_root}/test)
+  %{workspace_root}/CLAIMS.md
+  check-axioms.sh
   (sandbox always))
  (action
   (run python3 %{dep:check-citations.py} %{workspace_root})))

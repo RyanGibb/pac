@@ -3,6 +3,8 @@
 pac is a mechanised package calculus in Rocq: a minimal core semantics of dependency resolution, extended with the features of real package managers, each extension reduced to the core with the reduction proved sound and complete.
 The reductions extract to OCaml, and frontends for Debian, Alpine, opam, Cargo and npm use them to drive PubGrub.
 
+[CLAIMS.md](CLAIMS.md) maps each definition and theorem of the thesis to the Rocq that backs it, and each table and figure of its evaluation to the runs that produce it.
+
 ## Build
 
 `rocq-stdlib` comes from the `coq-released` opam repository.

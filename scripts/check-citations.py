@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Fail when a comment in lib/, bin/, eval/ or test/ cites a Rocq name that
-theories/ does not define.
+"""Fail when a comment in lib/, bin/, eval/ or test/, or CLAIMS.md, cites a
+Rocq name that theories/ does not define, or when CLAIMS.md's Audited
+column disagrees with scripts/check-axioms.sh's list.
 
 A comment cites a Rocq name when it writes a qualified path whose head is a
 theories/ module or a driver's alias of one (Locality.versions_lookupOrig,
@@ -234,6 +235,45 @@ def aliases(prefixes, files):
     return out
 
 
+def sources():
+    for top in SCAN:
+        for d, ds, fs in os.walk(os.path.join(ROOT, top)):
+            ds[:] = [x for x in ds if x not in SKIP_DIRS]
+            for f in sorted(fs):
+                yield os.path.join(d, f)
+    yield os.path.join(ROOT, "CLAIMS.md")
+
+
+def claims_audited():
+    """Rows of CLAIMS.md whose Audited column disagrees with the list
+    check-axioms.sh audits: yes, every Rocq name of the row is on it; no,
+    none is; partly, some are and some are not."""
+    s = open(os.path.join(ROOT, "scripts", "check-axioms.sh")).read()
+    body = s.split("<<'LIST'\n", 1)[1].split("\nLIST\n", 1)[0]
+    audited = {re.sub(r"#.*", "", x).strip() for x in body.splitlines()}
+    bad, col = 0, None
+    for n, line in enumerate(open(os.path.join(ROOT, "CLAIMS.md"),
+                                  encoding="utf-8"), 1):
+        if not line.startswith("|"):
+            col = None
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if "Audited" in cells:
+            col = cells.index("Audited")
+            continue
+        if col is None or len(cells) <= col:
+            continue
+        names = re.findall(r"`([^`]+)`", " ".join(cells[1:col]))
+        on = sum(x in audited for x in names)
+        ok = {"yes": names and on == len(names), "no": on == 0,
+              "partly": 0 < on < len(names)}.get(cells[col], True)
+        if not ok:
+            print(f"CLAIMS.md:{n}: Audited says {cells[col]}, "
+                  f"but {on} of its {len(names)} names are audited")
+            bad += 1
+    return bad
+
+
 def main():
     names, modules, files, byfile = rocq_names()
     # Short or generic Rocq module names (C, T, Version) collide with OCaml's;
@@ -266,41 +306,37 @@ def main():
             return any(x.startswith(n[:-1]) for x in pool)
         return n in pool
 
-    bad = 0
-    for top in SCAN:
-        for d, ds, fs in os.walk(os.path.join(ROOT, top)):
-            ds[:] = [x for x in ds if x not in SKIP_DIRS]
-            for f in sorted(fs):
-                p = os.path.join(d, f)
-                try:
-                    s = open(p, encoding="utf-8").read()
-                except (UnicodeDecodeError, OSError):
+    bad = claims_audited()
+    for p in sources():
+        try:
+            s = open(p, encoding="utf-8").read()
+        except (UnicodeDecodeError, OSError):
+            continue
+        rel = os.path.relpath(p, ROOT)
+        for n, t in comments(p, s):
+            cited, seen = [], set()
+            for pre, last in qual.findall(t):
+                last = re.sub(r"'s$", "", last)
+                if last in EXTS or pre.split(".")[0] not in heads:
                     continue
-                rel = os.path.relpath(p, ROOT)
-                for n, t in comments(p, s):
-                    cited, seen = [], set()
-                    for pre, last in qual.findall(t):
-                        last = re.sub(r"'s$", "", last)
-                        if last in EXTS or pre.split(".")[0] not in heads:
-                            continue
-                        seen.add(last)
-                        f = home(pre)
-                        if f and not exists(last, byfile[f]):
-                            where = f"{f}.v" if exists(last) else "theories/"
-                            print(f"{rel}:{n}: {pre + last}: not defined in {where}")
-                            bad += 1
-                        elif not exists(last):
-                            print(f"{rel}:{n}: {pre + last}: not defined in theories/")
-                            bad += 1
-                    for m in scheme.findall(t) + keyword.findall(t):
-                        if m not in seen and not exists(m):
-                            seen.add(m)
-                            print(f"{rel}:{n}: {m}: not defined in theories/")
-                            bad += 1
-                    for m in vfile.findall(t):
-                        if m not in files:
-                            print(f"{rel}:{n}: {m}.v: no such file in theories/")
-                            bad += 1
+                seen.add(last)
+                f = home(pre)
+                if f and not exists(last, byfile[f]):
+                    where = f"{f}.v" if exists(last) else "theories/"
+                    print(f"{rel}:{n}: {pre + last}: not defined in {where}")
+                    bad += 1
+                elif not exists(last):
+                    print(f"{rel}:{n}: {pre + last}: not defined in theories/")
+                    bad += 1
+            for m in scheme.findall(t) + keyword.findall(t):
+                if m not in seen and not exists(m):
+                    seen.add(m)
+                    print(f"{rel}:{n}: {m}: not defined in theories/")
+                    bad += 1
+            for m in vfile.findall(t):
+                if m not in files:
+                    print(f"{rel}:{n}: {m}.v: no such file in theories/")
+                    bad += 1
     if bad:
         print(f"FAIL: {bad} citation(s) of Rocq names theories/ lacks")
         sys.exit(1)
