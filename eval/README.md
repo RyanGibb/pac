@@ -302,42 +302,26 @@ Rows land in `$RUN/res/<step>/<set>/<query>.csv`; `summary.py` gathers them into
 
 ## Reproducing the thesis's numbers
 
-From a checkout of the commit to evaluate:
+The thesis evaluates Debian, Alpine, opam and Cargo.
+npm's frontend and harness are here too, but no claim of the thesis rests on them, nor on Cargo's held-out sets.
+
+Its inputs, the snapshots `eval/SNAPSHOTS` records with the query files the runs ask, come as an inputs archive, and the c0a813e run's results as a results archive; `eval/paper/run/README.md` lists them.
+Unpack both into a base directory outside the checkout.
+
+The short path, under an hour on 8 cores: pac built, `@runtest` and `@axioms`, the four ecosystems' regression sets in both orders, and the figures and tables remade from the stored results:
 
 ```sh
-eval/paper/run/all.sh <base-dir>
+eval/paper/run/quick.sh <base-dir>
 ```
 
-It needs:
+The full run, about 17 hours on 256 threads, makes those results afresh:
 
-- the snapshots `eval/SNAPSHOTS` records: `repos/`, the held-out crates.io index and the i386 index;
-- the fuzz samples and the multi-arch query files the runs ask;
-- nix, for `nix develop ./nix`, which each step enters itself, and `./nix#paper` for figures.py;
-- an opam switch to build pac in;
-- the sudo rule for `drop_caches` (Benchmarks, above);
-- an otherwise idle machine for the benchmark.
+```sh
+NPM_HELDOUT=0 eval/paper/run/all.sh <base-dir>
+```
 
-`eval/paper/run/env.sh` sets every path and parameter: `P`, ports, seeds, `FUZZ`, timeouts, `REPS` and `PIN`.
-Each path defaults to iphito's; set it in the environment to run elsewhere.
-
-The steps, in order, each a script beside `all.sh`:
-
-1. `<base-dir>/tree`, the commit's files (`git archive`), with `repos` linked to the snapshots.
-2. `build.sh`: pac built, `@runtest` in a fresh copy of the tree with dune's cache disabled, a cram test made wrong that must then fail, and `@axioms`.
-3. `prep.sh`: the queries files.
-4. `regress.sh`: each `controls.sh`, and each regression set under `--regress`.
-5. `laneA.sh` to `laneD.sh` at once: the runs at scale and the fuzz runs, Debian; Alpine and Cargo; npm in its three readings; opam. Each pac timeout of a run at scale is asked again at 3600 s.
-6. `post.sh`: mccs over the opam run, once step 5 is done and the machine otherwise idle.
-7. `bench.sh`: the stratified draws and every `bench.sh` step.
-8. `triage.sh`: each `triage.py`, the index totals, and the in-text numbers in `tables/exhibits.txt`.
-9. figures.py `--thesis`, over a conf `all.sh` writes from the base directory and the commit.
-10. `archive.sh`: the run directories, the benchmark's and the rest of the base directory as zstd tarballs in `archive/`, with `SHA256SUMS` and the snapshots' identifiers recomputed.
-
-A step that finished leaves `<step>.done` in the base directory, and is skipped when the line is rerun; a killed `scale.sh` run resumes.
-Each command's output is in `runs/<name>.log`, and its wall time and exit status in `times.tsv`.
-`DRY_RUN=1` prints each command instead of running it.
-
-The last run took about 16 hours on iphito, 8 h 45 min of it step 5 and 6 h 47 min the benchmark.
+`eval/paper/run/env.sh` sets every path and parameter: `INPUTS`, the unpacked inputs (default `<base-dir>/inputs`), `P`, ports, seeds, `FUZZ`, timeouts, `REPS` and `PIN`.
+`eval/paper/run/README.md` gives each stage, what it needs and how long it took, and how to run one stage or one ecosystem.
 figures.py's output is in `<base-dir>/figs`, `provenance.md` among it.
 
 ## Ecosystem notes

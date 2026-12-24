@@ -46,4 +46,18 @@ The `--order` hooks are not: they only choose among what PubGrub offers.
 
 See [eval/README.md](eval/README.md) for the tests and for comparing pac against apt, apk, opam, cargo and npm.
 
+The thesis's evaluation covers Debian, Alpine, opam and Cargo; npm is in the code, but not part of the thesis's claims.
+To check it, unpack the inputs and results archives ([eval/paper/run/README.md](eval/paper/run/README.md)) into a directory outside the checkout, and take the short path first, under an hour on 8 cores:
+
+```sh
+eval/paper/run/quick.sh <base-dir>
+```
+
+It builds pac, runs `@runtest`, `@axioms` and the four ecosystems' regression sets, and remakes the thesis's figures and tables from the stored results.
+The full run, about 17 hours on 256 threads, makes those results afresh:
+
+```sh
+NPM_HELDOUT=0 eval/paper/run/all.sh <base-dir>
+```
+
 *Programmed with [Claude Code](https://claude.ai/code)*
