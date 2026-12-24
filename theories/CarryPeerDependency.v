@@ -851,25 +851,25 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       intros p q; split; [apply pkgEqb_true | intros ->; apply pkgEqb_refl].
     Qed.
 
-    Definition grP (g : V.t -> G.t) (a : N.t) (b : V.t) : C.Package.t :=
-      (ReducedN.Granular a (g b), ReducedV.Orig b).
-    Definition itmP (a : N.t) (b : V.t) (m : N.t) (u : V.t) : C.Package.t :=
-      (ReducedN.Intermediate a b m, ReducedV.Orig u).
+    Definition grP (g : V.t -> G.t) (n : N.t) (v : V.t) : C.Package.t :=
+      (ReducedN.Granular n (g v), ReducedV.Orig v).
+    Definition itmP (n : N.t) (v : V.t) (m : N.t) (u : V.t) : C.Package.t :=
+      (ReducedN.Intermediate n v m, ReducedV.Orig u).
     Definition single (u : V.t) : C.VSet.t :=
       C.VSet.singleton (ReducedV.Orig u).
 
     Section Piece.
     Variables (g : V.t -> G.t) (I' : C.Inst) (Xn : NS.t) (Xd : TS.t).
 
-    Definition hasS1b (a : N.t) (b : V.t) (m : N.t) : bool :=
+    Definition hasS1b (n : N.t) (v : V.t) (m : N.t) : bool :=
       C.DependencyRel.exists_ (fun '(p, (k, _)) =>
-          pkgEqb p (grP g a b) && nameEqb k (ReducedN.Intermediate a b m))
+          pkgEqb p (grP g n v) && nameEqb k (ReducedN.Intermediate n v m))
         (C.inst_deps I').
-    Definition recDb (a : N.t) (b : V.t) (m : N.t) : bool :=
-      hasS1b a b m && negb (TS.mem (a, (b, m)) Xd).
+    Definition recDb (n : N.t) (v : V.t) (m : N.t) : bool :=
+      hasS1b n v m && negb (TS.mem (n, (v, m)) Xd).
     Definition recNb (n : N.t) : bool := negb (NS.mem n Xn).
     Definition recNamedb (q : C.Package.t) : bool :=
-      match q with (ReducedN.Intermediate a b m, _) => recDb a b m | _ => false
+      match q with (ReducedN.Intermediate n v m, _) => recDb n v m | _ => false
         end.
 
     Definition rdP (q : C.Package.t) : Wide.Package.t :=
@@ -881,9 +881,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
 
     Definition isRecS1b (e : C.DependencyElt.t) : bool :=
       match e with
-      | ((ReducedN.Granular a w, ReducedV.Orig b),
-         (ReducedN.Intermediate a' b' m, _)) =>
-          GEqb.eqb w (g b) && NEqb.eqb a' a && VEqb.eqb b' b && recDb a b m
+      | ((ReducedN.Granular n w, ReducedV.Orig v),
+         (ReducedN.Intermediate n' v' m, _)) =>
+          GEqb.eqb w (g v) && NEqb.eqb n' n && VEqb.eqb v' v && recDb n v m
       | _ => false
       end.
     Definition carriedb (e : C.DependencyElt.t) : bool :=
@@ -898,9 +898,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Definition recDep (e : C.DependencyElt.t) :
         option Wide.Source.DependencyElt.t :=
       match e with
-      | ((ReducedN.Granular a _, ReducedV.Orig b),
+      | ((ReducedN.Granular n _, ReducedV.Orig v),
          (ReducedN.Intermediate _ _ m, ws)) =>
-          if isRecS1b e then Some (origW a b, (NW.Orig m, recVS ws)) else None
+          if isRecS1b e then Some (origW n v, (NW.Orig m, recVS ws)) else None
       | _ => None
       end.
     Definition carDep (e : C.DependencyElt.t) :
@@ -910,11 +910,11 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Definition recPeer (e : C.DependencyElt.t) :
         option Wide.PeerDependencyElt.t :=
       match e with
-      | ((ReducedN.Intermediate a b o, ReducedV.Orig u),
-         (ReducedN.Intermediate a' b' m, ws)) =>
-          if NEqb.eqb a' a && VEqb.eqb b' b &&
-             C.PackageSet.mem (itmP a b o u) (C.inst_real I') &&
-             recDb a b o && recDb a b m
+      | ((ReducedN.Intermediate n v o, ReducedV.Orig u),
+         (ReducedN.Intermediate n' v' m, ws)) =>
+          if NEqb.eqb n' n && VEqb.eqb v' v &&
+             C.PackageSet.mem (itmP n v o u) (C.inst_real I') &&
+             recDb n v o && recDb n v m
           then Some (origW o u, (NW.Orig m, recVS ws)) else None
       | _ => None
       end.
@@ -943,8 +943,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Definition isS2b (p : C.Package.t) (n : N.t) (w : G.t) (ws : C.VSet.t) :
         bool :=
       match p with
-      | (ReducedN.Intermediate a b m, ReducedV.Orig u) =>
-          NEqb.eqb m n && recDb a b m && GEqb.eqb w (g u) &&
+      | (ReducedN.Intermediate m v n', ReducedV.Orig u) =>
+          NEqb.eqb n' n && recDb m v n' && GEqb.eqb w (g u) &&
           C.VSet.equal ws (single u)
       | _ => false
       end.
@@ -955,86 +955,86 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
           end) (C.inst_deps I').
     Definition okN (n : N.t) : bool := okN1 n && okN2 n.
 
-    Definition intEdgeOKb (a : N.t) (b : V.t) (m : N.t) (u : V.t)
+    Definition intEdgeOKb (n : N.t) (v : V.t) (m : N.t) (u : V.t)
         (k : ReducedN.t) (ws : C.VSet.t) : bool :=
       match k with
       | ReducedN.Granular m' w =>
           NEqb.eqb m' m && GEqb.eqb w (g u) && C.VSet.equal ws (single u)
-      | ReducedN.Intermediate a' b' m' =>
-          NEqb.eqb a' a && VEqb.eqb b' b && recDb a b m'
+      | ReducedN.Intermediate n' v' m' =>
+          NEqb.eqb n' n && VEqb.eqb v' v && recDb n v m'
       | ReducedN.Orig _ => false
       end.
-    Definition okD2 (a : N.t) (b : V.t) (m : N.t) : bool :=
+    Definition okD2 (n : N.t) (v : V.t) (m : N.t) : bool :=
       C.PackageSet.for_all (fun q => match q with
-          | (ReducedN.Intermediate a' b' m', y) =>
-              negb (NEqb.eqb a' a && VEqb.eqb b' b && NEqb.eqb m' m) ||
+          | (ReducedN.Intermediate n' v' m', y) =>
+              negb (NEqb.eqb n' n && VEqb.eqb v' v && NEqb.eqb m' m) ||
               match y with
               | ReducedV.Orig u => C.DependencyRel.for_all (fun '(p, (k, ws)) =>
-                    negb (pkgEqb p (itmP a b m u)) || intEdgeOKb a b m u k ws)
+                    negb (pkgEqb p (itmP n v m u)) || intEdgeOKb n v m u k ws)
                   (C.inst_deps I')
               | ReducedV.Gran _ => false
               end
           | _ => true
           end) (C.inst_real I').
-    Definition hasS2b (a : N.t) (b : V.t) (m : N.t) (u : V.t) : bool :=
+    Definition hasS2b (n : N.t) (v : V.t) (m : N.t) (u : V.t) : bool :=
       C.DependencyRel.exists_ (fun '(p, (k, ws)) =>
-          pkgEqb p (itmP a b m u) && nameEqb k (ReducedN.Granular m (g u)) &&
+          pkgEqb p (itmP n v m u) && nameEqb k (ReducedN.Granular m (g u)) &&
           C.VSet.equal ws (single u)) (C.inst_deps I').
-    Definition okD2' (a : N.t) (b : V.t) (m : N.t) : bool :=
+    Definition okD2' (n : N.t) (v : V.t) (m : N.t) : bool :=
       C.DependencyRel.for_all (fun '(p, (k, ws)) =>
-          negb (pkgEqb p (grP g a b)
-                && nameEqb k (ReducedN.Intermediate a b m)) ||
+          negb (pkgEqb p (grP g n v)
+                && nameEqb k (ReducedN.Intermediate n v m)) ||
           C.VSet.for_all (fun x => match x with
               | ReducedV.Orig u =>
-                  C.PackageSet.mem (itmP a b m u) (C.inst_real I') &&
-                  hasS2b a b m u
+                  C.PackageSet.mem (itmP n v m u) (C.inst_real I') &&
+                  hasS2b n v m u
               | ReducedV.Gran _ => false
               end) ws) (C.inst_deps I').
-    Definition okD3 (a : N.t) (b : V.t) (m : N.t) : bool :=
+    Definition okD3 (n : N.t) (v : V.t) (m : N.t) : bool :=
       C.DependencyRel.for_all (fun '(p, (k, _)) =>
-          negb (nameEqb k (ReducedN.Intermediate a b m))
-            || pkgEqb p (grP g a b) ||
+          negb (nameEqb k (ReducedN.Intermediate n v m))
+            || pkgEqb p (grP g n v) ||
           match p with
-          | (ReducedN.Intermediate a' b' o, ReducedV.Orig _) =>
-              NEqb.eqb a' a && VEqb.eqb b' b && recDb a b o
+          | (ReducedN.Intermediate n' v' o, ReducedV.Orig _) =>
+              NEqb.eqb n' n && VEqb.eqb v' v && recDb n v o
           | _ => false
           end) (C.inst_deps I').
-    Definition okD7 (a : N.t) (b : V.t) (m : N.t) : bool :=
+    Definition okD7 (n : N.t) (v : V.t) (m : N.t) : bool :=
       match C.inst_root I' with
-      | (ReducedN.Intermediate a' b' m', _) =>
-          negb (NEqb.eqb a' a && VEqb.eqb b' b && NEqb.eqb m' m)
+      | (ReducedN.Intermediate n' v' m', _) =>
+          negb (NEqb.eqb n' n && VEqb.eqb v' v && NEqb.eqb m' m)
       | _ => true
       end.
-    (* A peer edge of (a, b)'s intermediate for o at u is had by every
-       recognised parent that may take o at u. *)
-    Definition okD6 (a : N.t) (b : V.t) (o : N.t) : bool :=
+    (* A peer edge of (n, v)'s intermediate for m at u is had by every
+       recognised parent that may take m at u. *)
+    Definition okD6 (n : N.t) (v : V.t) (m : N.t) : bool :=
       C.DependencyRel.for_all (fun '(p, (k, ws)) =>
           match p, k with
-          | (ReducedN.Intermediate a0 b0 o0, ReducedV.Orig u),
-            ReducedN.Intermediate a1 b1 m =>
-              negb (NEqb.eqb a0 a && VEqb.eqb b0 b && NEqb.eqb o0 o &&
-                    NEqb.eqb a1 a && VEqb.eqb b1 b &&
-                    C.PackageSet.mem (itmP a b o u) (C.inst_real I') &&
-                    recDb a b m) ||
-              C.DependencyRel.for_all (fun '(p2, (k2, ws1)) =>
+          | (ReducedN.Intermediate n0 v0 m0, ReducedV.Orig u),
+            ReducedN.Intermediate n1 v1 m' =>
+              negb (NEqb.eqb n0 n && VEqb.eqb v0 v && NEqb.eqb m0 m &&
+                    NEqb.eqb n1 n && VEqb.eqb v1 v &&
+                    C.PackageSet.mem (itmP n v m u) (C.inst_real I') &&
+                    recDb n v m') ||
+              C.DependencyRel.for_all (fun '(p2, (k2, us)) =>
                   match p2, k2 with
-                  | (ReducedN.Granular a2 w2, ReducedV.Orig b2),
-                    ReducedN.Intermediate a3 b3 o3 =>
-                      negb (GEqb.eqb w2 (g b2) && NEqb.eqb a3 a2 &&
-                            VEqb.eqb b3 b2 && NEqb.eqb o3 o &&
-                            C.VSet.mem (ReducedV.Orig u) ws1 &&
-                            recDb a2 b2 o && recDb a2 b2 m) ||
+                  | (ReducedN.Granular n' w2, ReducedV.Orig v'),
+                    ReducedN.Intermediate n3 v3 m3 =>
+                      negb (GEqb.eqb w2 (g v') && NEqb.eqb n3 n' &&
+                            VEqb.eqb v3 v' && NEqb.eqb m3 m &&
+                            C.VSet.mem (ReducedV.Orig u) us &&
+                            recDb n' v' m && recDb n' v' m') ||
                       C.DependencyRel.exists_ (fun '(p3, (k3, ws3)) =>
-                          pkgEqb p3 (itmP a2 b2 o u) &&
-                          nameEqb k3 (ReducedN.Intermediate a2 b2 m) &&
+                          pkgEqb p3 (itmP n' v' m u) &&
+                          nameEqb k3 (ReducedN.Intermediate n' v' m') &&
                           C.VSet.equal ws3 ws) (C.inst_deps I')
                   | _, _ => true
                   end) (C.inst_deps I')
           | _, _ => true
           end) (C.inst_deps I').
-    Definition okD (a : N.t) (b : V.t) (m : N.t) : bool :=
-      recNb a && recNb m && okD2 a b m && okD2' a b m && okD3 a b m &&
-      okD7 a b m && okD6 a b m.
+    Definition okD (n : N.t) (v : V.t) (m : N.t) : bool :=
+      recNb n && recNb m && okD2 n v m && okD2' n v m && okD3 n v m &&
+      okD7 n v m && okD6 n v m.
 
     Definition candN : NS.t :=
       NS.union
@@ -1046,10 +1046,10 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
            (C.inst_deps I')).
     Definition candD : TS.t :=
       SOdt.filterMap (fun e => match e with
-          | ((ReducedN.Granular a w, ReducedV.Orig b),
-             (ReducedN.Intermediate a' b' m, _)) =>
-              if GEqb.eqb w (g b) && NEqb.eqb a' a && VEqb.eqb b' b
-              then Some (a, (b, m)) else None
+          | ((ReducedN.Granular n w, ReducedV.Orig v),
+             (ReducedN.Intermediate n' v' m, _)) =>
+              if GEqb.eqb w (g v) && NEqb.eqb n' n && VEqb.eqb v' v
+              then Some (n, (v, m)) else None
           | _ => None
           end) (C.inst_deps I').
     Definition violN : NS.t :=
@@ -1059,7 +1059,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
                           negb (okD (fst t) (fst (snd t)) (snd (snd t)))) candD.
     Definition fixedb : bool := NS.is_empty violN && TS.is_empty violD.
 
-    Definition RecD (a : N.t) (b : V.t) (m : N.t) : Prop := recDb a b m = true.
+    Definition RecD (n : N.t) (v : V.t) (m : N.t) : Prop := recDb n v m = true.
     Definition RecN (n : N.t) : Prop := recNb n = true.
 
     Lemma vsEq_iff : forall ws ws', C.VSet.equal ws ws' = true <-> ws = ws'.
@@ -1068,26 +1068,26 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         [apply C.VSet.ext | intros ->; intro; reflexivity].
     Qed.
 
-    Lemma hasS1b_iff : forall a b m, hasS1b a b m = true <->
+    Lemma hasS1b_iff : forall n v m, hasS1b n v m = true <->
         exists ws, C.DependencyRel.In
-          (grP g a b, (ReducedN.Intermediate a b m, ws))
+          (grP g n v, (ReducedN.Intermediate n v m, ws))
                      (C.inst_deps I').
     Proof.
-      intros a b m; unfold hasS1b; rewrite C.DependencyRel.exists_spec'; split.
+      intros n v m; unfold hasS1b; rewrite C.DependencyRel.exists_spec'; split.
       - intros [[p [k ws]] [H Hb]]; cbn beta iota in Hb.
         rewrite andb_true_iff, pkgEqb_iff, nameEqb_iff in Hb.
         destruct Hb as [-> ->]; exists ws; exact H.
-      - intros [ws H]; exists (grP g a b, (ReducedN.Intermediate a b m, ws)).
+      - intros [ws H]; exists (grP g n v, (ReducedN.Intermediate n v m, ws)).
         split; [exact H |]; cbn beta iota.
         rewrite andb_true_iff, pkgEqb_iff, nameEqb_iff; auto.
     Qed.
 
-    Lemma RecD_S1 : forall a b m, RecD a b m ->
+    Lemma RecD_S1 : forall n v m, RecD n v m ->
         exists ws, C.DependencyRel.In
-          (grP g a b, (ReducedN.Intermediate a b m, ws))
+          (grP g n v, (ReducedN.Intermediate n v m, ws))
                      (C.inst_deps I').
     Proof.
-      intros a b m H; unfold RecD, recDb in H; apply andb_true_iff in H.
+      intros n v m H; unfold RecD, recDb in H; apply andb_true_iff in H.
       apply hasS1b_iff; exact (proj1 H).
     Qed.
 
@@ -1120,7 +1120,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Qed.
 
     Lemma recNamedb_true : forall q, recNamedb q = true ->
-        exists a b m y, q = (ReducedN.Intermediate a b m, y) /\ RecD a b m.
+        exists n v m y, q = (ReducedN.Intermediate n v m, y) /\ RecD n v m.
     Proof.
       intros [[n0 | n w | a b m] y] H; cbn [recNamedb] in H;
         [discriminate H | discriminate H |].
@@ -1143,21 +1143,21 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Qed.
 
     Lemma isRecS1b_true : forall e, isRecS1b e = true ->
-        exists a b m ws, e = (grP g a b, (ReducedN.Intermediate a b m, ws)) /\
-          RecD a b m.
+        exists n v m ws, e = (grP g n v, (ReducedN.Intermediate n v m, ws)) /\
+          RecD n v m.
     Proof.
-      intros [[[? | a w | x1 x2 x3] [b | z1]] [[? | y1 y2 | a' b' m] ws]] H;
+      intros [[[? | n w | x1 x2 x3] [v | z1]] [[? | y1 y2 | n' v' m] ws]] H;
         cbn [isRecS1b] in H; try discriminate H.
       rewrite !andb_true_iff, GEqb.eqb_true_iff, NEqb.eqb_true_iff,
         VEqb.eqb_true_iff in H.
-      destruct H as [[[-> ->] ->] H]; exists a, b, m, ws; split;
+      destruct H as [[[-> ->] ->] H]; exists n, v, m, ws; split;
         [reflexivity | exact H].
     Qed.
 
-    Lemma isRecS1b_grP : forall a b m ws, RecD a b m ->
-        isRecS1b (grP g a b, (ReducedN.Intermediate a b m, ws)) = true.
+    Lemma isRecS1b_grP : forall n v m ws, RecD n v m ->
+        isRecS1b (grP g n v, (ReducedN.Intermediate n v m, ws)) = true.
     Proof.
-      intros a b m ws H; unfold isRecS1b, grP.
+      intros n v m ws H; unfold isRecS1b, grP.
       rewrite GEqb.eqb_refl, NEqb.eqb_refl, VEqb.eqb_refl; exact H.
     Qed.
 
@@ -1177,9 +1177,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         (exists q k ws, C.DependencyRel.In (q, (k, ws)) (C.inst_deps I') /\
            carriedb (q, (k, ws)) = true /\ p = rdP q /\ nm = NW.Carried k /\
            vs = carryVS ws) \/
-        (exists a b m ws, C.DependencyRel.In
-           (grP g a b, (ReducedN.Intermediate a b m, ws)) (C.inst_deps I') /\
-           RecD a b m /\ p = origW a b /\ nm = NW.Orig m /\ vs = recVS ws).
+        (exists n v m ws, C.DependencyRel.In
+           (grP g n v, (ReducedN.Intermediate n v m, ws)) (C.inst_deps I') /\
+           RecD n v m /\ p = origW n v /\ nm = NW.Orig m /\ vs = recVS ws).
     Proof.
       intros p nm vs; cbn [mixed Wide.inst_deps].
       rewrite Wide.Source.DependencyRel.union_spec, !SOcd.mem_filterMap.
@@ -1190,46 +1190,46 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
           injection E; clear E; intros; subst; exists q, k, ws; auto.
         + right.
           assert (Hr : isRecS1b e = true).
-          { destruct e as [[[? | a w | x1 x2 x3] [b | z1]]
-                             [[? | y1 y2 | a' b' m] ws]];
+          { destruct e as [[[? | n w | x1 x2 x3] [v | z1]]
+                             [[? | y1 y2 | n' v' m] ws]];
               cbn [recDep] in E; try discriminate E.
             destruct (isRecS1b _); [reflexivity | discriminate E]. }
-          destruct (isRecS1b_true e Hr) as (a & b & m & ws & -> & Hd).
+          destruct (isRecS1b_true e Hr) as (n & v & m & ws & -> & Hd).
           cbn [recDep grP] in E.
           match type of E with
           | context [isRecS1b ?x] =>
               replace (isRecS1b x) with true in E
-                by (symmetry; exact (isRecS1b_grP a b m ws Hd))
+                by (symmetry; exact (isRecS1b_grP n v m ws Hd))
           end.
           injection E; clear E; intros; subst.
-          exists a, b, m, ws; repeat split; auto.
+          exists n, v, m, ws; repeat split; auto.
       - intros [(q & k & ws & H & Hc & -> & -> & ->) |
-                (a & b & m & ws & H & Hr & -> & -> & ->)].
+                (n & v & m & ws & H & Hr & -> & -> & ->)].
         + left; exists (q, (k, ws)); split; [exact H |].
           unfold carDep; rewrite Hc; reflexivity.
-        + right; exists (grP g a b, (ReducedN.Intermediate a b m, ws)).
+        + right; exists (grP g n v, (ReducedN.Intermediate n v m, ws)).
           split; [exact H |]; cbn [recDep grP].
           match goal with
           | |- context [isRecS1b ?x] =>
               replace (isRecS1b x) with true
-                by (symmetry; exact (isRecS1b_grP a b m ws Hr))
+                by (symmetry; exact (isRecS1b_grP n v m ws Hr))
           end.
           reflexivity.
     Qed.
 
     Lemma mem_mixed_peers : forall p nm vs,
         Wide.PeerDependencyRel.In (p, (nm, vs)) (Wide.inst_peers mixed) <->
-        exists a b o u m ws, C.DependencyRel.In
-          (itmP a b o u, (ReducedN.Intermediate a b m, ws)) (C.inst_deps I') /\
-          C.PackageSet.In (itmP a b o u) (C.inst_real I') /\
-          RecD a b o /\ RecD a b m /\ p = origW o u /\ nm = NW.Orig m /\
+        exists n v o u m ws, C.DependencyRel.In
+          (itmP n v o u, (ReducedN.Intermediate n v m, ws)) (C.inst_deps I') /\
+          C.PackageSet.In (itmP n v o u) (C.inst_real I') /\
+          RecD n v o /\ RecD n v m /\ p = origW o u /\ nm = NW.Orig m /\
           vs = recVS ws.
     Proof.
       intros p nm vs; cbn [mixed Wide.inst_peers]; rewrite SOcp.mem_filterMap.
       split.
       - intros [e [H E]].
-        destruct e as [[[? | x1 x2 | a b o] [u | z1]]
-                         [[? | y1 y2 | a' b' m] ws]];
+        destruct e as [[[? | x1 x2 | n v o] [u | z1]]
+                         [[? | y1 y2 | n' v' m] ws]];
           cbn [recPeer] in E; try discriminate E.
         match type of E with
         | (if ?c then _ else _) = _ => destruct c eqn:Hb; [| discriminate E]
@@ -1238,9 +1238,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         rewrite !andb_true_iff, NEqb.eqb_true_iff, VEqb.eqb_true_iff,
           C.PackageSet.mem_spec in Hb.
         destruct Hb as [[[[-> ->] Hr] Ho] Hm].
-        exists a, b, o, u, m, ws; repeat split; assumption.
-      - intros (a & b & o & u & m & ws & H & Hr & Ho & Hm & -> & -> & ->).
-        exists (itmP a b o u, (ReducedN.Intermediate a b m, ws)); split;
+        exists n, v, o, u, m, ws; repeat split; assumption.
+      - intros (n & v & o & u & m & ws & H & Hr & Ho & Hm & -> & -> & ->).
+        exists (itmP n v o u, (ReducedN.Intermediate n v m, ws)); split;
           [exact H |].
         unfold recPeer, itmP.
         match goal with
@@ -1252,17 +1252,17 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         repeat split; first [reflexivity | exact Hr | exact Ho | exact Hm].
     Qed.
 
-    Lemma recSrc_rec : forall a b m ws,
-        recSrc (origW a b, (NW.Orig m, recVS ws)) = Some (a, b, m).
+    Lemma recSrc_rec : forall n v m ws,
+        recSrc (origW n v, (NW.Orig m, recVS ws)) = Some (n, v, m).
     Proof.
-      intros a b m ws; unfold recSrc, origW; rewrite unmarked_recVS.
+      intros n v m ws; unfold recSrc, origW; rewrite unmarked_recVS.
       reflexivity.
     Qed.
 
-    Lemma recognisedInt_mixed : forall a b m,
-        recognisedInt mixed a b m = true <-> RecD a b m.
+    Lemma recognisedInt_mixed : forall n v m,
+        recognisedInt mixed n v m = true <-> RecD n v m.
     Proof.
-      intros a b m; unfold recognisedInt;
+      intros n v m; unfold recognisedInt;
         rewrite Wide.Source.DependencyRel.exists_spec'; split.
       - intros [[p [nm vs]] [He Hb]]; apply mem_mixed_deps in He.
         destruct He as [(q & k & ws & _ & _ & -> & -> & ->) |
@@ -1273,9 +1273,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         + rewrite recSrc_rec in Hb.
           rewrite !andb_true_iff, !NEqb.eqb_true_iff, VEqb.eqb_true_iff in Hb.
           destruct Hb as [[-> ->] ->]; exact Hr.
-      - intro Hr; destruct (RecD_S1 a b m Hr) as [ws H].
-        exists (origW a b, (NW.Orig m, recVS ws)); split.
-        + apply mem_mixed_deps; right; exists a, b, m, ws; auto.
+      - intro Hr; destruct (RecD_S1 n v m Hr) as [ws H].
+        exists (origW n v, (NW.Orig m, recVS ws)); split.
+        + apply mem_mixed_deps; right; exists n, v, m, ws; auto.
         + rewrite recSrc_rec, !NEqb.eqb_refl, VEqb.eqb_refl; reflexivity.
     Qed.
 
@@ -1353,17 +1353,17 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         intro Hc'; apply NS.mem_spec in Hc'; congruence.
     Qed.
 
-    Lemma fixed_okD : fixedb = true -> forall a b m, RecD a b m ->
-        okD a b m = true.
+    Lemma fixed_okD : fixedb = true -> forall n v m, RecD n v m ->
+        okD n v m = true.
     Proof.
-      intros Hf a b m Hr; unfold fixedb in Hf; apply andb_true_iff in Hf.
+      intros Hf n v m Hr; unfold fixedb in Hf; apply andb_true_iff in Hf.
       destruct Hf as [_ H2]; apply TS.is_empty_iff in H2.
-      destruct (okD a b m) eqn:E; [reflexivity | exfalso].
-      assert (Hin : TS.In (a, (b, m)) violD).
+      destruct (okD n v m) eqn:E; [reflexivity | exfalso].
+      assert (Hin : TS.In (n, (v, m)) violD).
       { unfold violD; apply TS.filter_spec'; split.
-        - destruct (RecD_S1 a b m Hr) as [ws H].
+        - destruct (RecD_S1 n v m Hr) as [ws H].
           unfold candD; apply SOdt.mem_filterMap.
-          exists (grP g a b, (ReducedN.Intermediate a b m, ws)); split;
+          exists (grP g n v, (ReducedN.Intermediate n v m, ws)); split;
             [exact H |].
           unfold grP; cbn beta iota.
           rewrite GEqb.eqb_refl, NEqb.eqb_refl, VEqb.eqb_refl; reflexivity.
@@ -1389,7 +1389,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
 
     Lemma N2P : forall n, okN n = true -> forall p w ws,
         C.DependencyRel.In (p, (ReducedN.Granular n w, ws)) (C.inst_deps I') ->
-        exists a b u, p = itmP a b n u /\ RecD a b n /\ w = g u /\
+        exists m v u, p = itmP m v n u /\ RecD m v n /\ w = g u /\
           ws = single u.
     Proof.
       intros n H p w ws Hd; unfold okN in H; apply andb_true_iff in H.
@@ -1403,23 +1403,23 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       destruct H as [[[-> Hr] ->] ->]; exists a, b, u; auto.
     Qed.
 
-    Lemma okD_split : forall a b m, okD a b m = true ->
-        RecN a /\ RecN m /\ okD2 a b m = true /\ okD2' a b m = true /\
-        okD3 a b m = true /\ okD7 a b m = true /\ okD6 a b m = true.
-    Proof. intros a b m H; unfold okD in H; rewrite !andb_true_iff in H; tauto.
+    Lemma okD_split : forall n v m, okD n v m = true ->
+        RecN n /\ RecN m /\ okD2 n v m = true /\ okD2' n v m = true /\
+        okD3 n v m = true /\ okD7 n v m = true /\ okD6 n v m = true.
+    Proof. intros n v m H; unfold okD in H; rewrite !andb_true_iff in H; tauto.
     Qed.
 
-    Lemma D1P : forall a b m, okD a b m = true -> RecN a /\ RecN m.
-    Proof. intros a b m H; apply okD_split in H; tauto. Qed.
+    Lemma D1P : forall n v m, okD n v m = true -> RecN n /\ RecN m.
+    Proof. intros n v m H; apply okD_split in H; tauto. Qed.
 
-    Lemma D2P : forall a b m, okD a b m = true -> forall y,
-        C.PackageSet.In (ReducedN.Intermediate a b m, y) (C.inst_real I') ->
+    Lemma D2P : forall n v m, okD n v m = true -> forall y,
+        C.PackageSet.In (ReducedN.Intermediate n v m, y) (C.inst_real I') ->
         exists u, y = ReducedV.Orig u /\ forall k ws,
-          C.DependencyRel.In (itmP a b m u, (k, ws)) (C.inst_deps I') ->
+          C.DependencyRel.In (itmP n v m u, (k, ws)) (C.inst_deps I') ->
           (k = ReducedN.Granular m (g u) /\ ws = single u) \/
-          (exists m', k = ReducedN.Intermediate a b m' /\ RecD a b m').
+          (exists m', k = ReducedN.Intermediate n v m' /\ RecD n v m').
     Proof.
-      intros a b m H y Hq; apply okD_split in H.
+      intros n v m H y Hq; apply okD_split in H.
       destruct H as (_ & _ & H & _); unfold okD2 in H.
       rewrite C.PackageSet.for_all_spec' in H; specialize (H _ Hq).
       cbn beta iota in H; rewrite !NEqb.eqb_refl, VEqb.eqb_refl in H.
@@ -1428,7 +1428,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       exists u; split; [reflexivity |]; intros k ws Hd.
       rewrite C.DependencyRel.for_all_spec' in H; specialize (H _ Hd).
       cbn beta iota in H; rewrite pkgEqb_refl in H; cbn [negb orb] in H.
-      destruct k as [? | m' w | a' b' m']; cbn [intEdgeOKb] in H;
+      destruct k as [? | m' w | n' v' m']; cbn [intEdgeOKb] in H;
         [discriminate H | |]; rewrite !andb_true_iff in H.
       - rewrite NEqb.eqb_true_iff, GEqb.eqb_true_iff, vsEq_iff in H.
         destruct H as [[-> ->] ->]; left; auto.
@@ -1436,16 +1436,16 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         destruct H as [[-> ->] Hr]; right; exists m'; auto.
     Qed.
 
-    Lemma D2'P : forall a b m, okD a b m = true -> forall ws,
-        C.DependencyRel.In (grP g a b, (ReducedN.Intermediate a b m, ws))
+    Lemma D2'P : forall n v m, okD n v m = true -> forall ws,
+        C.DependencyRel.In (grP g n v, (ReducedN.Intermediate n v m, ws))
           (C.inst_deps I') ->
         forall x, C.VSet.In x ws -> exists u, x = ReducedV.Orig u /\
-          C.PackageSet.In (itmP a b m u) (C.inst_real I') /\
+          C.PackageSet.In (itmP n v m u) (C.inst_real I') /\
           C.DependencyRel.In
-            (itmP a b m u, (ReducedN.Granular m (g u), single u))
+            (itmP n v m u, (ReducedN.Granular m (g u), single u))
             (C.inst_deps I').
     Proof.
-      intros a b m H ws Hd x Hx; apply okD_split in H.
+      intros n v m H ws Hd x Hx; apply okD_split in H.
       destruct H as (_ & _ & _ & H & _); unfold okD2' in H.
       rewrite C.DependencyRel.for_all_spec' in H; specialize (H _ Hd).
       cbn beta iota in H; rewrite pkgEqb_refl, nameEqb_refl in H.
@@ -1461,42 +1461,43 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       destruct Hb as [[-> ->] ->]; exact Hs.
     Qed.
 
-    Lemma D3P : forall a b m, okD a b m = true -> forall p ws,
-        C.DependencyRel.In (p, (ReducedN.Intermediate a b m, ws))
+    Lemma D3P : forall n v m, okD n v m = true -> forall p ws,
+        C.DependencyRel.In (p, (ReducedN.Intermediate n v m, ws))
           (C.inst_deps I') ->
-        p = grP g a b \/ exists o u, p = itmP a b o u /\ RecD a b o.
+        p = grP g n v \/ exists o u, p = itmP n v o u /\ RecD n v o.
     Proof.
-      intros a b m H p ws Hd; apply okD_split in H.
+      intros n v m H p ws Hd; apply okD_split in H.
       destruct H as (_ & _ & _ & _ & H & _); unfold okD3 in H.
       rewrite C.DependencyRel.for_all_spec' in H; specialize (H _ Hd).
       cbn beta iota in H; rewrite nameEqb_refl in H; cbn [negb orb] in H.
       apply orb_true_iff in H; destruct H as [H | H];
         [left; apply pkgEqb_iff; exact H | right].
-      destruct p as [[? | x1 x2 | a' b' o] [u | z]]; try discriminate H.
+      destruct p as [[? | x1 x2 | n' v' o] [u | z]]; try discriminate H.
       rewrite !andb_true_iff, NEqb.eqb_true_iff, VEqb.eqb_true_iff in H.
       destruct H as [[-> ->] Ho]; exists o, u; auto.
     Qed.
 
-    Lemma D7P : forall a b m, okD a b m = true -> forall y,
-        C.inst_root I' <> (ReducedN.Intermediate a b m, y).
+    Lemma D7P : forall n v m, okD n v m = true -> forall y,
+        C.inst_root I' <> (ReducedN.Intermediate n v m, y).
     Proof.
-      intros a b m H y E; apply okD_split in H.
+      intros n v m H y E; apply okD_split in H.
       destruct H as (_ & _ & _ & _ & _ & H & _); unfold okD7 in H.
       rewrite E, !NEqb.eqb_refl, VEqb.eqb_refl in H; discriminate H.
     Qed.
 
-    Lemma D6P : forall a b o, okD a b o = true -> forall u m ws,
-        C.PackageSet.In (itmP a b o u) (C.inst_real I') ->
-        C.DependencyRel.In (itmP a b o u, (ReducedN.Intermediate a b m, ws))
+    Lemma D6P : forall n v m, okD n v m = true -> forall u m' ws,
+        C.PackageSet.In (itmP n v m u) (C.inst_real I') ->
+        C.DependencyRel.In (itmP n v m u, (ReducedN.Intermediate n v m', ws))
           (C.inst_deps I') ->
-        RecD a b m -> forall a2 b2 ws1,
-        C.DependencyRel.In (grP g a2 b2, (ReducedN.Intermediate a2 b2 o, ws1))
+        RecD n v m' -> forall n' v' us,
+        C.DependencyRel.In (grP g n' v', (ReducedN.Intermediate n' v' m, us))
           (C.inst_deps I') ->
-        C.VSet.In (ReducedV.Orig u) ws1 -> RecD a2 b2 o -> RecD a2 b2 m ->
-        C.DependencyRel.In (itmP a2 b2 o u, (ReducedN.Intermediate a2 b2 m, ws))
+        C.VSet.In (ReducedV.Orig u) us -> RecD n' v' m -> RecD n' v' m' ->
+        C.DependencyRel.In
+          (itmP n' v' m u, (ReducedN.Intermediate n' v' m', ws))
           (C.inst_deps I').
     Proof.
-      intros a b o H u m ws Hr Hd Hm a2 b2 ws1 Hd1 Hu Ho2 Hm2.
+      intros n v m H u m' ws Hr Hd Hm n' v' us Hd1 Hu Ho2 Hm2.
       apply okD_split in H; destruct H as (_ & _ & _ & _ & _ & _ & H).
       unfold okD6 in H; rewrite C.DependencyRel.for_all_spec' in H.
       specialize (H _ Hd); unfold itmP in H, Hr; cbn beta iota in H.
@@ -1545,27 +1546,27 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
                 x = rdP q) by (intros x Hx; apply mem_mixed_real, Hsub, Hx).
       assert (Henc : forall q', C.PackageSet.In q' (encodeW' mixed Sw pi) <->
         (exists p, Wide.PackageSet.In p Sw /\ toCore (granW g) p = Some q') \/
-        (exists a b m u ws, q' = itmP a b m u /\ RecD a b m /\
-           C.DependencyRel.In (grP g a b, (ReducedN.Intermediate a b m, ws))
+        (exists n v m u ws, q' = itmP n v m u /\ RecD n v m /\
+           C.DependencyRel.In (grP g n v, (ReducedN.Intermediate n v m, ws))
              (C.inst_deps I') /\
            C.VSet.In (ReducedV.Orig u) ws /\
-           Wide.PackageSet.In (origW a b) Sw /\
+           Wide.PackageSet.In (origW n v) Sw /\
            Wide.PackageSet.In (NW.Orig m, VW.Orig u) Sw /\
-           Wide.ParentRel.In ((NW.Orig m, VW.Orig u), origW a b) pi)).
+           Wide.ParentRel.In ((NW.Orig m, VW.Orig u), origW n v) pi)).
       { intro q'; unfold encodeW'.
         rewrite C.PackageSet.union_spec, SOe.mem_filterMap, SOdc.mem_unionMap.
         split.
         - intros [H | [[p [nm vs]] [He Hq]]]; [left; exact H | right].
           apply mem_mixed_deps in He.
           destruct He as [(q & k & ws & _ & _ & -> & -> & ->) |
-                          (a & b & m & ws & Hd & Hr & -> & -> & ->)].
+                          (n & v & m & ws & Hd & Hr & -> & -> & ->)].
           + change (rdP q, (NW.Carried k, carryVS ws)) with
               (carryDep rdP (q, (k, ws))) in Hq.
             unfold intermediatesW in Hq; rewrite recSrc_carryDep in Hq.
             destruct (C.PackageSet.empty_spec Hq).
           + unfold intermediatesW in Hq; rewrite recSrc_rec in Hq.
             cbn [fst snd] in Hq.
-            destruct (Wide.PackageSet.mem (origW a b) Sw) eqn:Ho;
+            destruct (Wide.PackageSet.mem (origW n v) Sw) eqn:Ho;
               [| destruct (C.PackageSet.empty_spec Hq)].
             apply SOvc.mem_filterMap in Hq; destruct Hq as [y [Hy Hf]].
             apply mem_recVS in Hy; destruct Hy as [u [Hu ->]].
@@ -1579,11 +1580,11 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
               Wide.ParentRel.mem_spec
               in Hb.
             destruct Hb as [Hm Hpi]; apply Wide.PackageSet.mem_spec in Ho.
-            exists a, b, m, u, ws; repeat split; assumption.
-        - intros [H | (a & b & m & u & ws & -> & Hr & Hd & Hu & Ho & Hm & Hpi)];
+            exists n, v, m, u, ws; repeat split; assumption.
+        - intros [H | (n & v & m & u & ws & -> & Hr & Hd & Hu & Ho & Hm & Hpi)];
             [left; exact H | right].
-          exists (origW a b, (NW.Orig m, recVS ws)); split;
-            [apply mem_mixed_deps; right; exists a, b, m, ws; auto |].
+          exists (origW n v, (NW.Orig m, recVS ws)); split;
+            [apply mem_mixed_deps; right; exists n, v, m, ws; auto |].
           unfold intermediatesW; rewrite recSrc_rec; cbn [fst snd].
           rewrite (proj2 (Wide.PackageSet.mem_spec _ _) Ho).
           apply SOvc.mem_filterMap; exists (VW.Orig u); split;
@@ -1605,15 +1606,15 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       constructor.
       - intros q' Hq'; apply Henc in Hq'.
         destruct Hq' as [[p [Hp Ht]] |
-                         (a & b & m & u & ws & -> & Hr & Hd & Hu & _)].
+                         (n & v & m & u & ws & -> & Hr & Hd & Hu & _)].
         + exact (proj1 (Hback _ _ Hp Ht)).
-        + destruct (D2'P a b m (HD a b m Hr) ws Hd _ Hu) as [u' [Eu [Hreal _]]].
+        + destruct (D2'P n v m (HD n v m Hr) ws Hd _ Hu) as [u' [Eu [Hreal _]]].
           injection Eu as <-; exact Hreal.
       - apply Henc; left; exists (rdP (C.inst_root I')); split;
           [exact Hroot | apply toCore_rdP].
       - intros q' Hq' k ws Hd; apply Henc in Hq'.
         destruct Hq' as [[p [Hp Ht]] |
-                         (a & b & m & u & ws0 & -> & Hr & Hd0 & Hu & Ho & Hm
+                         (n & v & m & u & ws0 & -> & Hr & Hd0 & Hu & Ho & Hm
                           & Hpi)].
         + destruct (Hback _ _ Hp Ht) as [Hq [Hn ->]].
           destruct (carriedb (q', (k, ws))) eqn:Hc.
@@ -1626,48 +1627,48 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
               [exact HyS | reflexivity].
           * unfold carriedb in Hc; cbn [fst] in Hc; rewrite Hn in Hc.
             cbn [negb andb] in Hc; apply negb_false_iff in Hc.
-            destruct (isRecS1b_true _ Hc) as (a & b & m & ws' & E & Hr).
+            destruct (isRecS1b_true _ Hc) as (n & v & m & ws' & E & Hr).
             injection E as -> -> ->.
-            destruct (D1P _ _ _ (HD a b m Hr)) as [Ha _].
+            destruct (D1P _ _ _ (HD n v m Hr)) as [Ha _].
             unfold grP in Hp; rewrite (rdP_gr _ _ Ha) in Hp.
-            destruct (Hpc (origW a b) Hp (NW.Orig m) (recVS ws'))
+            destruct (Hpc (origW n v) Hp (NW.Orig m) (recVS ws'))
               as [x [Hx [HxS Hpx]]];
-              [apply mem_mixed_deps; right; exists a, b, m, ws'; auto |].
+              [apply mem_mixed_deps; right; exists n, v, m, ws'; auto |].
             apply mem_recVS in Hx; destruct Hx as [u [Hu ->]].
             exists (ReducedV.Orig u); split; [exact Hu |].
-            apply Henc; right; exists a, b, m, u, ws'; repeat split; assumption.
-        + destruct (D2'P a b m (HD a b m Hr) ws0 Hd0 _ Hu)
+            apply Henc; right; exists n, v, m, u, ws'; repeat split; assumption.
+        + destruct (D2'P n v m (HD n v m Hr) ws0 Hd0 _ Hu)
             as [u' [Eu [Hreal _]]]; injection Eu as <-.
-          destruct (D2P a b m (HD a b m Hr) (ReducedV.Orig u) Hreal)
+          destruct (D2P n v m (HD n v m Hr) (ReducedV.Orig u) Hreal)
             as [u' [Eu Hedges]]; injection Eu as <-.
           destruct (Hedges k ws Hd) as [[-> ->] | [m' [-> Hr']]].
           * exists (ReducedV.Orig u); split;
               [apply C.VSet.singleton_spec; reflexivity |].
             apply Henc; left; exists (NW.Orig m, VW.Orig u); split;
               [exact Hm | reflexivity].
-          * destruct (RecD_S1 a b m' Hr') as [ws' Hd'].
-            destruct (Hpc (origW a b) Ho (NW.Orig m') (recVS ws'))
+          * destruct (RecD_S1 n v m' Hr') as [ws' Hd'].
+            destruct (Hpc (origW n v) Ho (NW.Orig m') (recVS ws'))
               as [x [Hx [HxS Hpx]]];
-              [apply mem_mixed_deps; right; exists a, b, m', ws'; auto |].
+              [apply mem_mixed_deps; right; exists n, v, m', ws'; auto |].
             apply mem_recVS in Hx; destruct Hx as [w [Hw ->]].
             assert (Hpe : Wide.VSet.In (VW.Orig w) (recVS ws)).
             { refine (Hpeer (NW.Orig m, VW.Orig u) Hm (NW.Orig m') (recVS ws) _
-                        (origW a b) Hpi (recVS ws') _ (VW.Orig w) _
+                        (origW n v) Hpi (recVS ws') _ (VW.Orig w) _
                         Hpx).
-              - apply mem_mixed_peers; exists a, b, m, u, m', ws.
+              - apply mem_mixed_peers; exists n, v, m, u, m', ws.
                 repeat split; assumption.
-              - apply mem_mixed_deps; right; exists a, b, m', ws'; auto.
+              - apply mem_mixed_deps; right; exists n, v, m', ws'; auto.
               - apply mem_recVS; exists w; auto. }
             apply mem_recVS in Hpe; destruct Hpe as [w' [Hw' E]].
             injection E as <-.
             exists (ReducedV.Orig w); split; [exact Hw' |].
-            apply Henc; right; exists a, b, m', w, ws'; repeat split;
+            apply Henc; right; exists n, v, m', w, ws'; repeat split;
               assumption.
       - intros k y1 y2 H1 H2; apply Henc in H1, H2.
         destruct H1 as [[p1 [Hp1 Ht1]] |
-                        (a & b & m & u & ws & E1 & Hr & _ & _ & Ho & _ & Hpi1)];
+                        (n & v & m & u & ws & E1 & Hr & _ & _ & Ho & _ & Hpi1)];
           destruct H2 as [[p2 [Hp2 Ht2]] |
-                          (a' & b' & m' & u' & ws' & E2 & Hr' & _ & _ & Ho' & _
+                          (n' & v' & m' & u' & ws' & E2 & Hr' & _ & _ & Ho' & _
                            & Hpi2)].
         + destruct (Hback _ _ Hp1 Ht1) as [R1 [_ E1]].
           destruct (Hback _ _ Hp2 Ht2) as [R2 [_ E2]].
@@ -1929,7 +1930,7 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         forall p w ws,
           C.DependencyRel.In (p, (ReducedN.Granular n w, ws))
             (C.inst_deps I') ->
-          exists a b u, p = itmP a b n u /\ RecD a b n /\ w = g u /\
+          exists m v u, p = itmP m v n u /\ RecD m v n /\ w = g u /\
             ws = single u.
     Proof.
       intro n; unfold okN2; rewrite C.DependencyRel.for_all_spec'; split.
@@ -1950,13 +1951,13 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         apply vsEq_iff; reflexivity.
     Qed.
 
-    Lemma okD2_spec : forall a b m, okD2 a b m = true <->
+    Lemma okD2_spec : forall n v m, okD2 n v m = true <->
         forall y,
-          C.PackageSet.In (ReducedN.Intermediate a b m, y) (C.inst_real I') ->
+          C.PackageSet.In (ReducedN.Intermediate n v m, y) (C.inst_real I') ->
           exists u, y = ReducedV.Orig u /\ forall k ws,
-            C.DependencyRel.In (itmP a b m u, (k, ws)) (C.inst_deps I') ->
+            C.DependencyRel.In (itmP n v m u, (k, ws)) (C.inst_deps I') ->
             (k = ReducedN.Granular m (g u) /\ ws = single u) \/
-            (exists m', k = ReducedN.Intermediate a b m' /\ RecD a b m').
+            (exists m', k = ReducedN.Intermediate n v m' /\ RecD n v m').
     Proof.
       intros a b m; split.
       - intros H y Hq; unfold okD2 in H.
@@ -1991,17 +1992,17 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         + rewrite NEqb.eqb_refl, VEqb.eqb_refl; exact Hr.
     Qed.
 
-    Lemma okD2'_spec : forall a b m, okD2' a b m = true <->
+    Lemma okD2'_spec : forall n v m, okD2' n v m = true <->
         forall ws,
-          C.DependencyRel.In (grP g a b, (ReducedN.Intermediate a b m, ws))
+          C.DependencyRel.In (grP g n v, (ReducedN.Intermediate n v m, ws))
             (C.inst_deps I') ->
           forall x, C.VSet.In x ws -> exists u, x = ReducedV.Orig u /\
-            C.PackageSet.In (itmP a b m u) (C.inst_real I') /\
+            C.PackageSet.In (itmP n v m u) (C.inst_real I') /\
             C.DependencyRel.In
-              (itmP a b m u, (ReducedN.Granular m (g u), single u))
+              (itmP n v m u, (ReducedN.Granular m (g u), single u))
               (C.inst_deps I').
     Proof.
-      intros a b m; unfold okD2'; rewrite C.DependencyRel.for_all_spec'.
+      intros n v m; unfold okD2'; rewrite C.DependencyRel.for_all_spec'.
       split.
       - intros H ws Hd x Hx; specialize (H _ Hd).
         cbn beta iota in H; rewrite pkgEqb_refl, nameEqb_refl in H.
@@ -2016,8 +2017,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         rewrite !andb_true_iff, pkgEqb_iff, nameEqb_iff, vsEq_iff in Hb.
         destruct Hb as [[-> ->] ->]; exact Hs.
       - intros H [p [k ws]] Hd; cbn beta iota.
-        destruct (pkgEqb p (grP g a b)
-                  && nameEqb k (ReducedN.Intermediate a b m))
+        destruct (pkgEqb p (grP g n v)
+                  && nameEqb k (ReducedN.Intermediate n v m))
           eqn:E; [| reflexivity].
         rewrite andb_true_iff, pkgEqb_iff, nameEqb_iff in E.
         destruct E as [-> ->]; cbn [negb orb].
@@ -2025,29 +2026,29 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         destruct (H ws Hd x Hx) as (u & -> & Hr & Hs).
         rewrite andb_true_iff, C.PackageSet.mem_spec; split; [exact Hr |].
         unfold hasS2b; apply C.DependencyRel.exists_spec'.
-        exists (itmP a b m u, (ReducedN.Granular m (g u), single u)); split;
+        exists (itmP n v m u, (ReducedN.Granular m (g u), single u)); split;
           [exact Hs |]; cbn beta iota.
         rewrite pkgEqb_refl, nameEqb_refl; cbn [andb].
         apply vsEq_iff; reflexivity.
     Qed.
 
-    Lemma okD3_spec : forall a b m, okD3 a b m = true <->
+    Lemma okD3_spec : forall n v m, okD3 n v m = true <->
         forall p ws,
-          C.DependencyRel.In (p, (ReducedN.Intermediate a b m, ws))
+          C.DependencyRel.In (p, (ReducedN.Intermediate n v m, ws))
             (C.inst_deps I') ->
-          p = grP g a b \/ exists o u, p = itmP a b o u /\ RecD a b o.
+          p = grP g n v \/ exists o u, p = itmP n v o u /\ RecD n v o.
     Proof.
-      intros a b m; unfold okD3; rewrite C.DependencyRel.for_all_spec'.
+      intros n v m; unfold okD3; rewrite C.DependencyRel.for_all_spec'.
       split.
       - intros H p ws Hd; specialize (H _ Hd).
         cbn beta iota in H; rewrite nameEqb_refl in H; cbn [negb orb] in H.
         apply orb_true_iff in H; destruct H as [H | H];
           [left; apply pkgEqb_iff; exact H | right].
-        destruct p as [[? | x1 x2 | a' b' o] [u | z]]; try discriminate H.
+        destruct p as [[? | x1 x2 | n' v' o] [u | z]]; try discriminate H.
         rewrite !andb_true_iff, NEqb.eqb_true_iff, VEqb.eqb_true_iff in H.
         destruct H as [[-> ->] Ho]; exists o, u; auto.
       - intros H [p [k ws]] Hd; cbn beta iota.
-        destruct (nameEqb k (ReducedN.Intermediate a b m)) eqn:E;
+        destruct (nameEqb k (ReducedN.Intermediate n v m)) eqn:E;
           [| reflexivity].
         apply nameEqb_iff in E; subst k; cbn [negb orb].
         destruct (H p ws Hd) as [-> | (o & u & -> & Ho)].
@@ -2056,8 +2057,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
           rewrite NEqb.eqb_refl, VEqb.eqb_refl; exact Ho.
     Qed.
 
-    Lemma okD7_spec : forall a b m, okD7 a b m = true <->
-        forall y, C.inst_root I' <> (ReducedN.Intermediate a b m, y).
+    Lemma okD7_spec : forall n v m, okD7 n v m = true <->
+        forall y, C.inst_root I' <> (ReducedN.Intermediate n v m, y).
     Proof.
       intros a b m; unfold okD7; split.
       - intros H y E; rewrite E, !NEqb.eqb_refl, VEqb.eqb_refl in H;
@@ -2070,21 +2071,21 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         destruct E as [[-> ->] ->]; exfalso; exact (H y eq_refl).
     Qed.
 
-    Lemma okD6_spec : forall a b o, okD6 a b o = true <->
-        forall u m ws,
-          C.PackageSet.In (itmP a b o u) (C.inst_real I') ->
-          C.DependencyRel.In (itmP a b o u, (ReducedN.Intermediate a b m, ws))
+    Lemma okD6_spec : forall n v m, okD6 n v m = true <->
+        forall u m' ws,
+          C.PackageSet.In (itmP n v m u) (C.inst_real I') ->
+          C.DependencyRel.In (itmP n v m u, (ReducedN.Intermediate n v m', ws))
             (C.inst_deps I') ->
-          RecD a b m -> forall a2 b2 ws1,
-          C.DependencyRel.In (grP g a2 b2, (ReducedN.Intermediate a2 b2 o, ws1))
+          RecD n v m' -> forall n' v' us,
+          C.DependencyRel.In (grP g n' v', (ReducedN.Intermediate n' v' m, us))
             (C.inst_deps I') ->
-          C.VSet.In (ReducedV.Orig u) ws1 -> RecD a2 b2 o -> RecD a2 b2 m ->
+          C.VSet.In (ReducedV.Orig u) us -> RecD n' v' m -> RecD n' v' m' ->
           C.DependencyRel.In
-            (itmP a2 b2 o u, (ReducedN.Intermediate a2 b2 m, ws))
+            (itmP n' v' m u, (ReducedN.Intermediate n' v' m', ws))
             (C.inst_deps I').
     Proof.
-      intros a b o; split.
-      - intros H u m ws Hr Hd Hm a2 b2 ws1 Hd1 Hu Ho2 Hm2.
+      intros n v m; split.
+      - intros H u m' ws Hr Hd Hm n' v' us Hd1 Hu Ho2 Hm2.
         unfold okD6 in H; rewrite C.DependencyRel.for_all_spec' in H.
         specialize (H _ Hd); unfold itmP in H, Hr; cbn beta iota in H.
         unfold RecD in Hm, Ho2, Hm2.
@@ -2102,27 +2103,27 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         destruct Hb as [[-> ->] ->]; exact H.
       - intro H; unfold okD6; apply C.DependencyRel.for_all_spec'.
         intros [p [k ws]] Hd.
-        destruct p as [[? | x1 x2 | a0 b0 o0] [u | z]];
-          destruct k as [? | y1 y2 | a1 b1 m]; cbn beta iota; try reflexivity.
-        destruct (NEqb.eqb a0 a && VEqb.eqb b0 b && NEqb.eqb o0 o &&
-                  NEqb.eqb a1 a && VEqb.eqb b1 b &&
-                  C.PackageSet.mem (itmP a b o u) (C.inst_real I') &&
-                  recDb a b m) eqn:E; [| reflexivity].
+        destruct p as [[x0 | x1 x2 | n0 v0 m0] [u | z]];
+          destruct k as [y0 | y1 y2 | n1 v1 m']; cbn beta iota; try reflexivity.
+        destruct (NEqb.eqb n0 n && VEqb.eqb v0 v && NEqb.eqb m0 m &&
+                  NEqb.eqb n1 n && VEqb.eqb v1 v &&
+                  C.PackageSet.mem (itmP n v m u) (C.inst_real I') &&
+                  recDb n v m') eqn:E; [| reflexivity].
         rewrite !andb_true_iff, !NEqb.eqb_true_iff, !VEqb.eqb_true_iff,
           C.PackageSet.mem_spec in E.
         destruct E as [[[[[[-> ->] ->] ->] ->] Hr] Hm]; cbn [negb orb].
-        apply C.DependencyRel.for_all_spec'; intros [p2 [k2 ws1]] Hd1.
-        destruct p2 as [[? | a2 w2 | x1 x2 x3] [b2 | z]];
-          destruct k2 as [? | y1 y2 | a3 b3 o3]; cbn beta iota; try reflexivity.
-        destruct (GEqb.eqb w2 (g b2) && NEqb.eqb a3 a2 && VEqb.eqb b3 b2 &&
-                  NEqb.eqb o3 o && C.VSet.mem (ReducedV.Orig u) ws1 &&
-                  recDb a2 b2 o && recDb a2 b2 m) eqn:E; [| reflexivity].
+        apply C.DependencyRel.for_all_spec'; intros [p2 [k2 us]] Hd1.
+        destruct p2 as [[? | n' w2 | x1 x2 x3] [v' | z]];
+          destruct k2 as [? | y1 y2 | n3 v3 m3]; cbn beta iota; try reflexivity.
+        destruct (GEqb.eqb w2 (g v') && NEqb.eqb n3 n' && VEqb.eqb v3 v' &&
+                  NEqb.eqb m3 m && C.VSet.mem (ReducedV.Orig u) us &&
+                  recDb n' v' m && recDb n' v' m') eqn:E; [| reflexivity].
         rewrite !andb_true_iff, GEqb.eqb_true_iff, !NEqb.eqb_true_iff,
           VEqb.eqb_true_iff, C.VSet.mem_spec in E.
         destruct E as [[[[[[-> ->] ->] ->] Hu] Ho2] Hm2]; cbn [negb orb].
         apply C.DependencyRel.exists_spec'.
-        exists (itmP a2 b2 o u, (ReducedN.Intermediate a2 b2 m, ws)); split.
-        + exact (H u m ws Hr Hd Hm a2 b2 ws1 Hd1 Hu Ho2 Hm2).
+        exists (itmP n' v' m u, (ReducedN.Intermediate n' v' m', ws)); split.
+        + exact (H u m' ws Hr Hd Hm n' v' us Hd1 Hu Ho2 Hm2).
         + cbn beta iota; rewrite pkgEqb_refl, nameEqb_refl; cbn [andb].
           apply vsEq_iff; reflexivity.
     Qed.
@@ -2131,11 +2132,11 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         okN n = true <-> okN1 n = true /\ okN2 n = true.
     Proof. intro n; unfold okN; apply andb_true_iff. Qed.
 
-    Lemma okD_spec : forall a b m, okD a b m = true <->
-        RecN a /\ RecN m /\ okD2 a b m = true /\ okD2' a b m = true /\
-        okD3 a b m = true /\ okD7 a b m = true /\ okD6 a b m = true.
+    Lemma okD_spec : forall n v m, okD n v m = true <->
+        RecN n /\ RecN m /\ okD2 n v m = true /\ okD2' n v m = true /\
+        okD3 n v m = true /\ okD7 n v m = true /\ okD6 n v m = true.
     Proof.
-      intros a b m; split; [apply okD_split |].
+      intros n v m; split; [apply okD_split |].
       intros (H1 & H2 & H3 & H4 & H5 & H6 & H7); unfold okD.
       unfold RecN in H1, H2; rewrite H1, H2, H3, H4, H5, H6, H7.
       reflexivity.
@@ -2148,8 +2149,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
              (C.inst_real I') /\ RecN n /\ x = origW n v) \/
         (exists q, C.PackageSet.In q (C.inst_real I') /\
            (forall n w y, q = (ReducedN.Granular n w, y) -> ~ RecN n) /\
-           (forall a b m y, q = (ReducedN.Intermediate a b m, y) ->
-              ~ RecD a b m) /\
+           (forall n v m y, q = (ReducedN.Intermediate n v m, y) ->
+              ~ RecD n v m) /\
            x = fromCore q).
     Proof.
       intros Hf x; rewrite mem_mixed_real; split.
@@ -2186,14 +2187,14 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
 
     Lemma mem_fixed_deps : fixedb = true -> forall p nm vs,
         Wide.Source.DependencyRel.In (p, (nm, vs)) (Wide.inst_deps mixed) <->
-        (exists a b m ws, C.DependencyRel.In
-           (grP g a b, (ReducedN.Intermediate a b m, ws)) (C.inst_deps I') /\
-           RecD a b m /\ p = origW a b /\ nm = NW.Orig m /\
+        (exists n v m ws, C.DependencyRel.In
+           (grP g n v, (ReducedN.Intermediate n v m, ws)) (C.inst_deps I') /\
+           RecD n v m /\ p = origW n v /\ nm = NW.Orig m /\
            vs = recVS ws) \/
         (exists q k ws, C.DependencyRel.In (q, (k, ws)) (C.inst_deps I') /\
-           (forall a b m y, q = (ReducedN.Intermediate a b m, y) ->
-              ~ RecD a b m) /\
-           (forall a b m, k = ReducedN.Intermediate a b m -> ~ RecD a b m) /\
+           (forall n v m y, q = (ReducedN.Intermediate n v m, y) ->
+              ~ RecD n v m) /\
+           (forall n v m, k = ReducedN.Intermediate n v m -> ~ RecD n v m) /\
            p = rdP q /\ nm = NW.Carried k /\ vs = carryVS ws).
     Proof.
       intros Hf p nm vs; rewrite mem_mixed_deps; split.
@@ -2358,8 +2359,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         (exists q, C.PackageSet.In q (C.inst_real I') /\
            (forall n w y, q = (ReducedN.Granular n w, y) ->
               ~ RecN (fst (recX g I')) n) /\
-           (forall a b m y, q = (ReducedN.Intermediate a b m, y) ->
-              ~ RecD g I' (snd (recX g I')) a b m) /\
+           (forall n v m y, q = (ReducedN.Intermediate n v m, y) ->
+              ~ RecD g I' (snd (recX g I')) n v m) /\
            x = fromCore q).
     Proof.
       intros g I' x; rewrite lift_mixed; apply mem_fixed_real, recX_fixed.
@@ -2368,15 +2369,15 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Theorem mem_lift_deps : forall g I' p nm vs,
         Wide.Source.DependencyRel.In (p, (nm, vs))
           (Wide.inst_deps (lift g I')) <->
-        (exists a b m ws, C.DependencyRel.In
-           (grP g a b, (ReducedN.Intermediate a b m, ws)) (C.inst_deps I') /\
-           RecD g I' (snd (recX g I')) a b m /\ p = origW a b /\
+        (exists n v m ws, C.DependencyRel.In
+           (grP g n v, (ReducedN.Intermediate n v m, ws)) (C.inst_deps I') /\
+           RecD g I' (snd (recX g I')) n v m /\ p = origW n v /\
            nm = NW.Orig m /\ vs = recVS ws) \/
         (exists q k ws, C.DependencyRel.In (q, (k, ws)) (C.inst_deps I') /\
-           (forall a b m y, q = (ReducedN.Intermediate a b m, y) ->
-              ~ RecD g I' (snd (recX g I')) a b m) /\
-           (forall a b m, k = ReducedN.Intermediate a b m ->
-              ~ RecD g I' (snd (recX g I')) a b m) /\
+           (forall n v m y, q = (ReducedN.Intermediate n v m, y) ->
+              ~ RecD g I' (snd (recX g I')) n v m) /\
+           (forall n v m, k = ReducedN.Intermediate n v m ->
+              ~ RecD g I' (snd (recX g I')) n v m) /\
            p = rdP g (fst (recX g I')) q /\ nm = NW.Carried k /\
            vs = carryVS ws).
     Proof.
@@ -2386,11 +2387,11 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
 
     Theorem mem_lift_peers : forall g I' p nm vs,
         Wide.PeerDependencyRel.In (p, (nm, vs)) (Wide.inst_peers (lift g I'))
-        <-> exists a b o u m ws, C.DependencyRel.In
-          (itmP a b o u, (ReducedN.Intermediate a b m, ws)) (C.inst_deps I') /\
-          C.PackageSet.In (itmP a b o u) (C.inst_real I') /\
-          RecD g I' (snd (recX g I')) a b o /\
-          RecD g I' (snd (recX g I')) a b m /\ p = origW o u /\
+        <-> exists n v o u m ws, C.DependencyRel.In
+          (itmP n v o u, (ReducedN.Intermediate n v m, ws)) (C.inst_deps I') /\
+          C.PackageSet.In (itmP n v o u) (C.inst_real I') /\
+          RecD g I' (snd (recX g I')) n v o /\
+          RecD g I' (snd (recX g I')) n v m /\ p = origW o u /\
           nm = NW.Orig m /\ vs = recVS ws.
     Proof. intros g I' p nm vs; rewrite lift_mixed; apply mem_mixed_peers. Qed.
 
@@ -2414,19 +2415,19 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Lemma recNb_empty : forall n, recNb NS.empty n = true.
     Proof. intro n; unfold recNb; rewrite NS_mem_empty; reflexivity. Qed.
 
-    Lemma recDb_empty : forall g I' a b m,
-        recDb g I' TS.empty a b m = hasS1b g I' a b m.
+    Lemma recDb_empty : forall g I' n v m,
+        recDb g I' TS.empty n v m = hasS1b g I' n v m.
     Proof.
       intros; unfold recDb; rewrite TS_mem_empty, andb_true_r; reflexivity.
     Qed.
 
-    Lemma candD_hasS1 : forall g I' a b m,
-        TS.In (a, (b, m)) (candD g I') -> hasS1b g I' a b m = true.
+    Lemma candD_hasS1 : forall g I' n v m,
+        TS.In (n, (v, m)) (candD g I') -> hasS1b g I' n v m = true.
     Proof.
-      intros g I' a b m H; unfold candD in H; apply SOdt.mem_filterMap in H.
+      intros g I' n v m H; unfold candD in H; apply SOdt.mem_filterMap in H.
       destruct H as [e [He Hf]].
       destruct e as [[[? | a0 w | x1 x2 x3] [b0 | z1]]
-                       [[? | y1 y2 | a' b' m'] ws]];
+                       [[? | y1 y2 | n' v' m'] ws]];
         cbn beta iota in Hf; try discriminate Hf.
       match type of Hf with
       | (if ?c then _ else _) = _ => destruct c eqn:Hb; [| discriminate Hf]
@@ -2443,19 +2444,19 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
 
     Lemma edge_cases : forall p k ws,
         C.DependencyRel.In (p, (k, ws)) (C.inst_deps (reduce I0)) ->
-        (exists a b m vs, p = grP (PD.inst_gran I0) a b /\
-           k = ReducedN.Intermediate a b m /\
+        (exists n v m vs, p = grP (PD.inst_gran I0) n v /\
+           k = ReducedN.Intermediate n v m /\
            ws = PD.Concurrent.Reduction.embedVS vs /\
-           PD.Source.DependencyRel.In ((a, b), (m, vs)) (PD.inst_deps I0)) \/
-        (exists a b m vs u, p = itmP a b m u /\
+           PD.Source.DependencyRel.In ((n, v), (m, vs)) (PD.inst_deps I0)) \/
+        (exists n v m vs u, p = itmP n v m u /\
            k = ReducedN.Granular m (PD.inst_gran I0 u) /\ ws = single u /\
-           PD.Source.DependencyRel.In ((a, b), (m, vs)) (PD.inst_deps I0) /\
+           PD.Source.DependencyRel.In ((n, v), (m, vs)) (PD.inst_deps I0) /\
            PD.VSet.In u vs) \/
-        (exists a b m vs o us u ws0, p = itmP a b o u /\
-           k = ReducedN.Intermediate a b m /\
+        (exists n v m vs o us u ws0, p = itmP n v o u /\
+           k = ReducedN.Intermediate n v m /\
            ws = PD.Concurrent.Reduction.embedVS ws0 /\
-           PD.Source.DependencyRel.In ((a, b), (m, vs)) (PD.inst_deps I0) /\
-           PD.Source.DependencyRel.In ((a, b), (o, us)) (PD.inst_deps I0) /\
+           PD.Source.DependencyRel.In ((n, v), (m, vs)) (PD.inst_deps I0) /\
+           PD.Source.DependencyRel.In ((n, v), (o, us)) (PD.inst_deps I0) /\
            PD.VSet.In u us /\
            PD.PeerDependencyRel.In ((o, u), (m, ws0)) (PD.inst_peers I0)).
     Proof.
@@ -2471,8 +2472,8 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         (exists n v, q =
          (ReducedN.Granular n (PD.inst_gran I0 v), ReducedV.Orig v)
            /\ PD.PackageSet.In (n, v) (PD.inst_real I0)) \/
-        (exists a b m vs u, q = itmP a b m u /\
-           PD.Source.DependencyRel.In ((a, b), (m, vs)) (PD.inst_deps I0)).
+        (exists n v m vs u, q = itmP n v m u /\
+           PD.Source.DependencyRel.In ((n, v), (m, vs)) (PD.inst_deps I0)).
     Proof.
       intros q H; unfold reduce in H; cbn [C.inst_real] in H.
       apply mem_reduceReal in H; inversion H; subst.
@@ -2481,30 +2482,30 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       - right; do 5 eexists; split; [reflexivity | eassumption].
     Qed.
 
-    Lemma hasS1_reduce : forall a b m,
-        hasS1b (PD.inst_gran I0) (reduce I0) a b m = true <->
-        exists vs, PD.Source.DependencyRel.In ((a, b), (m, vs))
+    Lemma hasS1_reduce : forall n v m,
+        hasS1b (PD.inst_gran I0) (reduce I0) n v m = true <->
+        exists vs, PD.Source.DependencyRel.In ((n, v), (m, vs))
                      (PD.inst_deps I0).
     Proof.
-      intros a b m; rewrite hasS1b_iff; split.
+      intros n v m; rewrite hasS1b_iff; split.
       - intros [ws H]; apply edge_cases in H.
-        destruct H as [(a' & b' & m' & vs & E & Ek & _ & Hd) |
-                       [(a' & b' & m' & vs & u & E & _) |
-                        (a' & b' & m' & vs & o & us & u & ws0 & E & _)]];
+        destruct H as [(n' & v' & m' & vs & E & Ek & _ & Hd) |
+                       [(n' & v' & m' & vs & u & E & _) |
+                        (n' & v' & m' & vs & o & us & u & ws0 & E & _)]];
           unfold grP, itmP in E; try discriminate E.
         injection E; clear E; intros; subst.
         injection Ek; clear Ek; intros; subst.
         exists vs; exact Hd.
       - intros [vs H]; exists (PD.Concurrent.Reduction.embedVS vs).
         unfold reduce; cbn [C.inst_deps]; apply mem_reduceDeps.
-        exact (EdgeDepToIntermediate _ _ _ a b m vs H).
+        exact (EdgeDepToIntermediate _ _ _ n v m vs H).
     Qed.
 
-    Lemma recD_reduce : forall a b m vs,
-        PD.Source.DependencyRel.In ((a, b), (m, vs)) (PD.inst_deps I0) ->
-        recDb (PD.inst_gran I0) (reduce I0) TS.empty a b m = true.
+    Lemma recD_reduce : forall n v m vs,
+        PD.Source.DependencyRel.In ((n, v), (m, vs)) (PD.inst_deps I0) ->
+        recDb (PD.inst_gran I0) (reduce I0) TS.empty n v m = true.
     Proof.
-      intros a b m vs H; rewrite recDb_empty; apply hasS1_reduce.
+      intros n v m vs H; rewrite recDb_empty; apply hasS1_reduce.
       exists vs; exact H.
     Qed.
 
@@ -2539,9 +2540,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
         rewrite (proj2 (vsEq_iff _ _) eq_refl); reflexivity.
     Qed.
 
-    Lemma okD_reduce : forall a b m vs,
-        PD.Source.DependencyRel.In ((a, b), (m, vs)) (PD.inst_deps I0) ->
-        okD (PD.inst_gran I0) (reduce I0) NS.empty TS.empty a b m = true.
+    Lemma okD_reduce : forall n v m vs,
+        PD.Source.DependencyRel.In ((n, v), (m, vs)) (PD.inst_deps I0) ->
+        okD (PD.inst_gran I0) (reduce I0) NS.empty TS.empty n v m = true.
     Proof.
       intros a b m vs Hdab; unfold okD; rewrite !recNb_empty; cbn [andb].
       rewrite !andb_true_iff; split; [split; [split; [split |] |] |].
@@ -2674,12 +2675,12 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Lemma violD_reduce :
         violD (PD.inst_gran I0) (reduce I0) NS.empty TS.empty = TS.empty.
     Proof.
-      apply TS.ext; intros [a [b m]]; split;
+      apply TS.ext; intros [n [v m]]; split;
         [| intro H; destruct (TS.empty_spec H)].
       intro H; unfold violD in H; apply TS.filter_spec' in H.
       destruct H as [Hc H]; cbn [fst snd] in H.
       apply candD_hasS1, hasS1_reduce in Hc; destruct Hc as [vs Hd].
-      rewrite TS_mem_empty, (okD_reduce a b m vs Hd) in H; discriminate H.
+      rewrite TS_mem_empty, (okD_reduce n v m vs Hd) in H; discriminate H.
     Qed.
 
     Lemma iter_reduce : forall k,
@@ -2845,9 +2846,9 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
     Proof.
       intros g I' Hfn p nm vs vs' H H'.
       apply mem_lift_deps in H, H'.
-      destruct H as [(a & b & m & ws & Hd & _ & -> & -> & ->) |
+      destruct H as [(n & v & m & ws & Hd & _ & -> & -> & ->) |
                      (q & k & ws & Hd & _ & _ & -> & -> & ->)];
-        destruct H' as [(a' & b' & m' & ws' & Hd' & _ & E & E' & ->) |
+        destruct H' as [(n' & v' & m' & ws' & Hd' & _ & E & E' & ->) |
                         (q' & k' & ws' & Hd' & _ & _ & E & E' & ->)];
         try discriminate E'.
       - unfold origW in E; injection E; injection E'; intros; subst.
