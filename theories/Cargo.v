@@ -648,13 +648,13 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       : Reduced.DependeeSet.t :=
       match p with
       | (ReducedN.CRoot, ReducedV.WUnit) =>
-          let '(n, v) := inst_root I in
+          let '(n_r, v_r) := inst_root I in
           Reduced.DependeeSet.add
-            (ReducedN.CGranular n (inst_gran I v),
-              Reduced.VSet.singleton (ReducedV.WOrig v))
+            (ReducedN.CGranular n_r (inst_gran I v_r),
+              Reduced.VSet.singleton (ReducedV.WOrig v_r))
             (SOfsh.map (fun f =>
-                 (ReducedN.CFeaturePackage n f (inst_gran I v),
-                  Reduced.VSet.singleton (ReducedV.WOrig v)))
+                 (ReducedN.CFeaturePackage n_r f (inst_gran I v_r),
+                  Reduced.VSet.singleton (ReducedV.WOrig v_r)))
                (inst_rootFeats I))
       | (ReducedN.CGranular n w, ReducedV.WOrig v) =>
           Reduced.DependeeSet.union
@@ -1252,8 +1252,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
     Proof. intros; unfold dependees; apply mem_depBy_decision. Qed.
     Module SOtp := SetOps Reduced.Package Package Reduced.PackageSet PackageSet.
     Definition cargoResolution (S : Reduced.PackageSet.t) : PackageSet.t :=
-      SOtp.filterMap (fun '(m, u) =>
-          match m, u with
+      SOtp.filterMap (fun '(k, y) =>
+          match k, y with
           | ReducedN.CGranular n _, ReducedV.WOrig v => Some (n, v)
           | _, _ => None
           end)
@@ -1275,8 +1275,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
 
     Module SOtf := SetOps Reduced.Package F Reduced.PackageSet FSet.
     Definition featsAt (S : Reduced.PackageSet.t) (p : Package.t) : FSet.t :=
-      SOtf.filterMap (fun '(m, u) =>
-          match m, u with
+      SOtf.filterMap (fun '(k, y) =>
+          match k, y with
           | ReducedN.CFeaturePackage n f _, ReducedV.WOrig v =>
               if PackageEqb.eqb (n, v) p then Some f else None
           | _, _ => None
@@ -1317,8 +1317,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
     Module SOtv2 := SetOps Reduced.Package V Reduced.PackageSet VSet.
     Definition versionsAt (S : Reduced.PackageSet.t) (n : N.t)
         (w : G.t) : VSet.t :=
-      SOtv2.filterMap (fun '(m, v) =>
-          match m, v with
+      SOtv2.filterMap (fun '(k, y) =>
+          match k, y with
           | ReducedN.CGranular n' w', ReducedV.WOrig u =>
               if andb (NEqb.eqb n' n) (GEqb.eqb w' w) then Some u else None
           | _, _ => None
@@ -1344,8 +1344,8 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
       SetOps Reduced.Package ParentElt Reduced.PackageSet ParentRel.
     Module SOvpar := SetOps V ParentElt VSet ParentRel.
     Definition parents (I : Inst) (S : Reduced.PackageSet.t) : ParentRel.t :=
-      SOtpar.unionMap (fun '(m, v') =>
-          match m, v' with
+      SOtpar.unionMap (fun '(k, y) =>
+          match k, y with
           | ReducedN.CSlot n w d, ReducedV.WClass w' =>
               SOvpar.unionMap (fun v =>
                   if andb (SlotRel.mem ((n, v), d) (inst_slots I))

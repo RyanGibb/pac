@@ -936,16 +936,16 @@ Module CarryVariableFormula (N V : UsualOrderedType)
            (SOnd.map
               (fun n => ((n, ReducedV.Bot), Wide.FAtom n Wide.VSet.empty))
               (markerNames I')))
-        (fun z => toWY (Y_x z)) (fromCore (Reduced.inst_root I')).
+        (fun x => toWY (Y_x x)) (fromCore (Reduced.inst_root I')).
 
     (* Every value set is non-empty, as Round-Trip asks. *)
     Definition hasValues (Y_x : X.t -> YSet.t) : bool :=
-      List.forallb (fun z => negb (YSet.is_empty (Y_x z))) X.enum.
+      List.forallb (fun x => negb (YSet.is_empty (Y_x x))) X.enum.
 
     (* A carried instance never reads a variable, so an empty value set may
        be given a value. *)
-    Definition fillDom (Y_x : X.t -> YSet.t) (z : X.t) : YSet.t :=
-      if YSet.is_empty (Y_x z) then YSet.singleton Y.y0 else Y_x z.
+    Definition fillDom (Y_x : X.t -> YSet.t) (x : X.t) : YSet.t :=
+      if YSet.is_empty (Y_x x) then YSet.singleton Y.y0 else Y_x x.
 
     Definition lift (Y_x : X.t -> YSet.t) (I' : Reduced.Inst) : W.Inst :=
       let carried := carryAll (fillDom Y_x) I' in
@@ -1244,7 +1244,7 @@ Module CarryVariableFormula (N V : UsualOrderedType)
           exact (Huniq n v v' Hv Hv').
       Qed.
 
-      Theorem carry_complete : (forall z, exists y, YSet.In y (Y_x z)) ->
+      Theorem carry_complete : (forall x, exists y, YSet.In y (Y_x x)) ->
           K.Complete (carryAll Y_x I') I'.
       Proof.
         intros Hne S' H.
@@ -1277,19 +1277,19 @@ Module CarryVariableFormula (N V : UsualOrderedType)
             destruct (Hn (Hsub _ Hq)).
         - intros n v v' Hv Hv'; apply HD in Hv, Hv'.
           exact (Huniq n v v' Hv Hv').
-        - intro z; unfold decodeW; fold J; cbn [snd].
+        - intro x; unfold decodeW; fold J; cbn [snd].
           subst J; cbn [carryAll fst Wide.inst_dom].
           apply mem_toWY; unfold assignment.
-          destruct (YSet.min_elt (assignCand _ z)) as [y |] eqn:E1.
+          destruct (YSet.min_elt (assignCand _ x)) as [y |] eqn:E1.
           + exfalso; apply YSet.min_elt_spec1, mem_assignCand in E1.
             apply Reduced.PackageSet.filter_spec' in E1.
             destruct E1 as [Hq Hd].
             pose proof (eq_trans (eq_sym (Hkeep _ (Hsub _ Hq))) Hd) as F.
             discriminate F.
           + unfold domV; cbn [carryAll fst Wide.inst_dom]; rewrite fromWY_toWY.
-            destruct (YSet.min_elt (Y_x z)) as [y |] eqn:E2;
+            destruct (YSet.min_elt (Y_x x)) as [y |] eqn:E2;
               [exact (YSet.min_elt_spec1 E2) |].
-            destruct (Hne z) as [y Hy]; destruct (YSet.min_elt_spec3 E2 Hy).
+            destruct (Hne x) as [y Hy]; destruct (YSet.min_elt_spec3 E2 Hy).
       Qed.
     End CarryAll.
 
@@ -1312,27 +1312,27 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     Qed.
 
     Lemma hasValues_spec : forall Y_x, hasValues Y_x = true <->
-        forall z, exists y, YSet.In y (Y_x z).
+        forall x, exists y, YSet.In y (Y_x x).
     Proof.
       intro Y_x; unfold hasValues; rewrite List.forallb_forall; split.
-      - intros H z; specialize (H z (X.enum_complete z)).
+      - intros H x; specialize (H x (X.enum_complete x)).
         apply Bool.negb_true_iff in H.
-        destruct (YSet.choose (Y_x z)) as [y |] eqn:E;
+        destruct (YSet.choose (Y_x x)) as [y |] eqn:E;
           [exists y; exact (YSet.choose_spec1 E) |].
         apply YSet.choose_spec2, YSet.is_empty_spec in E; congruence.
-      - intros H z _; apply Bool.negb_true_iff.
-        destruct (YSet.is_empty (Y_x z)) eqn:E; [| reflexivity].
-        apply YSet.is_empty_spec in E; destruct (H z) as [y Hy].
+      - intros H x _; apply Bool.negb_true_iff.
+        destruct (YSet.is_empty (Y_x x)) eqn:E; [| reflexivity].
+        apply YSet.is_empty_spec in E; destruct (H x) as [y Hy].
         destruct (E y Hy).
     Qed.
 
-    Lemma fillDom_values : forall Y_x z,
-        exists y, YSet.In y (fillDom Y_x z).
+    Lemma fillDom_values : forall Y_x x,
+        exists y, YSet.In y (fillDom Y_x x).
     Proof.
-      intros Y_x z; unfold fillDom.
-      destruct (YSet.is_empty (Y_x z)) eqn:E.
+      intros Y_x x; unfold fillDom.
+      destruct (YSet.is_empty (Y_x x)) eqn:E.
       - exists Y.y0; apply YSet.singleton_spec; reflexivity.
-      - destruct (YSet.choose (Y_x z)) as [y |] eqn:Ec;
+      - destruct (YSet.choose (Y_x x)) as [y |] eqn:Ec;
           [exists y; exact (YSet.choose_spec1 Ec) |].
         apply YSet.choose_spec2, YSet.is_empty_spec in Ec; congruence.
     Qed.

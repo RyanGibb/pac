@@ -105,13 +105,13 @@ Module VersionFormula (N V : UsualOrderedType).
     - reflexivity.
   Qed.
 
-  Definition eval (phi : Formula) (Vn : VSet.t) : VSet.t :=
-    VSet.filter (fun v => satisfiesb v phi) Vn.
+  Definition eval (phi : Formula) (vs : VSet.t) : VSet.t :=
+    VSet.filter (fun v => satisfiesb v phi) vs.
 
-  Lemma mem_eval : forall phi Vn v,
-      VSet.In v (eval phi Vn) <-> VSet.In v Vn /\ Satisfies v phi.
+  Lemma mem_eval : forall phi vs v,
+      VSet.In v (eval phi vs) <-> VSet.In v vs /\ Satisfies v phi.
   Proof.
-    intros phi Vn v; unfold eval; rewrite VSet.filter_spec', satisfiesb_iff.
+    intros phi vs v; unfold eval; rewrite VSet.filter_spec', satisfiesb_iff.
     reflexivity.
   Qed.
 
@@ -199,8 +199,8 @@ Module VersionFormula (N V : UsualOrderedType).
       SetOps DependencyElt Source.DependencyElt DependencyRel
       Source.DependencyRel.
     Definition reduceDeps (I : Inst) : Source.DependencyRel.t :=
-      SOvd.map (fun '(p, (m, phi)) =>
-        (p, (m, eval phi (Source.versions (inst_real I) m)))) (inst_deps I).
+      SOvd.map (fun '(p, (n, phi)) =>
+        (p, (n, eval phi (Source.versions (inst_real I) n)))) (inst_deps I).
 
     Lemma mem_reduceDeps : forall I (p : Package.t) (n : N.t) (vs : VSet.t),
         Source.DependencyRel.In (p, (n, vs)) (reduceDeps I) <->
@@ -391,9 +391,9 @@ Module VersionFormula (N V : UsualOrderedType).
               end
         end.
 
-      Definition rangesFormula (Vn vs : VSet.t) : Formula :=
+      Definition rangesFormula (ws vs : VSet.t) : Formula :=
         disjoin (List.map (fun '(lo, hi) => rangeFormula lo hi)
-                   (ranges vs (VSet.elements Vn) None)).
+                   (ranges vs (VSet.elements ws) None)).
 
       Module SOld :=
         SetOps Source.DependencyElt DependencyElt Source.DependencyRel
@@ -494,11 +494,11 @@ Module VersionFormula (N V : UsualOrderedType).
       Definition Covered (rs : list (V.t * V.t)) (v : V.t) : Prop :=
         exists lo hi, List.In (lo, hi) rs /\ InRange lo hi v.
 
-      Lemma sat_rangesFormula : forall Vn vs v,
-          Satisfies v (rangesFormula Vn vs) <->
-          Covered (ranges vs (VSet.elements Vn) None) v.
+      Lemma sat_rangesFormula : forall ws vs v,
+          Satisfies v (rangesFormula ws vs) <->
+          Covered (ranges vs (VSet.elements ws) None) v.
       Proof.
-        intros Vn vs v; unfold rangesFormula; rewrite sat_disjoin; split.
+        intros ws vs v; unfold rangesFormula; rewrite sat_disjoin; split.
         - intros [phi [Hin Hs]]; apply in_map_iff in Hin.
           destruct Hin as [[lo hi] [<- Hin]]; apply sat_rangeFormula in Hs.
           exists lo, hi; auto.
@@ -613,19 +613,19 @@ Module VersionFormula (N V : UsualOrderedType).
                 [left; reflexivity | apply VOrd.lt_irrefl].
       Qed.
 
-      Lemma eval_rangesFormula : forall Vn vs,
-          eval (rangesFormula Vn vs) Vn = VSet.inter vs Vn.
+      Lemma eval_rangesFormula : forall ws vs,
+          eval (rangesFormula ws vs) ws = VSet.inter vs ws.
       Proof.
-        intros Vn vs; apply VSet.ext; intro v.
+        intros ws vs; apply VSet.ext; intro v.
         rewrite mem_eval, VSet.inter_spec, sat_rangesFormula.
-        assert (Hs := VSet.elements_spec2 Vn).
-        assert (Hel : forall w, List.In w (VSet.elements Vn) <-> VSet.In w Vn).
+        assert (Hs := VSet.elements_spec2 ws).
+        assert (Hel : forall w, List.In w (VSet.elements ws) <-> VSet.In w ws).
         { intro w; rewrite <- VSet.elements_spec1, SetoidList.InA_alt.
           split; [intro H; exists w; split; [reflexivity | exact H] |].
           intros [y [E H]]; assert (w = y) as -> by exact E; exact H. }
         split.
         - intros [Hv [lo [hi [Hin Hr]]]]; split; [| exact Hv].
-          refine (ranges_good vs (fun w => List.In w (VSet.elements Vn)) _ None
+          refine (ranges_good vs (fun w => List.In w (VSet.elements ws)) _ None
                     Hs _ I lo hi Hin v (proj2 (Hel v) Hv) Hr).
           intros w x Hw _ _; exact Hw.
         - intros [Hvs Hv]; split; [exact Hv |].
@@ -656,10 +656,10 @@ Module VersionFormula (N V : UsualOrderedType).
           + rewrite eval_rangesFormula; reflexivity.
       Qed.
 
-      Lemma inter_eval : forall phi Vn,
-          VSet.inter (eval phi Vn) Vn = eval phi Vn.
+      Lemma inter_eval : forall phi ws,
+          VSet.inter (eval phi ws) ws = eval phi ws.
       Proof.
-        intros phi Vn; apply VSet.ext; intro v.
+        intros phi ws; apply VSet.ext; intro v.
         rewrite VSet.inter_spec, mem_eval; tauto.
       Qed.
 

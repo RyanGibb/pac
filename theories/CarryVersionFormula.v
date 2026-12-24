@@ -67,8 +67,8 @@ Module CarryVersionFormula (N V : UsualOrderedType).
           [exact Hd | reflexivity].
     Qed.
 
-    (* The ranges rangesFormula joins are the maximal runs of Vn in vs:
-       every element of Vn from lo to hi is in vs, and an element of Vn
+    (* The ranges rangesFormula joins are the maximal runs of ws in vs:
+       every element of ws from lo to hi is in vs, and an element of ws
        below lo or above hi is cut off from it by one that is not. *)
     Definition LeftB (Rep : V.t -> Prop) (vs : C.VSet.t) (lo : V.t) :=
       forall w, Rep w -> V.lt w lo ->
@@ -178,45 +178,45 @@ Module CarryVersionFormula (N V : UsualOrderedType).
           * exact (IH None Hs Hrep' Hup' (Hnone Hnv) lo hi Hin).
     Qed.
 
-    Lemma in_elements : forall Vn w,
-        List.In w (C.VSet.elements Vn) <-> C.VSet.In w Vn.
+    Lemma in_elements : forall ws w,
+        List.In w (C.VSet.elements ws) <-> C.VSet.In w ws.
     Proof.
-      intros Vn w; rewrite <- C.VSet.elements_spec1, SetoidList.InA_alt.
+      intros ws w; rewrite <- C.VSet.elements_spec1, SetoidList.InA_alt.
       split; [intro H; exists w; split; [reflexivity | exact H] |].
       intros [y [E H]]; assert (w = y) as -> by exact E; exact H.
     Qed.
 
-    Theorem mem_ranges : forall Vn vs lo hi,
-        List.In (lo, hi) (Lifting.ranges vs (C.VSet.elements Vn) None) <->
-        C.VSet.In lo Vn /\ C.VSet.In hi Vn /\ ~ V.lt hi lo /\
-        (forall w, C.VSet.In w Vn -> ~ V.lt w lo -> ~ V.lt hi w ->
+    Theorem mem_ranges : forall ws vs lo hi,
+        List.In (lo, hi) (Lifting.ranges vs (C.VSet.elements ws) None) <->
+        C.VSet.In lo ws /\ C.VSet.In hi ws /\ ~ V.lt hi lo /\
+        (forall w, C.VSet.In w ws -> ~ V.lt w lo -> ~ V.lt hi w ->
            C.VSet.In w vs) /\
-        (forall w, C.VSet.In w Vn -> V.lt w lo ->
-           exists x, C.VSet.In x Vn /\ ~ C.VSet.In x vs /\ ~ V.lt x w /\
+        (forall w, C.VSet.In w ws -> V.lt w lo ->
+           exists x, C.VSet.In x ws /\ ~ C.VSet.In x vs /\ ~ V.lt x w /\
              V.lt x lo) /\
-        (forall w, C.VSet.In w Vn -> V.lt hi w ->
-           exists x, C.VSet.In x Vn /\ ~ C.VSet.In x vs /\ V.lt hi x /\
+        (forall w, C.VSet.In w ws -> V.lt hi w ->
+           exists x, C.VSet.In x ws /\ ~ C.VSet.In x vs /\ V.lt hi x /\
              ~ V.lt w x).
     Proof.
-      intros Vn vs.
-      assert (Hs := C.VSet.elements_spec2 Vn).
-      assert (Hup : forall w x, List.In w (C.VSet.elements Vn) ->
-                      List.In x (C.VSet.elements Vn) ->
-                      ~ V.lt w x -> List.In w (C.VSet.elements Vn))
+      intros ws vs.
+      assert (Hs := C.VSet.elements_spec2 ws).
+      assert (Hup : forall w x, List.In w (C.VSet.elements ws) ->
+                      List.In x (C.VSet.elements ws) ->
+                      ~ V.lt w x -> List.In w (C.VSet.elements ws))
         by (intros w x Hw _ _; exact Hw).
       assert (Fwd : forall lo hi,
-                 List.In (lo, hi) (Lifting.ranges vs (C.VSet.elements Vn) None)
-                 -> C.VSet.In lo Vn /\ C.VSet.In hi Vn /\ ~ V.lt hi lo /\
-                    (forall w, C.VSet.In w Vn -> ~ V.lt w lo ->
+                 List.In (lo, hi) (Lifting.ranges vs (C.VSet.elements ws) None)
+                 -> C.VSet.In lo ws /\ C.VSet.In hi ws /\ ~ V.lt hi lo /\
+                    (forall w, C.VSet.In w ws -> ~ V.lt w lo ->
                        ~ V.lt hi w -> C.VSet.In w vs) /\
-                    (forall w, C.VSet.In w Vn -> V.lt w lo ->
-                       exists x, C.VSet.In x Vn /\ ~ C.VSet.In x vs /\
+                    (forall w, C.VSet.In w ws -> V.lt w lo ->
+                       exists x, C.VSet.In x ws /\ ~ C.VSet.In x vs /\
                          ~ V.lt x w /\ V.lt x lo) /\
-                    (forall w, C.VSet.In w Vn -> V.lt hi w ->
-                       exists x, C.VSet.In x Vn /\ ~ C.VSet.In x vs /\
+                    (forall w, C.VSet.In w ws -> V.lt hi w ->
+                       exists x, C.VSet.In x ws /\ ~ C.VSet.In x vs /\
                          V.lt hi x /\ ~ V.lt w x)).
       { intros lo hi Hin.
-        destruct (ranges_bounds vs (fun w => List.In w (C.VSet.elements Vn))
+        destruct (ranges_bounds vs (fun w => List.In w (C.VSet.elements ws))
                     _ None Hs (fun x H => H) Hup
                     (fun w Hw Hn => False_ind _ (Hn Hw)) lo hi Hin)
           as [Hlo [Hhi [Hhl [Hl Hr]]]].
@@ -225,7 +225,7 @@ Module CarryVersionFormula (N V : UsualOrderedType).
         split; [| split].
         - intros w Hw H1 H2; rewrite <- in_elements in Hw.
           exact (Lifting.ranges_good vs
-                   (fun w => List.In w (C.VSet.elements Vn)) _ None Hs Hup I
+                   (fun w => List.In w (C.VSet.elements ws)) _ None Hs Hup I
                    lo hi Hin w Hw (conj H1 H2)).
         - intros w Hw Hwl; rewrite <- in_elements in Hw.
           destruct (Hl w Hw Hwl) as [x [Hx H]]; exists x.
@@ -238,7 +238,7 @@ Module CarryVersionFormula (N V : UsualOrderedType).
       assert (Hlv : C.VSet.In lo vs)
         by (apply Hin; [exact Hlo | apply Lifting.VOrd.lt_irrefl | exact Hhl]).
       destruct (proj1 (Lifting.ranges_complete vs _ None Hs I) lo
-                  (proj2 (in_elements Vn lo) Hlo) Hlv)
+                  (proj2 (in_elements ws lo) Hlo) Hlv)
         as [a [b [Hab [Ha1 Ha2]]]].
       destruct (Fwd a b Hab) as [Ha [Hb [Hba [Hin' [Hl' Hr']]]]].
       (* Two maximal runs that share lo are one. *)

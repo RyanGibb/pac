@@ -1144,9 +1144,9 @@ Module CarryVisibility (N V : UsualOrderedType).
     Definition carryCore (I' : C.Inst) : Wide.Inst :=
       Wide.MkInst (SOcw.map fromCore (C.inst_real I'))
         (SOcwd.map
-           (fun '(p, (y, ws)) => (fromCore p, (NW.Carried y, toWVS ws)))
+           (fun '(p, (k, ws)) => (fromCore p, (NW.Carried k, toWVS ws)))
            (C.inst_deps I'))
-        (SOcwu.map (fun '(p, (y, _)) => (fromCore p, NW.Carried y))
+        (SOcwu.map (fun '(p, (k, _)) => (fromCore p, NW.Carried k))
            (C.inst_deps I'))
         (fromCore (C.inst_root I')).
 
@@ -1208,32 +1208,32 @@ Module CarryVisibility (N V : UsualOrderedType).
         exists q, C.PackageSet.In q (C.inst_real I') /\ p = fromCore q.
     Proof. intros I' p; cbn [carryCore Wide.inst_real]; apply SOcw.mem_map. Qed.
 
-    Lemma mem_cc_deps : forall I' p y ws,
-        Wide.Source.DependencyRel.In (p, (y, ws))
+    Lemma mem_cc_deps : forall I' p m ws,
+        Wide.Source.DependencyRel.In (p, (m, ws))
           (Wide.inst_deps (carryCore I')) <->
-        exists q y0 ws0,
-          C.DependencyRel.In (q, (y0, ws0)) (C.inst_deps I') /\
-          p = fromCore q /\ y = NW.Carried y0 /\ ws = toWVS ws0.
+        exists q k ws0,
+          C.DependencyRel.In (q, (k, ws0)) (C.inst_deps I') /\
+          p = fromCore q /\ m = NW.Carried k /\ ws = toWVS ws0.
     Proof.
-      intros I' p y ws; cbn [carryCore Wide.inst_deps]; rewrite SOcwd.mem_map.
+      intros I' p m ws; cbn [carryCore Wide.inst_deps]; rewrite SOcwd.mem_map.
       split.
-      - intros [[q [y0 ws0]] [H E]]; cbn beta iota in E.
-        injection E as -> -> ->; exists q, y0, ws0; auto.
-      - intros (q & y0 & ws0 & H & -> & -> & ->); exists (q, (y0, ws0)).
+      - intros [[q [k ws0]] [H E]]; cbn beta iota in E.
+        injection E as -> -> ->; exists q, k, ws0; auto.
+      - intros (q & k & ws0 & H & -> & -> & ->); exists (q, (k, ws0)).
         auto.
     Qed.
 
-    Lemma mem_cc_pub : forall I' p y,
-        Wide.PublicDependencyRel.In (p, y) (Wide.inst_pub (carryCore I')) <->
-        exists q y0 ws0,
-          C.DependencyRel.In (q, (y0, ws0)) (C.inst_deps I') /\
-          p = fromCore q /\ y = NW.Carried y0.
+    Lemma mem_cc_pub : forall I' p m,
+        Wide.PublicDependencyRel.In (p, m) (Wide.inst_pub (carryCore I')) <->
+        exists q k ws0,
+          C.DependencyRel.In (q, (k, ws0)) (C.inst_deps I') /\
+          p = fromCore q /\ m = NW.Carried k.
     Proof.
-      intros I' p y; cbn [carryCore Wide.inst_pub]; rewrite SOcwu.mem_map.
+      intros I' p m; cbn [carryCore Wide.inst_pub]; rewrite SOcwu.mem_map.
       split.
-      - intros [[q [y0 ws0]] [H E]]; cbn beta iota in E.
-        injection E as -> ->; exists q, y0, ws0; auto.
-      - intros (q & y0 & ws0 & H & -> & ->); exists (q, (y0, ws0)); auto.
+      - intros [[q [k ws0]] [H E]]; cbn beta iota in E.
+        injection E as -> ->; exists q, k, ws0; auto.
+      - intros (q & k & ws0 & H & -> & ->); exists (q, (k, ws0)); auto.
     Qed.
 
     Definition bare (r : Package.t) : Inst :=

@@ -1841,8 +1841,8 @@ Module Visibility (N V : UsualOrderedType).
       Module SOtp :=
         SetOps Reduced.Package Package Reduced.PackageSet PackageSet.
       Definition liftReal (R' : Reduced.PackageSet.t) : PackageSet.t :=
-        SOtp.filterMap (fun '(x, v) =>
-            match x with
+        SOtp.filterMap (fun '(k, v) =>
+            match k with
             | ReducedN.Occurrence n _ => Some (n, v)
             | _ => None
             end) R'.
@@ -1890,11 +1890,11 @@ Module Visibility (N V : UsualOrderedType).
           Source.DependencyRel.
       Definition mergedDeps (R' : Reduced.PackageSet.t)
           (C : Source.DependencyRel.t) : Source.DependencyRel.t :=
-        SOtpd.filterMap (fun '(x, _) =>
-            match x with
+        SOtpd.filterMap (fun '(k, _) =>
+            match k with
             | ReducedN.Agreement n v m =>
                 if carriesb C (n, v) m then None
-                else Some ((n, v), (m, decodeVS (Reduced.versions R' x)))
+                else Some ((n, v), (m, decodeVS (Reduced.versions R' k)))
             | _ => None
             end) R'.
 

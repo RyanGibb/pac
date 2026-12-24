@@ -312,7 +312,7 @@ Module MultiarchDebian (N V : UsualOrderedType)
     Definition declConf (x : ArchitectureQualifier) : list ReducedQualifier :=
       match x with
       | QUnq | QAny => List.map QAArch Architecture.enum
-      | QExplicit alpha => QAExplicit alpha :: nil
+      | QExplicit x' => QAExplicit x' :: nil
       end.
 
     Definition implConf (mu : ClassRel.t) (p : Package.t) :

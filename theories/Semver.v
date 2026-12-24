@@ -41,12 +41,12 @@ Module Semver (V : UsualOrderedType) (VSet : SetsOn V)
   Definition rgHolds (rg : Range) (v : V.t) : bool :=
     existsb (fun cs => csHolds cs v) rg.
 
-  Definition rangeEval (rg : Range) (Vn : VSet.t) : VSet.t :=
-    VSet.filter (rgHolds rg) Vn.
+  Definition rangeEval (rg : Range) (vs : VSet.t) : VSet.t :=
+    VSet.filter (rgHolds rg) vs.
 
-  Lemma mem_rangeEval : forall rg Vn v,
-      VSet.In v (rangeEval rg Vn) <-> VSet.In v Vn /\ rgHolds rg v = true.
-  Proof. intros rg Vn v; apply VSetSpecs.filter_spec'. Qed.
+  Lemma mem_rangeEval : forall rg vs v,
+      VSet.In v (rangeEval rg vs) <-> VSet.In v vs /\ rgHolds rg v = true.
+  Proof. intros rg vs v; apply VSetSpecs.filter_spec'. Qed.
 
   (* An ecosystem that keys its dependencies on the requirement itself
      carries a range inside a set element, which wants an order on the
