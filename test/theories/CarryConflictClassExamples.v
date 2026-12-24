@@ -3,8 +3,8 @@ From PackageCalculus Require Import CarryConflictClass.
 Import ListNotations.
 
 (* The resolutions of each example on both sides, and the codec between
-   them, by membership alone: the checker does not reduce under
-   reflexivity on these types. *)
+   them, by membership alone: the checker does not reduce under reflexivity
+   on these types. *)
 Module CCExamples.
   Import NatCarry CC.Reduction Codec Examples.
 

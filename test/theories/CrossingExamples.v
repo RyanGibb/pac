@@ -105,8 +105,8 @@ Proof.
   destruct f; vm_compute in H; discriminate H.
 Qed.
 
-(* By Crossing Soundness, the two sides are resolutions and satisfy every
-   crossing; by Crossing Completeness, their encodings are a resolution of
+(* By crossing_soundness, the two sides are resolutions and satisfy every
+   crossing; by crossing_completeness, their encodings are a resolution of
    the combined instance. *)
 Example sides :
   PF.AsReduction.IsResolution I_Psi S_Psi /\
@@ -125,7 +125,7 @@ Proof.
 Qed.
 
 (* The combined dependencies need not be functional in name: a crossing from
-   the root to another version of the target root's granular name. *)
+   the root to another version of the other side's root's granular name. *)
 Definition I_Psi1 : PF.Inst :=
   PF.MkInst (PF.PackageSet.ofList [(0, 1)]) PF.DependencyRel.empty (0, 1).
 
