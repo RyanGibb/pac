@@ -72,7 +72,7 @@
       # dune cannot reuse pac's build, so this builds the tree afresh
       runtest = ocamlPackages.buildDunePackage (pacArgs // {
         pname = "pac-runtest";
-        src = tree (sources ++ [ ../scripts ../test ../eval ]);
+        src = tree (sources ++ [ ../scripts ../test ../eval ../CLAIMS.md ]);
         nativeBuildInputs = pacArgs.nativeBuildInputs ++ testTools;
         postPatch = "patchShebangs .";
         buildPhase = ''
