@@ -305,7 +305,7 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
     Module ReducedV.
       Inductive version : Type :=
       | Orig (v : V.t)
-      | Prov (p : Package.t) (u : V.t).
+      | Prov (q : Package.t) (u : V.t).
       Definition t := version.
 
       Definition rank (w : t) : nat :=

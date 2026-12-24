@@ -269,43 +269,43 @@ Module Visibility (N V : UsualOrderedType).
   Qed.
 
   Definition sub (pub : PublicDependencyRel.t) (pi : ParentRel.t)
-      (q : Package.t) : PackageSet.t :=
-    subIter pub pi (PackageSet.cardinal (subUniverse pi q)) (subBase pi q).
+      (p : Package.t) : PackageSet.t :=
+    subIter pub pi (PackageSet.cardinal (subUniverse pi p)) (subBase pi p).
 
-  Lemma sub_fix : forall pub pi q, subStep pub pi (sub pub pi q) = sub pub pi q.
+  Lemma sub_fix : forall pub pi p, subStep pub pi (sub pub pi p) = sub pub pi p.
   Proof.
-    intros pub pi q; unfold sub.
-    destruct (subIter_grow pub pi (PackageSet.cardinal (subUniverse pi q))
-                (subBase pi q)) as [E | Hc]; [exact E | exfalso].
+    intros pub pi p; unfold sub.
+    destruct (subIter_grow pub pi (PackageSet.cardinal (subUniverse pi p))
+                (subBase pi p)) as [E | Hc]; [exact E | exfalso].
     assert (Hle : PackageSet.cardinal
-                    (subIter pub pi (PackageSet.cardinal (subUniverse pi q))
-                       (subBase pi q)) <=
-                  PackageSet.cardinal (subUniverse pi q))
+                    (subIter pub pi (PackageSet.cardinal (subUniverse pi p))
+                       (subBase pi p)) <=
+                  PackageSet.cardinal (subUniverse pi p))
       by (apply PackageSetProperties.subset_cardinal, subIter_universe,
             subBase_universe).
-    assert (Hpos : 1 <= PackageSet.cardinal (subBase pi q)).
-    { destruct (PackageSet.cardinal (subBase pi q)) eqn:Hcb; [| lia].
+    assert (Hpos : 1 <= PackageSet.cardinal (subBase pi p)).
+    { destruct (PackageSet.cardinal (subBase pi p)) eqn:Hcb; [| lia].
       exfalso.
-      assert (PackageSet.Empty (subBase pi q)) as Hemp
+      assert (PackageSet.Empty (subBase pi p)) as Hemp
         by (apply PackageSetProperties.cardinal_inv_1; exact Hcb).
-      apply (Hemp q), mem_subBase; left; reflexivity. }
+      apply (Hemp p), mem_subBase; left; reflexivity. }
     lia.
   Qed.
 
-  Lemma mem_sub : forall pub pi q p,
-      PackageSet.In p (sub pub pi q) <-> InSub pub pi q p.
+  Lemma mem_sub : forall pub pi p q,
+      PackageSet.In q (sub pub pi p) <-> InSub pub pi p q.
   Proof.
-    intros pub pi q p; split.
+    intros pub pi p q; split.
     - unfold sub; apply subIter_sound.
       + intros p' m u Hp He Hm.
-        exact (PublicPropagation pub pi q p' m u Hp He Hm).
+        exact (PublicPropagation pub pi p p' m u Hp He Hm).
       + intros [n v] Hc'; apply mem_subBase in Hc'.
         destruct Hc' as [-> | He];
-          [apply Self | exact (Children pub pi q n v He)].
+          [apply Self | exact (Children pub pi p n v He)].
     - intro H; induction H as [| n v He | p' m u H IH He Hm].
       + unfold sub; apply subIter_incl, mem_subBase; left; reflexivity.
       + unfold sub; apply subIter_incl, mem_subBase; right; exact He.
-      + assert (Hin : PackageSet.In (m, u) (subStep pub pi (sub pub pi q))).
+      + assert (Hin : PackageSet.In (m, u) (subStep pub pi (sub pub pi p))).
         { apply mem_subStep; right.
           exists p'; split; [exact IH | split; [exact He | exact Hm]]. }
         rewrite sub_fix in Hin; exact Hin.

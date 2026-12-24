@@ -1130,11 +1130,11 @@ Module CarryVisibility (N V : UsualOrderedType).
        rooted at its own root: every package and edge is carried and public,
        nothing is Orig, so J recognises nothing. *)
 
-    Definition imageb (x : Package.t) (I' : C.Inst) : bool :=
-      C.PackageSet.equal (reduceReal (Lifting.lift x I')) (C.inst_real I') &&
-      C.DependencyRel.equal (reduceDeps (Lifting.lift x I'))
+    Definition imageb (r : Package.t) (I' : C.Inst) : bool :=
+      C.PackageSet.equal (reduceReal (Lifting.lift r I')) (C.inst_real I') &&
+      C.DependencyRel.equal (reduceDeps (Lifting.lift r I'))
         (C.inst_deps I') &&
-      ceqb (embedRoot x) (C.inst_root I').
+      ceqb (embedRoot r) (C.inst_root I').
 
     Module SOcwd := SetOps C.DependencyElt Wide.Source.DependencyElt
       C.DependencyRel Wide.Source.DependencyRel.
@@ -1150,11 +1150,11 @@ Module CarryVisibility (N V : UsualOrderedType).
            (C.inst_deps I'))
         (fromCore (C.inst_root I')).
 
-    Definition liftImage (x : Package.t) (I' : C.Inst) : Wide.Inst :=
-      if imageb x I' then embedW (Lifting.lift x I') else carryCore I'.
+    Definition liftImage (r : Package.t) (I' : C.Inst) : Wide.Inst :=
+      if imageb r I' then embedW (Lifting.lift r I') else carryCore I'.
 
-    Lemma image_reduce : forall x I', imageb x I' = true ->
-        reduce (Lifting.lift x I') = I'.
+    Lemma image_reduce : forall r I', imageb r I' = true ->
+        reduce (Lifting.lift r I') = I'.
     Proof.
       intros x [R' D' r] H; unfold imageb in H.
       cbn [C.inst_real C.inst_deps C.inst_root] in H.
@@ -1168,13 +1168,13 @@ Module CarryVisibility (N V : UsualOrderedType).
         | exact Ht].
     Qed.
 
-    Theorem image_correct : forall x I', imageb x I' = true ->
-        K.Sound (embedW (Lifting.lift x I')) I' /\
-        K.Complete (embedW (Lifting.lift x I')) I'.
+    Theorem image_correct : forall r I', imageb r I' = true ->
+        K.Sound (embedW (Lifting.lift r I')) I' /\
+        K.Complete (embedW (Lifting.lift r I')) I'.
     Proof.
-      intros x I' H.
-      assert (Hs := embedW_sound (Lifting.lift x I')).
-      assert (Hc := embedW_complete (Lifting.lift x I')).
+      intros r I' H.
+      assert (Hs := embedW_sound (Lifting.lift r I')).
+      assert (Hc := embedW_complete (Lifting.lift r I')).
       rewrite (image_reduce _ _ H) in Hs, Hc; exact (conj Hs Hc).
     Qed.
 
@@ -1476,11 +1476,11 @@ Module CarryVisibility (N V : UsualOrderedType).
     Theorem carry_complete : forall I', K.Complete (carryCore I') I'.
     Proof. intros I' S' Hres; exact (carry_complete_at I' S' Hres). Qed.
 
-    Theorem liftImage_correct : forall x I',
-        K.Sound (liftImage x I') I' /\ K.Complete (liftImage x I') I'.
+    Theorem liftImage_correct : forall r I',
+        K.Sound (liftImage r I') I' /\ K.Complete (liftImage r I') I'.
     Proof.
-      intros x I'; unfold liftImage.
-      destruct (imageb x I') eqn:E; [exact (image_correct _ _ E) |].
+      intros r I'; unfold liftImage.
+      destruct (imageb r I') eqn:E; [exact (image_correct _ _ E) |].
       exact (conj (carry_sound I') (carry_complete I')).
     Qed.
 
@@ -1501,7 +1501,7 @@ Module CarryVisibility (N V : UsualOrderedType).
        shape is no reduction output, and is carried. *)
     Definition lift (_ : CarryInput) (I' : C.Inst) : W.Inst :=
       match rootOfCore (C.inst_root I') with
-      | Some x => liftImage x I'
+      | Some r => liftImage r I'
       | None => carryCore I'
       end.
 
@@ -1519,15 +1519,15 @@ Module CarryVisibility (N V : UsualOrderedType).
         K.Sound (lift c I') I' /\ K.Complete (lift c I') I'.
     Proof.
       intros c I' _; unfold lift.
-      destruct (rootOfCore (C.inst_root I')) as [x |];
-        [exact (liftImage_correct x I')
+      destruct (rootOfCore (C.inst_root I')) as [r |];
+        [exact (liftImage_correct r I')
         | exact (conj (carry_sound I') (carry_complete I'))].
     Qed.
 
-    Lemma rootOfCore_spec : forall r' x,
-        rootOfCore r' = Some x <-> r' = embedRoot x.
+    Lemma rootOfCore_spec : forall r' r,
+        rootOfCore r' = Some r <-> r' = embedRoot r.
     Proof.
-      intros r' x; split.
+      intros r' r; split.
       - destruct r' as [[n0 | n q | n v m q | n v m] v']; cbn [rootOfCore];
           try discriminate.
         destruct (PackageEqb.eqb q (n, v')) eqn:E; [| discriminate].
@@ -1536,13 +1536,13 @@ Module CarryVisibility (N V : UsualOrderedType).
       - intros ->; apply rootOfCore_embedRoot.
     Qed.
 
-    Lemma imageb_spec : forall x I',
-        imageb x I' = true <-> reduce (Lifting.lift x I') = I'.
+    Lemma imageb_spec : forall r I',
+        imageb r I' = true <-> reduce (Lifting.lift r I') = I'.
     Proof.
-      intros x I'; split; [apply image_reduce |].
+      intros r I'; split; [apply image_reduce |].
       intro H; unfold imageb.
-      assert (Hx : inst_root (Lifting.lift x I') = x) by reflexivity.
-      set (L := Lifting.lift x I') in *; clearbody L; subst I'.
+      assert (Hx : inst_root (Lifting.lift r I') = r) by reflexivity.
+      set (L := Lifting.lift r I') in *; clearbody L; subst I'.
       cbn [reduce C.inst_real C.inst_deps C.inst_root]; rewrite Hx.
       rewrite (proj2 (C.PackageSet.equal_spec _ _) (fun _ => iff_refl _)),
         (proj2 (C.DependencyRel.equal_spec _ _) (fun _ => iff_refl _)),
@@ -1551,27 +1551,27 @@ Module CarryVisibility (N V : UsualOrderedType).
     Qed.
 
     Theorem lift_spec : forall c I',
-        (exists x, C.inst_root I' = embedRoot x /\
-           reduce (Lifting.lift x I') = I' /\
-           lift c I' = embedW (Lifting.lift x I')) \/
-        ((forall x, C.inst_root I' = embedRoot x ->
-            reduce (Lifting.lift x I') <> I') /\
+        (exists r, C.inst_root I' = embedRoot r /\
+           reduce (Lifting.lift r I') = I' /\
+           lift c I' = embedW (Lifting.lift r I')) \/
+        ((forall r, C.inst_root I' = embedRoot r ->
+            reduce (Lifting.lift r I') <> I') /\
          lift c I' = carryCore I').
     Proof.
       intros c I'; unfold lift.
-      destruct (rootOfCore (C.inst_root I')) as [x |] eqn:Er.
+      destruct (rootOfCore (C.inst_root I')) as [r |] eqn:Er.
       - apply rootOfCore_spec in Er; unfold liftImage.
-        destruct (imageb x I') eqn:Ei.
-        + left; exists x; split; [exact Er |].
+        destruct (imageb r I') eqn:Ei.
+        + left; exists r; split; [exact Er |].
           split; [apply imageb_spec; exact Ei | reflexivity].
         + right; split; [| reflexivity].
-          intros x' Ex' Hr; rewrite Er in Ex'.
-          assert (E : x = x').
+          intros r' Ex' Hr; rewrite Er in Ex'.
+          assert (E : r = r').
           { pose proof (f_equal rootOfCore Ex') as E.
             rewrite !rootOfCore_embedRoot in E; injection E; auto. }
-          subst x'; apply imageb_spec in Hr; congruence.
+          subst r'; apply imageb_spec in Hr; congruence.
       - right; split; [| reflexivity].
-        intros x Ex; rewrite Ex, rootOfCore_embedRoot in Er; discriminate Er.
+        intros r Ex; rewrite Ex, rootOfCore_embedRoot in Er; discriminate Er.
     Qed.
 
     Lemma mem_liftReal : forall R' n v,

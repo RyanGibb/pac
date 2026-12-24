@@ -2327,8 +2327,8 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
   Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
     Definition Inst := Inst.
     Definition Resolution := (Feature.FeaturedSet.t * ParentRel.t)%type.
-    Definition IsResolution (I : Inst) (x : Resolution) :=
-      IsResolution I (fst x) (snd x).
+    Definition IsResolution (I : Inst) (Sp : Resolution) :=
+      IsResolution I (fst Sp) (snd Sp).
     Definition SoundnessHyp (I : Inst) :=
       forall f, ~ Feature.SupportRel.In (inst_root I, f) (inst_support I).
     Definition CompletenessHyp (_ : Inst) := True.
@@ -2336,19 +2336,19 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
     Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
         Resolution :=
       (Reduction.concurrentFeatureResolution I S, Reduction.parents I S).
-    Definition encode (I : Inst) (x : Resolution) :=
-      Reduction.coreResolution I (fst x) (snd x).
+    Definition encode (I : Inst) (Sp : Resolution) :=
+      Reduction.coreResolution I (fst Sp) (snd Sp).
     Definition soundness I S (H : SoundnessHyp I) :=
       Reduction.concurrent_feature_soundness I S H.
-    Definition completeness I x (_ : CompletenessHyp I) :=
-      Reduction.concurrent_feature_completeness I (fst x) (snd x).
+    Definition completeness I Sp (_ : CompletenessHyp I) :=
+      Reduction.concurrent_feature_completeness I (fst Sp) (snd Sp).
   End AsReduction.
 
   Module AsRepresentative <: Crossing.Representative Reduction.ReducedN_OT V
       Reduction.Reduced AsReduction.
     Definition Package := Package.t.
-    Definition dom (x : AsReduction.Resolution) (p : Package.t) : Prop :=
-      exists fs, Feature.FeaturedSet.In (p, fs) (fst x).
+    Definition dom (Sp : AsReduction.Resolution) (p : Package.t) : Prop :=
+      exists fs, Feature.FeaturedSet.In (p, fs) (fst Sp).
     Definition rep (I : Inst) : Package.t -> Reduction.Reduced.Package.t :=
       Reduction.embedOrigPkg (inst_gran I).
 
@@ -2371,10 +2371,10 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         Reduction.Reduced.PackageSet.In (rep I p) S.
     Proof. intros I S p _; apply dom_decode. Qed.
 
-    Lemma encoded : forall I S_CF p,
-        AsReduction.IsResolution I S_CF ->
-        dom S_CF p <->
-        Reduction.Reduced.PackageSet.In (rep I p) (AsReduction.encode I S_CF).
+    Lemma encoded : forall I Sp p,
+        AsReduction.IsResolution I Sp ->
+        dom Sp p <->
+        Reduction.Reduced.PackageSet.In (rep I p) (AsReduction.encode I Sp).
     Proof.
       intros I [S_CF pi] p Hres; rewrite <- dom_decode.
       unfold dom, AsReduction.decode, AsReduction.encode; cbn [fst snd].

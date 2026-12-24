@@ -109,9 +109,9 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     Module SOpi := SetOps CF.ParentElt Wide.ParentElt CF.ParentRel
         Wide.ParentRel.
 
-    Definition embedRes (x : CF.AsReduction.Resolution) : W.Resolution :=
-      (SOr.map (fun '(p, fs) => (embedPkgW p, embedFS fs)) (fst x),
-       SOpi.map (fun '(q, p) => (embedPkgW q, embedPkgW p)) (snd x)).
+    Definition embedRes (Sp : CF.AsReduction.Resolution) : W.Resolution :=
+      (SOr.map (fun '(p, fs) => (embedPkgW p, embedFS fs)) (fst Sp),
+       SOpi.map (fun '(q, p) => (embedPkgW q, embedPkgW p)) (snd Sp)).
 
     (* What an instance recognises, read off it alone: a feature it supports,
        an intermediate of one of its dependencies between originals, and a
@@ -301,10 +301,10 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
           | VW.Carried _ => C.PackageSet.empty
           end) vs.
 
-    Definition encodeW (J : Wide.Inst) (x : W.Resolution) :
+    Definition encodeW (J : Wide.Inst) (Sp : W.Resolution) :
         C.PackageSet.t :=
-      let S := fst x in
-      let pi := snd x in
+      let S := fst Sp in
+      let pi := snd Sp in
       C.PackageSet.union
         (SOwc.filterMap (fun '(p, _) => toCore J p) S)
       (C.PackageSet.union
@@ -724,10 +724,10 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         Wide.Feature.FSet.In f' fs ->
         EncW J S pi (ReducedN.IntermediateA n v f m f', u).
 
-    Lemma mem_encodeW : forall J x q,
-        C.PackageSet.In q (encodeW J x) <-> EncW J (fst x) (snd x) q.
+    Lemma mem_encodeW : forall J Sp q,
+        C.PackageSet.In q (encodeW J Sp) <-> EncW J (fst Sp) (snd Sp) q.
     Proof.
-      intros J x q; unfold encodeW; cbv zeta.
+      intros J Sp q; unfold encodeW; cbv zeta.
       rewrite !C.PackageSet.union_spec, SOwc.mem_filterMap, SOwc.mem_unionMap,
         SOdc.mem_unionMap, SOac.mem_unionMap.
       split.
@@ -846,11 +846,11 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
         + apply mem_embedPi; exists (m, u), (n, v); auto.
     Qed.
 
-    Theorem encodeW_embedW : forall J x,
-        encodeW (embedW J) (embedRes x) =
-        CF.Reduction.coreResolution J (fst x) (snd x).
+    Theorem encodeW_embedW : forall J Sp,
+        encodeW (embedW J) (embedRes Sp) =
+        CF.Reduction.coreResolution J (fst Sp) (snd Sp).
     Proof.
-      intros J x; apply C.PackageSet.ext; intro q.
+      intros J Sp; apply C.PackageSet.ext; intro q.
       rewrite mem_encodeW, mem_coreResolution.
       split.
       - intros [p fs q' H E | n v w fs f H Hg Hf | n v m vs fs u H Hx Ha
@@ -1062,8 +1062,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     Definition ResolutionsHyp (_ : CF.AsReduction.Inst)
         (_ : CF.AsReduction.Resolution) := True.
     Definition normalForm := Lifting.normalForm.
-    Definition lift_resolutions I x (_ : ResolutionsHyp I x) :=
-      Lifting.concurrent_feature_lift_resolutions I (fst x) (snd x).
+    Definition lift_resolutions I Sp (_ : ResolutionsHyp I Sp) :=
+      Lifting.concurrent_feature_lift_resolutions I (fst Sp) (snd Sp).
     Definition lift_idempotent :=
       Lifting.concurrent_feature_lift_idempotent.
 
@@ -4187,8 +4187,8 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
 
     Theorem merge_lift_correct : forall g I',
         C.AsCalculus.FunctionalInName I' ->
-        (forall x, W.IsResolution (Wide.Merge.merge (lift g I')) x ->
-           C.IsResolution I' (encodeW (lift g I') x)) /\
+        (forall Sp, W.IsResolution (Wide.Merge.merge (lift g I')) Sp ->
+           C.IsResolution I' (encodeW (lift g I') Sp)) /\
         (forall S', C.IsResolution I' S' ->
            W.IsResolution (Wide.Merge.merge (lift g I'))
              (decodeW (lift g I') S')).
