@@ -819,12 +819,12 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
 
       Theorem versions_lookupOrig :
-        forall I (m : N.t) (u : V.t) (n : N.t),
-          PackageSet.In (m, u) (inst_real I) ->
-          (exists p vs,
-              Reduced.DependencyRel.In (p, (ReducedN.Orig (inl n), vs))
+        forall I (n_r : N.t) (v_r : V.t) (n : N.t),
+          PackageSet.In (n_r, v_r) (inst_real I) ->
+          (exists q vs,
+              Reduced.DependencyRel.In (q, (ReducedN.Orig (inl n), vs))
                 (reduceDeps I)) \/
-          n = m ->
+          n = n_r ->
           Reduced.versions (reduceReal I) (ReducedN.Orig (inl n)) =
           Reduced.VSet.add ReducedV.Bot
             (Reduced.versions (reduceReal (nameSubInst I n))
@@ -958,8 +958,8 @@ Module VariableFormula (N V : UsualOrderedType)
       Qed.
 
       Theorem versions_lookupDisjunct : forall I chis,
-          (exists p vs,
-           Reduced.DependencyRel.In (p, (ReducedN.Disjunct chis, vs))
+          (exists q vs,
+           Reduced.DependencyRel.In (q, (ReducedN.Disjunct chis, vs))
                          (reduceDeps I)) ->
           Reduced.versions (reduceReal I) (ReducedN.Disjunct chis) =
           FormulaCalculus.Reduction.idxSet (List.length chis).

@@ -2359,8 +2359,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Lemma reachable_instNames : forall I (n : N.t),
-          (exists p vs,
-            Reduced.DependencyRel.In (p, (ReducedN.Orig n, vs))
+          (exists q vs,
+            Reduced.DependencyRel.In (q, (ReducedN.Orig n, vs))
               (reduceDeps I)) ->
           NSet.In n (instNames (inst_real I) (inst_deps I)).
       Proof.
@@ -2398,12 +2398,12 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Theorem versions_lookupOrig :
-        forall I (m : N.t) (u : V.t) (n : N.t),
-          PackageSet.In (m, u) (inst_real I) ->
-          (exists p vs,
-            Reduced.DependencyRel.In (p, (ReducedN.Orig n, vs))
+        forall I (n_r : N.t) (v_r : V.t) (n : N.t),
+          PackageSet.In (n_r, v_r) (inst_real I) ->
+          (exists q vs,
+            Reduced.DependencyRel.In (q, (ReducedN.Orig n, vs))
               (reduceDeps I)) \/
-          n = m ->
+          n = n_r ->
           AbsentNames.hasAbsent n = true ->
           Reduced.versions (reduceReal I) (ReducedN.Orig n) =
           Reduced.VSet.add ReducedV.Bot
@@ -2632,8 +2632,8 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
       Qed.
 
       Theorem versions_lookupDisjunct : forall I (chis : list Formula),
-          (exists p vs,
-              Reduced.DependencyRel.In (p, (ReducedN.Disjunct chis, vs))
+          (exists q vs,
+              Reduced.DependencyRel.In (q, (ReducedN.Disjunct chis, vs))
                 (reduceDeps I)) ->
           Reduced.versions (reduceReal I) (ReducedN.Disjunct chis) =
           idxSet (List.length chis).

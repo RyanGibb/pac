@@ -307,14 +307,14 @@ Module CarryFeature (N V F : UsualOrderedType).
       C.DependencyRel Wide.ParameterisedDependencyRel.
     Definition carriedF (rec : Rec) (D' : C.DependencyRel.t) :
         Wide.ParameterisedDependencyRel.t :=
-      SOdF.filterMap (fun '(q, (h, ws)) =>
-          match fst q with
+      SOdF.filterMap (fun '(p, (h, ws)) =>
+          match fst p with
           | ReducedN.Orig _ =>
               if isRec rec h then None
-              else Some (fromCore q, carriedHead rec h ws)
+              else Some (fromCore p, carriedHead rec h ws)
           | ReducedN.FeaturePackage n f =>
               if rec n f then None
-              else Some (fromCore q, carriedHead rec h ws)
+              else Some (fromCore p, carriedHead rec h ws)
           end) D'.
 
     Module SOdA := SetOps C.DependencyElt Wide.AdditionalDependencyElt

@@ -262,14 +262,14 @@ Module CarryConflict (N V : UsualOrderedType).
 
     Definition tryDepW (I' : C.Inst) (e : C.DependencyElt.t) :
         option Wide.Source.DependencyElt.t :=
-      let '(q, (m, ws)) := e in
-      if isConfE I' m ws then None else Some (fromCore q, (m, toWVS ws)).
+      let '(p, (m, ws)) := e in
+      if isConfE I' m ws then None else Some (fromCore p, (m, toWVS ws)).
 
     Definition tryConfW (I' : C.Inst) (e : C.DependencyElt.t) :
         option Wide.ConflictElt.t :=
-      let '(q, (m, ws)) := e in
+      let '(p, (m, ws)) := e in
       if isConfE I' m ws
-      then Some (fromCore q,
+      then Some (fromCore p,
                  (m, Wide.VSet.diff (Wide.Source.versions (liftReal I') m)
                        (toWVS ws)))
       else None.

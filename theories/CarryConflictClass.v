@@ -353,9 +353,9 @@ Module CarryConflictClass (N V : UsualOrderedType).
     Definition carryDep (I' : C.Inst) (e : C.DependencyElt.t) :
         option Wide.Source.DependencyElt.t :=
       match e with
-      | (q, (m, ws)) =>
+      | (p, (m, ws)) =>
           if droppedName I' m then None
-          else Some (fromCore q, (fromName m, fromVS ws))
+          else Some (fromCore p, (fromName m, fromVS ws))
       end.
 
     Module SOdc := SetOps C.DependencyElt Wide.ConflictClassElt
@@ -375,13 +375,13 @@ Module CarryConflictClass (N V : UsualOrderedType).
         (fromCore (C.inst_root I')).
 
     Definition RecogP (I' : C.Inst) (k : N.t) : Prop :=
-      (exists q ws,
-         C.DependencyRel.In (q, (ReducedN.Class k, ws)) (C.inst_deps I')) /\
-      (forall q ws,
-         C.DependencyRel.In (q, (ReducedN.Class k, ws)) (C.inst_deps I') ->
-         exists n v, q = (ReducedN.Orig n, ReducedV.Orig v) /\
+      (exists p ws,
+         C.DependencyRel.In (p, (ReducedN.Class k, ws)) (C.inst_deps I')) /\
+      (forall p ws,
+         C.DependencyRel.In (p, (ReducedN.Class k, ws)) (C.inst_deps I') ->
+         exists n v, p = (ReducedN.Orig n, ReducedV.Orig v) /\
            (forall w, C.VSet.In w ws <-> w = ReducedV.OfName n) /\
-           (C.PackageSet.In q (C.inst_real I') ->
+           (C.PackageSet.In p (C.inst_real I') ->
             C.PackageSet.In (ReducedN.Class k, ReducedV.OfName n)
               (C.inst_real I')))
       /\

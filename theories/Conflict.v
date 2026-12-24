@@ -437,8 +437,8 @@ Module Conflict (N V : UsualOrderedType).
          ; inst_root := inst_root I |}.
 
       Lemma reachable_instNames : forall I (n : N.t),
-          (exists p vs,
-            Reduced.DependencyRel.In (p, (n, vs)) (reduceDeps I)) ->
+          (exists q vs,
+            Reduced.DependencyRel.In (q, (n, vs)) (reduceDeps I)) ->
           NSet.In n (instNames I).
       Proof.
         intros I n [p [vs' Hd]]; apply mem_reduceDeps in Hd.
@@ -471,11 +471,11 @@ Module Conflict (N V : UsualOrderedType).
       Qed.
 
       Theorem versions_lookupOrig :
-        forall I (m : N.t) (u : V.t) (n : N.t),
-          PackageSet.In (m, u) (inst_real I) ->
-          (exists p vs,
-            Reduced.DependencyRel.In (p, (n, vs)) (reduceDeps I)) \/
-          n = m ->
+        forall I (n_r : N.t) (v_r : V.t) (n : N.t),
+          PackageSet.In (n_r, v_r) (inst_real I) ->
+          (exists q vs,
+            Reduced.DependencyRel.In (q, (n, vs)) (reduceDeps I)) \/
+          n = n_r ->
           Reduced.versions (reduceReal I) n =
           Reduced.VSet.add ReducedV.Bot
             (Reduced.versions (reduceReal (nameSubInst I n)) n).
