@@ -44,7 +44,7 @@ runs `Print Assumptions` on every name `scripts/check-axioms.sh` lists, each
 in a `coqtop` that loads only its own module, and prints
 
 ```
-axiom-free: 803/803
+axiom-free: 804/804
 ok
 ```
 
@@ -1270,7 +1270,9 @@ core.
 - Axiom audit: every name
 
 A class's dependees are empty by `Opam.Reduction.dependeesBy`'s definition, with
-no lemma of their own.
+no lemma of their own. Both cases keep of $P$ only the pins at the name
+looked up (`nameSubInst`, `declSubInst`), where the thesis keeps $P$ whole.
+The tool's lookups pass no pins, so pins are proved for but not exercised.
 
 ### Def. 6.3.1 Alpine Package Calculus
 

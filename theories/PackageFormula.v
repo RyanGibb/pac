@@ -3200,6 +3200,28 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           exact (proj1 (arisingPkgs_alt_aux Vq psi) _ _ _ _ _ Hw E Hin).
       Qed.
 
+      Lemma dependees_disjunctAgree : forall Vq Vq' D D' chis i,
+          (exists p psi, DependencyRel.In (p, psi) D /\
+             Reduced.PackageSet.In (ReducedN.Disjunct chis, i)
+               (arisingPkgs (embedPkg p) psi)) ->
+          (exists p psi, DependencyRel.In (p, psi) D' /\
+             Reduced.PackageSet.In (ReducedN.Disjunct chis, i)
+               (arisingPkgs (embedPkg p) psi)) ->
+          (forall chi m, disjAlt chis i = Some chi ->
+             NSet.In m (negNames chi) -> Vq m = Vq' m) ->
+          Reduced.dependees (reduceDepsBy Vq D) (ReducedN.Disjunct chis, i) =
+          Reduced.dependees (reduceDepsBy Vq' D')
+            (ReducedN.Disjunct chis, i).
+      Proof.
+        intros Vq Vq' D D' chis i HD HD' Hag.
+        rewrite (dependees_disjunctBy Vq D chis i HD),
+          (dependees_disjunctBy Vq' D' chis i HD').
+        destruct (disjAlt chis i) as [chi |] eqn:Eg; [| reflexivity].
+        rewrite (proj1 (encode_agreeNeg_aux Vq Vq' chi
+                          (fun m Hm => Hag chi m eq_refl Hm))).
+        reflexivity.
+      Qed.
+
       Theorem dependees_lookupDisjunctBy : forall I R' D' Vq chis i,
           DependencyRel.Subset D' (inst_deps I) ->
           Reduced.PackageSet.In (ReducedN.Disjunct chis, i)

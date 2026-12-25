@@ -408,7 +408,7 @@ let class_inst ar (k : string) : Opam.coq_Inst =
     Opam.inst_cls = clsrel_of (List.map (fun q -> (q, k)) (class_members ar k));
   }
 
-(* Locality.nameSubInst *)
+(* Locality.nameSubInst; nothing is pinned *)
 let name_inst ar (n : string) : Opam.coq_Inst =
   let repo, avl = repo_and_avail ar [ n ] in
   { empty_inst with Opam.inst_real = repo; inst_av = avl }

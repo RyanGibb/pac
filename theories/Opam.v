@@ -1629,9 +1629,11 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
           (List.filter (ownb p) (inst_dep I))
           (List.filter (ownb p) (inst_cfl I))
           (clsFibre (inst_cls I) p)
-          (inst_av I)
+          (List.filter (fun e => NSet.mem (fst (fst e)) (declaredNames I p))
+             (inst_av I))
           (List.filter (ownb p) (inst_depexts I))
-          (inst_pins I)
+          (Source.namePreimage (inst_pins I)
+             (NSet.add (fst p) (declaredNames I p)))
           (List.filter (ownb p) (inst_pind I))
           (inst_root I).
 
@@ -1642,56 +1644,55 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
           (clsFibre (inst_cls I) p)
           nil
           (List.filter (ownb p) (inst_depexts I))
-          (inst_pins I)
+          (Source.namePreimage (inst_pins I) (NSet.singleton (fst p)))
           (List.filter (ownb p) (inst_pind I))
           (inst_root I).
 
       Definition nameSubInst (I : Inst) (n : N.t) : Inst :=
         MkInst (Source.namePreimage (inst_real I) (NSet.singleton n))
-          (inst_dep I) (inst_cfl I) (inst_cls I)
-          (inst_av I) (inst_depexts I) (inst_pins I)
-          (inst_pind I) (inst_root I).
+          nil nil ConflictClassRel.empty
+          (List.filter (fun e => NSet.mem (fst (fst e)) (NSet.singleton n))
+             (inst_av I))
+          nil (Source.namePreimage (inst_pins I) (NSet.singleton n)) nil
+          (inst_root I).
 
       Definition classSubInst (I : Inst) (k : N.t) : Inst :=
         MkInst PackageSet.empty nil nil
           (ConflictClass.Reduction.Locality.classRelAt (inst_cls I) k)
           nil nil PackageSet.empty nil (inst_root I).
 
-      Lemma srcVersions_restrict : forall sigma I ns n,
-          NSet.In n ns ->
-          Source.versions
-            (effRepo sigma
-               (MkInst (Source.namePreimage (inst_real I) ns) (inst_dep I)
-                  (inst_cfl I) (inst_cls I) (inst_av I)
-                  (inst_depexts I) (inst_pins I) (inst_pind I)
-                  (inst_root I))) n =
-          srcVersions sigma I n.
-      Proof.
-        intros sigma I ns n Hn; apply VSet.ext; intro v.
-        rewrite Source.mem_versions.
-        unfold srcVersions; rewrite Source.mem_versions.
-        rewrite !mem_effRepo; simpl.
-        rewrite Source.mem_namePreimage; simpl.
-        unfold PinOK, availOK; simpl; intuition.
-      Qed.
-
-      Lemma srcVersions_subInst_agree : forall sigma I I' ns n,
+      Lemma srcVersions_subInst_agree : forall sigma I I' ns ns' n,
           inst_real I' = Source.namePreimage (inst_real I) ns ->
-          inst_av I' = inst_av I -> inst_pins I' = inst_pins I ->
-          NSet.In n ns ->
+          inst_av I' =
+            List.filter (fun e => NSet.mem (fst (fst e)) ns) (inst_av I) ->
+          inst_pins I' = Source.namePreimage (inst_pins I) ns' ->
+          NSet.In n ns -> NSet.In n ns' ->
           srcVersions sigma I' n = srcVersions sigma I n.
       Proof.
-        intros sigma I I' ns n Hr Ha Hp Hn.
-        unfold srcVersions at 1.
-        assert (E : effRepo sigma I' =
-                    effRepo sigma
-                      (MkInst (Source.namePreimage (inst_real I) ns)
-                        (inst_dep I)
-                         (inst_cfl I) (inst_cls I)
-                         (inst_av I) (inst_depexts I)
-                         (inst_pins I) (inst_pind I) (inst_root I))).
-        { unfold effRepo; rewrite Hr, Ha, Hp; reflexivity. }
-        rewrite E; apply (srcVersions_restrict sigma I ns n Hn).
+        intros sigma I I' ns ns' n Hr Ha Hp Hn Hn'; apply VSet.ext; intro v.
+        unfold srcVersions; rewrite !Source.mem_versions, !mem_effRepo.
+        unfold availOK, PinOK; cbv beta iota.
+        rewrite Hr, Ha, Hp, Source.mem_namePreimage.
+        split.
+        - intros ((HR & _) & HP & HA); split; [exact HR |]; split.
+          + intros m w Hm Em; subst m; apply (HP n w); [| reflexivity].
+            apply Source.mem_namePreimage; split; [exact Hm | exact Hn'].
+          + intros xi Hxi; apply HA, List.filter_In; split; [exact Hxi |].
+            cbn [fst]; apply NSet.mem_spec; exact Hn.
+        - intros (HR & HP & HA); split; [split; [exact HR | exact Hn] |].
+          split.
+          + intros m w Hm Em; apply Source.mem_namePreimage in Hm.
+            exact (HP m w (proj1 Hm) Em).
+          + intros xi Hxi; apply List.filter_In in Hxi.
+            exact (HA _ (proj1 Hxi)).
+      Qed.
+
+      Lemma mem_pinsAt : forall P ns (p : Package.t),
+          NSet.In (fst p) ns ->
+          PackageSet.mem p (Source.namePreimage P ns) = PackageSet.mem p P.
+      Proof.
+        intros P ns [n v] Hn; apply Bool.eq_iff_eq_true.
+        rewrite !PackageSet.mem_spec, Source.mem_namePreimage; tauto.
       Qed.
 
       Lemma versSetBy_agree : forall Vq Vq' n f,
@@ -1771,10 +1772,10 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
           versions sigma I (ReducedN.Real n) =
           versions sigma (nameSubInst I n) (ReducedN.Real n).
       Proof.
-        intros sigma I n; simpl; symmetry.
-        rewrite (srcVersions_subInst_agree sigma I (nameSubInst I n)
-                   (NSet.singleton n) n); try reflexivity.
-        apply NSet.singleton_spec; reflexivity.
+        intros sigma I n; cbn [versions]; f_equal; symmetry.
+        apply (srcVersions_subInst_agree sigma I (nameSubInst I n)
+                 (NSet.singleton n) (NSet.singleton n)); try reflexivity;
+          apply NSet.singleton_spec; reflexivity.
       Qed.
 
       Module SOcd :=
@@ -1884,7 +1885,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
             split; [exact Hqk |].
             cbn beta iota in Hf; cbn [fst].
             destruct (Package.eq_dec q (n, v)); [reflexivity | discriminate Hf].
-        - destruct (PackageSet.mem (n, v) (inst_pins I)); [| reflexivity].
+        - rewrite mem_pinsAt by (apply NSet.singleton_spec; reflexivity).
+          destruct (PackageSet.mem (n, v) (inst_pins I)); [| reflexivity].
           f_equal; apply List.map_ext_in; intros [[m u] url] Hin.
           apply pindForm_agree, HVq; rewrite !NSet.union_spec; right; right.
           apply (listNames_in _ _ _ _ _ Hin), NSet.singleton_spec; reflexivity.
@@ -1896,11 +1898,21 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
       Proof.
         intros sigma I n v.
         rewrite (dependeesBy_lookupOrig sigma I
-                      (srcVersions sigma (pkgSubInst I (n, v))) n v);
-          [reflexivity |].
-        intros m Hm.
-        apply (srcVersions_subInst_agree sigma I (pkgSubInst I (n, v))
-                 (declaredNames I (n, v)) m); try reflexivity; exact Hm.
+                      (srcVersions sigma (pkgSubInst I (n, v))) n v).
+        - unfold dependees, dependeesBy, embedPkg, depForms, cflForms,
+            pindForms; cbn [fst snd].
+          cbn [declSubInst pkgSubInst inst_dep inst_cfl inst_cls inst_pins
+               inst_pind].
+          rewrite !mem_pinsAt
+            by (cbn [fst]; first [apply NSet.singleton_spec; reflexivity
+                                 | apply NSet.add_spec; left; reflexivity]).
+          reflexivity.
+        - intros m Hm.
+          apply (srcVersions_subInst_agree sigma I (pkgSubInst I (n, v))
+                   (declaredNames I (n, v))
+                   (NSet.add n (declaredNames I (n, v))) m);
+            try reflexivity; [exact Hm |].
+          apply NSet.add_spec; right; exact Hm.
       Qed.
 
       Lemma versions_reduceReal : forall sigma I n,
@@ -1943,81 +1955,13 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
           split; [split; [exact Hq | exact Hf0] | reflexivity].
       Qed.
 
-      Lemma negNames_encAtom : forall vs n phi m,
-          ~ PackageFormula.Reduction.NSet.In m
-            (PackageFormula.Reduction.Locality.negNames (encAtom vs n phi)).
-      Proof.
-        assert (Ha : forall vs n f m,
-                   ~ PackageFormula.Reduction.NSet.In m
-                     (PackageFormula.Reduction.Locality.negNames
-                        (altAtom vs n f)))
-          by (intros; unfold altAtom;
-              cbn [PackageFormula.Reduction.Locality.negNames];
-              apply PackageFormula.Reduction.NSet.empty_spec).
-        assert (Hs : forall vs n phi cs acc m,
-                   ~ PackageFormula.Reduction.NSet.In m
-                     (PackageFormula.Reduction.Locality.negNames acc) ->
-                   ~ PackageFormula.Reduction.NSet.In m
-                     (PackageFormula.Reduction.Locality.negNames
-                        (encAlts vs n phi acc cs))).
-        { intros vs n phi cs; induction cs as [| c cs IH]; intros acc m Hacc;
-            cbn [encAlts]; [exact Hacc |].
-          apply IH; cbn [PackageFormula.Reduction.Locality.negNames].
-          rewrite PackageFormula.Reduction.NSet.union_spec.
-          intros [H | H]; [exact (Ha _ _ _ _ H) | exact (Hacc H)]. }
-        intros vs n phi m; unfold encAtom.
-        destruct (firstClause phi) as [| c [| c2 cs]]; cbv beta iota;
-          try apply Ha.
-        destruct (VSet.equal _ _); [apply Ha | apply Hs, Ha].
-      Qed.
-
-      Lemma negNames_encR : forall Vq d m,
-          ~ PackageFormula.Reduction.NSet.In m
-            (PackageFormula.Reduction.Locality.negNames (encR Vq d)).
-      Proof.
-        intros Vq d m;
-          induction d as [n phi | d1 IHd1 d2 IHd2 | d1 IHd1 d2 IHd2];
-          cbn [encR PackageFormula.Reduction.Locality.negNames].
-        - apply negNames_encAtom.
-        - rewrite PackageFormula.Reduction.NSet.union_spec; tauto.
-        - rewrite PackageFormula.Reduction.NSet.union_spec; tauto.
-      Qed.
-
-      Lemma dependees_negNames : forall sigma Vq I q psi m,
-          PackageFormulaSet.In psi (dependeesBy sigma Vq I q) ->
-          PackageFormula.Reduction.NSet.In m
-            (PackageFormula.Reduction.Locality.negNames psi) ->
-          exists n, m = ReducedN.Real n.
-      Proof.
-        intros sigma Vq I [o u] psi m Hf Hm.
-        destruct o as [n' | k]; destruct u as [v | n];
-          try (cbn [dependeesBy] in Hf;
-            destruct (PackageFormulaSet.empty_spec Hf)).
-        apply mem_dependees_real in Hf.
-        destruct Hf as [[d [_ He]] | [[[m' b] [_ He]]
-                         | [[k [_ ->]] | [_ [[[n u] url] [_ ->]]]]]].
-        - unfold encodeOF in He.
-          destruct (reduceFormula sigma d) as [r |]; cbn [option_map] in He;
-            [| discriminate He].
-          injection He as <-; destruct (negNames_encR Vq r m Hm).
-        - apply cflForm_some in He; subst psi.
-          cbn [PackageFormula.Reduction.Locality.negNames
-            PackageFormula.Reduction.fnames] in Hm.
-          apply PackageFormula.Reduction.NSet.singleton_spec in Hm;
-            exists m'; exact Hm.
-        - destruct (PackageFormula.Reduction.NSet.empty_spec Hm).
-        - unfold pindForm in Hm;
-            cbn [fst snd PackageFormula.Reduction.Locality.negNames
-              PackageFormula.Reduction.fnames]
-            in Hm.
-          apply PackageFormula.Reduction.NSet.singleton_spec in Hm;
-            exists n; exact Hm.
-      Qed.
-
       Lemma dependees_core : forall sigma I Vq o u,
           PackageFormula.PackageSet.In (o, u) (reduceReal sigma I) ->
-          (forall m, Vq (ReducedN.Real m) =
-           versions sigma I (ReducedN.Real m)) ->
+          (forall psi m,
+             PackageFormulaSet.In psi (dependees sigma I (o, u)) ->
+             PackageFormula.Reduction.NSet.In m
+               (PackageFormula.Reduction.Locality.ownNegNames psi) ->
+             Vq m = versions sigma I m) ->
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDeps (reduce sigma I))
             (PackageFormula.Reduction.ReducedN.Orig o,
@@ -2030,24 +1974,29 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
       Proof.
         unfold reduce.
         intros sigma I Vq o u Hq HVq.
-        rewrite
-          (PackageFormula.Reduction.Locality.dependees_lookupOrigBy _
-            (versions sigma I))
-          by (intros n _; symmetry; apply versions_reduceReal).
-        cbn [PackageFormula.inst_deps].
-        rewrite (reduceDeps_tailFibre sigma I (o, u) Hq).
-        f_equal; apply PackageFormula.Reduction.Locality.reduceDepsBy_agreeNeg.
-        intros p psi n Hpf Hn.
-        unfold PackageFormula.depEdges in Hpf; apply PackageFormula.SOfd.mem_map in Hpf as [psi0 [Hf0 E]].
-        mem_destruct.
-        destruct (dependees_negNames _ _ _ _ _ _ Hf0 Hn) as [m ->].
-        symmetry; apply HVq.
+        rewrite (PackageFormula.Reduction.Locality.dependees_lookupOrigBy
+                   _ Vq).
+        - cbn [PackageFormula.inst_deps].
+          rewrite (reduceDeps_tailFibre sigma I (o, u) Hq); reflexivity.
+        - intros m Hm;
+            cbn [PackageFormula.inst_deps PackageFormula.inst_real] in Hm |- *.
+          rewrite (reduceDeps_tailFibre sigma I (o, u) Hq) in Hm.
+          apply PackageFormula.Reduction.Locality.mem_ownNegDepNames in Hm.
+          destruct Hm as [p [psi [Hpf Hm]]].
+          unfold PackageFormula.depEdges in Hpf;
+            apply PackageFormula.SOfd.mem_map in Hpf as [psi0 [Hf0 E]].
+          mem_destruct.
+          rewrite versions_reduceReal; exact (HVq _ _ Hf0 Hm).
       Qed.
 
       Theorem dependees_lookupOrigCore : forall sigma I Vq n v,
           PackageSet.In (n, v) (effRepo sigma I) ->
-          (forall m, Vq (ReducedN.Real m) =
-           versions sigma I (ReducedN.Real m)) ->
+          (forall psi m,
+             PackageFormulaSet.In psi
+               (dependees sigma (pkgSubInst I (n, v)) (embedPkg (n, v))) ->
+             PackageFormula.Reduction.NSet.In m
+               (PackageFormula.Reduction.Locality.ownNegNames psi) ->
+             Vq m = versions sigma I m) ->
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDeps (reduce sigma I))
             (PackageFormula.Reduction.embedPkg (embedPkg (n, v))) =
@@ -2058,7 +2007,8 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
             (PackageFormula.Reduction.embedPkg (embedPkg (n, v))).
       Proof.
         unfold reduce.
-        intros sigma I Vq n v Hnv HVq; rewrite <- dependees_lookupOrig.
+        intros sigma I Vq n v Hnv HVq;
+          rewrite <- dependees_lookupOrig in HVq |- *.
         apply (dependees_core sigma I Vq); [| exact HVq].
         apply mem_reduceReal; left; exists (n, v); split;
           [exact Hnv | reflexivity].
@@ -2086,39 +2036,52 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
         destruct n; destruct (PackageFormulaSet.empty_spec Hf).
       Qed.
 
-      Theorem dependees_lookupDisjunctCore : forall sigma I I' Vq q chis i,
-          PackageFormula.PackageSet.In q (reduceReal sigma I) ->
-          dependees sigma I' q = dependees sigma I q ->
-          (forall m, Vq (ReducedN.Real m) =
-           versions sigma I (ReducedN.Real m)) ->
+      Theorem dependees_lookupDisjunctCore :
+        forall sigma I Vq n v psi chis j i,
+          PackageSet.In (n, v) (effRepo sigma I) ->
+          PackageFormulaSet.In psi
+            (dependees sigma (pkgSubInst I (n, v)) (embedPkg (n, v))) ->
           PackageFormula.Reduction.Reduced.PackageSet.In
-            (PackageFormula.Reduction.ReducedN.Disjunct chis, i)
-            (PackageFormula.Reduction.reduceReal
-              (PackageFormula.MkInst (PackageFormula.PackageSet.singleton q)
-                 (PackageFormula.depEdges q (dependees sigma I' q)) q)) ->
+            (PackageFormula.Reduction.ReducedN.Disjunct chis, j)
+            (PackageFormula.Reduction.arisingPkgs
+               (PackageFormula.Reduction.embedPkg (embedPkg (n, v))) psi) ->
+          (forall chi m, List.nth_error chis i = Some chi ->
+             PackageFormula.Reduction.NSet.In m
+               (PackageFormula.Reduction.Locality.negNames chi) ->
+             Vq m = versions sigma I m) ->
           PackageFormula.Reduction.Reduced.dependees
             (PackageFormula.Reduction.reduceDeps (reduce sigma I))
-            (PackageFormula.Reduction.ReducedN.Disjunct chis, i) =
+            (PackageFormula.Reduction.ReducedN.Disjunct chis,
+             PackageFormula.Reduction.ReducedV.Idx i) =
           PackageFormula.Reduction.Reduced.dependees
-            (PackageFormula.Reduction.reduceDepsBy Vq (PackageFormula.depEdges q (dependees sigma I' q)))
-            (PackageFormula.Reduction.ReducedN.Disjunct chis, i).
+            (PackageFormula.Reduction.reduceDepsBy Vq
+               (PackageFormula.DependencyRel.singleton (embedPkg (n, v), psi)))
+            (PackageFormula.Reduction.ReducedN.Disjunct chis,
+             PackageFormula.Reduction.ReducedV.Idx i).
       Proof.
-        unfold reduce.
-        intros sigma I I' Vq q chis i Hq HI HVq Hin; rewrite HI in Hin |- *.
-        assert (Hsub :
-          PackageFormula.DependencyRel.Subset
-          (PackageFormula.depEdges q (dependees sigma I q))
-                         (reduceDeps sigma I)).
-        { rewrite <- (reduceDeps_tailFibre sigma I q Hq).
-          apply PackageFormula.Reduction.Locality.DependencyRelFibred.tailFibre_subset. }
-        eapply PackageFormula.Reduction.Locality.dependees_lookupDisjunctBy;
-          [exact Hsub | exact Hin |].
-        intros p psi n Hpf Hn.
-        unfold PackageFormula.depEdges in Hpf; apply PackageFormula.SOfd.mem_map in Hpf as [psi0 [Hf0 E]].
-        mem_destruct.
-        destruct (dependees_negNames _ _ _ _ _ _ Hf0 Hn) as [m ->].
-        cbn [PackageFormula.inst_real].
-        rewrite HVq, versions_reduceReal; reflexivity.
+        unfold reduce, PackageFormula.Reduction.reduceDeps.
+        intros sigma I Vq n v psi chis j i Hnv Hpsi Hw HVq.
+        rewrite <- dependees_lookupOrig in Hpsi.
+        cbn [PackageFormula.inst_deps PackageFormula.inst_real].
+        destruct (List.nth_error chis i) as [chi |] eqn:E.
+        - assert (Hi : i < List.length chis)
+            by (apply List.nth_error_Some; rewrite E; discriminate).
+          pose proof (proj1
+            (PackageFormula.Reduction.Locality.arisingPkgs_idx_aux psi)
+            _ _ _ _ Hw Hi) as Hw'.
+          apply PackageFormula.Reduction.Locality.dependees_disjunctAgree.
+          + exists (embedPkg (n, v)), psi; split; [| exact Hw'].
+            apply mem_reduceDeps; split; [| exact Hpsi].
+            apply mem_reduceReal; left; exists (n, v);
+              split; [exact Hnv | reflexivity].
+          + exists (embedPkg (n, v)), psi; split; [| exact Hw'].
+            apply PackageFormula.DependencyRel.singleton_spec; reflexivity.
+          + intros chi' m Eg Hm; rewrite versions_reduceReal; symmetry.
+            cbn [PackageFormula.Reduction.Locality.disjAlt] in Eg.
+            rewrite E in Eg; exact (HVq chi' m Eg Hm).
+        - rewrite !PackageFormula.Reduction.Locality.dependees_disjunctNone
+            by exact E.
+          reflexivity.
       Qed.
 
       Lemma versions_core : forall sigma I n,
