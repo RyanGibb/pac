@@ -389,8 +389,11 @@ MultiarchDebian.Reduction.versions
 Opam.Bridge.withRoot
 Opam.Bridge.withRoot_iff
 Opam.Reduction.Locality.clsVersions_reduceReal
+Opam.Reduction.Locality.coreDependees_reduceDeps
+Opam.Reduction.Locality.coreVersions_reduceReal
 Opam.Reduction.Locality.declarers
 Opam.Reduction.Locality.dependeesBy_lookupOrig
+Opam.Reduction.Locality.dependees_lookupAbsentCore
 Opam.Reduction.Locality.dependees_lookupClassCore
 Opam.Reduction.Locality.dependees_lookupDisjunctCore
 Opam.Reduction.Locality.dependees_lookupOrig
@@ -398,13 +401,16 @@ Opam.Reduction.Locality.dependees_lookupOrigCore
 Opam.Reduction.Locality.versions_class_mono
 Opam.Reduction.Locality.versions_lookupClass
 Opam.Reduction.Locality.versions_lookupClassCore
+Opam.Reduction.Locality.versions_lookupDisjunctCore
 Opam.Reduction.Locality.versions_lookupOrig
 Opam.Reduction.Locality.versions_lookupOrigCore
 Opam.Reduction.clsForms
 Opam.Reduction.clsPkgs
 Opam.Reduction.clsSel
 Opam.Reduction.clsVersions
+Opam.Reduction.coreDependees
 Opam.Reduction.coreResolution
+Opam.Reduction.coreVersions
 Opam.Reduction.dependees
 Opam.Reduction.dependeesBy
 Opam.Reduction.encR
@@ -477,11 +483,15 @@ Cargo.rangeEval
 Cargo.rgHolds
 
 Alpine.Bridge.withRoot_iff
+Alpine.Reduction.Locality.coreDependees_reduceDeps
+Alpine.Reduction.Locality.coreVersions_reduceReal
+Alpine.Reduction.Locality.dependees_lookupAbsentCore
 Alpine.Reduction.Locality.dependees_lookupDisjunctCore
 Alpine.Reduction.Locality.dependees_lookupOrig
 Alpine.Reduction.Locality.dependees_lookupOrigCore
 Alpine.Reduction.Locality.dependees_lookupProv
 Alpine.Reduction.Locality.dependees_lookupProvCore
+Alpine.Reduction.Locality.versions_lookupDisjunctCore
 Alpine.Reduction.Locality.versions_lookupOrig
 Alpine.Reduction.Locality.versions_lookupOrigCore
 Alpine.Reduction.alpine_completeness
@@ -491,6 +501,8 @@ Alpine.Reduction.alpine_core_soundness
 Alpine.Reduction.alpine_retraction
 Alpine.Reduction.alpine_soundness
 Alpine.Reduction.attachAt
+Alpine.Reduction.coreDependees
+Alpine.Reduction.coreVersions
 Alpine.Reduction.dependees
 Alpine.Reduction.encReq
 Alpine.Reduction.installIfFibre

@@ -3399,6 +3399,51 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
           reflexivity.
       Qed.
 
+      Lemma versions_reduceReal_orig : forall I (n : N.t) w,
+          AbsentNames.hasAbsent n = true ->
+          Reduced.PackageSet.In (ReducedN.Orig n, w) (reduceReal I) ->
+          Reduced.versions (reduceReal I) (ReducedN.Orig n) =
+          Reduced.VSet.add ReducedV.Bot
+            (embedVS (Source.versions (inst_real I) n)).
+      Proof.
+        intros I n w Ha Hw; rewrite <- versions_reduceReal_bot.
+        apply Reduced.VSet.ext; intro u; rewrite SOvv.add_in.
+        split; [intro H; right; exact H |].
+        intros [-> | H]; [| exact H].
+        apply Reduced.mem_versions, mem_reduceReal; right; right.
+        exists n; split; [| split; [exact Ha | reflexivity]].
+        apply mem_reduceReal in Hw.
+        destruct Hw as [[[m u'] [HR E]] | [[p [psi [_ Hw]]]
+                       | [m [Hm [_ E]]]]].
+        - unfold embedPkg in E; injection E as -> _.
+          apply mem_instNames; left; exists u'; exact HR.
+        - exfalso; exact (arisingPkgs_not_orig _ _ _ _ Hw).
+        - injection E as -> _; exact Hm.
+      Qed.
+
+      Lemma versions_reduceReal_disjunct : forall I chis w,
+          Reduced.PackageSet.In (ReducedN.Disjunct chis, w) (reduceReal I) ->
+          Reduced.versions (reduceReal I) (ReducedN.Disjunct chis) =
+          idxSet (List.length chis).
+      Proof.
+        intros I chis w Hw; apply mem_reduceReal in Hw.
+        destruct Hw as [[[m u] [_ E]] | [[p [psi [HD Hw]]] | [n [_ [_ E]]]]];
+          [unfold embedPkg in E; discriminate E | | discriminate E].
+        apply Reduced.VSet.ext; intro u.
+        rewrite Reduced.mem_versions, mem_idxSet, mem_reduceReal.
+        split.
+        - intros [[[m u'] [_ Hq]] | [[q [psi' [_ Hw']]] | [n [_ [_ Hp']]]]].
+          + unfold embedPkg in Hq; discriminate Hq.
+          + pose proof (proj1 (arisingPkgs_synthetic_aux psi') _ _ _ Hw')
+              as Hg.
+            cbn [syntheticPkgs] in Hg; apply mem_idxPkgs in Hg.
+            destruct Hg as [i [Hi Hq]]; exists i;
+              split; [exact Hi | congruence].
+          + discriminate Hp'.
+        - intros [i [Hi ->]]; right; left; exists p, psi; split; [exact HD |].
+          exact (proj1 (arisingPkgs_idx_aux psi) _ _ _ _ Hw Hi).
+      Qed.
+
     End Locality.
 
     Module Lifting.
