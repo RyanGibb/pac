@@ -391,7 +391,6 @@ Opam.Bridge.withRoot_iff
 Opam.Reduction.Locality.clsVersions_reduceReal
 Opam.Reduction.Locality.coreDependees_reduceDeps
 Opam.Reduction.Locality.coreVersions_reduceReal
-Opam.Reduction.Locality.declarers
 Opam.Reduction.Locality.dependeesBy_lookupOrig
 Opam.Reduction.Locality.dependees_lookupAbsentCore
 Opam.Reduction.Locality.dependees_lookupClassCore

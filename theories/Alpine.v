@@ -2094,9 +2094,23 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           [exact Hd | reflexivity].
       Qed.
 
+      Module SOpn := SetOps Package N PackageSet NSet.
+      (* A conflict negates each bare provider of its name at the
+         provider's own name, so its complement is taken there. *)
+      Definition confProvNames (I : Inst) (p : Package.t) : NSet.t :=
+        SOdn.unionMap
+          (fun '(_, d) =>
+             match d with
+             | DNeg (m, zeta) =>
+                 if bareMatch zeta then SOpn.map fst (bareProvSet I m)
+                 else NSet.empty
+             | DPos _ => NSet.empty
+             end)
+          (DependencyRelFibred.tailFibre (inst_deps I) p).
+
       (* p's lines read Selectable, which reads the root's lines *)
       Definition pkgSubInst (I : Inst) (p : Package.t) : Inst :=
-        subInst I (pkgNames I p)
+        subInst I (NSet.union (pkgNames I p) (confProvNames I p))
           (DependencyRel.union (DependencyRelFibred.tailFibre (inst_deps I) p)
              (rootFibre I))
           (ProvidesRelFibred.tailFibre (inst_prov I) p)
@@ -2236,7 +2250,8 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
           dependees (pkgSubInst I (n, v)) (embedPkg (n, v)).
       Proof.
         intros I n v; symmetry.
-        exact (dependees_subInst I (pkgNames I (n, v)) n v (fun m H => H)).
+        apply dependees_subInst.
+        intros m Hm; apply NSet.union_spec; left; exact Hm.
       Qed.
 
       Lemma versions_reduceReal : forall I n,
@@ -2268,54 +2283,6 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
         - intros [[_ Hpsi] ->]; exists psi; split; [exact Hpsi | reflexivity].
         - intro H; mem_destruct; auto.
       Qed.
-
-      Lemma dependees_core : forall I Vq n v,
-          PackageFormula.PackageSet.In (n, v) (reduceReal I) ->
-          (forall psi m,
-             PackageFormulaSet.In psi (dependees I (n, v)) ->
-             PackageFormula.Reduction.NSet.In m
-               (PackageFormula.Reduction.Locality.ownNegNames psi) ->
-             Vq m = versions I m) ->
-          PackageFormula.Reduction.Reduced.dependees
-            (PackageFormula.Reduction.reduceDeps (reduce I))
-            (PackageFormula.Reduction.ReducedN.Orig n,
-             PackageFormula.Reduction.ReducedV.Orig v) =
-          PackageFormula.Reduction.Reduced.dependees
-            (PackageFormula.Reduction.reduceDepsBy Vq
-              (PackageFormula.depEdges (n, v) (dependees I (n, v))))
-            (PackageFormula.Reduction.ReducedN.Orig n,
-             PackageFormula.Reduction.ReducedV.Orig v).
-      Proof.
-        unfold reduce.
-        intros I Vq n v Hq HO.
-        rewrite (PackageFormula.Reduction.Locality.dependees_lookupOrigBy
-                   _ Vq).
-        - cbn [PackageFormula.inst_deps].
-          rewrite (reduceDeps_tailFibre I (n, v) Hq); reflexivity.
-        - intros m Hm;
-            cbn [PackageFormula.inst_deps PackageFormula.inst_real] in Hm |- *.
-          rewrite (reduceDeps_tailFibre I (n, v) Hq) in Hm.
-          apply PackageFormula.Reduction.Locality.mem_ownNegDepNames in Hm.
-          destruct Hm as [p [psi [Hpf Hm]]].
-          unfold PackageFormula.depEdges in Hpf;
-            apply PackageFormula.SOfd.mem_map in Hpf as [psi0 [Hf0 E]].
-          mem_destruct.
-          rewrite versions_reduceReal; exact (HO _ _ Hf0 Hm).
-      Qed.
-
-      Module SOpn := SetOps Package N PackageSet NSet.
-      (* A conflict negates each bare provider of its name at the
-         provider's own name, so its complement is taken there. *)
-      Definition confProvNames (I : Inst) (p : Package.t) : NSet.t :=
-        SOdn.unionMap
-          (fun '(_, d) =>
-             match d with
-             | DNeg (m, zeta) =>
-                 if bareMatch zeta then SOpn.map fst (bareProvSet I m)
-                 else NSet.empty
-             | DPos _ => NSet.empty
-             end)
-          (DependencyRelFibred.tailFibre (inst_deps I) p).
 
       Lemma ownNegNamesNeg_encPosExcept : forall I p n zeta m,
           NSet.In m
@@ -2421,8 +2388,13 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
         intros I p Hp; apply PackageFormula.Reduction.mem_reduceReal in Hp.
         destruct Hp as [[[o u] [Hq ->]] | [[q [psi [HD Hw]]] | [n [_ [_ ->]]]]].
         - cbn [PackageFormula.Reduction.embedPkg coreDependees]; symmetry.
-          apply (dependees_core I (versions I) o u);
-            [exact Hq | intros; reflexivity].
+          unfold reduce.
+          rewrite (PackageFormula.Reduction.Locality.dependees_lookupOrigBy
+                     _ (versions I)).
+          + cbn [PackageFormula.inst_deps].
+            rewrite (reduceDeps_tailFibre I (o, u) Hq); reflexivity.
+          + intros m _; cbn [PackageFormula.inst_real].
+            rewrite versions_reduceReal; reflexivity.
         - destruct p as [k i].
           pose proof (proj1
             (PackageFormula.Reduction.Locality.arisingPkgs_synthetic_aux psi)
@@ -2466,17 +2438,10 @@ Module Alpine (N V : UsualOrderedType) (ApkVersionMatch : ApkVersionMatch V).
       Theorem dependees_lookupOrigCore : forall I n v,
           coreDependees I
             (PackageFormula.Reduction.embedPkg (embedPkg (n, v))) =
-          let ms := NSet.union (pkgNames I (n, v)) (confProvNames I (n, v)) in
-          coreDependees
-            (subInst I ms
-               (DependencyRel.union
-                  (DependencyRelFibred.tailFibre (inst_deps I) (n, v))
-                  (rootFibre I))
-               (ProvidesRelFibred.tailFibre (inst_prov I) (n, v))
-               (installIfFibre I (n, v)))
+          coreDependees (pkgSubInst I (n, v))
             (PackageFormula.Reduction.embedPkg (embedPkg (n, v))).
       Proof.
-        intros I n v; cbv zeta.
+        intros I n v; unfold pkgSubInst.
         change (PackageFormula.Reduction.embedPkg (embedPkg (n, v))) with
           (PackageFormula.Reduction.ReducedN.Orig n,
            PackageFormula.Reduction.ReducedV.Orig (ReducedV.Orig v)).

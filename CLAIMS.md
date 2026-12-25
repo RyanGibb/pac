@@ -44,7 +44,7 @@ runs `Print Assumptions` on every name `scripts/check-axioms.sh` lists, each
 in a `coqtop` that loads only its own module, and prints
 
 ```
-axiom-free: 816/816
+axiom-free: 815/815
 ok
 ```
 
@@ -1289,7 +1289,9 @@ Composed with the Package Formula Reduction, the lookups to the core are
 `coreVersions_reduceReal` and `coreDependees_reduceDeps` show they are the
 reduced instance's at its names and packages. A disjunct's dependees read its
 alternative $\chi_i$ off its name, not the formulae it arises in, and the
-versions at the names negated in $\chi_i$, of which opam's disjuncts have none.
+sub-instance at the names negated in $\chi_i$ (`subInst`, of which
+`nameSubInst` and `classSubInst` are the cases at one name), empty but for
+the root in opam's disjuncts, which negate no names.
 
 ### Def. 6.3.1 Alpine Package Calculus
 
@@ -1364,12 +1366,14 @@ instance.
 - File: theories/Alpine.v
 - Axiom audit: every name
 
-Composed with the Package Formula Reduction, as for opam (Thm 6.2.8). An
-original package's sub-instance adds to $ms_p$ the names of the bare providers
-of the names its conflicts negate (`confProvNames`), where the thesis says
-only that the versions lookup there holds them all. A disjunct's dependees
-read the sub-instance at the names negated in $\chi_i$ (`subInst`), not the
-formulae it arises in.
+An original package's sub-instance (`pkgSubInst`) is taken at $ms_p$ and the
+names of the bare providers of the names its conflicts negate
+(`confProvNames`), where the thesis takes it at $ms_p$ and, composed with the
+Package Formula Reduction, takes those complements against the versions
+lookup at those names; the Original equation holds at any names that include
+$ms_p$ (`dependees_subInst`). Composed, as for opam (Thm 6.2.8), a disjunct's
+dependees read the sub-instance at the names negated in $\chi_i$ (`subInst`),
+not the formulae it arises in.
 
 ### Def. 6.4.1 Cargo Package Calculus
 
