@@ -969,32 +969,6 @@ Module VariableFormula (N V : UsualOrderedType)
             _ chis H).
       Qed.
 
-      Theorem dependees_lookupDisjunct : forall I chis (i : ReducedV.t),
-          Reduced.PackageSet.In (ReducedN.Disjunct chis, i) (reduceReal I) ->
-          Reduced.dependees (reduceDeps I) (ReducedN.Disjunct chis, i) =
-          match FormulaCalculus.Reduction.Locality.disjAlt chis i with
-          | Some chi =>
-              Reduced.dependees
-                (FormulaCalculus.Reduction.encode
-                  (liftOracle (inst_dom I) (Source.versions (inst_real I)))
-                   (ReducedN.Disjunct chis, i) chi)
-                (ReducedN.Disjunct chis, i)
-          | None => Reduced.DependeeSet.empty
-          end.
-      Proof.
-        intros [R D Y_x r] chis i H; unfold reduceDeps, reduceReal in *;
-          cbn [inst_real inst_deps inst_dom inst_root] in *.
-        rewrite (FormulaCalculus.Reduction.Locality.dependees_lookupDisjunct _
-          chis i H).
-        cbn [FormulaCalculus.inst_real].
-        destruct (FormulaCalculus.Reduction.Locality.disjAlt chis i) as [chi |];
-          [| reflexivity].
-        f_equal.
-        refine (proj1
-          (FormulaCalculus.Reduction.Locality.encode_agree_aux _ _ chi _) _).
-        intros n _; apply versions_liftReal.
-      Qed.
-
       Theorem dependees_lookupDisjunctBy : forall I R' D' Vq chis i,
           DependencyRel.Subset D' (inst_deps I) ->
           Reduced.PackageSet.In (ReducedN.Disjunct chis, i)
@@ -1025,6 +999,59 @@ Module VariableFormula (N V : UsualOrderedType)
           destruct Hpsi' as [p [psi [Hf E]]]; injection E as _ ->.
           rewrite versions_liftReal; exact (HVq p psi n Hf Hn).
       Qed.
+
+      Theorem dependees_lookupDisjunct : forall I p psi chis j i,
+          DependencyRel.In (p, psi) (inst_deps I) ->
+          Reduced.PackageSet.In (ReducedN.Disjunct chis, j)
+            (FormulaCalculus.Reduction.arisingPkgs (embedPkg p)
+               (liftFormula (inst_dom I) psi)) ->
+          Reduced.dependees (reduceDeps I)
+            (ReducedN.Disjunct chis, ReducedV.Idx i) =
+          Reduced.dependees
+            (reduceDeps
+               {| inst_real :=
+                    PackageSet.filter
+                      (fun q => FormulaCalculus.Reduction.NSet.mem (inl (fst q))
+                         (FormulaCalculus.Reduction.Locality.negNames
+                            (liftFormula (inst_dom I) psi)))
+                      (inst_real I)
+                ; inst_deps := DependencyRel.singleton (p, psi)
+                ; inst_dom := inst_dom I
+                ; inst_root := inst_root I |})
+            (ReducedN.Disjunct chis, ReducedV.Idx i).
+      Proof.
+        intros I p psi chis j i HD Hw.
+        set (R' := PackageSet.filter _ (inst_real I)).
+        destruct (List.nth_error chis i) as [chi |] eqn:E.
+        - assert (Hi : i < List.length chis)
+            by (apply List.nth_error_Some; rewrite E; discriminate).
+          refine (eq_trans (dependees_lookupDisjunctBy I R'
+                     (DependencyRel.singleton (p, psi)) (Source.versions R')
+                     chis (ReducedV.Idx i) _ _ _) _).
+          + intros e He; apply DependencyRel.singleton_spec in He; subst e;
+              exact HD.
+          + unfold reduceReal; apply FormulaCalculus.Reduction.mem_reduceReal.
+            right; left; exists (liftPkg p), (liftFormula (inst_dom I) psi).
+            split.
+            * apply mem_liftDeps; exists p, psi; split;
+                [apply DependencyRel.singleton_spec | ]; reflexivity.
+            * exact (proj1
+                (FormulaCalculus.Reduction.Locality.arisingPkgs_idx_aux _)
+                _ _ _ _ Hw Hi).
+          + intros p' psi' [m | x] He Hm; [| reflexivity].
+            apply DependencyRel.singleton_spec in He; injection He as -> ->.
+            cbn [liftOracle]; f_equal.
+            apply Source.versions_ext; intro v; unfold R'.
+            rewrite PackageSet.filter_spec'; cbn [fst].
+            split; [intros [Hv _]; exact Hv | intro Hv; split; [exact Hv |]].
+            apply FormulaCalculus.Reduction.NSet.mem_spec; exact Hm.
+          + rewrite reduceDeps_by; reflexivity.
+        - unfold reduceDeps, FormulaCalculus.Reduction.reduceDeps.
+          rewrite !FormulaCalculus.Reduction.Locality.dependees_disjunctNone
+            by exact E.
+          reflexivity.
+      Qed.
+
     End Locality.
 
     Module Lifting.

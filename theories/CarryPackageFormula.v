@@ -2554,8 +2554,16 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       destruct (nth_error chis i) as [chi |] eqn:Hc;
         [| apply nth_error_None in Hc; lia].
       exists chis, i, chi; split; [reflexivity |]; split; [exact Hc |].
-      assert (E :=
-              Locality.dependees_lookupDisjunct I chis (ReducedV.Idx i) Hy).
+      assert (Hw : exists p psi,
+                 PF.DependencyRel.In (p, psi) (PF.inst_deps I) /\
+                 C.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx i)
+                   (arisingPkgs (embedPkg p) psi)).
+      { apply mem_reduceReal in Hy.
+        destruct Hy as [[q [_ Eq]] | [Hy | [n [_ [_ Eq]]]]];
+          [destruct q; discriminate Eq | exact Hy | discriminate Eq]. }
+      assert (E := Locality.dependees_disjunctBy
+                     (PF.Source.versions (PF.inst_real I)) (PF.inst_deps I)
+                     chis (ReducedV.Idx i) Hw).
       cbn [Locality.disjAlt] in E; rewrite Hc in E.
       intro h; unfold reduce; cbn [C.inst_deps]; split; intro H;
         apply C.mem_dependees in H; apply C.mem_dependees.

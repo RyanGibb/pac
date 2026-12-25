@@ -3036,42 +3036,6 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
             exact H.
       Qed.
 
-      Theorem dependees_lookupDisjunct : forall I chis (i : ReducedV.t),
-          Reduced.PackageSet.In (ReducedN.Disjunct chis, i) (reduceReal I) ->
-          Reduced.dependees (reduceDeps I) (ReducedN.Disjunct chis, i) =
-          match disjAlt chis i with
-          | Some chi =>
-              Reduced.dependees
-                (encode (Source.versions (inst_real I))
-                   (ReducedN.Disjunct chis, i) chi)
-                (ReducedN.Disjunct chis, i)
-          | None => Reduced.DependeeSet.empty
-          end.
-      Proof.
-        intros [R D r] chis i H; apply mem_reduceReal in H;
-          cbn [inst_real inst_deps] in *.
-        destruct H as [[[n v] [_ Hq]] | [[p [psi [HD Hw]]] | [n [_ [_ Hp']]]]];
-          [unfold embedPkg in Hq; discriminate Hq | | discriminate Hp'].
-        pose proof (proj1 (arisingPkgs_synthetic_aux psi) _ _ _ Hw) as Hgd.
-        cbn [fst syntheticPkgs] in Hgd; apply mem_idxPkgs in Hgd.
-        destruct Hgd as [k [Hk Hi]].
-        assert (Hv : i = ReducedV.Idx k) by congruence; subst i.
-        cbn [disjAlt].
-        destruct (List.nth_error chis k) as [chi |] eqn:E;
-          [| apply List.nth_error_None in E; lia].
-        apply Reduced.dependees_ext; intro h; rewrite mem_reduceDeps.
-        split.
-        - intros [q [psi' [_ He]]].
-          destruct (proj1 (encode_alt_aux (Source.versions R) psi') _ _ _ _ He)
-            as [Eq | [chi' [Hg' Hin]]].
-          + destruct q as [m u]; unfold embedPkg in Eq; simpl in Eq;
-              discriminate.
-          + rewrite E in Hg'; injection Hg' as <-; exact Hin.
-        - intro Hin; exists p, psi; split; [exact HD |].
-          exact (proj1
-              (arisingPkgs_alt_aux (Source.versions R) psi) _ _ _ _ _ Hw E Hin).
-      Qed.
-
       Lemma negNames_fnames : forall psi m,
           NSet.In m (negNames psi) -> NSet.In m (fnames psi).
       Proof.
@@ -3267,6 +3231,150 @@ Module FormulaCalculus (N V : UsualOrderedType) (AbsentNames : AbsentNames N).
                                        (proj1 (arisingPkgs_negNames_aux psi)
                                           _ _ _ _ _ Hw Hg Hm))))).
         reflexivity.
+      Qed.
+
+      Lemma idxPkgs_idx : forall chis chis' j k,
+          Reduced.PackageSet.In (ReducedN.Disjunct chis, j)
+            (idxPkgs (ReducedN.Disjunct chis') (List.length chis')) ->
+          k < List.length chis ->
+          Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx k)
+            (idxPkgs (ReducedN.Disjunct chis') (List.length chis')).
+      Proof.
+        intros chis chis' j k H Hk; apply mem_idxPkgs in H.
+        destruct H as [i [_ E]]; injection E as Ec _; subst chis'.
+        apply mem_idxPkgs; exists k; split; [exact Hk | reflexivity].
+      Qed.
+
+      Lemma arisingPkgs_idx_aux : forall psi : Formula,
+          (forall (p : Reduced.Package.t) chis j k,
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, j)
+                (arisingPkgs p psi) ->
+              k < List.length chis ->
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx k)
+                (arisingPkgs p psi)) /\
+          (forall (p : Reduced.Package.t) chis j k,
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, j)
+                (arisingNeg p psi) ->
+              k < List.length chis ->
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx k)
+                (arisingNeg p psi)) /\
+          (forall (n : ReducedN.t) (i : nat) chis j k,
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, j)
+                (arisingDisj n i psi) ->
+              k < List.length chis ->
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx k)
+                (arisingDisj n i psi)) /\
+          (forall (n : ReducedN.t) (i : nat) chis j k,
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, j)
+                (arisingConjNeg n i psi) ->
+              k < List.length chis ->
+              Reduced.PackageSet.In (ReducedN.Disjunct chis, ReducedV.Idx k)
+                (arisingConjNeg n i psi)).
+      Proof.
+        induction psi
+          as [o vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa].
+        - split4; intros; exfalso; eapply SOpt.empty_in; eassumption.
+        - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
+            destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
+          + intros q chis j k H Hk; cbn [arisingPkgs] in H |- *.
+            rewrite Reduced.PackageSet.union_spec in H |- *.
+            destruct H as [H | H];
+              [left; exact (IHa1 _ _ _ _ H Hk)
+              | right; exact (IHb1 _ _ _ _ H Hk)].
+          + intros q chis j k H Hk; cbn [arisingNeg] in H |- *.
+            rewrite !Reduced.PackageSet.union_spec in H |- *.
+            destruct H as [H | [H | H]];
+              [left; exact (idxPkgs_idx _ _ _ _ H Hk)
+              | right; left; exact (IHa2 _ _ _ _ H Hk)
+              | right; right; exact (IHb4 _ _ _ _ _ H Hk)].
+          + intros n i chis j k H Hk; cbn [arisingDisj] in H |- *.
+            rewrite Reduced.PackageSet.union_spec in H |- *.
+            destruct H as [H | H];
+              [left; exact (IHa1 _ _ _ _ H Hk)
+              | right; exact (IHb1 _ _ _ _ H Hk)].
+          + intros n i chis j k H Hk; cbn [arisingConjNeg] in H |- *.
+            rewrite Reduced.PackageSet.union_spec in H |- *.
+            destruct H as [H | H];
+              [left; exact (IHa2 _ _ _ _ H Hk)
+              | right; exact (IHb4 _ _ _ _ _ H Hk)].
+        - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4);
+            destruct IHb as (IHb1 & IHb2 & IHb3 & IHb4); split4.
+          + intros q chis j k H Hk; cbn [arisingPkgs] in H |- *.
+            rewrite !Reduced.PackageSet.union_spec in H |- *.
+            destruct H as [H | [H | H]];
+              [left; exact (idxPkgs_idx _ _ _ _ H Hk)
+              | right; left; exact (IHa1 _ _ _ _ H Hk)
+              | right; right; exact (IHb3 _ _ _ _ _ H Hk)].
+          + intros q chis j k H Hk; cbn [arisingNeg] in H |- *.
+            rewrite Reduced.PackageSet.union_spec in H |- *.
+            destruct H as [H | H];
+              [left; exact (IHa2 _ _ _ _ H Hk)
+              | right; exact (IHb2 _ _ _ _ H Hk)].
+          + intros n i chis j k H Hk; cbn [arisingDisj] in H |- *.
+            rewrite Reduced.PackageSet.union_spec in H |- *.
+            destruct H as [H | H];
+              [left; exact (IHa1 _ _ _ _ H Hk)
+              | right; exact (IHb3 _ _ _ _ _ H Hk)].
+          + intros n i chis j k H Hk; cbn [arisingConjNeg] in H |- *.
+            rewrite Reduced.PackageSet.union_spec in H |- *.
+            destruct H as [H | H];
+              [left; exact (IHa2 _ _ _ _ H Hk)
+              | right; exact (IHb2 _ _ _ _ H Hk)].
+        - destruct IHa as (IHa1 & IHa2 & IHa3 & IHa4); split4.
+          + intros q chis j k H Hk; exact (IHa2 _ _ _ _ H Hk).
+          + intros q chis j k H Hk; exact (IHa1 _ _ _ _ H Hk).
+          + intros n i chis j k H Hk; exact (IHa2 _ _ _ _ H Hk).
+          + intros n i chis j k H Hk; exact (IHa1 _ _ _ _ H Hk).
+      Qed.
+
+      Lemma dependees_disjunctNone : forall Vq D chis i,
+          List.nth_error chis i = None ->
+          Reduced.dependees (reduceDepsBy Vq D)
+            (ReducedN.Disjunct chis, ReducedV.Idx i) =
+          Reduced.DependeeSet.empty.
+      Proof.
+        intros Vq D chis i E; apply Reduced.dependees_empty_iff; intros h H.
+        apply mem_reduceDepsBy in H; destruct H as [[m u] [psi [_ He]]].
+        destruct (proj1 (encode_alt_aux Vq psi) _ _ _ _ He)
+          as [Eq | [chi [Hg _]]].
+        - unfold embedPkg in Eq; simpl in Eq; discriminate.
+        - rewrite E in Hg; discriminate Hg.
+      Qed.
+
+      Theorem dependees_lookupDisjunct : forall I p psi chis j i,
+          DependencyRel.In (p, psi) (inst_deps I) ->
+          Reduced.PackageSet.In (ReducedN.Disjunct chis, j)
+            (arisingPkgs (embedPkg p) psi) ->
+          Reduced.dependees (reduceDeps I)
+            (ReducedN.Disjunct chis, ReducedV.Idx i) =
+          Reduced.dependees
+            (reduceDeps
+               {| inst_real := Source.namePreimage (inst_real I) (negNames psi)
+                ; inst_deps := DependencyRel.singleton (p, psi)
+                ; inst_root := inst_root I |})
+            (ReducedN.Disjunct chis, ReducedV.Idx i).
+      Proof.
+        intros I p psi chis j i HD Hw.
+        destruct (List.nth_error chis i) as [chi |] eqn:E.
+        - assert (Hi : i < List.length chis)
+            by (apply List.nth_error_Some; rewrite E; discriminate).
+          refine (eq_trans (dependees_lookupDisjunctBy I
+                     (Source.namePreimage (inst_real I) (negNames psi))
+                     (DependencyRel.singleton (p, psi))
+                     (Source.versions
+                        (Source.namePreimage (inst_real I) (negNames psi)))
+                     chis (ReducedV.Idx i) _ _ _) _).
+          + intros e He; apply DependencyRel.singleton_spec in He; subst e;
+              exact HD.
+          + apply mem_reduceReal; right; left; exists p, psi; split;
+              [apply DependencyRel.singleton_spec; reflexivity |].
+            exact (proj1 (arisingPkgs_idx_aux psi) _ _ _ _ Hw Hi).
+          + intros p' psi' m He Hm; apply DependencyRel.singleton_spec in He.
+            injection He as -> ->.
+            apply Source.versions_namePreimage; exact Hm.
+          + reflexivity.
+        - unfold reduceDeps; rewrite !dependees_disjunctNone by exact E.
+          reflexivity.
       Qed.
 
     End Locality.

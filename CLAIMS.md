@@ -807,8 +807,11 @@ alone.
 - File: theories/PackageFormula.v
 - Axiom audit: every name
 
-The Disjunct case reads $R_\Psi$ only at the names under a negation in $\chi_i$
-(`dependees_lookupDisjunctBy`, and `encode_agreeNeg_aux` over `negNames`).
+$ms$ is `ownNegDepNames` over the tail fibre (`pkgSubInst`), by
+`ownNegNames` and `ownNegNamesNeg`; $ns$ is `negNames`, a formula's names being
+`fnames`; "gives rise to" is `arisingPkgs`. The Disjunct case holds at every
+index $i$, and is proved from `dependees_lookupDisjunctBy`, as the Original
+case is from `dependees_lookupOrigBy`.
 
 ### Thm 5.2.9 Variable Formula Locality
 
@@ -823,7 +826,9 @@ The Disjunct case reads $R_\Psi$ only at the names under a negation in $\chi_i$
 - File: theories/VariableFormula.v
 - Axiom audit: every name
 
-The Disjunct case reads $R$ as in Thm 5.2.8.
+$ms$ is as in Thm 5.2.8, by this file's own `ownNegNames` and
+`ownNegNamesNeg`, a comparison having no names; $ns$ is the names $m$ with
+$\mathit{inl}(m)$ in the `negNames` of $\psi$'s lift (`liftFormula`).
 
 ### Thm 5.2.10 Virtual Package Locality
 
