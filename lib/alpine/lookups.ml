@@ -351,11 +351,11 @@ module Make () : S = struct
         }
     else Hashtbl.find_opt ar.meta q
 
-  (* Locality.pkgSubInst.  Per install-if rule the package carries, the
-     rule's declaring name and the names of the conditions it did not
-     designate are read too, the names it provides bare (bareNames), and
-     the root's lines, which name the providers without k: they let be
-     selected. *)
+  (* Locality.subInst at pkgNames, enough by dependees_subInst.  Per
+     install-if rule the package carries, the rule's declaring name and
+     the names of the conditions it did not designate are read too, the
+     names it provides bare (bareNames), and the root's lines, which name
+     the providers without k: they let be selected. *)
   let pkg_inst ar (world : Apk_parse.dep list) ((n, v) : string * string) :
       Alpine.coq_Inst =
     match meta_of ar world (n, v) with
