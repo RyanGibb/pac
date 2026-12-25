@@ -895,11 +895,15 @@ applies it to the Package Formula and Concurrent Feature Reductions.
 - File: theories/Crossing.v
 - Axiom audit: every name
 
+The Rocq tags each instance's versions as well as its names.
+
 ### Thm 5.4.4 Crossing Completeness
 
 - Rocq: `Crossing.crossing_completeness`, `Crossing.restrict_encodeBoth`
 - File: theories/Crossing.v
 - Axiom audit: every name
+
+The Rocq tags each instance's versions as well as its names.
 
 ## Appendix A: lifts
 
@@ -1072,6 +1076,10 @@ Round-Trip assumes the root has no features, as §A.11 says.
 - File: theories/Debian.v
 - Axiom audit: every name
 
+As the thesis presents it. `dependees` is the Rocq's definition of the
+dependencies, and `Debian.Reduction.mem_reduceReal` shows `versions` contains
+every package of $R$.
+
 ### Thm 6.1.4 Debian Soundness
 
 - Rocq: `Debian.Reduction.debian_soundness`, `Debian.Reduction.debianResolution`
@@ -1213,8 +1221,12 @@ thesis fixes them.
 - File: theories/Opam.v
 - Axiom audit: every name
 
-To the Package Formula Calculus; the conflict on a declarer's own name is as
-§6.2 says.
+To the Package Formula Calculus, as the thesis presents it, except for a
+conflict on the declarer's own name: there the Rocq emits the atom
+$\neg(n, \emptyset)$, which every resolution satisfies
+(`Opam.Reduction.confVS`). `dependees` is the Rocq's definition of the
+dependencies, and `Opam.Reduction.Locality.versions_reduceReal` shows
+`versions` agrees with the packages $R_\Psi$.
 
 ### Thm 6.2.5 opam Soundness
 
@@ -1326,7 +1338,8 @@ instance.
 - Axiom audit: some names
 
 The granularity is any function of the instance, where the thesis fixes semver
-compatibility.
+compatibility. A range is a disjunction of comparator sets, holding when one
+of them does (`Semver.rgHolds`); a requirement is the case of one.
 
 ### Def. 6.4.2 Cargo Resolution
 
@@ -1346,6 +1359,11 @@ mechanised, as §6.4 says.
   - `Cargo.Reduction.versions`
 - File: theories/Cargo.v
 - Axiom audit: every name
+
+As the thesis presents it. `dependeesBy` is the Rocq's definition of the
+dependencies, and `versions` agrees with the packages $R$
+(`versions_reduceReal*`, Thm 6.4.7), so a resolver may answer from
+the lookups alone.
 
 ### Thm 6.4.4 Cargo Soundness
 
@@ -1386,7 +1404,7 @@ mechanised, as §6.4 says.
 - File: theories/Cargo.v
 - Axiom audit: every name
 
-`versions_reduceReal*` show `versions` agrees with $R$, as §6.4 says.
+`versions_reduceReal*` show `versions` agrees with $R$ (Def. 6.4.3).
 
 ## Chapter 7: the tool and its evaluation
 
