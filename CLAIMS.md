@@ -44,7 +44,7 @@ runs `Print Assumptions` on every name `scripts/check-axioms.sh` lists, each
 in a `coqtop` that loads only its own module, and prints
 
 ```
-axiom-free: 804/804
+axiom-free: 816/816
 ok
 ```
 
@@ -1266,6 +1266,16 @@ core.
   - `Opam.Reduction.Locality.versions_lookupOrig`
   - `Opam.Reduction.Locality.dependeesBy_lookupOrig`
   - `Opam.Reduction.Locality.versions_lookupClass`
+  - `Opam.Reduction.coreVersions`, `Opam.Reduction.coreDependees`
+  - `Opam.Reduction.Locality.versions_lookupOrigCore`
+  - `Opam.Reduction.Locality.versions_lookupClassCore`
+  - `Opam.Reduction.Locality.versions_lookupDisjunctCore`
+  - `Opam.Reduction.Locality.dependees_lookupOrigCore`
+  - `Opam.Reduction.Locality.dependees_lookupClassCore`
+  - `Opam.Reduction.Locality.dependees_lookupDisjunctCore`
+  - `Opam.Reduction.Locality.dependees_lookupAbsentCore`
+  - `Opam.Reduction.Locality.coreVersions_reduceReal`
+  - `Opam.Reduction.Locality.coreDependees_reduceDeps`
 - File: theories/Opam.v
 - Axiom audit: every name
 
@@ -1273,6 +1283,13 @@ A class's dependees are empty by `Opam.Reduction.dependeesBy`'s definition, with
 no lemma of their own. Both cases keep of $P$ only the pins at the name
 looked up (`nameSubInst`, `declSubInst`), where the thesis keeps $P$ whole.
 The tool's lookups pass no pins, so pins are proved for but not exercised.
+
+Composed with the Package Formula Reduction, the lookups to the core are
+`coreVersions` and `coreDependees`, one `…Core` theorem per case;
+`coreVersions_reduceReal` and `coreDependees_reduceDeps` show they are the
+reduced instance's at its names and packages. A disjunct's dependees read its
+alternative $\chi_i$ off its name, not the formulae it arises in, and the
+versions at the names negated in $\chi_i$, of which opam's disjuncts have none.
 
 ### Def. 6.3.1 Alpine Package Calculus
 
@@ -1335,8 +1352,24 @@ instance.
   - `Alpine.Reduction.Locality.versions_lookupOrig`
   - `Alpine.Reduction.Locality.dependees_lookupOrig`
   - `Alpine.Reduction.Locality.dependees_lookupProv`
+  - `Alpine.Reduction.coreVersions`, `Alpine.Reduction.coreDependees`
+  - `Alpine.Reduction.Locality.versions_lookupOrigCore`
+  - `Alpine.Reduction.Locality.versions_lookupDisjunctCore`
+  - `Alpine.Reduction.Locality.dependees_lookupOrigCore`
+  - `Alpine.Reduction.Locality.dependees_lookupProvCore`
+  - `Alpine.Reduction.Locality.dependees_lookupDisjunctCore`
+  - `Alpine.Reduction.Locality.dependees_lookupAbsentCore`
+  - `Alpine.Reduction.Locality.coreVersions_reduceReal`
+  - `Alpine.Reduction.Locality.coreDependees_reduceDeps`
 - File: theories/Alpine.v
 - Axiom audit: every name
+
+Composed with the Package Formula Reduction, as for opam (Thm 6.2.8). An
+original package's sub-instance adds to $ms_p$ the names of the bare providers
+of the names its conflicts negate (`confProvNames`), where the thesis says
+only that the versions lookup there holds them all. A disjunct's dependees
+read the sub-instance at the names negated in $\chi_i$ (`subInst`), not the
+formulae it arises in.
 
 ### Def. 6.4.1 Cargo Package Calculus
 
