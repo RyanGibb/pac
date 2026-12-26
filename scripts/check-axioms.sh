@@ -828,6 +828,10 @@ Feature.Merge.Param.merge_functional
 Feature.Merge.Param.closure_merge
 Feature.Merge.Addl.merge
 Feature.Merge.Addl.closure_merge
+Concurrent.Merge.merge
+Concurrent.Merge.merge_functionalInName
+Concurrent.Merge.picked_mergedVS
+Concurrent.Merge.merge_resolution_iff
 ConcurrentFeature.Merge.merge
 ConcurrentFeature.Merge.merge_functionalInName
 ConcurrentFeature.Merge.merge_resolution_iff
@@ -836,8 +840,6 @@ PeerDependency.Merge.mergePeers
 PeerDependency.Merge.mem_asDeps
 PeerDependency.Merge.mem_mergePeers
 PeerDependency.Merge.merge_functionalInName
-PeerDependency.Merge.picked_mergedVS
-PeerDependency.Merge.concurrent_merge_resolution_iff
 PeerDependency.Merge.merge_resolution_iff
 CarryFeature.NatCarry.Lift.merge_lift_functionalInName
 CarryFeature.NatCarry.Lift.merge_lift_correct

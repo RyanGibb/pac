@@ -1021,6 +1021,53 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
     End Lifting.
   End Reduction.
 
+  (* A depender's parents pick one version of a name, so merging its
+     dependencies keeps every resolution, with the same parents. *)
+  Module Merge.
+    Definition merge (I : Inst) : Inst :=
+      MkInst (inst_real I) (Source.Merge.merge (inst_deps I)) (inst_gran I)
+        (inst_root I).
+
+    Theorem merge_functionalInName : forall I,
+        Source.FunctionalInName (inst_deps (merge I)).
+    Proof. intro I; apply Source.Merge.merge_functionalInName. Qed.
+
+    Lemma picked_mergedVS : forall I S pi q n v,
+        IsResolution I S pi ->
+        PackageSet.In q S -> ParentRel.In ((n, v), q) pi ->
+        (exists us, Source.DependencyRel.In (q, (n, us)) (inst_deps I)) ->
+        VSet.In v (Source.Merge.mergedVS (inst_deps I) q n).
+    Proof.
+      intros I S pi q n v [_ _ Hpar Hpf _ _] Hq Hp Hex.
+      apply Source.Merge.mem_mergedVS; split; [exact Hex |].
+      intros us Hd; destruct (Hpar q Hq n us Hd) as [v' [Hv' [_ Hp']]].
+      rewrite (Hpf _ _ _ _ Hp Hp'); exact Hv'.
+    Qed.
+
+    Theorem merge_resolution_iff : forall I S pi,
+        IsResolution (merge I) S pi <-> IsResolution I S pi.
+    Proof.
+      intros [R D g r] S pi; unfold merge;
+        cbn [inst_real inst_deps inst_gran inst_root].
+      split; intros Hres; pose proof Hres as Hres';
+        destruct Hres' as [Hsub Hroot Hpar Hpf Hgr Hps]; constructor;
+        cbn [inst_real inst_deps inst_gran inst_root] in *; try assumption.
+      - intros p Hp n vs Hd.
+        destruct (Hpar p Hp n (Source.Merge.mergedVS D p n))
+          as [v [Hv HS]];
+          [apply Source.Merge.mem_merge; split; [exists vs; exact Hd |];
+           reflexivity |].
+        exists v; split; [| exact HS].
+        exact (proj2 (proj1 (Source.Merge.mem_mergedVS _ _ _ _) Hv) vs Hd).
+      - intros p Hp n vs Hd.
+        apply Source.Merge.mem_merge in Hd; destruct Hd as [[vs0 H0] ->].
+        destruct (Hpar p Hp n vs0 H0) as [v [Hv [HS Hpi]]].
+        exists v; split; [| split; [exact HS | exact Hpi]].
+        exact (picked_mergedVS (MkInst R D g r) S pi p n v Hres Hp Hpi
+                 (ex_intro _ vs0 H0)).
+    Qed.
+  End Merge.
+
   Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
     Definition Inst := Inst.
     Definition Resolution := (PackageSet.t * ParentRel.t)%type.

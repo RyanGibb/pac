@@ -44,7 +44,7 @@ runs `Print Assumptions` on every name `scripts/check-axioms.sh` lists, each
 in a `coqtop` that loads only its own module, and prints
 
 ```
-axiom-free: 817/817
+axiom-free: 819/819
 ok
 ```
 
@@ -301,9 +301,13 @@ The granularity is the instance's `inst_gran`, into the functor's parameter $G$.
 
 ### Def. 4.3.2 Concurrent Resolution
 
-- Rocq: `Concurrent.Inst`, `Concurrent.IsResolution`
+- Rocq:
+  - `Concurrent.Inst`
+  - `Concurrent.IsResolution`
+  - `Concurrent.Merge.merge`
+  - `Concurrent.Merge.merge_resolution_iff`
 - File: theories/Concurrent.v
-- Axiom audit: none
+- Axiom audit: some names
 
 ### Def. 4.3.3 Concurrent Reduction
 
@@ -323,8 +327,8 @@ The granularity is the instance's `inst_gran`, into the functor's parameter $G$.
 - File: theories/Concurrent.v
 - Axiom audit: some names
 
-The Rocq assumes $\Delta_C$ functional in name, which the theorem leaves to Def.
-3.1.2's standing assumption.
+The Rocq assumes $\Delta_C$ functional in name, as Def. 4.3.2 does; merging
+keeps the resolutions (`Concurrent.Merge.merge_resolution_iff`).
 
 ### Thm 4.3.5 Concurrent Completeness
 

@@ -1122,42 +1122,6 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
       exact (Source.Merge.merge_functionalInName _ _ _ _ _ H H').
     Qed.
 
-    Lemma picked_mergedVS : forall R D g r S pi q n v,
-        Concurrent.IsResolution (Concurrent.MkInst R D g r) S pi ->
-        PackageSet.In q S -> ParentRel.In ((n, v), q) pi ->
-        (exists us, Source.DependencyRel.In (q, (n, us)) D) ->
-        VSet.In v (Source.Merge.mergedVS D q n).
-    Proof.
-      intros R D g r S pi q n v [_ _ Hpar Hpf _ _] Hq Hp Hex.
-      apply Source.Merge.mem_mergedVS; split; [exact Hex |].
-      intros us Hd; destruct (Hpar q Hq n us Hd) as [v' [Hv' [_ Hp']]].
-      rewrite (Hpf _ _ _ _ Hp Hp'); exact Hv'.
-    Qed.
-
-    Theorem concurrent_merge_resolution_iff : forall R D g r S pi,
-        Concurrent.IsResolution
-          (Concurrent.MkInst R (Source.Merge.merge D) g r) S pi <->
-        Concurrent.IsResolution (Concurrent.MkInst R D g r) S pi.
-    Proof.
-      intros R D g r S pi; split; intros Hres; pose proof Hres as Hres';
-        destruct Hres' as [Hsub Hroot Hpar Hpf Hgr Hps]; constructor;
-        cbn [Concurrent.inst_real Concurrent.inst_deps Concurrent.inst_gran
-             Concurrent.inst_root] in *; try assumption.
-      - intros p Hp n vs Hd.
-        destruct (Hpar p Hp n (Source.Merge.mergedVS D p n))
-          as [v [Hv HS]];
-          [apply Source.Merge.mem_merge; split; [exists vs; exact Hd |];
-           reflexivity |].
-        exists v; split; [| exact HS].
-        exact (proj2 (proj1 (Source.Merge.mem_mergedVS _ _ _ _) Hv) vs Hd).
-      - intros p Hp n vs Hd.
-        apply Source.Merge.mem_merge in Hd; destruct Hd as [[vs0 H0] ->].
-        destruct (Hpar p Hp n vs0 H0) as [v [Hv [HS Hpi]]].
-        exists v; split; [| split; [exact HS | exact Hpi]].
-        exact (picked_mergedVS R D g r S pi p n v Hres Hp Hpi
-                 (ex_intro _ vs0 H0)).
-    Qed.
-
     Theorem merge_resolution_iff : forall I S pi,
         IsResolution (merge I) S pi <-> IsResolution I S pi.
     Proof.
@@ -1165,7 +1129,8 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         cbn [inst_real inst_deps inst_peers inst_gran inst_root].
       split; intros [Hc Hsat];
         cbn [inst_real inst_deps inst_peers inst_gran inst_root] in Hc, Hsat.
-      - pose proof (proj1 (concurrent_merge_resolution_iff R D g r S pi) Hc)
+      - pose proof (proj1 (Concurrent.Merge.merge_resolution_iff
+                         (Concurrent.MkInst R D g r) S pi) Hc)
           as Hc'.
         constructor; [exact Hc' |]; cbn [inst_deps inst_peers].
         intros p Hp n vs Ht q Hq us Hd v Hv Hpi.
@@ -1179,12 +1144,14 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
                  q Hq (Source.Merge.mergedVS D q n)).
           - apply Source.Merge.mem_merge; split; [exists us; exact Hd |].
             reflexivity.
-          - exact (picked_mergedVS R D g r S pi q n v Hc' (proj2 (Hps _ _ Hq))
+          - exact (Concurrent.Merge.picked_mergedVS (Concurrent.MkInst R D g r)
+                     S pi q n v Hc' (proj2 (Hps _ _ Hq))
                      Hpi (ex_intro _ us Hd)).
           - exact Hpi. }
         apply Source.Merge.mem_mergedVS in Hm.
         exact (proj2 Hm vs (proj2 (mem_asDeps _ _) Ht)).
-      - pose proof (proj2 (concurrent_merge_resolution_iff R D g r S pi) Hc)
+      - pose proof (proj2 (Concurrent.Merge.merge_resolution_iff
+                         (Concurrent.MkInst R D g r) S pi) Hc)
           as Hc'.
         constructor; [exact Hc' |]; cbn [inst_deps inst_peers].
         intros p Hp n vs Ht q Hq us Hd v Hv Hpi.
