@@ -971,6 +971,7 @@ Round-Trip assumes $\Delta_C$ functional in name, as §A.4 says.
   - `CarryPeerDependency.NatCarry.Lift.okD_spec`
   - `CarryPeerDependency.NatCarry.Lift.lift_round_trip`
   - `CarryPeerDependency.NatCarry.Lift.lift_correct`
+  - `CarryPeerDependency.NatCarry.Lift.merge_lift_correct`
   - `PeerDependency.Reduction.Lifting.peer_lift_resolutions`
   - `PeerDependency.Reduction.Lifting.peer_lift_idempotent`
 - Files: theories/CarryPeerDependency.v, theories/PeerDependency.v
@@ -999,6 +1000,7 @@ Resolutions assumes Origin Visibility and Parent Dependency, as §A.6 says.
   - `CarryFeature.NatCarry.Lift.recB_spec`
   - `CarryFeature.NatCarry.Lift.lift_round_trip`
   - `CarryFeature.NatCarry.Lift.lift_correct`
+  - `CarryFeature.NatCarry.Lift.merge_lift_correct`
   - `Feature.Reduction.Lifting.feature_lift_resolutions`
   - `Feature.Reduction.Lifting.feature_lift_idempotent`
 - Files: theories/CarryFeature.v, theories/Feature.v
@@ -1054,6 +1056,7 @@ in name.
   - `CarryConcurrentFeature.NatCarry.Lift.lift`
   - `CarryConcurrentFeature.NatCarry.Lift.lift_round_trip`
   - `CarryConcurrentFeature.NatCarry.Lift.lift_correct`
+  - `CarryConcurrentFeature.NatCarry.Lift.merge_lift_correct`
   - `CarryConcurrentFeature.EncodeAtI.encode_at_I_differs`
   - `ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_resolutions`
   - `ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_idempotent`
