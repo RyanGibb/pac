@@ -179,6 +179,12 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
   Lemma tagPkg_disjoint : forall p q, S1.tagPkg p <> S2.tagPkg q.
   Proof. intros [n v] [m u]; discriminate. Qed.
 
+  Definition IsCrossingResolution (I_X : X.Inst) (I_Y : Y.Inst)
+      (K : list (RX.Package * RY.Package)) (S_X : X.Resolution)
+      (S_Y : Y.Resolution) : Prop :=
+    X.IsResolution I_X S_X /\ Y.IsResolution I_Y S_Y /\
+    forall p q, List.In (p, q) K -> RX.dom S_X p -> RY.dom S_Y q.
+
   Definition crossingDep (p : C1.Package.t) (q : C2.Package.t) :
       C.DependencyElt.t :=
     let '(m, u) := q in
@@ -290,11 +296,8 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
   Theorem crossing_soundness : forall I_X I_Y K S,
       X.SoundnessHyp I_X -> Y.SoundnessHyp I_Y ->
       C.IsResolution (combine I_X I_Y K) S ->
-      X.IsResolution I_X (X.decode I_X (S1.restrict S)) /\
-      Y.IsResolution I_Y (Y.decode I_Y (S2.restrict S)) /\
-      forall p q, List.In (p, q) K ->
-        RX.dom (X.decode I_X (S1.restrict S)) p ->
-        RY.dom (Y.decode I_Y (S2.restrict S)) q.
+      IsCrossingResolution I_X I_Y K (X.decode I_X (S1.restrict S))
+        (Y.decode I_Y (S2.restrict S)).
   Proof.
     intros I_X I_Y K S HX HY Hres.
     pose proof (restrict1_resolution _ _ _ _ Hres) as H1.
@@ -339,11 +342,10 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
 
   Theorem crossing_completeness : forall I_X I_Y K S_X S_Y,
       X.CompletenessHyp I_X -> Y.CompletenessHyp I_Y ->
-      X.IsResolution I_X S_X -> Y.IsResolution I_Y S_Y ->
-      (forall p q, List.In (p, q) K -> RX.dom S_X p -> RY.dom S_Y q) ->
+      IsCrossingResolution I_X I_Y K S_X S_Y ->
       C.IsResolution (combine I_X I_Y K) (encodeBoth I_X I_Y S_X S_Y).
   Proof.
-    intros I_X I_Y K S_X S_Y HX HY HSX HSY HK.
+    intros I_X I_Y K S_X S_Y HX HY [HSX [HSY HK]].
     pose proof (X.completeness _ _ HX HSX) as E1.
     pose proof (Y.completeness _ _ HY HSY) as E2.
     constructor.

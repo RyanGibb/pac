@@ -105,14 +105,10 @@ Proof.
   destruct f; vm_compute in H; discriminate H.
 Qed.
 
-(* By crossing_soundness, the two sides are resolutions and satisfy every
-   crossing; by crossing_completeness, their encodings are a resolution of
-   the combined instance. *)
-Example sides :
-  PF.AsReduction.IsResolution I_Psi S_Psi /\
-  CF.AsReduction.IsResolution I_CF S_CF /\
-  forall p q, List.In (p, q) crossings ->
-    PF.AsRepresentative.dom S_Psi p -> CF.AsRepresentative.dom S_CF q.
+(* By crossing_soundness, the two sides are a crossing resolution; by
+   crossing_completeness, their encodings are a resolution of the crossing
+   instance. *)
+Example sides : K.IsCrossingResolution I_Psi I_CF crossings S_Psi S_CF.
 Proof.
   destruct decode_encoded as [E1 E2]; rewrite <- E1, <- E2.
   exact (K.crossing_soundness _ _ _ _ I root_unsupported encoded_resolution).
@@ -120,8 +116,7 @@ Qed.
 
 Example sides_combine : C.IsResolution combined encoded.
 Proof.
-  destruct sides as [H1 [H2 HK]].
-  exact (K.crossing_completeness _ _ _ _ _ I I H1 H2 HK).
+  exact (K.crossing_completeness _ _ _ _ _ I I sides).
 Qed.
 
 (* The combined dependencies need not be functional in name: a crossing from

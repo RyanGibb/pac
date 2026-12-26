@@ -566,6 +566,7 @@ NpmPlacement.Reduction.tr_resolution
 NpmPlacement.edgesOf
 NpmPlacement.edgesOfBy
 
+Crossing.IsCrossingResolution
 Crossing.combine
 Crossing.crossing_completeness
 Crossing.crossing_soundness

@@ -44,7 +44,7 @@ runs `Print Assumptions` on every name `scripts/check-axioms.sh` lists, each
 in a `coqtop` that loads only its own module, and prints
 
 ```
-axiom-free: 815/815
+axiom-free: 816/816
 ok
 ```
 
@@ -885,7 +885,13 @@ $\mathit{lift}(\mathit{merge}(I))$ (`Merged.merge_lift_correct`). Every lift's
   - theories/ConcurrentFeature.v
 - Axiom audit: some names
 
-### Def. 5.4.2 Combined Instance
+### Def. 5.4.2 Crossing Resolution
+
+- Rocq: `Crossing.IsCrossingResolution`
+- File: theories/Crossing.v
+- Axiom audit: every name
+
+### Def. 5.4.3 Crossing Instance
 
 - Rocq: `Crossing.combine`
 - File: theories/Crossing.v
@@ -894,7 +900,7 @@ $\mathit{lift}(\mathit{merge}(I))$ (`Merged.merge_lift_correct`). Every lift's
 `Crossing` is a functor over any two reductions with representatives; `Smoke.v`
 applies it to the Package Formula and Concurrent Feature Reductions.
 
-### Thm 5.4.3 Crossing Soundness
+### Thm 5.4.4 Crossing Soundness
 
 - Rocq: `Crossing.crossing_soundness`
 - File: theories/Crossing.v
@@ -902,7 +908,7 @@ applies it to the Package Formula and Concurrent Feature Reductions.
 
 The Rocq tags each instance's versions as well as its names.
 
-### Thm 5.4.4 Crossing Completeness
+### Thm 5.4.5 Crossing Completeness
 
 - Rocq: `Crossing.crossing_completeness`, `Crossing.restrict_encodeBoth`
 - File: theories/Crossing.v
