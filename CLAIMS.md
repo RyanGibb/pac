@@ -855,10 +855,9 @@ in name, Def. 3.1.2; the root without features; every $Y_x$ non-empty) and to
 Appendix A, which states the rest per lift: the lift takes what the reduction
 erases (the granularity, Variable Formula's value sets); Round-Trip and
 Resolutions take hypotheses of the lift's own (`RoundTripHyp`,
-`ResolutionsHyp`); and Soundness and Completeness are proved for core instances
-functional in name (`lift_correct`), and for every core instance $I$ with
-$\mathit{lift}(\mathit{merge}(I))$ (`Merged.merge_lift_correct`). Every lift's
-`lift_correct` holds without the hypothesis.
+`ResolutionsHyp`); and Soundness and Completeness hold for every core instance
+(`lift_correct`, whose hypothesis that the core instance is functional in name
+no lift uses).
 
 ### Def. 5.3.2 Conflict Class Lift
 
@@ -921,7 +920,7 @@ in the statement.
 
 Each lift is the module `Lift` of a `theories/Carry<Calculus>.v`, with its
 recognition, Round-Trip (`lift_round_trip`) and Soundness and Completeness
-(`lift_correct`, and `Merged.merge_lift_correct` after `merge`); Resolutions
+(`lift_correct`); Resolutions
 and Idempotent are the calculus's own `Reduction.Lifting` lemmas, which
 `lift_resolutions` and `lift_idempotent` restate.
 
