@@ -567,10 +567,10 @@ NpmPlacement.edgesOf
 NpmPlacement.edgesOfBy
 
 Crossing.IsCrossingResolution
-Crossing.combine
 Crossing.crossing_completeness
 Crossing.crossing_soundness
-Crossing.restrict_encodeBoth
+Crossing.reduce
+Crossing.restrict_encode
 
 # structural lifts
 CarryConflictClass.NatCarry.Lift.lift

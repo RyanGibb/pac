@@ -197,7 +197,7 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
        :: List.map (fun '(p, q) => crossingDep (RX.rep I_X p) (RY.rep I_Y q))
             K).
 
-  Definition combine (I_X : X.Inst) (I_Y : Y.Inst)
+  Definition reduce (I_X : X.Inst) (I_Y : Y.Inst)
       (K : list (RX.Package * RY.Package)) : C.Inst :=
     C.MkInst
       (C.PackageSet.union (S1.tagReal (C1.inst_real (X.reduce I_X)))
@@ -227,8 +227,8 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
       fst (crossingDep p q) = S1.tagPkg p.
   Proof. intros p [m u]; reflexivity. Qed.
 
-  Lemma combine_closure_cross : forall I_X I_Y K S p m u,
-      C.IsResolution (combine I_X I_Y K) S ->
+  Lemma reduce_closure_cross : forall I_X I_Y K S p m u,
+      C.IsResolution (reduce I_X I_Y K) S ->
       C.DependencyRel.In (crossingDep p (m, u)) (crossingDeps I_X I_Y K) ->
       C.PackageSet.In (S1.tagPkg p) S ->
       C.PackageSet.In (S2.tagPkg (m, u)) S.
@@ -236,8 +236,8 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
     intros I_X I_Y K S p m u Hres Hd Hp.
     assert (Hd' : C.DependencyRel.In
               (S1.tagPkg p, (TN2.tag m, C.VSet.singleton (TV2.tag u)))
-              (C.inst_deps (combine I_X I_Y K))).
-    { cbn [combine C.inst_deps].
+              (C.inst_deps (reduce I_X I_Y K))).
+    { cbn [reduce C.inst_deps].
       apply C.DependencyRel.union_spec; right.
       apply C.DependencyRel.union_spec; right; exact Hd. }
     destruct (C.res_dep_closure _ _ Hres _ Hp _ _ Hd') as [v [Hv HS]].
@@ -245,13 +245,13 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
   Qed.
 
   Lemma restrict1_resolution : forall I_X I_Y K S,
-      C.IsResolution (combine I_X I_Y K) S ->
+      C.IsResolution (reduce I_X I_Y K) S ->
       C1.IsResolution (X.reduce I_X) (S1.restrict S).
   Proof.
     intros I_X I_Y K S Hres.
     apply S1.restrict_resolution.
     - intros p Hp; apply (C.res_subset _ _ Hres) in Hp.
-      cbn [combine C.inst_real] in Hp.
+      cbn [reduce C.inst_real] in Hp.
       apply C.PackageSet.union_spec in Hp; destruct Hp as [Hp | Hp].
       + apply S1.mem_tagReal_tagPkg in Hp; exact Hp.
       + apply S2.mem_tagReal in Hp; destruct Hp as [q [_ E]].
@@ -259,7 +259,7 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
     - exact (C.res_root_mem _ _ Hres).
     - intros p n vs Hp Hd.
       apply (C.res_dep_closure _ _ Hres _ Hp).
-      cbn [combine C.inst_deps].
+      cbn [reduce C.inst_deps].
       apply C.DependencyRel.union_spec; left.
       apply S1.mem_tagDeps; exists (p, (n, vs)); split;
         [exact Hd | reflexivity].
@@ -267,25 +267,25 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
   Qed.
 
   Lemma restrict2_resolution : forall I_X I_Y K S,
-      C.IsResolution (combine I_X I_Y K) S ->
+      C.IsResolution (reduce I_X I_Y K) S ->
       C2.IsResolution (Y.reduce I_Y) (S2.restrict S).
   Proof.
     intros I_X I_Y K S Hres.
     apply S2.restrict_resolution.
     - intros q Hq; apply (C.res_subset _ _ Hres) in Hq.
-      cbn [combine C.inst_real] in Hq.
+      cbn [reduce C.inst_real] in Hq.
       apply C.PackageSet.union_spec in Hq; destruct Hq as [Hq | Hq].
       + apply S1.mem_tagReal in Hq; destruct Hq as [p [_ E]].
         destruct (tagPkg_disjoint _ _ (eq_sym E)).
       + apply S2.mem_tagReal_tagPkg in Hq; exact Hq.
     - destruct (C2.inst_root (Y.reduce I_Y)) as [m u] eqn:Er.
-      apply (combine_closure_cross I_X I_Y K S
+      apply (reduce_closure_cross I_X I_Y K S
                (C1.inst_root (X.reduce I_X)) m u Hres);
         [| exact (C.res_root_mem _ _ Hres)].
       apply mem_crossingDeps; left; rewrite Er; reflexivity.
     - intros q n vs Hq Hd.
       apply (C.res_dep_closure _ _ Hres _ Hq).
-      cbn [combine C.inst_deps].
+      cbn [reduce C.inst_deps].
       apply C.DependencyRel.union_spec; right.
       apply C.DependencyRel.union_spec; left.
       apply S2.mem_tagDeps; exists (q, (n, vs)); split;
@@ -295,7 +295,7 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
 
   Theorem crossing_soundness : forall I_X I_Y K S,
       X.SoundnessHyp I_X -> Y.SoundnessHyp I_Y ->
-      C.IsResolution (combine I_X I_Y K) S ->
+      C.IsResolution (reduce I_X I_Y K) S ->
       IsCrossingResolution I_X I_Y K (X.decode I_X (S1.restrict S))
         (Y.decode I_Y (S2.restrict S)).
   Proof.
@@ -308,32 +308,32 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
     apply (RX.decoded _ _ _ H1), S1.mem_restrict in Hp.
     apply (RY.decoded _ _ _ H2), S2.mem_restrict.
     destruct (RY.rep I_Y q) as [m u] eqn:Erq.
-    apply (combine_closure_cross I_X I_Y K S (RX.rep I_X p) m u Hres);
+    apply (reduce_closure_cross I_X I_Y K S (RX.rep I_X p) m u Hres);
       [| exact Hp].
     apply mem_crossingDeps; right; exists p, q; split;
       [exact Hpq | rewrite Erq; reflexivity].
   Qed.
 
-  Definition encodeBoth (I_X : X.Inst) (I_Y : Y.Inst) (S_X : X.Resolution)
+  Definition encode (I_X : X.Inst) (I_Y : Y.Inst) (S_X : X.Resolution)
       (S_Y : Y.Resolution) : C.PackageSet.t :=
     C.PackageSet.union (S1.tagReal (X.encode I_X S_X))
       (S2.tagReal (Y.encode I_Y S_Y)).
 
-  Lemma mem_encodeBoth1 : forall I_X I_Y S_X S_Y p,
-      C.PackageSet.In (S1.tagPkg p) (encodeBoth I_X I_Y S_X S_Y) <->
+  Lemma mem_encode1 : forall I_X I_Y S_X S_Y p,
+      C.PackageSet.In (S1.tagPkg p) (encode I_X I_Y S_X S_Y) <->
       C1.PackageSet.In p (X.encode I_X S_X).
   Proof.
-    intros I_X I_Y S_X S_Y p; unfold encodeBoth.
+    intros I_X I_Y S_X S_Y p; unfold encode.
     rewrite C.PackageSet.union_spec, S1.mem_tagReal_tagPkg, S2.mem_tagReal.
     split; [| intro H; left; exact H].
     intros [H | [q [_ E]]]; [exact H | destruct (tagPkg_disjoint _ _ E)].
   Qed.
 
-  Lemma mem_encodeBoth2 : forall I_X I_Y S_X S_Y q,
-      C.PackageSet.In (S2.tagPkg q) (encodeBoth I_X I_Y S_X S_Y) <->
+  Lemma mem_encode2 : forall I_X I_Y S_X S_Y q,
+      C.PackageSet.In (S2.tagPkg q) (encode I_X I_Y S_X S_Y) <->
       C2.PackageSet.In q (Y.encode I_Y S_Y).
   Proof.
-    intros I_X I_Y S_X S_Y q; unfold encodeBoth.
+    intros I_X I_Y S_X S_Y q; unfold encode.
     rewrite C.PackageSet.union_spec, S2.mem_tagReal_tagPkg, S1.mem_tagReal.
     split; [| intro H; right; exact H].
     intros [[p [_ E]] | H]; [destruct (tagPkg_disjoint _ _ (eq_sym E)) |
@@ -343,38 +343,38 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
   Theorem crossing_completeness : forall I_X I_Y K S_X S_Y,
       X.CompletenessHyp I_X -> Y.CompletenessHyp I_Y ->
       IsCrossingResolution I_X I_Y K S_X S_Y ->
-      C.IsResolution (combine I_X I_Y K) (encodeBoth I_X I_Y S_X S_Y).
+      C.IsResolution (reduce I_X I_Y K) (encode I_X I_Y S_X S_Y).
   Proof.
     intros I_X I_Y K S_X S_Y HX HY [HSX [HSY HK]].
     pose proof (X.completeness _ _ HX HSX) as E1.
     pose proof (Y.completeness _ _ HY HSY) as E2.
     constructor.
-    - intros p Hp; unfold encodeBoth in Hp; cbn [combine C.inst_real].
+    - intros p Hp; unfold encode in Hp; cbn [reduce C.inst_real].
       apply C.PackageSet.union_spec in Hp; apply C.PackageSet.union_spec.
       destruct Hp as [Hp | Hp]; [left | right].
       + apply S1.mem_tagReal in Hp; destruct Hp as [p' [Hp' ->]].
         apply S1.mem_tagReal_tagPkg; exact (C1.res_subset _ _ E1 _ Hp').
       + apply S2.mem_tagReal in Hp; destruct Hp as [q' [Hq' ->]].
         apply S2.mem_tagReal_tagPkg; exact (C2.res_subset _ _ E2 _ Hq').
-    - cbn [combine C.inst_root]; apply mem_encodeBoth1.
+    - cbn [reduce C.inst_root]; apply mem_encode1.
       exact (C1.res_root_mem _ _ E1).
-    - intros p Hp n vs Hd; cbn [combine C.inst_deps] in Hd.
+    - intros p Hp n vs Hd; cbn [reduce C.inst_deps] in Hd.
       apply C.DependencyRel.union_spec in Hd; destruct Hd as [Hd | Hd].
       + apply S1.mem_tagDeps in Hd; destruct Hd as [[p' [n' vs']] [Hd E]].
         cbn [S1.tagDep] in E; injection E as -> -> ->.
-        apply mem_encodeBoth1 in Hp.
+        apply mem_encode1 in Hp.
         destruct (C1.res_dep_closure _ _ E1 _ Hp _ _ Hd) as [v [Hv HS]].
         exists (TV1.tag v); split;
           [apply S1.mem_tagVS; exists v; split; [exact Hv | reflexivity] |].
-        exact (proj2 (mem_encodeBoth1 _ _ _ _ (n', v)) HS).
+        exact (proj2 (mem_encode1 _ _ _ _ (n', v)) HS).
       + apply C.DependencyRel.union_spec in Hd; destruct Hd as [Hd | Hd].
         * apply S2.mem_tagDeps in Hd; destruct Hd as [[q' [n' vs']] [Hd E]].
           cbn [S2.tagDep] in E; injection E as -> -> ->.
-          apply mem_encodeBoth2 in Hp.
+          apply mem_encode2 in Hp.
           destruct (C2.res_dep_closure _ _ E2 _ Hp _ _ Hd) as [v [Hv HS]].
           exists (TV2.tag v); split;
             [apply S2.mem_tagVS; exists v; split; [exact Hv | reflexivity] |].
-          exact (proj2 (mem_encodeBoth2 _ _ _ _ (n', v)) HS).
+          exact (proj2 (mem_encode2 _ _ _ _ (n', v)) HS).
         * assert (Hq : exists p0 q0, (p, (n, vs)) = crossingDep p0 q0 /\
                     C2.PackageSet.In q0 (Y.encode I_Y S_Y)).
           { apply mem_crossingDeps in Hd.
@@ -384,15 +384,15 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
               split; [exact Hd | exact (C2.res_root_mem _ _ E2)].
             - exists (RX.rep I_X p0), (RY.rep I_Y q0); split; [exact Hd |].
               apply (RY.encoded _ _ _ HSY), (HK p0 q0 Hpq).
-              apply (RX.encoded _ _ _ HSX), (mem_encodeBoth1 I_X I_Y _ S_Y).
+              apply (RX.encoded _ _ _ HSX), (mem_encode1 I_X I_Y _ S_Y).
               pose proof (f_equal fst Hd) as E; rewrite crossingDep_fst in E.
               cbn [fst] in E; rewrite <- E; exact Hp. }
           destruct Hq as [p0 [[m u] [Ed Hq]]].
           cbn [crossingDep] in Ed; injection Ed as _ -> ->.
           exists (TV2.tag u); split;
             [apply C.VSet.singleton_spec; reflexivity |].
-          exact (proj2 (mem_encodeBoth2 _ _ _ _ (m, u)) Hq).
-    - intros n v v' Hv Hv'; unfold encodeBoth in Hv, Hv'.
+          exact (proj2 (mem_encode2 _ _ _ _ (m, u)) Hq).
+    - intros n v v' Hv Hv'; unfold encode in Hv, Hv'.
       apply C.PackageSet.union_spec in Hv, Hv'.
       destruct Hv as [Hv | Hv]; destruct Hv' as [Hv' | Hv'].
       + apply S1.mem_tagReal in Hv, Hv'.
@@ -415,14 +415,14 @@ Module Crossing (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
         f_equal; exact (C2.res_version_unique _ _ E2 _ _ _ Ha Hb).
   Qed.
 
-  Lemma restrict_encodeBoth : forall I_X I_Y S_X S_Y,
-      S1.restrict (encodeBoth I_X I_Y S_X S_Y) = X.encode I_X S_X /\
-      S2.restrict (encodeBoth I_X I_Y S_X S_Y) = Y.encode I_Y S_Y.
+  Lemma restrict_encode : forall I_X I_Y S_X S_Y,
+      S1.restrict (encode I_X I_Y S_X S_Y) = X.encode I_X S_X /\
+      S2.restrict (encode I_X I_Y S_X S_Y) = Y.encode I_Y S_Y.
   Proof.
     intros I_X I_Y S_X S_Y; split;
       [apply C1.PackageSet.ext; intro p; rewrite S1.mem_restrict;
-       apply mem_encodeBoth1
+       apply mem_encode1
       | apply C2.PackageSet.ext; intro q; rewrite S2.mem_restrict;
-       apply mem_encodeBoth2].
+       apply mem_encode2].
   Qed.
 End Crossing.

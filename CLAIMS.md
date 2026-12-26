@@ -891,9 +891,9 @@ $\mathit{lift}(\mathit{merge}(I))$ (`Merged.merge_lift_correct`). Every lift's
 - File: theories/Crossing.v
 - Axiom audit: every name
 
-### Def. 5.4.3 Crossing Instance
+### Def. 5.4.3 Crossing Reduction
 
-- Rocq: `Crossing.combine`
+- Rocq: `Crossing.reduce`
 - File: theories/Crossing.v
 - Axiom audit: every name
 
@@ -906,15 +906,15 @@ applies it to the Package Formula and Concurrent Feature Reductions.
 - File: theories/Crossing.v
 - Axiom audit: every name
 
-The Rocq tags each instance's versions as well as its names.
+The thesis's decode(S) is the pair
+`(X.decode I_X (S1.restrict S), Y.decode I_Y (S2.restrict S))`, written out
+in the statement.
 
 ### Thm 5.4.5 Crossing Completeness
 
-- Rocq: `Crossing.crossing_completeness`, `Crossing.restrict_encodeBoth`
+- Rocq: `Crossing.crossing_completeness`, `Crossing.restrict_encode`
 - File: theories/Crossing.v
 - Axiom audit: every name
-
-The Rocq tags each instance's versions as well as its names.
 
 ## Appendix A: lifts
 

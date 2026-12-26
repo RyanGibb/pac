@@ -67,8 +67,8 @@ Definition S_CF : CF.AsReduction.Resolution :=
       ((3, 2), CF.Feature.FSet.ofList [true])],
    CF.ParentRel.ofList [((3, 1), (1, 1)); ((3, 2), (2, 1))]).
 
-Definition combined : C.Inst := K.combine I_Psi I_CF crossings.
-Definition encoded : C.PackageSet.t := K.encodeBoth I_Psi I_CF S_Psi S_CF.
+Definition reduced : C.Inst := K.reduce I_Psi I_CF crossings.
+Definition encoded : C.PackageSet.t := K.encode I_Psi I_CF S_Psi S_CF.
 
 Definition psiPkg (n v : nat) : C.Package.t :=
   (inl (PF.Reduction.ReducedN.Orig n), inl (PF.Reduction.ReducedV.Orig v)).
@@ -82,7 +82,7 @@ Example crossing_dependencies :
         (psiPkg 0 1, cfDependee 0 1)]) = true.
 Proof. vm_compute; reflexivity. Qed.
 
-Example encoded_resolution : C.IsResolution combined encoded.
+Example encoded_resolution : C.IsResolution reduced encoded.
 Proof. apply resolution_of_check; vm_compute; reflexivity. Qed.
 
 Example decode_encoded :
@@ -106,7 +106,7 @@ Proof.
 Qed.
 
 (* By crossing_soundness, the two sides are a crossing resolution; by
-   crossing_completeness, their encodings are a resolution of the crossing
+   crossing_completeness, their encodings are a resolution of the reduced
    instance. *)
 Example sides : K.IsCrossingResolution I_Psi I_CF crossings S_Psi S_CF.
 Proof.
@@ -114,12 +114,12 @@ Proof.
   exact (K.crossing_soundness _ _ _ _ I root_unsupported encoded_resolution).
 Qed.
 
-Example sides_combine : C.IsResolution combined encoded.
+Example sides_reduce : C.IsResolution reduced encoded.
 Proof.
   exact (K.crossing_completeness _ _ _ _ _ I I sides).
 Qed.
 
-(* The combined dependencies need not be functional in name: a crossing from
+(* The reduced dependencies need not be functional in name: a crossing from
    the root to another version of the other side's root's granular name. *)
 Definition I_Psi1 : PF.Inst :=
   PF.MkInst (PF.PackageSet.ofList [(0, 1)]) PF.DependencyRel.empty (0, 1).
@@ -129,9 +129,9 @@ Definition I_CF1 : CF.Inst :=
     CF.Feature.SupportRel.empty CF.Feature.ParameterisedDependencyRel.empty
     CF.Feature.AdditionalDependencyRel.empty (fun _ => 0) (0, 1).
 
-Example combined_not_functional :
+Example reduced_not_functional :
   ~ C.FunctionalInName
-      (C.inst_deps (K.combine I_Psi1 I_CF1 [((0, 1), (0, 2))])).
+      (C.inst_deps (K.reduce I_Psi1 I_CF1 [((0, 1), (0, 2))])).
 Proof.
   intro H.
   assert (E := H (psiPkg 0 1) (inr (CF.Reduction.ReducedN.GranularOrig 0 0))
@@ -155,9 +155,9 @@ Definition I_Psi2 : PF.Inst :=
   PF.MkInst (PF.PackageSet.ofList [(0, 1); (0, 2)]) PF.DependencyRel.empty
     (0, 1).
 
-Example combined_not_functional_psi :
+Example reduced_not_functional_psi :
   ~ KPsi.C.FunctionalInName
-      (KPsi.C.inst_deps (KPsi.combine I_Psi1 I_Psi2 [((0, 1), (0, 2))])).
+      (KPsi.C.inst_deps (KPsi.reduce I_Psi1 I_Psi2 [((0, 1), (0, 2))])).
 Proof.
   intro H.
   assert (E := H (inl (PF.Reduction.ReducedN.Orig 0),
