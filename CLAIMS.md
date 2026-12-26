@@ -963,7 +963,7 @@ and Idempotent are the calculus's own `Reduction.Lifting` lemmas, which
 
 Round-Trip assumes $\Delta_C$ functional in name, as §A.4 says.
 
-### Def. A.5.1 Peer Lift
+### Def. A.5.1 Peer Dependency Lift
 
 - Rocq:
   - `CarryPeerDependency.NatCarry.Lift.lift`
@@ -1032,7 +1032,7 @@ functional in name, as §A.7 says.
 
 Round-Trip assumes every $Y_x$ non-empty, as §A.9 says.
 
-### Def. A.10.1 Virtual Lift
+### Def. A.10.1 Virtual Package Lift
 
 - Rocq:
   - `CarryVirtual.NatCarry.Lift.lift`
@@ -1431,6 +1431,7 @@ the lookups alone.
 - Axiom audit: every name
 
 `versions_reduceReal*` show `versions` agrees with $R$ (Def. 6.4.3).
+The thesis's $ms$ is `Cargo.Reduction.Locality.reads`.
 
 ## Chapter 7: the tool and its evaluation
 
