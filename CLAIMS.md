@@ -1263,9 +1263,6 @@ core.
 ### Thm 6.2.8 opam Locality
 
 - Rocq:
-  - `Opam.Reduction.Locality.versions_lookupOrig`
-  - `Opam.Reduction.Locality.dependeesBy_lookupOrig`
-  - `Opam.Reduction.Locality.versions_lookupClass`
   - `Opam.Reduction.coreVersions`, `Opam.Reduction.coreDependees`
   - `Opam.Reduction.Locality.versions_lookupOrigCore`
   - `Opam.Reduction.Locality.versions_lookupClassCore`
@@ -1279,19 +1276,7 @@ core.
 - File: theories/Opam.v
 - Axiom audit: every name
 
-A class's dependees are empty by `Opam.Reduction.dependeesBy`'s definition, with
-no lemma of their own. Both cases keep of $P$ only the pins at the name
-looked up (`nameSubInst`, `declSubInst`), where the thesis keeps $P$ whole.
 The tool's lookups pass no pins, so pins are proved for but not exercised.
-
-Composed with the Package Formula Reduction, the lookups to the core are
-`coreVersions` and `coreDependees`, one `…Core` theorem per case;
-`coreVersions_reduceReal` and `coreDependees_reduceDeps` show they are the
-reduced instance's at its names and packages. A disjunct's dependees read its
-alternative $\chi_i$ off its name, not the formulae it arises in, and the
-sub-instance at the names negated in $\chi_i$ (`subInst`, of which
-`nameSubInst` and `classSubInst` are the cases at one name), empty but for
-the root in opam's disjuncts, which negate no names.
 
 ### Def. 6.3.1 Alpine Package Calculus
 
@@ -1351,9 +1336,6 @@ instance.
 ### Thm 6.3.7 Alpine Locality
 
 - Rocq:
-  - `Alpine.Reduction.Locality.versions_lookupOrig`
-  - `Alpine.Reduction.Locality.dependees_lookupOrig`
-  - `Alpine.Reduction.Locality.dependees_lookupProv`
   - `Alpine.Reduction.coreVersions`, `Alpine.Reduction.coreDependees`
   - `Alpine.Reduction.Locality.versions_lookupOrigCore`
   - `Alpine.Reduction.Locality.versions_lookupDisjunctCore`
@@ -1366,14 +1348,8 @@ instance.
 - File: theories/Alpine.v
 - Axiom audit: every name
 
-An original package's sub-instance (`pkgSubInst`) is taken at $ms_p$ and the
-names of the bare providers of the names its conflicts negate
-(`confProvNames`), where the thesis takes it at $ms_p$ and, composed with the
-Package Formula Reduction, takes those complements against the versions
-lookup at those names; the Original equation holds at any names that include
-$ms_p$ (`dependees_subInst`). Composed, as for opam (Thm 6.2.8), a disjunct's
-dependees read the sub-instance at the names negated in $\chi_i$ (`subInst`),
-not the formulae it arises in.
+The tool builds an original package's sub-instance at $ms_p$ less the
+bare-provider names, enough for its dependency formulae (`dependees_subInst`).
 
 ### Def. 6.4.1 Cargo Package Calculus
 
