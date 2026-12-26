@@ -1136,6 +1136,11 @@ A lemma per case.
 - File: theories/MultiarchDebian.v
 - Axiom audit: none
 
+The thesis's $\mu$ gives a package at most one class; the Rocq's relation may
+give several, and `classOf` reads the least (`No` < `Foreign` < `Same` <
+`Allowed`). On the thesis's instances `classOf` is $\mu(p)$, and the theorems
+hold for every relation under `classOf`.
+
 ### Def. 6.1.9 Multiarch Debian Resolution
 
 - Rocq:
