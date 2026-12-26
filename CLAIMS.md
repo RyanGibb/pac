@@ -1434,10 +1434,16 @@ the lookups alone.
   - `Cargo.Reduction.Locality.dependees_lookupDecision`
   - `Cargo.Reduction.Locality.dependees_lookupClass`
   - `Cargo.Reduction.Locality.versions_lookupClass`
+  - `Cargo.Reduction.Locality.versions_reduceRealRoot`
+  - `Cargo.Reduction.Locality.versions_reduceRealGranular`
+  - `Cargo.Reduction.Locality.versions_reduceRealFeaturePackage`
+  - `Cargo.Reduction.Locality.versions_reduceRealSlot`
+  - `Cargo.Reduction.Locality.versions_reduceRealDecision`
+  - `Cargo.Reduction.Locality.versions_reduceRealClass`
+  - `Cargo.Reduction.Locality.dependees_reduceDeps`
 - File: theories/Cargo.v
 - Axiom audit: every name
 
-`versions_reduceReal*` show `versions` agrees with $R$ (Def. 6.4.3).
 The thesis's $ms$ is `Cargo.Reduction.Locality.reads`.
 
 ## Chapter 7: the tool and its evaluation
