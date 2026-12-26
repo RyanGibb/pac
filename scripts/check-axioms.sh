@@ -436,6 +436,7 @@ Opam.satNotF_def
 Opam.satNotF_evalF
 
 Cargo.Reduction.Locality.claimants
+Cargo.Reduction.Locality.dependees_lookupClass
 Cargo.Reduction.Locality.dependees_lookupDecision
 Cargo.Reduction.Locality.dependees_lookupFeaturePackage
 Cargo.Reduction.Locality.dependees_lookupGranular

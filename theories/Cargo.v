@@ -2753,6 +2753,10 @@ Module Cargo (N V F G Cfg DependencySource : UsualOrderedType)
         unfold evalReqBy; rewrite HVq; reflexivity.
       Qed.
 
+      Theorem dependees_lookupClass : forall I l v,
+          dependees I (ReducedN.CClass l, v) = Reduced.DependeeSet.empty.
+      Proof. reflexivity. Qed.
+
     End Locality.
 
     Lemma cargoResolution_coreResolution :

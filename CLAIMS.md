@@ -44,7 +44,7 @@ runs `Print Assumptions` on every name `scripts/check-axioms.sh` lists, each
 in a `coqtop` that loads only its own module, and prints
 
 ```
-axiom-free: 816/816
+axiom-free: 817/817
 ok
 ```
 
@@ -1376,6 +1376,12 @@ of them does (`Semver.rgHolds`); a requirement is the case of one.
 Weak feature entries are read as activating; the conditional reading is not
 mechanised, as §6.4 says.
 
+The thesis's $S_{\mathit{Cg}}$ is the Rocq's `FS`, and
+$\mathit{dom}(S_{\mathit{Cg}})$ its `S`: `res_subset`, `res_fs_dom` and
+`res_fs_total` say $S = \mathit{dom}(\mathit{FS}) \subseteq R$, and
+`res_feature_unification` makes $fs_p$ one set. Class Exclusion is
+`res_links_unique`.
+
 ### Def. 6.4.3 Cargo Reduction
 
 - Rocq:
@@ -1426,6 +1432,7 @@ the lookups alone.
   - `Cargo.Reduction.Locality.dependees_lookupSlot`
   - `Cargo.Reduction.Locality.versions_lookupDecision`
   - `Cargo.Reduction.Locality.dependees_lookupDecision`
+  - `Cargo.Reduction.Locality.dependees_lookupClass`
   - `Cargo.Reduction.Locality.versions_lookupClass`
 - File: theories/Cargo.v
 - Axiom audit: every name
