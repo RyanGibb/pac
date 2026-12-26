@@ -27,7 +27,7 @@ STRAT="${STRAT:-}" SETS="${SETS:-regress strat}" PIN="${PIN-taskset -c 42}"
 LOADSTART="${LOADSTART:-2.5}" LOADMAX="${LOADMAX:-3.5}"
 GTIME="${GTIME:-$(readlink -f /run/current-system/sw/bin/time)}"
 APT="${APT:-apt-get}" DEPTH="${DEPTH:-8}" TEE="${TEE:-/run/current-system/sw/bin/tee}"
-FOREIGN="${FOREIGN:-}" MODE=
+FOREIGN="${FOREIGN:-}" MODE= NODE= NODECPUS=
 export PORT="${PORT:-8991}" NPORT="${NPORT:-8899}"
 mkdir -p "$RUN" && RUN=$(cd "$RUN" && pwd)
 cd "$TOP" || exit 1
@@ -152,6 +152,38 @@ can_drop() {  # <step>
   return 1
 }
 
+# PIN pins a run's CPU, not its page cache: a page stays on the node of
+# whoever first read it in, so the helpers run on PIN's node too
+pin_node() {
+  local c=${PIN##* } n r i l=
+  [ -n "$PIN" ] || return 0
+  n=$(echo /sys/devices/system/cpu/cpu"$c"/node[0-9]*)
+  [ -d "$n" ] ||
+    { log "no NUMA node for PIN's core '$c': helpers are not pinned"; return 1; }
+  n=${n##*node}
+  for r in $(tr , ' ' < "/sys/devices/system/node/node$n/cpulist"); do
+    for i in $(seq "${r%-*}" "${r#*-}"); do [ "$i" = "$c" ] || l=$l,$i; done
+  done
+  taskset -apc "${l#,}" $$ > /dev/null ||
+    { log "taskset refused: helpers are not pinned to node $n"; return 1; }
+  NODE=$n NODECPUS=$(taskset -pc $$ | sed 's/.*: //')
+}
+evict() {  # <step>
+  [ -z "$NODE" ] || drop ||
+    log "$1: drop_caches refused, so its page cache may sit off node $NODE"
+}
+placed() {  # <step> [<outlier query>]
+  [ -n "$NODE" ] || return 0
+  { echo "== $1${2:+ outlier $2} $(date -u +%FT%TZ)"
+    $PIN python3 "$S/bench/numa.py" "$NODE" "$PAC" $("inputs_${1%%-*}")
+  } >> "$RUN/numa.log" 2>&1
+  case $? in
+    0) ;;
+    1) log "$1${2:+ $2}: warning: page cache off node $NODE, see numa.log" ;;
+    *) log "$1${2:+ $2}: the placement check failed, see numa.log" ;;
+  esac
+}
+
 # One run per variant, in one of two modes, the same for both sides.
 # cold: a cold start, both sides' persistent caches on disk and nothing in
 # RAM; a run of the same command just before, rep 0, a warm-up the tables
@@ -192,11 +224,13 @@ sets() {  # <step> <set> <mode or ""> <variant>...
   MODE=$mode
   [ -z "$mode" ] || can_drop "$step" || return 1
   log "== $step start${mode:+ ($mode, drop_caches)}: $(uptime)"
+  [ -n "$mode" ] || evict "$step"
   for SET in $SETS; do
     while IFS=$'\t' read -r k q <&3; do
       if [ -n "$mode" ]; then cblock "$step" "$k" "$q" "$mode" "$@"; else block "$step" "$k" "$q" "$@"; fi
     done 3< <(queries "$step" "$eco")
   done
+  placed "$step"
   log "== $step end: $(uptime)"
 }
 
@@ -204,6 +238,9 @@ sets() {  # <step> <set> <mode or ""> <variant>...
 # it.  PAC_CACHE names another for the warm step; a cold step keeps its own.
 caches_debian() {
   echo "$DCACHE" "$AROOT/var/cache/apt/pkgcache.bin" "$AROOT/var/cache/apt/srcpkgcache.bin"
+}
+inputs_debian() {
+  echo "$DINDEX" "$DCACHE" "$AROOT/var/cache/apt" "$AROOT/var/lib/dpkg/status"
 }
 argv_debian() {
   local cache=(--no-cache)
@@ -254,6 +291,7 @@ argv_alpine() {
 # neither side keeps one: apk re-reads APKINDEX.tar.gz each run, and its
 # root's var/cache/apk stays empty, so a first run is a cold start
 caches_alpine() { :; }
+inputs_alpine() { echo repos/alpine/APKINDEX "$RUN/apkroot"; }
 setup_alpine() {
   [ -s "$RUN/apkroot/repo/x86_64/APKINDEX.tar.gz" ] ||
     bash "$S/alpine/setup.sh" "$RUN/apkroot" > "$RUN/apk-setup.log" 2>&1 ||
@@ -273,6 +311,7 @@ argv_opam() {
 }
 # pac keeps no cache for opam; opam, its repository state marshalled
 caches_opam() { echo "$OPAMROOT"/repo/state-*.cache; }
+inputs_opam() { echo repos/opam-repository "$OPAMROOT"; }
 setup_opam() {
   if command -v ocamlc > /dev/null; then
     log "ocamlc on PATH ($(command -v ocamlc)): opam would read sys-ocaml-version from it"
@@ -298,6 +337,9 @@ sys.exit(run_query.ask_pac(sys.argv[2])[1] is None)' "$S/cargo" "$3" || return 1
 }
 # pac's and, under CARGO_HOME, cargo's copy of the index entries it fetched
 caches_cargo() { echo "${PCACHE[1]:-}" "$CARGO_HOME/registry/index"; }
+inputs_cargo() {
+  echo repos/crates.io-index "${PCACHE[1]:-}" "$CARGO_HOME" "$CARGO_CMP_OUT/work"
+}
 argv_cargo() {
   DIR=$TOP
   case $1 in
@@ -352,6 +394,7 @@ argv_npm() {
 }
 # npm's cache; pac's --cache is the snapshot itself, which it only reads
 caches_npm() { echo "$NCACHE"; }
+inputs_npm() { echo "$NPM_RUN/cache" "$NCACHE" "$NPM_RUN/work"; }
 setup_npm() {
   NPM_RUN=$RUN/npm NCACHE=$RUN/npm/home/npmcache
   [ -d "$NPM_RUN/cache" ] || bash "$S/npm/setup.sh" "$NPM_RUN" > "$RUN/npm-setup.log" 2>&1 ||
@@ -415,6 +458,7 @@ oblock() {  # <step> <key> <query> <tool>
     done
   done
   mv "$ROWS" "$dest"
+  placed "$st" "$q"
   log "$st/outliers $q done (load $(load1))"
 }
 
@@ -422,6 +466,7 @@ run_outliers() {
   local st q k
   log "== outliers start: $(uptime)"
   SET=outliers MODE=
+  evict outliers
   while read -r st q <&3; do
     k=$(printf '%s\n' "$q" | python3 "$S/triage_lib.py" keys | cut -f1)
     case $st in
@@ -458,7 +503,9 @@ run_info() {
     echo "pac: $(sha256sum "$PAC")"
     [ -z "$FOREIGN" ] || echo "foreign: $(sha256sum "$FOREIGN")"
     echo "pin: ${PIN:-none}"
-    echo "drop_caches: $(sudo -n "$TEE" /proc/sys/vm/drop_caches < /dev/null > /dev/null 2>&1 && echo allowed || echo refused)"
+    echo "helpers: ${NODE:+node $NODE, CPUs }${NODECPUS:-unpinned}"
+    echo "drop_caches: $(sudo -n "$TEE" /proc/sys/vm/drop_caches < /dev/null > /dev/null 2>&1 && echo allowed ||
+      echo "refused: no cold step, and a warm step's page cache may sit off the node")"
     echo "time: $GTIME ($("$GTIME" --version 2>&1 | head -n 1))"
     echo "apt: $("$APT" --version 2> /dev/null | head -n 1)"; echo "apk: $("${APK:-apk}" --version 2>&1)"
     echo "opam: $(opam --version)"; echo "cargo: $(cargo --version)"; echo "rustc: $(rustc --version)"
@@ -469,6 +516,7 @@ run_info() {
   cat "$RUN/machine.txt"
 }
 
+pin_node
 for what in "$@"; do
   case $what in
     info) run_info ;;

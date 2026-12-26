@@ -24,6 +24,7 @@ usage: summary.py <run-dir> [csv-out]      prints markdown on stdout;
 import csv
 import glob
 import math
+import os
 import random
 import sys
 from collections import defaultdict
@@ -192,6 +193,11 @@ def main():
         print("\n".join(every))
     hi = [r for r in rows if r["step"] != "floor" and float(r["load1"]) >= 3.5]
     print(f"\nrows ending at load >= 3.5: {len(hi)} of {len(rows)}")
+    log = f"{run}/bench.log"
+    w = ": warning: page cache off node"
+    off = [l.split(" ", 1)[1].split(w)[0] for l in open(log) if w in l] if os.path.exists(log) else []
+    if off:
+        print(f"page cache off PIN's node, as numa.log records it, after: {', '.join(off)}")
 
 
 if __name__ == "__main__":

@@ -273,7 +273,7 @@ A cold step keeps its own caches in `$RUN/<step>/`, pac's and, for npm, npm's, s
 
 `debian-ma` and its two cold modes are Debian with i386 a foreign architecture, as `FOREIGN` asks `eval/debian/scale.sh` (see Ecosystem notes): `FOREIGN` names the i386 index, which must be the one `eval/SNAPSHOTS` records; apt's root, `$RUN/aptroot-ma`, holds both indexes; and pac reads the two as one file, `$RUN/debian-ma/Packages`, amd64's first, with `--native amd64`. Its sets are Debian's regression set, asked with i386 configured, and `STRAT/debian-ma.q`.
 Wall is taken around GNU time, whose `%M` is the RSS, and pac's `parse` and `solve` lines are kept beside it.
-`PIN` is a command prefix both run under, by default `taskset -c 42`, a core of iphito's NUMA node 0 that serves no device interrupt, whose memory first touch then takes from that node; `PIN=` runs unpinned. `floor` measures GNU time's own start-up under it.
+`PIN` is a command prefix both run under, by default `taskset -c 42`, a core of iphito's NUMA node 0 that serves no device interrupt; `bench.sh` keeps the page cache its runs read on that node and records where it sat in `numa.log`; `PIN=` runs unpinned. `floor` measures GNU time's own start-up under it.
 No query starts at a load average of `LOADSTART` (2.5) or more, and one whose rounds end at `LOADMAX` (3.5) or more is measured again.
 A killed run resumes where it stopped: rerun the same line.
 `CAP` bounds each run (default none); `PORT` and `NPORT` are cargo's proxy and npm's shim.
