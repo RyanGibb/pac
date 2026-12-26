@@ -747,7 +747,9 @@ module Virtual = struct
 
   let pp_name f = function
     | R.ReducedN.Orig n -> str f n
-    | R.ReducedN.Selector ((n, v), m) -> Format.fprintf f "<(%s,%s),%s>" n v m
+    | R.ReducedN.Selector (n, vs) ->
+        Format.fprintf f "<%s,{%s}>" n
+          (String.concat ", " (M.VSet.elements vs))
 
   let pp_version f = function
     | R.ReducedV.Orig v -> str f v
@@ -783,16 +785,16 @@ module Virtual = struct
       (match n with
       | R.ReducedN.Orig m ->
           R.Reduced.versions (R.reduceReal (L.nameSubInst i m)) n
-      | R.ReducedN.Selector (q, m) ->
-          R.Reduced.versions (R.reduceReal (L.selectorSubInst i q m)) n)
+      | R.ReducedN.Selector (m, ms) ->
+          R.Reduced.versions (R.reduceReal (L.selectorSubInst i m ms)) n)
 
   let dependees p =
     edges R.Reduced.VSet.elements R.Reduced.DependeeSet.elements
       (match p with
       | R.ReducedN.Orig n, R.ReducedV.Orig v ->
           R.Reduced.dependees (R.reduceDeps (L.pkgSubInst i (n, v))) p
-      | R.ReducedN.Selector (q, m), _ ->
-          R.Reduced.dependees (R.reduceDeps (L.selectorPkgSubInst i q m)) p
+      | R.ReducedN.Selector (m, ms), _ ->
+          R.Reduced.dependees (R.reduceDeps (L.selectorSubInst i m ms)) p
       | R.ReducedN.Orig _, R.ReducedV.Provider _ -> unasked ())
 
   let real = R.Reduced.PackageSet.elements (R.reduceReal i)
@@ -803,12 +805,7 @@ module Virtual = struct
 
   let decode s =
     let s = R.Reduced.PackageSet.ofList s in
-    pkgs (M.PackageSet.elements (R.virtualResolution s));
-    packages "providers"
-      (List.map
-         (fun ((m, u), (n, (p, v))) ->
-           Printf.sprintf "%s %s for %s <- %s %s" m u n p v)
-         (M.ProviderRel.elements (R.providers i s)))
+    pkgs (M.PackageSet.elements (R.virtualResolution s))
 end
 
 module Concurrent_features = struct

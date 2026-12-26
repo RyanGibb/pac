@@ -281,17 +281,17 @@ and F 1 provides E 1.  The reduction has 6 edges.
 
   $ ./extensions/extensions.exe virtual
   core: 9 packages, 6 edges
-  <(A,1),D> <B,1,1>
+  <D,{1}> <B,1,1>
     -> B {1}
-  <(A,1),D> <C,1,1>
+  <D,{1}> <C,1,1>
     -> C {1}
-  <(A,1),E> 1
+  <E,{1}> 1
     -> E {1}
-  <(A,1),E> <F,1,1>
+  <E,{1}> <F,1,1>
     -> F {1}
   A 1
-    -> <(A,1),D> {<B,1,1>, <C,1,1>}
-    -> <(A,1),E> {1, <F,1,1>}
+    -> <D,{1}> {<B,1,1>, <C,1,1>}
+    -> <E,{1}> {1, <F,1,1>}
   B 1
   C 1
   E 1
@@ -301,9 +301,6 @@ and F 1 provides E 1.  The reduction has 6 edges.
     A 1
     C 1
     F 1
-  providers (2):
-    C 1 for D <- A 1
-    F 1 for E <- A 1
 
 Concurrent versions with features, g(v) = v: A 1 depends on B 1 and
 C 1, B 1 on D 1 or 2 with α, and C 1 on D 2 or 3 with β; D 1's α adds a

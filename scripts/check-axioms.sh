@@ -759,7 +759,6 @@ CarryVirtual.NatCarry.Lift.recN_good
 CarryVirtual.NatCarry.Lift.recN_reduce
 CarryVirtual.NatCarry.Lift.iter_fix
 CarryVirtual.NatCarry.Lift.edgeOK_reduce
-CarryVirtual.NatCarry.Lift.reduceDeps_fin
 CarryVirtual.NatCarry.Lift.recN_greatest
 CarryVirtual.NatCarry.Lift.mem_lift_real
 CarryVirtual.NatCarry.Lift.mem_lift_deps
@@ -767,8 +766,6 @@ CarryVirtual.NatCarry.Lift.mem_lift_prov
 CarryVirtual.NatCarry.Codec.encodeW_embedW
 CarryVirtual.NatCarry.Codec.encodeW_embedW_nf
 CarryVirtual.NatCarry.Codec.decodeW_embedW
-CarryVirtual.BadSource.core_unsat
-CarryVirtual.BadSource.src_res
 CarryVisibility.NatCarry.Lift.lift
 CarryVisibility.NatCarry.Lift.lift_round_trip
 CarryVisibility.NatCarry.Lift.lift_correct

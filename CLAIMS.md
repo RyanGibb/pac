@@ -44,7 +44,7 @@ runs `Print Assumptions` on every name `scripts/check-axioms.sh` lists, each
 in a `coqtop` that loads only its own module, and prints
 
 ```
-axiom-free: 819/819
+axiom-free: 816/816
 ok
 ```
 
@@ -653,14 +653,11 @@ The Rocq holds for every set of packages.
 - File: theories/Virtual.v
 - Axiom audit: some names
 
-The Rocq assumes $\Delta_\Pi$ functional in name, which the theorem leaves to
-Def. 3.1.2's standing assumption; Virtual has no `merge` to discharge it.
-
 ### Thm 4.9.6 Virtual Package Retraction
 
-- Rocq: `Virtual.Reduction.virtual_retraction`, `Virtual.ProviderDependency`
+- Rocq: `Virtual.Reduction.virtual_retraction`
 - File: theories/Virtual.v
-- Axiom audit: some names
+- Axiom audit: every name
 
 ### Def. 4.10.1 Singular Dependency
 
@@ -861,7 +858,7 @@ Resolutions take hypotheses of the lift's own (`RoundTripHyp`,
 `ResolutionsHyp`); and Soundness and Completeness are proved for core instances
 functional in name (`lift_correct`), and for every core instance $I$ with
 $\mathit{lift}(\mathit{merge}(I))$ (`Merged.merge_lift_correct`). Every lift's
-`lift_correct` but Virtual's holds without the hypothesis.
+`lift_correct` holds without the hypothesis.
 
 ### Def. 5.3.2 Conflict Class Lift
 
@@ -1050,9 +1047,6 @@ Round-Trip assumes every $Y_x$ non-empty, as §A.9 says.
   - `Virtual.Reduction.Lifting.virtual_lift_idempotent`
 - Files: theories/CarryVirtual.v, theories/Virtual.v
 - Axiom audit: every name
-
-The one lift whose Soundness and Completeness need the core instance functional
-in name.
 
 ### Def. A.11.1 Concurrent Feature Lift
 

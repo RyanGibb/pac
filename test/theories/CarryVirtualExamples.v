@@ -18,65 +18,55 @@ Module VExamples.
     forallb (fun p => forallb (fun q =>
         negb (nameEq (fst p) (fst q)) || verEq (snd p) (snd q)) Sl) Sl.
 
-  Definition wOK (J : Wide.Inst) (Sl : list C.Package.t)
-      (rl : list (C.Package.t * (ReducedN.t * C.Package.t))) : bool :=
+  Definition wOK (J : Wide.Inst) (Sl : list C.Package.t) : bool :=
     let SS := Wide.PackageSet.ofList Sl in
     forallb (fun p => Wide.PackageSet.mem p (Wide.inst_real J)) Sl &&
     Wide.PackageSet.mem (Wide.inst_root J) SS &&
     forallb (fun '((p, (n, vs))) =>
         negb (Wide.PackageSet.mem p SS) ||
         existsb (fun q => nameEq n (fst q) && Wide.VSet.mem (snd q) vs) Sl ||
-        existsb (fun '((q, (n', p'))) =>
-            nameEq n' n && pkgEq p' p && Wide.PackageSet.mem q SS &&
-            Wide.ProvidesRel.exists_ (fun '((q', (n'', v))) =>
-                pkgEq q' q && nameEq n'' n && Wide.memTopb v vs)
-              (Wide.inst_prov J)) rl)
+        existsb (fun q =>
+            Wide.ProvidesRel.exists_ (fun '((q', (n', v))) =>
+                pkgEq q' q && nameEq n' n && Wide.memTopb v vs)
+              (Wide.inst_prov J)) Sl)
       (Wide.Source.DependencyRel.elements (Wide.inst_deps J)) &&
     forallb (fun p => forallb (fun q =>
-        negb (nameEq (fst p) (fst q)) || verEq (snd p) (snd q)) Sl) Sl &&
-    forallb (fun '((q, (_, p))) =>
-        Wide.PackageSet.mem q SS && Wide.PackageSet.mem p SS) rl &&
-    forallb (fun '((q, (n, p))) => forallb (fun '((q', (n', p'))) =>
-        negb (nameEq n n' && pkgEq p p') || pkgEq q q') rl) rl.
+        negb (nameEq (fst p) (fst q)) || verEq (snd p) (snd q)) Sl) Sl.
 
   (* A W resolution's encoding is a core resolution, and a core
      resolution's decoding is a W resolution. *)
-  Definition encOK (J : Wide.Inst) (I' : C.Inst) (Sl : list C.Package.t)
-      (rl : list (C.Package.t * (ReducedN.t * C.Package.t))) : bool :=
-    coreOK I' (C.PackageSet.elements
-      (encodeW J (Wide.PackageSet.ofList Sl, Wide.ProviderRel.ofList rl))).
+  Definition encOK (J : Wide.Inst) (I' : C.Inst) (Sl : list C.Package.t) :
+      bool :=
+    coreOK I' (C.PackageSet.elements (encodeW J (Wide.PackageSet.ofList Sl))).
   Definition decOK (J : Wide.Inst) (Sl : list C.Package.t) : bool :=
-    let d := decodeW J (C.PackageSet.ofList Sl) in
-    wOK J (Wide.PackageSet.elements (fst d))
-      (Wide.ProviderRel.elements (snd d)).
+    wOK J (Wide.PackageSet.elements (decodeW J (C.PackageSet.ofList Sl))).
 
   (* (a) Each side has two resolutions, by the provider and by (5,1), and
      they correspond through encodeW and decodeW; neither has one without
      name 5. *)
-  Definition aProv := [o 1 10; o 2 20; o 3 30; sel (1, 10) 5 (pv 2 20 1)].
-  Definition aDir := [o 1 10; o 5 1; o 3 30; sel (1, 10) 5 (ov 1)].
+  Definition aProv := [o 1 10; o 2 20; o 3 30; sel 5 [1] (pv 2 20 1)].
+  Definition aDir := [o 1 10; o 5 1; o 3 30; sel 5 [1] (ov 1)].
   Definition aProvW := [o 1 10; o 2 20; o 3 30].
   Definition aDirW := [o 1 10; o 5 1; o 3 30].
-  Definition aRho := [(o 2 20, (ReducedN.Orig 5, o 1 10))].
 
   Example a_rec : Lift.recN aCore 5 = true.
   Proof. reflexivity. Qed.
-  Example a_w_prov : wOK aJ aProvW aRho = true.
+  Example a_w_prov : wOK aJ aProvW = true.
   Proof. reflexivity. Qed.
-  Example a_w_dir : wOK aJ aDirW [] = true.
+  Example a_w_dir : wOK aJ aDirW = true.
   Proof. reflexivity. Qed.
-  Example a_w_excl : wOK aJ [o 1 10; o 3 30] [] = false.
+  Example a_w_excl : wOK aJ [o 1 10; o 3 30] = false.
   Proof. reflexivity. Qed.
   Example a_core_prov : coreOK aCore aProv = true.
   Proof. reflexivity. Qed.
   Example a_core_dir : coreOK aCore aDir = true.
   Proof. reflexivity. Qed.
   Example a_core_excl :
-    coreOK aCore [o 1 10; o 3 30; sel (1, 10) 5 (pv 2 20 1)] = false.
+    coreOK aCore [o 1 10; o 3 30; sel 5 [1] (pv 2 20 1)] = false.
   Proof. reflexivity. Qed.
-  Example a_enc_prov : encOK aJ aCore aProvW aRho = true.
+  Example a_enc_prov : encOK aJ aCore aProvW = true.
   Proof. reflexivity. Qed.
-  Example a_enc_dir : encOK aJ aCore aDirW [] = true.
+  Example a_enc_dir : encOK aJ aCore aDirW = true.
   Proof. reflexivity. Qed.
   Example a_dec_prov : decOK aJ aProv = true.
   Proof. reflexivity. Qed.
@@ -96,16 +86,16 @@ Module VExamples.
   Proof. reflexivity. Qed.
   Example b_core : coreOK bCore [o 1 10; o 2 20] = true.
   Proof. reflexivity. Qed.
-  Example b_w : wOK bJ [o 1 10; o 2 20] [] = true.
+  Example b_w : wOK bJ [o 1 10; o 2 20] = true.
   Proof. reflexivity. Qed.
-  Example b_w_excl : wOK bJ [o 1 10] [] = false.
+  Example b_w_excl : wOK bJ [o 1 10] = false.
   Proof. reflexivity. Qed.
 
-  (* (c) A selector the reduction never makes: the root needs another
-     package's selector, of which nothing is real.  Not recognised, so
+  (* (c) A selector the reduction never makes: its versions offer no
+     provider, and none of its packages is real.  Not recognised, so
      carried as it is: neither side has a resolution. *)
   Definition cCore := mkCore [o 1 10; o 5 1]
-    [(o 1 10, (ReducedN.Selector (2, 20) 5, cvs [ov 1]))] (o 1 10).
+    [(o 1 10, (ReducedN.Selector 5 (vs [1]), cvs [ov 1]))] (o 1 10).
   Definition cJ := Lift.lift tt cCore.
 
   Example c_rec : Lift.recN cCore 5 = false.
@@ -114,55 +104,64 @@ Module VExamples.
   Proof. reflexivity. Qed.
   Example c_core : coreOK cCore [o 1 10; o 5 1] = false.
   Proof. reflexivity. Qed.
-  Example c_w : wOK cJ [o 1 10; o 5 1] [] = false.
+  Example c_w : wOK cJ [o 1 10; o 5 1] = false.
   Proof. reflexivity. Qed.
 
-  (* (d) The root's own selector at 5 admits only (5,1) itself, which no
-     provide stands behind.  Not recognised, so carried: both sides have
-     {(1,10), the selector, (5,1)}. *)
-  Definition dCore := mkCore [o 1 10; o 5 1; sel (1, 10) 5 (ov 1)]
-    [(o 1 10, (ReducedN.Selector (1, 10) 5, cvs [ov 1]));
-     (sel (1, 10) 5 (ov 1), (ReducedN.Orig 5, cvs [ov 1]))] (o 1 10).
+  (* (d) The selector of the root's dependency on 5 at 1 has only (5,1)
+     itself, which no provide stands behind.  Not recognised, so carried:
+     both sides have {(1,10), the selector, (5,1)}. *)
+  Definition dCore := mkCore [o 1 10; o 5 1; sel 5 [1] (ov 1)]
+    [(o 1 10, (ReducedN.Selector 5 (vs [1]), cvs [ov 1]));
+     (sel 5 [1] (ov 1), (ReducedN.Orig 5, cvs [ov 1]))] (o 1 10).
   Definition dJ := Lift.lift tt dCore.
-  Definition dRes := [o 1 10; o 5 1; sel (1, 10) 5 (ov 1)].
+  Definition dRes := [o 1 10; o 5 1; sel 5 [1] (ov 1)].
 
   Example d_rec : Lift.recN dCore 5 = false.
   Proof. reflexivity. Qed.
   Example d_core : coreOK dCore dRes = true.
   Proof. reflexivity. Qed.
-  Example d_w : wOK dJ dRes [] = true.
+  Example d_w : wOK dJ dRes = true.
   Proof. reflexivity. Qed.
-  Example d_w_excl : wOK dJ [o 1 10; o 5 1] [] = false.
+  Example d_w_excl : wOK dJ [o 1 10; o 5 1] = false.
   Proof. reflexivity. Qed.
-  Example d_enc : encOK dJ dCore dRes [] = true.
+  Example d_enc : encOK dJ dCore dRes = true.
   Proof. reflexivity. Qed.
   Example d_dec : decOK dJ dRes = true.
   Proof. reflexivity. Qed.
 
-  (* (e) Unmerged, name 1 is recognised and the lift is the embedded normal
-     form, which has a resolution where the core has none: the lift is
-     correct only on cores functional in name.  Merged first, the lift has
-     none either. *)
+  (* (e) Not functional in name: each side has one resolution, by (2,0)
+     at both of the root's dependencies on 1, and they correspond. *)
+  Definition eCore := reduce Ie.
+  Definition eRes :=
+    [o 0 0; o 2 0; sel 1 [1] (pv 2 0 1); sel 1 [2] (pv 2 0 2)].
+
   Example e_rec : Lift.recN eCore 1 = true.
   Proof. reflexivity. Qed.
-  Example e_lift_nf : sameW (Lift.lift tt eCore)
-    (embedW (Lifting.normalForm BadSource.Ibad)) = true.
+  Example e_core : coreOK eCore eRes = true.
   Proof. reflexivity. Qed.
-  Example e_lift_all : sameW eJ (Lift.liftX (fun _ => false)
-                                   (C.AsCalculus.merge eCore)) = true.
+  Example e_core_excl :
+    coreOK eCore [o 0 0; o 2 0; sel 1 [1] (pv 2 0 1)] = false.
   Proof. reflexivity. Qed.
-  Example e_w : wOK eJ [o 0 0; o 2 0] [(o 2 0, (ReducedN.Orig 1, o 0 0))] =
-    false.
+  Example e_w : wOK eJ [o 0 0; o 2 0] = true.
   Proof. reflexivity. Qed.
-  Example e_nf_w :
-    wOK (embedW (Lifting.normalForm BadSource.Ibad)) [o 0 0; o 2 0]
-      [(o 2 0, (ReducedN.Orig 1, o 0 0))] = true.
+  Example e_enc : encOK eJ eCore [o 0 0; o 2 0] = true.
   Proof. reflexivity. Qed.
-  Example e_core_1 :
-    coreOK eCore [o 0 0; o 2 0; sel (0, 0) 1 (pv 2 0 1)] = false.
+  Example e_dec : decOK eJ eRes = true.
   Proof. reflexivity. Qed.
-  Example e_core_2 :
-    coreOK eCore [o 0 0; o 2 0; sel (0, 0) 1 (pv 2 0 2)] = false.
+
+  (* (f) A selector version its dependency does not allow: the selector of
+     5 at {1} has (2,20)'s provide of 5 at 2.  Not recognised, since the
+     lifted dependency on 5 at 1 would not be met by it. *)
+  Definition fCore := mkCore [o 1 10; o 2 20; sel 5 [1] (pv 2 20 2)]
+    [(o 1 10, (ReducedN.Selector 5 (vs [1]), cvs [pv 2 20 2]));
+     (sel 5 [1] (pv 2 20 2), (ReducedN.Orig 2, cvs [ov 20]))] (o 1 10).
+  Definition fRes := [o 1 10; o 2 20; sel 5 [1] (pv 2 20 2)].
+
+  Example f_rec : Lift.recN fCore 5 = false.
+  Proof. reflexivity. Qed.
+  Example f_core : coreOK fCore fRes = true.
+  Proof. reflexivity. Qed.
+  Example f_w : wOK (Lift.lift tt fCore) fRes = true.
   Proof. reflexivity. Qed.
 
   (* (g) Not a reduction output: (a) with a real package the reduction
@@ -174,16 +173,15 @@ Module VExamples.
 
   Example g_rec : Lift.recN gCore 5 = true.
   Proof. reflexivity. Qed.
-  Example g_w : wOK (Lift.lift tt gCore) aProvW aRho = true.
+  Example g_w : wOK (Lift.lift tt gCore) aProvW = true.
   Proof. reflexivity. Qed.
   Example g_core : coreOK gCore aProv = true.
   Proof. reflexivity. Qed.
 
   (* (h) Each side has one resolution, and they correspond. *)
   Definition hRes :=
-    [o 1 10; o 2 20; o 3 4; sel (1, 10) 5 (pv 2 20 1); sel (7, 7) 3 (ov 4)].
-  Definition hResW := [o 1 10; o 2 20; o 3 4; sel (7, 7) 3 (ov 4)].
-  Definition hRho := [(o 2 20, (ReducedN.Orig 5, o 1 10))].
+    [o 1 10; o 2 20; o 3 4; sel 5 [1] (pv 2 20 1); sel 3 [4] (ov 4)].
+  Definition hResW := [o 1 10; o 2 20; o 3 4; sel 3 [4] (ov 4)].
 
   Example h_rec_5 : Lift.recN hCore 5 = true.
   Proof. reflexivity. Qed.
@@ -192,40 +190,14 @@ Module VExamples.
   Example h_core : coreOK hCore hRes = true.
   Proof. reflexivity. Qed.
   Example h_core_excl :
-    coreOK hCore [o 1 10; o 2 20; sel (1, 10) 5 (pv 2 20 1)] = false.
+    coreOK hCore [o 1 10; o 2 20; sel 5 [1] (pv 2 20 1)] = false.
   Proof. reflexivity. Qed.
-  Example h_w : wOK hJ hResW hRho = true.
+  Example h_w : wOK hJ hResW = true.
   Proof. reflexivity. Qed.
-  Example h_w_excl : wOK hJ [o 1 10; o 2 20] hRho = false.
+  Example h_w_excl : wOK hJ [o 1 10; o 2 20] = false.
   Proof. reflexivity. Qed.
-  Example h_enc : encOK hJ hCore hResW hRho = true.
+  Example h_enc : encOK hJ hCore hResW = true.
   Proof. reflexivity. Qed.
   Example h_dec : decOK hJ hRes = true.
   Proof. reflexivity. Qed.
 End VExamples.
-
-(* encodeW_embedW needs the chosen packages to be real in I: with (5,1)
-   chosen but not real, the normal form's choice for (1,10)'s selector at
-   5 differs from the reduction's at I. *)
-Module EncodeNeedsReal.
-  Import NatCarry Vt.Reduction Codec.
-
-  Definition I0 : Vt.Inst :=
-    Vt.MkInst (Vt.PackageSet.ofList [(1, 10)])
-      (Vt.Source.DependencyRel.ofList [((1, 10), (5, Vt.VSet.ofList [1; 2]))])
-      (Vt.ProvidesRel.ofList [((2, 20), (5, Vt.VTVal 2))]) (1, 10).
-  Definition S0 := Vt.PackageSet.ofList [(1, 10); (5, 1)].
-  Definition sel1 : C.Package.t :=
-    (ReducedN.Selector (1, 10) 5, ReducedV.Orig 1).
-
-  Example at_I :
-    C.PackageSet.mem sel1 (coreResolution I0 S0 Vt.ProviderRel.empty) =
-    true.
-  Proof. vm_compute; reflexivity. Qed.
-
-  Example at_normal_form :
-    C.PackageSet.mem sel1
-      (encodeW' (embedW (Lifting.normalForm I0)) (embedSW S0)
-         (embedRhoW Vt.ProviderRel.empty)) = false.
-  Proof. vm_compute; reflexivity. Qed.
-End EncodeNeedsReal.
