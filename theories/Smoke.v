@@ -35,13 +35,15 @@ Module VariableFormula :=
   VariableFormula Nat_as_OT Nat_as_OT BoolFinite NatValues.
 Module ConcurrentFeature :=
   ConcurrentFeature Nat_as_OT Nat_as_OT BoolFinite Nat_as_OT.
-Module Crossing := Crossing
+Module Sum := Sum
   PackageFormula.Reduction.ReducedN_OT PackageFormula.Reduction.ReducedV_OT
   PackageFormula.Reduction.Reduced PackageFormula.AsReduction
   PackageFormula.AsRepresentative
   ConcurrentFeature.Reduction.ReducedN_OT Nat_as_OT
   ConcurrentFeature.Reduction.Reduced ConcurrentFeature.AsReduction
   ConcurrentFeature.AsRepresentative.
+Module Crossing := Crossing Sum.N Sum.V Sum.C Sum.AsReduction
+  Sum.AsRepresentative Nat_as_OT Nat_as_OT.
 Module Debian := Debian Nat_as_OT Nat_as_OT.
 
 Module BoolArchitectureParameter <: ArchitectureParameter.

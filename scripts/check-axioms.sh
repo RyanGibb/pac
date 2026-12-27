@@ -567,11 +567,24 @@ NpmPlacement.Reduction.tr_resolution
 NpmPlacement.edgesOf
 NpmPlacement.edgesOfBy
 
-Crossing.IsCrossingResolution
-Crossing.crossing_completeness
-Crossing.crossing_soundness
+Sum.AsReduction.reduce
+Sum.AsReduction.decode
+Sum.AsReduction.encode
+Sum.AsReduction.soundness
+Sum.AsReduction.completeness
+Sum.AsReduction.restrict_encode
+Sum.AsRepresentative.decoded
+Sum.AsRepresentative.encoded
+Crossing.IsResolution
+Crossing.selectorVersions
 Crossing.reduce
+Crossing.decode
+Crossing.chooseSelector
+Crossing.encode
+Crossing.crossing_soundness
+Crossing.crossing_completeness
 Crossing.restrict_encode
+Crossing.crossing_retraction
 
 # structural lifts
 CarryConflictClass.NatCarry.Lift.lift

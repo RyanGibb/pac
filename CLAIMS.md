@@ -44,7 +44,7 @@ runs `Print Assumptions` on every name `scripts/check-axioms.sh` lists, each
 in a `coqtop` that loads only its own module, and prints
 
 ```
-axiom-free: 816/816
+axiom-free: 829/829
 ok
 ```
 
@@ -885,36 +885,74 @@ no lift uses).
   - theories/ConcurrentFeature.v
 - Axiom audit: some names
 
-### Def. 5.4.2 Crossing Resolution
+### Def. 5.4.2 Crossing
 
-- Rocq: `Crossing.IsCrossingResolution`
+- Rocq: `Crossing.IsResolution`, `Crossing.reduce`
 - File: theories/Crossing.v
 - Axiom audit: every name
 
-### Def. 5.4.3 Crossing Reduction
+The crossings K and provides Π_K are the arguments `K` and `Pi` of each, lists
+of pairs, as a calculus's packages have no order; N_K and V_K are the
+functor's parameters `NK` and `VK`.
 
-- Rocq: `Crossing.reduce`
+### Def. 5.4.3 Crossing Resolution
+
+- Rocq: `Crossing.IsResolution`
 - File: theories/Crossing.v
 - Axiom audit: every name
 
-`Crossing` is a functor over any two reductions with representatives; `Smoke.v`
-applies it to the Package Formula and Concurrent Feature Reductions.
+### Def. 5.4.4 Crossing Reduction
 
-### Thm 5.4.4 Crossing Soundness
-
-- Rocq: `Crossing.crossing_soundness`
+- Rocq:
+  - `Crossing.reduce`
+  - `Crossing.selectorVersions`
+  - `Sum.AsReduction.reduce`
+  - `Sum.AsRepresentative.decoded`
+  - `Sum.AsRepresentative.encoded`
 - File: theories/Crossing.v
 - Axiom audit: every name
 
-The thesis's decode(S) is the pair
-`(X.decode I_X (S1.restrict S), Y.decode I_Y (S2.restrict S))`, written out
-in the statement.
+The k-instance Crossing Resolution and Reduction are obtained as k − 1
+applications of `Sum`, each joining two reductions with representatives into
+one without crossings, followed by one application of `Crossing`, which adds
+the crossings and provides; the k-ary statement itself is not mechanised.
+`Sum`'s root depends on its second instance's root, so the first root depends
+on every other. `Smoke.v` applies `Sum` to the Package Formula and Concurrent
+Feature Reductions and `Crossing` to the result;
+the crossing examples take k = 3.
 
-### Thm 5.4.5 Crossing Completeness
+### Thm 5.4.5 Crossing Soundness
 
-- Rocq: `Crossing.crossing_completeness`, `Crossing.restrict_encode`
+- Rocq:
+  - `Crossing.crossing_soundness`
+  - `Crossing.decode`
+  - `Sum.AsReduction.soundness`
+  - `Sum.AsReduction.decode`
 - File: theories/Crossing.v
 - Axiom audit: every name
+
+The thesis's decode(S) is `Crossing.decode` of `Sum`'s decode, the pair of
+each side's decode of its restriction, nested once per `Sum`.
+
+### Thm 5.4.6 Crossing Completeness
+
+- Rocq:
+  - `Crossing.crossing_completeness`
+  - `Crossing.encode`
+  - `Crossing.chooseSelector`
+  - `Sum.AsReduction.completeness`
+  - `Sum.AsReduction.encode`
+  - `Crossing.restrict_encode`
+  - `Crossing.crossing_retraction`
+  - `Sum.AsReduction.restrict_encode`
+- File: theories/Crossing.v
+- Axiom audit: every name
+
+`chooseSelector` and `encode` test rep(q) ∈ encode_j(S_j) where the thesis
+has q ∈ dom_j(S_j), which Encoded (Def. 5.4.1) makes the same. The thesis's
+sentence on retraction is `crossing_retraction`, whose hypothesis is the
+reduction's retraction, with `Sum.AsReduction.restrict_encode` splitting
+`Sum`'s encoding into each side's.
 
 ## Appendix A: lifts
 
