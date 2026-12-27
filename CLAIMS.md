@@ -927,16 +927,17 @@ functor's parameters `NK` and `VK`.
 - File: theories/Crossing.v
 - Axiom audit: every name
 
-The k-instance Crossing Resolution and Reduction are obtained as k − 1
-applications of `Sum`, each joining two reductions with representatives into
-one without crossings, followed by one application of `Crossing`, which adds
-the crossings and provides; the k-ary statement itself is not mechanised.
-`Sum`'s root depends on its second instance's root, so the first root depends
-on every other. `Smoke.v` applies `Sum` to the Package Formula and Concurrent
-Feature Reductions and `Crossing` to the result;
-the crossing examples take k = 3. A provider version pairs a package of the
-summed core, in $(\biguplus_i N'_i) \times (\biguplus_i V'_i)$, with a shared
-version; only representatives occur there, as in the thesis's
+For any given k, the k-instance Crossing Resolution and Reduction are
+mechanised as k − 1 applications of `Sum`, each joining two reductions with
+representatives into one without crossings, followed by one application of
+`Crossing`, which adds the crossings and provides; the crossing examples take
+k = 3. What is not mechanised is a single theorem quantified over k: `Sum` is
+a functor over two reductions, and a module cannot be indexed by k. `Sum`'s
+root depends on its second instance's root, so the first root depends on every
+other. `Smoke.v` applies `Sum` to the Package Formula and Concurrent Feature
+Reductions and `Crossing` to the result. A provider version pairs a package of
+the summed core, in $(\biguplus_i N'_i) \times (\biguplus_i V'_i)$, with a
+shared version; only representatives occur there, as in the thesis's
 $\biguplus_i (N'_i \times V'_i)$. $K$ and $\Pi_K$ are finite lists.
 
 ### Thm 5.4.5 Crossing Soundness
