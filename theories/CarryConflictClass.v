@@ -736,15 +736,17 @@ Module Examples.
   Definition cvs (l : list ReducedV.t) := C.VSet.ofList l.
   Definition wvs (l : list VW.t) := Wide.VSet.ofList l.
 
-  (* (a) The reduction of Smoke's clsI: (1,10), (1,11), (2,20), all in
-     class 0, root (1,10).  Class 0 is recognised, and the lift is clsI
-     embedded. *)
-  Definition clsI : CC.Inst :=
-    mkCC [(1, 10); (1, 11); (2, 20)] [] [((1, 10), 0); ((1, 11), 0);
-                                        ((2, 20), 0)] (1, 10).
-  Definition ccA := reduce clsI.
+  (* (a) The reduction of fig.conflict-class's instance, writing A, B, C, D as 1
+     to 4 and k as 0: (1,1) depends on 2 at 1 or 2 and on 3 at 1, and (2,1),
+     (3,1) and (4,1) are in class 0.  Class 0 is recognised, and the lift is the
+     instance embedded. *)
+  Definition fig4_2 : CC.Inst :=
+    mkCC [(1, 1); (2, 1); (2, 2); (3, 1); (4, 1)]
+      [((1, 1), (2, CC.VSet.ofList [1; 2])); ((1, 1), (3, CC.VSet.ofList [1]))]
+      [((2, 1), 0); ((3, 1), 0); ((4, 1), 0)] (1, 1).
+  Definition ccA := reduce fig4_2.
   Definition liftA := Lift.lift tt ccA.
-  Example ccA_lift : sameW liftA (embedW clsI) = true.
+  Example ccA_lift : sameW liftA (embedW fig4_2) = true.
   Proof. reflexivity. Qed.
 
   (* (b) No synthetic name: (1,10) needs 2 at 20.  Nothing to recognise;

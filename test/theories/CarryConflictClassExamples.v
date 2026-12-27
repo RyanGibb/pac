@@ -48,26 +48,31 @@ Module CCExamples.
     Wide.PackageSet.equal (decodeW J (C.PackageSet.ofList El))
       (Wide.PackageSet.ofList Sl).
 
-  (* (a) Its one resolution is {(1,10)}; the core's is {(1,10), class 0 at
-     name 1}; choosing (2,20) as well is excluded on both sides. *)
+  (* (a) fig.conflict-class: its resolution is {(1,1), (2,2), (3,1)}; the core's
+     adds class 0 at name 3; choosing (2,1), in class 0 with (3,1), is
+     excluded on both sides. *)
   Example ccA_lift_explicit : sameW liftA
-    (mkW [wo 1 10; wo 1 11; wo 2 20] []
-       [(wo 1 10, NW.Orig 0); (wo 1 11, NW.Orig 0); (wo 2 20, NW.Orig 0)]
-       (wo 1 10))
+    (mkW [wo 1 1; wo 2 1; wo 2 2; wo 3 1; wo 4 1]
+       [(wo 1 1, (NW.Orig 2, wvs [VW.Orig 1; VW.Orig 2]));
+        (wo 1 1, (NW.Orig 3, wvs [VW.Orig 1]))]
+       [(wo 2 1, NW.Orig 0); (wo 3 1, NW.Orig 0); (wo 4 1, NW.Orig 0)]
+       (wo 1 1))
     = true.
   Proof. reflexivity. Qed.
-  Example ccA_w : wOK liftA [wo 1 10] = true.
+  Example ccA_w : wOK liftA [wo 1 1; wo 2 2; wo 3 1] = true.
   Proof. reflexivity. Qed.
-  Example ccA_w_excl : wOK liftA [wo 1 10; wo 2 20] = false.
+  Example ccA_w_excl : wOK liftA [wo 1 1; wo 2 1; wo 3 1] = false.
   Proof. reflexivity. Qed.
-  Example ccA_core : coreOK ccA [o 1 10; kp 0 1] = true.
+  Example ccA_core : coreOK ccA [o 1 1; o 2 2; o 3 1; kp 0 3] = true.
   Proof. reflexivity. Qed.
   Example ccA_core_excl :
-    coreOK ccA [o 1 10; kp 0 1; o 2 20; kp 0 2] = false.
+    coreOK ccA [o 1 1; o 2 1; kp 0 2; o 3 1; kp 0 3] = false.
   Proof. reflexivity. Qed.
-  Example ccA_enc : encOK liftA [wo 1 10] [o 1 10; kp 0 1] = true.
+  Example ccA_enc :
+    encOK liftA [wo 1 1; wo 2 2; wo 3 1] [o 1 1; o 2 2; o 3 1; kp 0 3] = true.
   Proof. reflexivity. Qed.
-  Example ccA_dec : decOK liftA [o 1 10; kp 0 1] [wo 1 10] = true.
+  Example ccA_dec :
+    decOK liftA [o 1 1; o 2 2; o 3 1; kp 0 3] [wo 1 1; wo 2 2; wo 3 1] = true.
   Proof. reflexivity. Qed.
 
   (* (b) Both sides have {(1,10), (2,20)}. *)
@@ -236,12 +241,12 @@ Module CCExamples.
     [wo 1 10; wk 1 2; wo 3 30] = true.
   Proof. reflexivity. Qed.
 
-  (* (x) The reduction of clsI with a dependency from (Class 0, Orig 5),
-     which is not real.  A package of class 0 has a dependency, so class 0
-     is carried. *)
+  (* (x) The reduction of fig.conflict-class's instance with a dependency from
+     (Class 0, Orig 5), which is not real.  A package of class 0 has a
+     dependency, so class 0 is carried. *)
   Definition ccX := C.MkInst (C.inst_real ccA)
     (C.DependencyRel.add ((ReducedN.Class 0, ReducedV.Orig 5),
-       (ReducedN.Orig 1, cvs [ReducedV.Orig 10])) (C.inst_deps ccA))
+       (ReducedN.Orig 1, cvs [ReducedV.Orig 1])) (C.inst_deps ccA))
     (C.inst_root ccA).
   Example ccX_rec : Lift.recog ccX 0 = false.
   Proof. reflexivity. Qed.
