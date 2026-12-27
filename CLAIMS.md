@@ -318,6 +318,10 @@ The granularity is the instance's `inst_gran`, into the functor's parameter $G$.
 - File: theories/Concurrent.v
 - Axiom audit: some names
 
+The thesis merges the dependencies $\Delta_C$ here and reads them merged from
+here on; the merged instance has the instance's resolutions
+(`Concurrent.Merge.merge_resolution_iff`).
+
 ### Def. 4.3.3 Concurrent Reduction
 
 - Rocq:
@@ -327,9 +331,9 @@ The granularity is the instance's `inst_gran`, into the functor's parameter $G$.
 - File: theories/Concurrent.v
 - Axiom audit: every name
 
-`reduce` reduces the merged instance (`Concurrent.Merge.merge`), as the
-thesis's $\Delta'_C$: unmerged, a depender's two dependencies on one name could
-be met by two versions of two granularities.
+`reduce` reduces the merged instance (`Concurrent.Merge.merge`), as the thesis's
+$\Delta_C$, merged in Def. 4.3.2: unmerged, a depender's two dependencies on one
+name could be met by two versions of two granularities.
 
 ### Thm 4.3.4 Concurrent Soundness
 
@@ -340,9 +344,8 @@ be met by two versions of two granularities.
 - File: theories/Concurrent.v
 - Axiom audit: some names
 
-`parents` reads the merged dependencies, as the thesis's $\pi$ reads
-$\Delta'_C$; the merged instance's resolutions are the instance's
-(`Concurrent.Merge.merge_resolution_iff`).
+`parents` reads the merged dependencies, as the thesis's $\Delta_C$, merged in
+Def. 4.3.2.
 
 ### Thm 4.3.5 Concurrent Completeness
 
@@ -352,8 +355,8 @@ $\Delta'_C$; the merged instance's resolutions are the instance's
 - File: theories/Concurrent.v
 - Axiom audit: some names
 
-`coreResolution` reads the merged dependencies, as the thesis's encode reads
-$\Delta'_C$.
+`coreResolution` reads the merged dependencies, as the thesis's $\Delta_C$,
+merged in Def. 4.3.2.
 
 ### Thm 4.3.6 Concurrent Retraction
 
@@ -363,6 +366,11 @@ $\Delta'_C$.
   - `Concurrent.Merge.merge_parentDependency_iff`
 - File: theories/Concurrent.v
 - Axiom audit: some names
+
+`concurrent_retraction` assumes Parent Dependency over the instance's
+dependencies; for a resolution that is Parent Dependency over the merged ones
+(`Concurrent.Merge.merge_parentDependency_iff`), as the thesis's $\Delta_C$,
+merged in Def. 4.3.2.
 
 ### Def. 4.4.1 Peer Dependency
 
@@ -477,15 +485,21 @@ $\Delta'_C$.
   - `Feature.ParameterisedDependencyRel`
   - `Feature.AdditionalDependencyRel`
   - `Feature.Merge.merge`
-  - `Feature.Merge.merge_resolution_iff`
 - File: theories/Feature.v
 - Axiom audit: some names
 
 ### Def. 4.6.3 Feature Resolution
 
-- Rocq: `Feature.Inst`, `Feature.IsResolution`
+- Rocq:
+  - `Feature.Inst`
+  - `Feature.IsResolution`
+  - `Feature.Merge.merge_resolution_iff`
 - File: theories/Feature.v
-- Axiom audit: none
+- Axiom audit: some names
+
+The thesis merges the dependencies $\Delta_f$ and $\Delta_a$ here and reads them
+merged from here on; the merged instance has the instance's resolutions
+(`Feature.Merge.merge_resolution_iff`).
 
 That the root has no features is not part of the instance in the Rocq, but a
 hypothesis of Feature Soundness alone.
@@ -501,9 +515,9 @@ hypothesis of Feature Soundness alone.
 - Axiom audit: every name
 
 `reduce` reduces the merged instance (`Feature.Merge.merge`), as the thesis's
-$\Delta'_f$ and $\Delta'_a$: unmerged, two dependencies on one name and version
-set would pool their required features, which the lift (Def. A.7.1) cannot
-part.
+$\Delta_f$ and $\Delta_a$, merged in Def. 4.6.3: unmerged, two dependencies on
+one name and version set would pool their required features, which the lift
+(Def. A.7.1) cannot part.
 
 ### Thm 4.6.5 Feature Soundness
 
