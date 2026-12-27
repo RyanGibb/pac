@@ -518,7 +518,7 @@ hypothesis of Feature Soundness alone.
 `reduce` reduces the merged instance (`Feature.Merge.merge`), as the thesis's
 $\Delta_f$ and $\Delta_a$, merged in Def. 4.6.3: unmerged, two dependencies on
 one name and version set would pool their required features, which the lift
-(Def. A.7.1) cannot part.
+(Def. A.6.1) cannot part.
 
 ### Thm 4.6.5 Feature Soundness
 
@@ -889,15 +889,27 @@ $\mathit{inl}(m)$ in the `negNames` of $\psi$'s lift (`liftFormula`).
 
 The module type `IsLift` of the functor `Carrying`, with `lift_round_trip`,
 `lift_resolutions`, `lift_idempotent` and `lift_correct` (Soundness and
-Completeness); each lift instantiates it (Def. 5.3.2, Appendix A). The
-definition leaves two things to the thesis's standing assumptions (the root
-without features; every $Y_x$ non-empty) and to Appendix A, which states the
-rest per lift: the lift takes what the reduction erases (the granularity,
+Completeness); each lift instantiates it (Defs. 5.3.2 and 5.3.3, Appendix A).
+The definition leaves two things to the thesis's standing assumptions (the root
+without features; every $Y_x$ non-empty) and to each lift's definition, which
+states the rest: the lift takes what the reduction erases (the granularity,
 Variable Formula's value sets); Round-Trip and Resolutions take hypotheses of
 the lift's own (`RoundTripHyp`, `ResolutionsHyp`); and Soundness and
 Completeness hold for every core instance (`lift_correct`).
 
-### Def. 5.3.2 Conflict Class Lift
+### Def. 5.3.2 Version Formula Lift
+
+- Rocq:
+  - `CarryVersionFormula.NatCarry.Lift.lift`
+  - `CarryVersionFormula.NatCarry.Lift.lift_round_trip`
+  - `CarryVersionFormula.NatCarry.Lift.lift_correct`
+  - `VersionFormula.Reduction.Lifting.normalForm`
+  - `VersionFormula.Reduction.Lifting.version_formula_lift_resolutions`
+  - `VersionFormula.Reduction.Lifting.version_formula_lift_idempotent`
+- Files: theories/CarryVersionFormula.v, theories/VersionFormula.v
+- Axiom audit: every name
+
+### Def. 5.3.3 Conflict Class Lift
 
 - Rocq:
   - `CarryConflictClass.NatCarry.Lift.lift`
@@ -1019,19 +1031,7 @@ recognition, Round-Trip (`lift_round_trip`) and Soundness and Completeness
 and Idempotent are the calculus's own `Reduction.Lifting` lemmas, which
 `lift_resolutions` and `lift_idempotent` restate.
 
-### Def. A.2.1 Version Formula Lift
-
-- Rocq:
-  - `CarryVersionFormula.NatCarry.Lift.lift`
-  - `CarryVersionFormula.NatCarry.Lift.lift_round_trip`
-  - `CarryVersionFormula.NatCarry.Lift.lift_correct`
-  - `VersionFormula.Reduction.Lifting.normalForm`
-  - `VersionFormula.Reduction.Lifting.version_formula_lift_resolutions`
-  - `VersionFormula.Reduction.Lifting.version_formula_lift_idempotent`
-- Files: theories/CarryVersionFormula.v, theories/VersionFormula.v
-- Axiom audit: every name
-
-### Def. A.3.1 Conflict Lift
+### Def. A.2.1 Conflict Lift
 
 - Rocq:
   - `CarryConflict.NatCarry.Lift.lift`
@@ -1043,7 +1043,7 @@ and Idempotent are the calculus's own `Reduction.Lifting` lemmas, which
 - Files: theories/CarryConflict.v, theories/Conflict.v
 - Axiom audit: every name
 
-### Def. A.4.1 Concurrent Lift
+### Def. A.3.1 Concurrent Lift
 
 - Rocq:
   - `CarryConcurrent.NatCarry.Lift.lift`
@@ -1057,11 +1057,11 @@ and Idempotent are the calculus's own `Reduction.Lifting` lemmas, which
 - Axiom audit: every name
 
 The normal form is the merged instance
-(`Concurrent.Reduction.Lifting.normalForm`), as §A.4 gives it, so Round-Trip
+(`Concurrent.Reduction.Lifting.normalForm`), as §A.3 gives it, so Round-Trip
 holds for every instance. The lift's decode and encode read the lifted
 instance's $\Delta_C$ unmerged (`encodeW`, `decodeW`).
 
-### Def. A.5.1 Peer Dependency Lift
+### Def. A.4.1 Peer Dependency Lift
 
 - Rocq:
   - `CarryPeerDependency.NatCarry.Lift.lift`
@@ -1074,9 +1074,9 @@ instance's $\Delta_C$ unmerged (`encodeW`, `decodeW`).
 - Files: theories/CarryPeerDependency.v, theories/PeerDependency.v
 - Axiom audit: every name
 
-Resolutions assumes Parent Dependency, as §A.5 says.
+Resolutions assumes Parent Dependency, as §A.4 says.
 
-### Def. A.6.1 Visibility Lift
+### Def. A.5.1 Visibility Lift
 
 - Rocq:
   - `CarryVisibility.NatCarry.Lift.lift`
@@ -1088,9 +1088,9 @@ Resolutions assumes Parent Dependency, as §A.5 says.
 - Files: theories/CarryVisibility.v, theories/Visibility.v
 - Axiom audit: every name
 
-Resolutions assumes Origin Visibility and Parent Dependency, as §A.6 says.
+Resolutions assumes Origin Visibility and Parent Dependency, as §A.5 says.
 
-### Def. A.7.1 Feature Lift
+### Def. A.6.1 Feature Lift
 
 - Rocq:
   - `CarryFeature.NatCarry.Lift.lift`
@@ -1102,11 +1102,11 @@ Resolutions assumes Origin Visibility and Parent Dependency, as §A.6 says.
 - Files: theories/CarryFeature.v, theories/Feature.v
 - Axiom audit: every name
 
-Round-Trip assumes the root has no features, as §A.7 says. The normal form
+Round-Trip assumes the root has no features, as §A.6 says. The normal form
 (`Feature.Reduction.Lifting.normalForm`) is that of the merged instance, as
-§A.7 gives it.
+§A.6 gives it.
 
-### Def. A.8.1 Package Formula Lift
+### Def. A.7.1 Package Formula Lift
 
 - Rocq:
   - `CarryPackageFormula.NatCarry.Lift.lift`
@@ -1117,7 +1117,7 @@ Round-Trip assumes the root has no features, as §A.7 says. The normal form
 - Files: theories/CarryPackageFormula.v, theories/PackageFormula.v
 - Axiom audit: every name
 
-### Def. A.9.1 Variable Formula Lift
+### Def. A.8.1 Variable Formula Lift
 
 - Rocq:
   - `CarryVariableFormula.NatCarry.Lift.lift`
@@ -1129,9 +1129,9 @@ Round-Trip assumes the root has no features, as §A.7 says. The normal form
 - Files: theories/CarryVariableFormula.v, theories/VariableFormula.v
 - Axiom audit: every name
 
-Round-Trip assumes every $Y_x$ non-empty, as §A.9 says.
+Round-Trip assumes every $Y_x$ non-empty, as §A.8 says.
 
-### Def. A.10.1 Virtual Package Lift
+### Def. A.9.1 Virtual Package Lift
 
 - Rocq:
   - `CarryVirtual.NatCarry.Lift.lift`
@@ -1144,7 +1144,7 @@ Round-Trip assumes every $Y_x$ non-empty, as §A.9 says.
 - Files: theories/CarryVirtual.v, theories/Virtual.v
 - Axiom audit: every name
 
-### Def. A.11.1 Concurrent Feature Lift
+### Def. A.10.1 Concurrent Feature Lift
 
 - Rocq:
   - `CarryConcurrentFeature.NatCarry.Lift.lift`
@@ -1156,7 +1156,7 @@ Round-Trip assumes every $Y_x$ non-empty, as §A.9 says.
 - Files: theories/CarryConcurrentFeature.v, theories/ConcurrentFeature.v
 - Axiom audit: every name
 
-Round-Trip assumes the root has no features, as §A.11 says.
+Round-Trip assumes the root has no features, as §A.10 says.
 
 ## Chapter 6: modelling real package managers
 
