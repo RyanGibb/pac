@@ -254,9 +254,7 @@ Module CFExamples.
 
   (* (m) A core functional in name whose lift is not: (1,1), carried, needs
      2 at {1, 2} and feature true of 2 at {1}, two names in the core and
-     one in W.  Merged, one dependency needs 2 at {1} with feature true,
-     and a core resolution decodes, through the lift's codec, to one of the
-     merged lift. *)
+     one in W, and a core resolution decodes to one of the lift. *)
   Definition cm := mkCore [o 1 1; o 2 1; o 2 2; fp 2 true 1]
     [(o 1 1, (R.ReducedN.GranularOrig 2 0, cvs [1; 2]));
      (o 1 1, (R.ReducedN.GranularFeaturePackage 2 true 0, cvs [1]));
@@ -269,53 +267,10 @@ Module CFExamples.
        [(wc (o 1 1), (S.NW.Orig 2, (wvs [1; 2], WF.FSet.empty)));
         (wc (o 1 1), (S.NW.Orig 2, (wvs [1], WF.FSet.ofList [true])))]) = true.
   Proof. vm_compute; reflexivity. Qed.
-  Example m_merged : WF.ParameterisedDependencyRel.equal
-    (W.inst_depsF (W.Merge.merge (lift0 cm)))
-    (WF.ParameterisedDependencyRel.ofList
-       [(wc (o 1 1), (S.NW.Orig 2, (wvs [1], WF.FSet.ofList [true])))]) = true.
-  Proof. vm_compute; reflexivity. Qed.
-  Example m_agree : agree (W.Merge.merge (lift0 cm)) cm
+  Example m_agree : agree (lift0 cm) cm
     [o 1 1; o 2 1; fp 2 true 1]
     (S.decodeW (lift0 cm) (C.PackageSet.ofList [o 1 1; o 2 1; fp 2 true 1]))
     = true.
-  Proof. vm_compute; reflexivity. Qed.
-  (* (u) Encode at the merged lift differs from encode at the lift, and
-     both are correct.  The feature true of (1,1) has two additional
-     dependencies on 2: at {1, 2} with no feature, and at {1} with true;
-     merged, one at {1} with true.  With true not chosen and (2,1) taken
-     without it, the first is active at the lift, so its encode adds the
-     intermediate (1,1,2) at 1; the merged one is not, so its encode does
-     not.  No chosen package needs that intermediate. *)
-  Definition itA (n v : nat) (f : bool) (m : nat) (f' : bool) (u : nat) :
-      C.Package.t := (R.ReducedN.IntermediateA n v f m f', u).
-  Definition cu := mkCore
-    [o 0 1; o 1 1; fp 1 true 1; o 2 1; o 2 2; fp 2 true 1; it 1 1 2 1;
-     it 1 1 2 2; itA 1 1 true 2 true 1]
-    [(fp 1 true 1, (R.ReducedN.GranularOrig 1 0, cvs [1]));
-     (fp 1 true 1, (R.ReducedN.Intermediate 1 1 2, cvs [1; 2]));
-     (fp 1 true 1, (R.ReducedN.IntermediateA 1 1 true 2 true, cvs [1]));
-     (it 1 1 2 1, (R.ReducedN.GranularOrig 2 0, cvs [1]));
-     (it 1 1 2 2, (R.ReducedN.GranularOrig 2 0, cvs [2]));
-     (itA 1 1 true 2 true 1,
-      (R.ReducedN.GranularFeaturePackage 2 true 0, cvs [1]));
-     (itA 1 1 true 2 true 1, (R.ReducedN.Intermediate 1 1 2, cvs [1]));
-     (fp 2 true 1, (R.ReducedN.GranularOrig 2 0, cvs [1]))] (o 0 1).
-  Definition yu := mkW [(wo 0 1, []); (wo 1 1, []); (wo 2 1, [])]
-    [(wo 2 1, wo 1 1)].
-  Example u_merged : WF.AdditionalDependencyRel.equal
-    (W.inst_depsA (W.Merge.merge (lift0 cu)))
-    (WF.AdditionalDependencyRel.ofList
-       [((wo 1 1, true), (S.NW.Orig 2, (wvs [1], WF.FSet.ofList [true])))])
-    = true.
-  Proof. vm_compute; reflexivity. Qed.
-  Example u_encode :
-    wOK (W.Merge.merge (lift0 cu)) yu &&
-    C.PackageSet.equal (S.encodeW (lift0 cu) yu)
-      (C.PackageSet.ofList [o 0 1; o 1 1; o 2 1; it 1 1 2 1]) &&
-    C.PackageSet.equal (S.encodeW (W.Merge.merge (lift0 cu)) yu)
-      (C.PackageSet.ofList [o 0 1; o 1 1; o 2 1]) &&
-    coreOK cu [o 0 1; o 1 1; o 2 1; it 1 1 2 1] &&
-    coreOK cu [o 0 1; o 1 1; o 2 1] = true.
   Proof. vm_compute; reflexivity. Qed.
 
   (* (o) A name another ecosystem brings into the core, Orig 7.  The lift

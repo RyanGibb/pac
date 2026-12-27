@@ -289,8 +289,8 @@ Module PDExamples.
      which its dependency on 2 does not admit, with a peer edge on 3: at
      {1} for (1,1) and at {1,2} for (4,1).  No parent takes 2 at 3, so
      both are recognised, and (2,3) gets two peer dependencies on 3; the
-     core stays functional in name.  Merged, (2,3) has one, at {1}, and a
-     resolution still decodes to one of the merged lift. *)
+     core stays functional in name, and a resolution decodes to one of the
+     lift. *)
   Definition pdM := mkPD [(1, 1); (4, 1); (2, 1); (3, 1); (3, 2)]
     [((1, 1), (2, vs [1])); ((1, 1), (3, vs [1; 2]));
      ((4, 1), (2, vs [1])); ((4, 1), (3, vs [1; 2]))]
@@ -313,16 +313,10 @@ Module PDExamples.
           (e (2, 3), (S.NW.Orig 3, SC.recVS (cvs [1])));
           (e (2, 3), (S.NW.Orig 3, SC.recVS (cvs [1; 2])))]) = true.
   Proof. vm_compute; reflexivity. Qed.
-  Example M_merged :
-    W.PeerDependencyRel.equal (W.inst_peers (W.Merge.merge (lift coreM)))
-      (W.PeerDependencyRel.ofList
-         [(e (2, 1), (S.NW.Orig 3, SC.recVS (cvs [1])));
-          (e (2, 3), (S.NW.Orig 3, SC.recVS (cvs [1])))]) = true.
-  Proof. vm_compute; reflexivity. Qed.
   Definition resM := [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 1; gr 3 1].
   Example M_core : coreOK coreM resM = true.
   Proof. vm_compute; reflexivity. Qed.
-  Example M_dec : decOK (W.Merge.merge (lift coreM)) resM = true.
+  Example M_dec : decOK (lift coreM) resM = true.
   Proof. vm_compute; reflexivity. Qed.
 
   (* (O) Another ecosystem's name, entering through Orig: (1,1) needs
