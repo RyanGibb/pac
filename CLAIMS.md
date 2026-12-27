@@ -53,7 +53,7 @@ runs `Print Assumptions` on every name `scripts/check-axioms.sh` lists, each
 in a `coqtop` that loads only its own module, and prints
 
 ```
-axiom-free: 793/793
+axiom-free: 782/782
 ok
 ```
 

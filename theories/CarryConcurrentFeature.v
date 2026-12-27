@@ -4219,44 +4219,6 @@ Module EncodeAtI.
       (CF.AsReduction.encode (CF.Reduction.Lifting.normalForm I0) x0) = false.
   Proof. split; vm_compute; reflexivity. Qed.
 
-  Theorem x0_resolution : CF.AsReduction.IsResolution I0 x0.
-  Proof.
-    unfold CF.AsReduction.IsResolution, I0, x0; cbn [fst snd].
-    constructor; cbn [CF.inst_real CF.inst_support CF.inst_depsF
-                      CF.inst_depsA CF.inst_gran CF.inst_root].
-    - intros p fs H; apply Ft.FeaturedSet.mem_ofList in H.
-      apply CF.PackageSet.mem_ofList.
-      destruct H as [E | [E | []]]; injection E as <- _; cbn; auto.
-    - apply Ft.FeaturedSet.mem_ofList; left; reflexivity.
-    - split.
-      + intros p fs_p _ n vs fs H.
-        destruct (Ft.ParameterisedDependencyRel.empty_spec H).
-      + intros p fs_p Hp f Hf n vs fs Ha.
-        apply Ft.FeaturedSet.mem_ofList in Hp.
-        destruct Hp as [E | [E | []]]; injection E as <- <-.
-        * destruct (Ft.FSet.empty_spec Hf).
-        * apply Ft.FSet.mem_ofList in Hf; destruct Hf as [<- | []].
-          apply Ft.AdditionalDependencyRel.mem_ofList in Ha.
-          destruct Ha as [E | [E | []]]; discriminate E.
-    - intros n v v' p H1 H2; apply CF.ParentRel.mem_ofList in H1, H2.
-      destruct H1 as [E1 | []], H2 as [E2 | []]; congruence.
-    - intros n v v' fs fs' H1 H2 Hne.
-      apply Ft.FeaturedSet.mem_ofList in H1, H2; exfalso.
-      destruct H1 as [E1 | [E1 | []]], H2 as [E2 | [E2 | []]];
-        apply Hne; congruence.
-    - intros n v fs fs' H1 H2; apply Ft.FeaturedSet.mem_ofList in H1, H2.
-      destruct H1 as [E1 | [E1 | []]], H2 as [E2 | [E2 | []]]; congruence.
-    - intros p fs f Hp Hf; apply Ft.FeaturedSet.mem_ofList in Hp.
-      destruct Hp as [E | [E | []]]; injection E as <- <-.
-      + destruct (Ft.FSet.empty_spec Hf).
-      + apply Ft.FSet.mem_ofList in Hf; destruct Hf as [<- | []].
-        apply Ft.SupportRel.mem_ofList; left; reflexivity.
-    - intros q p H; apply CF.ParentRel.mem_ofList in H.
-      destruct H as [E | []]; injection E as <- <-.
-      split; [exists (Ft.FSet.ofList [true]) | exists Ft.FSet.empty];
-        apply Ft.FeaturedSet.mem_ofList; cbn; auto.
-  Qed.
-
   Theorem encode_at_I_differs :
       CF.AsReduction.encode (CF.Reduction.Lifting.normalForm I0) x0 <>
       CF.AsReduction.encode I0 x0.

@@ -317,45 +317,6 @@ Module VersionFormula (N V : UsualOrderedType).
         rewrite reduce_realPreimage; apply dependees_fibre.
       Qed.
 
-      Module SOdp := SetOps DependencyElt Package DependencyRel PackageSet.
-      Definition tails (D : DependencyRel.t) : PackageSet.t :=
-        SOdp.map (fun '(q, _) => q) D.
-
-      Lemma mem_tails : forall D (q : Package.t),
-          PackageSet.In q (tails D) <-> exists h, DependencyRel.In (q, h) D.
-      Proof.
-        intros D q; unfold tails; rewrite SOdp.mem_map.
-        split.
-        - intros [[q0 h] [HeD He]]; cbn beta iota in He; subst q0; eauto.
-        - intros [h HD]; exists (q, h); split; [exact HD | reflexivity].
-      Qed.
-
-      Module SOpcd :=
-        SetOps Package Source.DependencyElt PackageSet Source.DependencyRel.
-      Corollary reduce_glue : forall I,
-          reduceDeps I =
-          SOpcd.unionMap (fun p => reduceDeps (pkgSubInst I p))
-            (tails (inst_deps I)).
-      Proof.
-        intros [R D r]; apply Source.DependencyRel.ext; intros [q [n vs]].
-        unfold pkgSubInst; cbn [inst_real inst_deps inst_root].
-        rewrite SOpcd.mem_unionMap, mem_reduceDeps; cbn [inst_real inst_deps].
-        split.
-        - intros [phi [HD ->]].
-          exists q; split; [apply mem_tails; eauto |].
-          rewrite reduce_realPreimage, mem_reduceDeps;
-            cbn [inst_real inst_deps].
-          exists phi; split; [| reflexivity].
-          apply DependencyRelFibred.mem_tailFibre; split;
-            [exact HD | reflexivity].
-        - intros [p [_ Hy]].
-          rewrite reduce_realPreimage, mem_reduceDeps in Hy;
-            cbn [inst_real inst_deps] in Hy.
-          destruct Hy as [phi [Hf ->]].
-          apply DependencyRelFibred.mem_tailFibre in Hf; destruct Hf as [HD _].
-          exists phi; split; [exact HD | reflexivity].
-      Qed.
-
     End Locality.
 
     Module Lifting.

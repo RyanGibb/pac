@@ -1071,25 +1071,9 @@ Module PeerDependency (N V : UsualOrderedType) (G : UsualOrderedType).
         [intros [x [Hx ->]]; exact Hx | intro H; exists e; auto].
     Qed.
 
-    Definition PeersFunctionalInName (Th : PeerDependencyRel.t) : Prop :=
-      forall p n vs vs', PeerDependencyRel.In (p, (n, vs)) Th ->
-        PeerDependencyRel.In (p, (n, vs')) Th -> vs = vs'.
-
-    Definition FunctionalInName (I : Inst) : Prop :=
-      Source.FunctionalInName (inst_deps I) /\
-      PeersFunctionalInName (inst_peers I).
-
     Definition merge (I : Inst) : Inst :=
       MkInst (inst_real I) (Source.Merge.merge (inst_deps I))
         (mergePeers (inst_peers I)) (inst_gran I) (inst_root I).
-
-    Theorem merge_functionalInName : forall I, FunctionalInName (merge I).
-    Proof.
-      intro I; split; [apply Source.Merge.merge_functionalInName |].
-      intros p n vs vs' H H'; cbn [merge inst_peers] in H, H'.
-      apply mem_mergePeers in H, H'.
-      exact (Source.Merge.merge_functionalInName _ _ _ _ _ H H').
-    Qed.
 
     Theorem merge_resolution_iff : forall I S pi,
         IsResolution (merge I) S pi <-> IsResolution I S pi.

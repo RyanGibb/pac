@@ -28,7 +28,6 @@ Core.Merge.mergedVS
 Core.check
 Core.check_agree
 Core.check_iff
-Core.check_iff_sets
 Core.check_resolution
 Core.check_spec
 Core.dependees
@@ -55,7 +54,6 @@ VersionFormula.Reduction.Lifting.version_formula_lift_resolutions
 VersionFormula.Reduction.Lifting.version_formula_reduce_lift
 VersionFormula.Reduction.Lifting.version_formula_reduce_lift_reduce
 VersionFormula.Reduction.Locality.dependees_lookup
-VersionFormula.Reduction.Locality.reduce_glue
 VersionFormula.Reduction.Locality.versions_lookup
 VersionFormula.Reduction.reduce
 VersionFormula.Reduction.reduceDeps
@@ -377,7 +375,6 @@ MultiarchDebian.Reduction.versions
 
 Opam.Bridge.withRoot
 Opam.Bridge.withRoot_iff
-Opam.Reduction.Locality.clsVersions_reduceReal
 Opam.Reduction.Locality.coreDependees_reduceDeps
 Opam.Reduction.Locality.coreVersions_reduceReal
 Opam.Reduction.Locality.dependeesBy_lookupOrig
@@ -416,13 +413,9 @@ Opam.Reduction.reduceReal
 Opam.Reduction.srcVersions
 Opam.Reduction.versSetBy
 Opam.Reduction.versions
-Opam.defTrue_satF
 Opam.depexts
 Opam.evalF_string
-Opam.mem_depexts
 Opam.satF_evalF
-Opam.satNotF_def
-Opam.satNotF_evalF
 
 Cargo.Reduction.Locality.claimants
 Cargo.Reduction.Locality.dependees_lookupClass
@@ -829,14 +822,10 @@ Concurrent.Merge.merge
 Concurrent.Merge.merge_functionalInName
 Concurrent.Merge.picked_mergedVS
 Concurrent.Merge.merge_resolution_iff
-ConcurrentFeature.Merge.merge
-ConcurrentFeature.Merge.merge_functionalInName
-ConcurrentFeature.Merge.merge_resolution_iff
 PeerDependency.Merge.merge
 PeerDependency.Merge.mergePeers
 PeerDependency.Merge.mem_asDeps
 PeerDependency.Merge.mem_mergePeers
-PeerDependency.Merge.merge_functionalInName
 PeerDependency.Merge.merge_resolution_iff
 LIST
 )

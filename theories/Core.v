@@ -926,41 +926,6 @@ Module Core (N V : UsualOrderedType).
         exact (reached_dependee dependees Q S p n vs v IH Hd Hvs HS).
   Qed.
 
-  Corollary check_iff_sets : forall I S,
-      check (versions (inst_real I)) (dependees (inst_deps I))
-        (rootQuery (inst_root I)) S = None <->
-      IsResolution I S /\
-      (forall p, PackageSet.In p S ->
-       Reached (dependees (inst_deps I)) (rootQuery (inst_root I)) S p).
-  Proof.
-    intros [R D [n_r v_r]] S; cbn [inst_real inst_deps inst_root].
-    assert (HD : forall p h, PackageSet.In p R ->
-                 DependencyRel.In (p, h) D <-> DependeeSet.In h (dependees D p))
-      by (intros p h _; rewrite mem_dependees; reflexivity).
-    assert (HR : forall (n : N.t) (v : V.t),
-                 PackageSet.In (n, v) R -> VSet.In v (versions R n))
-      by (intros n v H; apply mem_versions; exact H).
-    assert (Hstep : forall p (n : N.t) (vs : VSet.t) (v : V.t),
-      PackageSet.In p R ->
-                    DependeeSet.In (n, vs) (dependees D p) -> VSet.In v vs ->
-                    VSet.In v (versions R n) -> PackageSet.In (n, v) R)
-      by (intros p n vs v _ _ _ H; apply mem_versions; exact H).
-    split.
-    - intro Hc; pose proof Hc as Hc'; apply check_spec in Hc'.
-      destruct Hc' as [Hv [_ [Hroot _]]].
-      destruct (Hroot n_r (VSet.singleton v_r)) as [v [Hvs HS]];
-        [apply DependeeSet.singleton_spec; reflexivity |].
-      apply VSet.singleton_spec in Hvs; subst v.
-      refine (proj1 (check_iff (MkInst R D (n_r, v_r)) _ _ S HD HR Hstep _)
-                Hc).
-      apply mem_versions, Hv; exact HS.
-    - intros [Hres Hreach].
-      refine (proj2 (check_iff (MkInst R D (n_r, v_r)) _ _ S HD HR Hstep
-                       (res_subset _ _ Hres _ (res_root_mem _ _ Hres)))
-                _).
-      split; [exact Hres | exact Hreach].
-  Qed.
-
   Module Merge.
     Definition mergedVS (D : DependencyRel.t) (p : Package.t)
         (n : N.t) : VSet.t :=

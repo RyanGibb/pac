@@ -199,10 +199,6 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
     | FlNot xi' => (* N-NOT *) satF sigma xi'
     end.
 
-  Lemma satNotF_def : forall sigma xi,
-      satNotF sigma (FlDef xi) <-> ~ satF sigma (FlDef xi).
-  Proof. intros sigma xi; cbn [satF satNotF]; tauto. Qed.
-
   Lemma opValue_undef : forall sigma a,
       opValue sigma a = FVUndef <-> opString sigma a = None.
   Proof.
@@ -360,17 +356,6 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
   Lemma satF_evalF : forall sigma xi,
       satF sigma xi <-> asBool (evalF sigma xi) = Some true.
   Proof. intros sigma xi; apply satF_satNotF_evalF. Qed.
-
-  Lemma satNotF_evalF : forall sigma xi,
-      satNotF sigma xi <-> asBool (evalF sigma xi) = Some false.
-  Proof. intros sigma xi; apply satF_satNotF_evalF. Qed.
-
-  Lemma defTrue_satF : forall sigma xi,
-      defTrue sigma xi = true <-> satF sigma xi.
-  Proof.
-    intros sigma xi; unfold defTrue; rewrite satF_evalF.
-    destruct (asBool (evalF sigma xi)) as [[] |]; intuition congruence.
-  Qed.
 
   Inductive VFormula : Type :=
   | VFTop
@@ -619,41 +604,6 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
          then ESet.add (fst (snd r)) acc
          else acc)
       ESet.empty (inst_depexts I).
-
-  Lemma mem_depexts : forall sigma I S e,
-      ESet.In e (depexts sigma I S) <->
-      exists p xi, PackageSet.In p S /\ In (p, (e, xi)) (inst_depexts I) /\
-                   defTrue sigma xi = true.
-  Proof.
-    intros sigma I S e; unfold depexts.
-    induction (inst_depexts I) as [| [p [e' xi]] l IH];
-      cbn [List.fold_right fst snd].
-    - split.
-      + intro H; apply ESet.empty_spec in H; destruct H.
-      + intros [q [xi [_ [[] _]]]].
-    - destruct (andb (PackageSet.mem p S) (defTrue sigma xi)) eqn:Hc.
-      + rewrite ESet.add_spec, IH; split.
-        * intros [-> | [q [xi' [Hq [Hin Hg]]]]].
-          -- apply Bool.andb_true_iff in Hc; destruct Hc as [Hm Hg].
-             exists p, xi; split;
-               [apply PackageSet.mem_spec; exact Hm
-               | split; [left; reflexivity | exact Hg]].
-          -- exists q, xi'; split;
-               [exact Hq | split; [right; exact Hin | exact Hg]].
-        * intros [q [xi' [Hq [[Heq | Hin] Hg]]]].
-          -- injection Heq as <- <- <-; left; reflexivity.
-          -- right; exists q, xi'; repeat split; assumption.
-      + rewrite IH; split.
-        * intros [q [xi' [Hq [Hin Hg]]]].
-          exists q, xi'; split;
-            [exact Hq | split; [right; exact Hin | exact Hg]].
-        * intros [q [xi' [Hq [[Heq | Hin] Hg]]]].
-          -- injection Heq as <- <- <-.
-             apply Bool.andb_false_iff in Hc; destruct Hc as [Hm | Hg'].
-             ++ apply PackageSet.mem_spec in Hq; rewrite Hq in Hm; discriminate.
-             ++ rewrite Hg in Hg'; discriminate.
-          -- exists q, xi'; repeat split; assumption.
-  Qed.
 
   Module Reduction.
     Module NFacts := UOTCompareFacts N.
@@ -1852,35 +1802,6 @@ Module Opam (N V X Y E : UsualOrderedType) (ValueBool : ValueBool Y)
       Proof.
         intros sigma I n; symmetry; apply versions_subInst.
         apply PackageFormula.Reduction.NSet.singleton_spec; reflexivity.
-      Qed.
-
-      Lemma clsVersions_reduceReal : forall J k v,
-          (forall q k',
-             ConflictClassRel.In (q, k') (ConflictClass.inst_cls J) ->
-             PackageSet.In q (ConflictClass.inst_real J)) ->
-          PackageFormula.VSet.In v
-            (clsVersions (ConflictClass.inst_cls J) k) <->
-          exists n, v = ReducedV.NV n /\
-            ConflictClass.Reduction.Reduced.VSet.In
-              (ConflictClass.Reduction.ReducedV.OfName n)
-              (ConflictClass.Reduction.Reduced.versions
-                (ConflictClass.Reduction.reduceReal J)
-                 (ConflictClass.Reduction.ReducedN.Class k)).
-      Proof.
-        intros J k v HR.
-        rewrite mem_clsVersions, ConflictClass.Reduction.Locality.versions_cls.
-        split.
-        - intros [n [u [Hq ->]]]; exists n; split; [reflexivity |].
-          apply ConflictClass.Reduction.Locality.SOpv.mem_map;
-            exists (n, u); split;
-            [apply ConflictClass.Reduction.Locality.mem_inClass; split;
-               [exact (HR _ _ Hq) | exact Hq]
-            | reflexivity].
-        - intros [n [-> Hn]];
-            apply ConflictClass.Reduction.Locality.SOpv.mem_map in Hn.
-          destruct Hn as [[m u] [Hq E]]; injection E as ->.
-          apply ConflictClass.Reduction.Locality.mem_inClass in Hq.
-          exists m, u; split; [exact (proj2 Hq) | reflexivity].
       Qed.
 
       Theorem versions_lookupClass : forall sigma I k,

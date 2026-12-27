@@ -43,26 +43,6 @@ Module VariableFormula (N V : UsualOrderedType)
     | FVarCmp x omega y => opEvalY omega (sigma x) y
     end.
 
-  Lemma satisfiesb_iff : forall S sigma psi,
-      satisfiesb S sigma psi = true <-> Satisfies S sigma psi.
-  Proof.
-    intros S sigma psi;
-      induction psi
-        as [m vs | psiL IHa psiR IHb | psiL IHa psiR IHb | psi' IHa
-           | x omega y];
-      simpl.
-    - rewrite VSet.exists_spec'.
-      split; intros [v [Hv Hm]]; exists v; split; try assumption;
-        apply PackageSet.mem_spec; assumption.
-    - rewrite Bool.andb_true_iff, IHa, IHb; reflexivity.
-    - rewrite Bool.orb_true_iff, IHa, IHb; reflexivity.
-    - rewrite Bool.negb_true_iff; split.
-      + intros E Hs; apply IHa in Hs; congruence.
-      + intro Hn; destruct (satisfiesb S sigma psi') eqn:E; [| reflexivity].
-        exfalso; apply Hn, IHa; reflexivity.
-    - reflexivity.
-  Qed.
-
   Module VariableComparison := TripleUOT X ComparisonOperatorOT Y.
   Module VariableComparisonFacts := UOTCompareFacts VariableComparison.
   Module NFacts := UOTCompareFacts N.
