@@ -1109,19 +1109,9 @@ Module Core (N V : UsualOrderedType).
     Qed.
   End Merge.
 
-  Module AsCalculus <: Signatures.CoreCalculus.
+  Module AsCalculus <: Signatures.Calculus.
     Definition Inst := Inst.
     Definition Resolution := PackageSet.t.
     Definition IsResolution := IsResolution.
-    Definition FunctionalInName (I : Inst) : Prop :=
-      FunctionalInName (inst_deps I).
-    Definition merge (I : Inst) : Inst :=
-      MkInst (inst_real I) (Merge.merge (inst_deps I)) (inst_root I).
-    Definition merge_functionalInName (I : Inst) :
-        FunctionalInName (merge I) :=
-      Merge.merge_functionalInName (inst_deps I).
-    Definition merge_resolution_iff (I : Inst) (S : Resolution) :
-        IsResolution (merge I) S <-> IsResolution I S :=
-      Merge.merge_resolution_iff I S.
   End AsCalculus.
 End Core.

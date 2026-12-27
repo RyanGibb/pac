@@ -4,18 +4,6 @@ Module Type Calculus.
   Parameter IsResolution : Inst -> Resolution -> Prop.
 End Calculus.
 
-(* The core, the target of every lift.  A lift is correct on core
-   instances functional in name, and merging makes any instance so while
-   keeping its resolutions. *)
-Module Type CoreCalculus.
-  Include Calculus.
-  Parameter FunctionalInName : Inst -> Prop.
-  Parameter merge : Inst -> Inst.
-  Parameter merge_functionalInName : forall I, FunctionalInName (merge I).
-  Parameter merge_resolution_iff : forall I S,
-      IsResolution (merge I) S <-> IsResolution I S.
-End CoreCalculus.
-
 Module Type Reduction (Target : Calculus).
   Include Calculus.
 
@@ -44,7 +32,7 @@ Module Type CarryingCodec (Target : Calculus) (Source : Reduction Target).
   Parameter decodeW : W.Inst -> Target.Resolution -> W.Resolution.
 End CarryingCodec.
 
-Module Carrying (Target : CoreCalculus) (Source : Reduction Target)
+Module Carrying (Target : Calculus) (Source : Reduction Target)
     (K : CarryingCodec Target Source).
   Definition Sound (J : K.W.Inst) (I' : Target.Inst) : Prop :=
     forall S, K.W.IsResolution J S ->
@@ -65,20 +53,7 @@ Module Carrying (Target : CoreCalculus) (Source : Reduction Target)
         Source.IsResolution (normalForm I) S <-> Source.IsResolution I S.
     Parameter lift_idempotent : forall I,
         normalForm (normalForm I) = normalForm I.
-    Parameter lift_correct : forall z I', Target.FunctionalInName I' ->
+    Parameter lift_correct : forall z I',
         Sound (lift z I') I' /\ Complete (lift z I') I'.
   End IsLift.
-
-  Module Merged (Lf : IsLift).
-    Theorem merge_lift_correct : forall z I',
-        Sound (Lf.lift z (Target.merge I')) I' /\
-        Complete (Lf.lift z (Target.merge I')) I'.
-    Proof.
-      intros z I'.
-      destruct (Lf.lift_correct z _ (Target.merge_functionalInName I'))
-        as [Hs Hc]; split.
-      - intros S HS; apply Target.merge_resolution_iff; exact (Hs S HS).
-      - intros S' HS'; apply Hc, Target.merge_resolution_iff; exact HS'.
-    Qed.
-  End Merged.
 End Carrying.

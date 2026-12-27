@@ -661,10 +661,10 @@ Module CarryConflictClass (N V : UsualOrderedType).
         injection E as <-; reflexivity.
     Qed.
 
-    Theorem lift_correct : forall z I', C.AsCalculus.FunctionalInName I' ->
+    Theorem lift_correct : forall z I',
         K.Sound (lift z I') I' /\ K.Complete (lift z I') I'.
     Proof.
-      intros z I' _; split; [apply lift_sound | apply lift_complete].
+      intros z I'; split; [apply lift_sound | apply lift_complete].
     Qed.
 
     Lemma recog_reduce : forall I n v k,
@@ -769,8 +769,6 @@ Module CarryConflictClass (N V : UsualOrderedType).
       split; [apply lift_sound | apply lift_complete].
     Qed.
   End Lift.
-
-  Module Merged := K.Merged Lift.
 End CarryConflictClass.
 
 Module NatCarry := CarryConflictClass Nat_as_OT Nat_as_OT.

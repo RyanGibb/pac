@@ -822,10 +822,6 @@ CarryVersionFormula.NatCarry.Lift.ranges_starts
 CarryVersionFormula.NatCarry.Lift.ranges_sorted
 # merging as a normalisation
 Core.Merge.merge_fin
-Core.AsCalculus.FunctionalInName
-Core.AsCalculus.merge
-Core.AsCalculus.merge_functionalInName
-Core.AsCalculus.merge_resolution_iff
 Feature.Merge.merge
 Feature.Merge.merge_functionalInName
 Feature.Merge.merge_resolution_iff
@@ -858,22 +854,8 @@ CarryConcurrentFeature.NatCarry.Lift.merge_lift_correct
 CarryConcurrentFeature.NatCarry.Lift.merge_lift_sound
 CarryConcurrentFeature.NatCarry.Lift.merge_complete
 CarryConcurrentFeature.NatCarry.Lift.merge_lift_correct_own
-CarryPeerDependency.NatCarry.Lift.lift_deps_functionalInName
-CarryPeerDependency.NatCarry.Lift.codec_real_deps
 CarryPeerDependency.NatCarry.Lift.merge_lift_functionalInName
 CarryPeerDependency.NatCarry.Lift.merge_lift_correct
-CarryConflictClass.NatCarry.Merged.merge_lift_correct
-CarryConcurrent.NatCarry.Merged.merge_lift_correct
-CarryConcurrentFeature.NatCarry.Merged.merge_lift_correct
-CarryConflict.NatCarry.Merged.merge_lift_correct
-CarryFeature.NatCarry.Merged.merge_lift_correct
-CarryPackageFormula.NatCarry.Merged.merge_lift_correct
-CarryPeerDependency.NatCarry.Merged.merge_lift_correct
-CarryPlacement.NatCarry.Merged.merge_lift_correct
-CarryVariableFormula.NatCarry.Merged.merge_lift_correct
-CarryVirtual.NatCarry.Merged.merge_lift_correct
-CarryVisibility.NatCarry.Merged.merge_lift_correct
-CarryVersionFormula.NatCarry.Merged.merge_lift_correct
 LIST
 )
 

@@ -2046,10 +2046,10 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
     End RoundTrip.
 
-    Theorem lift_correct : forall g I', C.AsCalculus.FunctionalInName I' ->
+    Theorem lift_correct : forall g I',
         K.Sound (lift g I') I' /\ K.Complete (lift g I') I'.
     Proof.
-      intros g [R' D' r'] _; split.
+      intros g [R' D' r']; split.
       - intros [S pi] H; exact (lift_sound g R' D' r' S pi H).
       - intros S' H; exact (lift_complete g R' D' r' S' H).
     Qed.
@@ -2193,8 +2193,6 @@ Module CarryConcurrent (N V G : UsualOrderedType).
         + reflexivity.
     Qed.
   End Lift.
-
-  Module Merged := K.Merged Lift.
 End CarryConcurrent.
 
 Module NatCarry := CarryConcurrent Nat_as_OT Nat_as_OT Nat_as_OT.

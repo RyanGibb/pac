@@ -355,7 +355,8 @@ keeps the resolutions (`Concurrent.Merge.merge_resolution_iff`).
 - File: theories/PeerDependency.v
 - Axiom audit: some names
 
-No peer theorem needs the peer dependencies functional in name.
+No peer theorem needs the dependencies or the peer dependencies functional in
+name.
 
 ### Def. 4.4.2 Peer Dependency Resolution
 
@@ -843,21 +844,19 @@ $\mathit{inl}(m)$ in the `negNames` of $\psi$'s lift (`liftFormula`).
 
 ### Def. 5.3.1 Lift
 
-- Rocq: `Signatures.Carrying`, `Signatures.CoreCalculus`
+- Rocq: `Signatures.Carrying`
 - File: theories/Signatures.v
 - Axiom audit: none
 
 The module type `IsLift` of the functor `Carrying`, with `lift_round_trip`,
 `lift_resolutions`, `lift_idempotent` and `lift_correct` (Soundness and
 Completeness); each lift instantiates it (Def. 5.3.2, Appendix A). The
-definition leaves three things to the thesis's standing assumptions (functional
-in name, Def. 3.1.2; the root without features; every $Y_x$ non-empty) and to
-Appendix A, which states the rest per lift: the lift takes what the reduction
-erases (the granularity, Variable Formula's value sets); Round-Trip and
-Resolutions take hypotheses of the lift's own (`RoundTripHyp`,
-`ResolutionsHyp`); and Soundness and Completeness hold for every core instance
-(`lift_correct`, whose hypothesis that the core instance is functional in name
-no lift uses).
+definition leaves two things to the thesis's standing assumptions (the root
+without features; every $Y_x$ non-empty) and to Appendix A, which states the
+rest per lift: the lift takes what the reduction erases (the granularity,
+Variable Formula's value sets); Round-Trip and Resolutions take hypotheses of
+the lift's own (`RoundTripHyp`, `ResolutionsHyp`); and Soundness and
+Completeness hold for every core instance (`lift_correct`).
 
 ### Def. 5.3.2 Conflict Class Lift
 
@@ -1018,7 +1017,9 @@ Round-Trip assumes $\Delta_C$ functional in name, as §A.4 says.
 - Files: theories/CarryPeerDependency.v, theories/PeerDependency.v
 - Axiom audit: every name
 
-Resolutions assumes Parent Dependency, as §A.5 says.
+Resolutions assumes Parent Dependency, as §A.5 says. `merge_lift_correct` is
+§A.5's merged lift, correct with the lift's codec: the codec reads each
+dependency's version set, which merging changes.
 
 ### Def. A.6.1 Visibility Lift
 

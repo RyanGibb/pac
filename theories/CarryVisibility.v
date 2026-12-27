@@ -1515,10 +1515,10 @@ Module CarryVisibility (N V : UsualOrderedType).
       rewrite rootOfCore_embedRoot; apply liftImage_round_trip.
     Qed.
 
-    Theorem lift_correct : forall z I', C.AsCalculus.FunctionalInName I' ->
+    Theorem lift_correct : forall z I',
         K.Sound (lift z I') I' /\ K.Complete (lift z I') I'.
     Proof.
-      intros z I' _; unfold lift.
+      intros z I'; unfold lift.
       destruct (rootOfCore (C.inst_root I')) as [r |];
         [exact (liftImage_correct r I')
         | exact (conj (carry_sound I') (carry_complete I'))].
@@ -1658,8 +1658,6 @@ Module CarryVisibility (N V : UsualOrderedType).
         exact Hb.
     Qed.
   End Lift.
-
-  Module Merged := K.Merged Lift.
 
 End CarryVisibility.
 

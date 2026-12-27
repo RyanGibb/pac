@@ -4169,9 +4169,9 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
 
     End RoundTrip.
 
-    Theorem lift_correct : forall g I', C.AsCalculus.FunctionalInName I' ->
+    Theorem lift_correct : forall g I',
         K.Sound (lift g I') I' /\ K.Complete (lift g I') I'.
-    Proof. intros g I' _; split; [apply lift_sound | apply lift_complete]. Qed.
+    Proof. intros g I'; split; [apply lift_sound | apply lift_complete]. Qed.
 
     (* A carried edge into an original of m and one into a feature package
        of m are two dependencies on m in W.  Merged, the lift is functional
@@ -4186,14 +4186,13 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     Proof. intros g I'; apply Wide.Merge.merge_functionalInName. Qed.
 
     Theorem merge_lift_correct : forall g I',
-        C.AsCalculus.FunctionalInName I' ->
         (forall Sp, W.IsResolution (Wide.Merge.merge (lift g I')) Sp ->
            C.IsResolution I' (encodeW (lift g I') Sp)) /\
         (forall S', C.IsResolution I' S' ->
            W.IsResolution (Wide.Merge.merge (lift g I'))
              (decodeW (lift g I') S')).
     Proof.
-      intros g I' Hfn; destruct (lift_correct g I' Hfn) as [Hs Hc]; split.
+      intros g I'; destruct (lift_correct g I') as [Hs Hc]; split.
       - intros [S pi] Hx; apply Hs.
         exact (proj1 (Wide.Merge.merge_resolution_iff (lift g I') S pi) Hx).
       - intros S' HS'; pose proof (Hc S' HS') as H.
@@ -4914,12 +4913,11 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
     Qed.
 
     Theorem merge_lift_correct_own : forall g I',
-        C.AsCalculus.FunctionalInName I' ->
         K.Sound (Wide.Merge.merge (lift g I')) I' /\
         K.Complete (Wide.Merge.merge (lift g I')) I'.
     Proof.
-      intros g I' Hfn; split; [apply merge_lift_sound |].
-      apply merge_complete; exact (proj2 (lift_correct g I' Hfn)).
+      intros g I'; split; [apply merge_lift_sound |].
+      apply merge_complete; exact (proj2 (lift_correct g I')).
     Qed.
 
     Corollary embedW_correct : forall I, RoundTripHyp I ->
@@ -4930,8 +4928,6 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
       split; [apply lift_sound | apply lift_complete].
     Qed.
   End Lift.
-
-  Module Merged := K.Merged Lift.
 End CarryConcurrentFeature.
 
 Module NatCarry := CarryConcurrentFeature Nat_as_OT Nat_as_OT BoolOT

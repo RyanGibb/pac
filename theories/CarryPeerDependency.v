@@ -2248,10 +2248,10 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       if fixedb g I' (fst X) (snd X) then mixed g I' (fst X) (snd X)
       else carryAll g I'.
 
-    Theorem lift_correct : forall g I', C.AsCalculus.FunctionalInName I' ->
+    Theorem lift_correct : forall g I',
         K.Sound (lift g I') I' /\ K.Complete (lift g I') I'.
     Proof.
-      intros g I' _; unfold lift.
+      intros g I'; unfold lift.
       destruct (fixedb _ _ _ _) eqn:E.
       - split; [apply mixed_sound | apply mixed_complete]; exact E.
       - split; [apply carryWith_sound | apply carryWith_complete];
@@ -2837,63 +2837,23 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       apply mixed_reduce.
     Qed.
 
-    (* From a core functional in name, the lifted dependencies are too: two
-       parents' intermediates of one child can still give it two peer
-       dependencies on one name. *)
-    Theorem lift_deps_functionalInName : forall g I',
-        C.AsCalculus.FunctionalInName I' ->
-        Wide.Source.FunctionalInName (Wide.inst_deps (lift g I')).
-    Proof.
-      intros g I' Hfn p nm vs vs' H H'.
-      apply mem_lift_deps in H, H'.
-      destruct H as [(n & v & m & ws & Hd & _ & -> & -> & ->) |
-                     (q & k & ws & Hd & _ & _ & -> & -> & ->)];
-        destruct H' as [(n' & v' & m' & ws' & Hd' & _ & E & E' & ->) |
-                        (q' & k' & ws' & Hd' & _ & _ & E & E' & ->)];
-        try discriminate E'.
-      - unfold origW in E; injection E; injection E'; intros; subst.
-        rewrite (Hfn _ _ _ _ Hd Hd'); reflexivity.
-      - apply rdP_inj in E; injection E' as ->; subst q'.
-        rewrite (Hfn _ _ _ _ Hd Hd'); reflexivity.
-    Qed.
-
-    Lemma codec_real_deps : forall J J',
-        Wide.inst_real J = Wide.inst_real J' ->
-        Wide.inst_deps J = Wide.inst_deps J' ->
-        Wide.inst_gran J = Wide.inst_gran J' ->
-        Wide.inst_root J = Wide.inst_root J' ->
-        (forall x, encodeW J x = encodeW J' x) /\
-        (forall S', decodeW J S' = decodeW J' S').
-    Proof.
-      intros [R D T gr r] [R' D' T' gr' r'] HR HD HG Hr;
-        cbn in HR, HD, HG, Hr.
-      subst R' D' gr' r'; split; reflexivity.
-    Qed.
-
     Theorem merge_lift_functionalInName : forall g I',
         Wide.Merge.FunctionalInName (Wide.Merge.merge (lift g I')).
     Proof. intros g I'; apply Wide.Merge.merge_functionalInName. Qed.
 
-    (* Merged, the lift is correct with the same codec: the codec reads only
-       real packages, dependencies, granularity and root, and merging
-       changes none of them. *)
+    (* The codec is read at the lift: it reads each dependency's version
+       set, which merging changes. *)
     Theorem merge_lift_correct : forall g I',
-        C.AsCalculus.FunctionalInName I' ->
-        K.Sound (Wide.Merge.merge (lift g I')) I' /\
-        K.Complete (Wide.Merge.merge (lift g I')) I'.
+        (forall Sp, W.IsResolution (Wide.Merge.merge (lift g I')) Sp ->
+           C.IsResolution I' (encodeW (lift g I') Sp)) /\
+        (forall S', C.IsResolution I' S' ->
+           W.IsResolution (Wide.Merge.merge (lift g I'))
+             (decodeW (lift g I') S')).
     Proof.
-      intros g I' Hfn.
-      assert (Hd : Wide.Source.Merge.merge (Wide.inst_deps (lift g I')) =
-                   Wide.inst_deps (lift g I'))
-        by exact (Wide.Source.Merge.merge_fin _
-                    (lift_deps_functionalInName g I' Hfn)).
-      destruct (codec_real_deps (Wide.Merge.merge (lift g I')) (lift g I')
-                  eq_refl Hd eq_refl eq_refl) as [He Hdc].
-      destruct (lift_correct g I' Hfn) as [Hs Hc]; split.
-      - intros [S pi] Hx; rewrite He; apply Hs.
+      intros g I'; destruct (lift_correct g I') as [Hs Hc]; split.
+      - intros [S pi] Hx; apply Hs.
         exact (proj1 (Wide.Merge.merge_resolution_iff (lift g I') S pi) Hx).
-      - intros S' HS'; rewrite Hdc.
-        pose proof (Hc S' HS') as H.
+      - intros S' HS'; pose proof (Hc S' HS') as H.
         destruct (decodeW (lift g I') S') as [S pi].
         exact (proj2 (Wide.Merge.merge_resolution_iff (lift g I') S pi) H).
     Qed.
@@ -2909,8 +2869,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
           apply carryAll_ok.
     Qed.
   End Lift.
-
-  Module Merged := K.Merged Lift.
 End CarryPeerDependency.
 
 Module NatCarry := CarryPeerDependency Nat_as_OT Nat_as_OT Nat_as_OT.

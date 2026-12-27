@@ -1412,10 +1412,10 @@ Module CarryFeature (N V F : UsualOrderedType).
       f_equal.
     Qed.
 
-    Theorem lift_correct : forall z I', C.AsCalculus.FunctionalInName I' ->
+    Theorem lift_correct : forall z I',
         K.Sound (lift z I') I' /\ K.Complete (lift z I') I'.
     Proof.
-      intros z I' _; split.
+      intros z I'; split.
       - intros T HT; exact (liftR_sound _ _ _ HT).
       - intros S' HS'; apply liftR_complete; [| | exact HS'].
         + intros m f Hr; apply recB_spec; exact Hr.
@@ -1435,11 +1435,10 @@ Module CarryFeature (N V F : UsualOrderedType).
     Proof. intros z I'; apply Wide.Merge.merge_functionalInName. Qed.
 
     Theorem merge_lift_correct : forall z I',
-        C.AsCalculus.FunctionalInName I' ->
         K.Sound (Wide.Merge.merge (lift z I')) I' /\
         K.Complete (Wide.Merge.merge (lift z I')) I'.
     Proof.
-      intros z I' Hfn; destruct (lift_correct z I' Hfn) as [Hs Hc]; split.
+      intros z I'; destruct (lift_correct z I') as [Hs Hc]; split.
       - intros T HT; apply Hs, Wide.Merge.merge_resolution_iff; exact HT.
       - intros S' HS'; apply Wide.Merge.merge_resolution_iff.
         exact (Hc S' HS').
@@ -1459,8 +1458,6 @@ Module CarryFeature (N V F : UsualOrderedType).
           exact (proj2 (proj2 Hr) b Er).
     Qed.
   End Lift.
-
-  Module Merged := K.Merged Lift.
 End CarryFeature.
 
 Module NatCarry := CarryFeature Nat_as_OT Nat_as_OT Nat_as_OT.

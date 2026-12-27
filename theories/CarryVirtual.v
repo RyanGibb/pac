@@ -1788,10 +1788,10 @@ Module CarryVirtual (N V : UsualOrderedType).
     Definition lift (_ : CarryInput) (I' : C.Inst) : Wide.Inst :=
       liftX (recN I') I'.
 
-    Theorem lift_correct : forall z I', C.AsCalculus.FunctionalInName I' ->
+    Theorem lift_correct : forall z I',
         K.Sound (lift z I') I' /\ K.Complete (lift z I') I'.
     Proof.
-      intros z I' _; unfold lift; split.
+      intros z I'; unfold lift; split.
       - intros S Hr; exact (liftX_sound _ _ (recN_good _) S Hr).
       - intros S' HS'; apply (liftX_complete _ _ (recN_good _)); exact HS'.
     Qed.
@@ -1919,8 +1919,6 @@ Module CarryVirtual (N V : UsualOrderedType).
         apply mem_liftProv; exists p, vs, ws; auto.
     Qed.
   End Lift.
-
-  Module Merged := K.Merged Lift.
 End CarryVirtual.
 
 Module NatCarry := CarryVirtual Nat_as_OT Nat_as_OT.
