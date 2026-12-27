@@ -1562,7 +1562,7 @@ Chapter 7's claims about the mechanisation:
 The frontend's other obligations, and the resolver's half of the contract, are
 not proved, as §7.3 says.
 
-### Evaluation (§7.5 and Appendix B.6)
+### Evaluation (§7.5)
 
 Every table and figure is written by `eval/paper/figures.py`, from the run
 directories that `eval/paper/run/all.sh <base>` makes at one commit:
@@ -1601,42 +1601,6 @@ snapshots are those `eval/SNAPSHOTS` lists, and the tools are pinned by
 - Runs (under `<base>/runs/`): `<base>/bench`
 - Made by (`eval/paper/run/`): `bench.sh` through `eval/bench.sh`,
   `eval/bench/stratify.py`, `eval/bench/summary.py`.
-
-#### Table B.2 correspondence
-
-- Output of `figures.py`: `tab-B-correspondence.tex`
-- Runs (under `<base>/runs/`): as Fig. 7.2, with `tgt-cargo`; opam's
-  builtin-mccs rows from `full-opam`'s mccs answers
-- Made by (`eval/paper/run/`): lanes as above; `post.sh` through
-  `eval/opam/mccs.sh`.
-
-#### Table B.3 validity
-
-- Output of `figures.py`: `tab-C-validity.tex`
-- Runs (under `<base>/runs/`): as Table B.2; causes of an invalid answer from
-  `eval/paper/causes.txt`
-- Made by (`eval/paper/run/`): lanes as above
-
-#### Table B.4 random orders
-
-- Output of `figures.py`: `tab-C-fuzz.tex`
-- Runs (under `<base>/runs/`): `fuzz-reg-debian`, `fuzz-debian`,
-  `fuzz-reg-debian-ma`, `fuzz-reg-alpine`, `fuzz-alpine`, `fuzz-reg-opam`,
-  `fuzz-opam`, `fuzz-reg-cargo`, `fuzz-cargo`
-- Made by (`eval/paper/run/`): lanes as above, `FUZZ=20`
-
-#### Table B.5 time
-
-- Output of `figures.py`: `tab-G-time.tex`
-- Runs (under `<base>/runs/`): `<base>/bench`; names loaded from the full runs
-  and `<base>/tables/index-totals.txt`
-- Made by (`eval/paper/run/`): `bench.sh`; `triage.sh` through `index-totals.sh`
-
-#### Fig. B.1 per-query time
-
-- Output of `figures.py`: `fig-F-scatter.tex`
-- Runs (under `<base>/runs/`): `<base>/bench`
-- Made by (`eval/paper/run/`): `bench.sh`
 
 ## Rocq beyond the thesis
 
