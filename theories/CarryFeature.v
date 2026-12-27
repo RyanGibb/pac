@@ -1421,27 +1421,6 @@ Module CarryFeature (N V F : UsualOrderedType).
           exact (proj2 (proj2 Hr) b Er).
     Qed.
 
-    (* The lift can put (m, ws) and (FeaturePackage m f, ws') on one name m
-       of W.  Merged, it is functional in name, and correct with the same
-       codec: decode reads only the support, which merging keeps, and
-       encode reads nothing of J. *)
-    Theorem merge_lift_functionalInName : forall z I',
-        Wide.Merge.ParameterisedFunctionalInName
-          (Wide.inst_depsF (Wide.Merge.merge (lift z I'))) /\
-        Wide.Merge.AdditionalFunctionalInName
-          (Wide.inst_depsA (Wide.Merge.merge (lift z I'))).
-    Proof. intros z I'; apply Wide.Merge.merge_functionalInName. Qed.
-
-    Theorem merge_lift_correct : forall z I',
-        K.Sound (Wide.Merge.merge (lift z I')) I' /\
-        K.Complete (Wide.Merge.merge (lift z I')) I'.
-    Proof.
-      intros z I'; destruct (lift_correct z I') as [Hs Hc]; split.
-      - intros T HT; apply Hs, Wide.Merge.merge_resolution_iff; exact HT.
-      - intros S' HS'; apply Wide.Merge.merge_resolution_iff.
-        exact (Hc S' HS').
-    Qed.
-
     Corollary embedW_correct : forall I, RoundTripHyp I ->
         K.Sound (embedW (Lifting.normalForm I)) (reduce I) /\
         K.Complete (embedW (Lifting.normalForm I)) (reduce I).

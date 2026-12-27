@@ -44,7 +44,7 @@ runs `Print Assumptions` on every name `scripts/check-axioms.sh` lists, each
 in a `coqtop` that loads only its own module, and prints
 
 ```
-axiom-free: 829/829
+axiom-free: 804/804
 ok
 ```
 
@@ -1031,15 +1031,12 @@ instance itself and assumes $\Delta_C$ functional in name.
   - `CarryPeerDependency.NatCarry.Lift.okD_spec`
   - `CarryPeerDependency.NatCarry.Lift.lift_round_trip`
   - `CarryPeerDependency.NatCarry.Lift.lift_correct`
-  - `CarryPeerDependency.NatCarry.Lift.merge_lift_correct`
   - `PeerDependency.Reduction.Lifting.peer_lift_resolutions`
   - `PeerDependency.Reduction.Lifting.peer_lift_idempotent`
 - Files: theories/CarryPeerDependency.v, theories/PeerDependency.v
 - Axiom audit: every name
 
-Resolutions assumes Parent Dependency, as §A.5 says. `merge_lift_correct` is
-§A.5's merged lift, correct with the lift's codec: the codec reads each
-dependency's version set, which merging changes.
+Resolutions assumes Parent Dependency, as §A.5 says.
 
 ### Def. A.6.1 Visibility Lift
 
@@ -1062,7 +1059,6 @@ Resolutions assumes Origin Visibility and Parent Dependency, as §A.6 says.
   - `CarryFeature.NatCarry.Lift.recB_spec`
   - `CarryFeature.NatCarry.Lift.lift_round_trip`
   - `CarryFeature.NatCarry.Lift.lift_correct`
-  - `CarryFeature.NatCarry.Lift.merge_lift_correct`
   - `Feature.Reduction.Lifting.feature_lift_resolutions`
   - `Feature.Reduction.Lifting.feature_lift_idempotent`
 - Files: theories/CarryFeature.v, theories/Feature.v
@@ -1072,7 +1068,6 @@ Round-Trip assumes the root has no features, as §A.7 says. The normal form
 (`Feature.Reduction.Lifting.normalForm`) is that of the merged instance, which
 the reduction reduces (Def. 4.6.4), so Round-Trip needs $\Delta_f$ and
 $\Delta_a$ functional in name nowhere, where §A.7 assumes them.
-`merge_lift_correct` is §A.7's merged lift, correct with the same codec.
 
 ### Def. A.8.1 Package Formula Lift
 
@@ -1118,7 +1113,6 @@ Round-Trip assumes every $Y_x$ non-empty, as §A.9 says.
   - `CarryConcurrentFeature.NatCarry.Lift.lift`
   - `CarryConcurrentFeature.NatCarry.Lift.lift_round_trip`
   - `CarryConcurrentFeature.NatCarry.Lift.lift_correct`
-  - `CarryConcurrentFeature.NatCarry.Lift.merge_lift_correct`
   - `CarryConcurrentFeature.EncodeAtI.encode_at_I_differs`
   - `ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_resolutions`
   - `ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_idempotent`

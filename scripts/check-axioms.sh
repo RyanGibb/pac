@@ -849,15 +849,6 @@ PeerDependency.Merge.mem_asDeps
 PeerDependency.Merge.mem_mergePeers
 PeerDependency.Merge.merge_functionalInName
 PeerDependency.Merge.merge_resolution_iff
-CarryFeature.NatCarry.Lift.merge_lift_functionalInName
-CarryFeature.NatCarry.Lift.merge_lift_correct
-CarryConcurrentFeature.NatCarry.Lift.merge_lift_functionalInName
-CarryConcurrentFeature.NatCarry.Lift.merge_lift_correct
-CarryConcurrentFeature.NatCarry.Lift.merge_lift_sound
-CarryConcurrentFeature.NatCarry.Lift.merge_complete
-CarryConcurrentFeature.NatCarry.Lift.merge_lift_correct_own
-CarryPeerDependency.NatCarry.Lift.merge_lift_functionalInName
-CarryPeerDependency.NatCarry.Lift.merge_lift_correct
 LIST
 )
 

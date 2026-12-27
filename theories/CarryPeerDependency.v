@@ -2837,27 +2837,6 @@ Module CarryPeerDependency (N V G : UsualOrderedType).
       apply mixed_reduce.
     Qed.
 
-    Theorem merge_lift_functionalInName : forall g I',
-        Wide.Merge.FunctionalInName (Wide.Merge.merge (lift g I')).
-    Proof. intros g I'; apply Wide.Merge.merge_functionalInName. Qed.
-
-    (* The codec is read at the lift: it reads each dependency's version
-       set, which merging changes. *)
-    Theorem merge_lift_correct : forall g I',
-        (forall Sp, W.IsResolution (Wide.Merge.merge (lift g I')) Sp ->
-           C.IsResolution I' (encodeW (lift g I') Sp)) /\
-        (forall S', C.IsResolution I' S' ->
-           W.IsResolution (Wide.Merge.merge (lift g I'))
-             (decodeW (lift g I') S')).
-    Proof.
-      intros g I'; destruct (lift_correct g I') as [Hs Hc]; split.
-      - intros [S pi] Hx; apply Hs.
-        exact (proj1 (Wide.Merge.merge_resolution_iff (lift g I') S pi) Hx).
-      - intros S' HS'; pose proof (Hc S' HS') as H.
-        destruct (decodeW (lift g I') S') as [S pi].
-        exact (proj2 (Wide.Merge.merge_resolution_iff (lift g I') S pi) H).
-    Qed.
-
     Corollary embedW_correct : forall I0,
         K.Sound (embedW (normalForm I0)) (reduce I0) /\
         K.Complete (embedW (normalForm I0)) (reduce I0).
