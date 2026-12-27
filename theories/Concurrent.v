@@ -47,7 +47,8 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
         VSet.In u vs.
 
   (* A depender's parents pick one version of a name, so merging its
-     dependencies keeps every resolution, with the same parents. *)
+     dependencies keeps every resolution, with the same parents, and Parent
+     Dependency. *)
   Module Merge.
     Definition merge (I : Inst) : Inst :=
       MkInst (inst_real I) (Source.Merge.merge (inst_deps I)) (inst_gran I)
@@ -90,6 +91,25 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
         exists v; split; [| split; [exact HS | exact Hpi]].
         exact (picked_mergedVS (MkInst R D g r) S pi p n v Hres Hp Hpi
                  (ex_intro _ vs0 H0)).
+    Qed.
+
+    Theorem merge_parentDependency_iff : forall I S pi,
+        IsResolution I S pi ->
+        ParentDependency (merge I) pi <-> ParentDependency I pi.
+    Proof.
+      intros I S pi Hres; unfold ParentDependency, merge;
+        cbn [inst_deps]; split; intros Hdep m u n v Hpi.
+      - destruct (Hdep _ _ _ _ Hpi) as [vs [Hd Hu]].
+        apply Source.Merge.mem_merge in Hd as [[vs0 Hd0] ->].
+        exists vs0; split; [exact Hd0 |].
+        exact (proj2 (proj1 (Source.Merge.mem_mergedVS _ _ _ _) Hu) _ Hd0).
+      - destruct (res_parent_subset _ _ _ Hres _ _ Hpi) as [_ Hnv].
+        destruct (Hdep _ _ _ _ Hpi) as [vs [Hd _]].
+        exists (Source.Merge.mergedVS (inst_deps I) (n, v) m); split.
+        + apply Source.Merge.mem_merge; split; [exists vs; exact Hd |].
+          reflexivity.
+        + exact (picked_mergedVS _ _ _ _ _ _ Hres Hnv Hpi
+                   (ex_intro _ vs Hd)).
     Qed.
   End Merge.
 
@@ -916,15 +936,8 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
         parents (Merge.merge I) (coreResolution (Merge.merge I) S pi) = pi.
     Proof.
       intros I0 S pi Hres0 Hdep0.
-      assert (Hdep : ParentDependency (Merge.merge I0) pi).
-      { intros m u n v Hpi.
-        destruct (res_parent_subset _ _ _ Hres0 _ _ Hpi) as [_ Hnv].
-        destruct (Hdep0 _ _ _ _ Hpi) as [vs [Hd _]].
-        exists (Source.Merge.mergedVS (inst_deps I0) (n, v) m); split.
-        - apply Source.Merge.mem_merge; split; [exists vs; exact Hd |].
-          reflexivity.
-        - exact (Merge.picked_mergedVS _ _ _ _ _ _ Hres0 Hnv Hpi
-                   (ex_intro _ vs Hd)). }
+      assert (Hdep : ParentDependency (Merge.merge I0) pi)
+        by exact (proj2 (Merge.merge_parentDependency_iff _ _ _ Hres0) Hdep0).
       apply Merge.merge_resolution_iff in Hres0.
       change (inst_gran I0) with (inst_gran (Merge.merge I0)).
       revert Hres0 Hdep; generalize (Merge.merge I0); clear I0 Hdep0.

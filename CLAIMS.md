@@ -53,7 +53,7 @@ runs `Print Assumptions` on every name `scripts/check-axioms.sh` lists, each
 in a `coqtop` that loads only its own module, and prints
 
 ```
-axiom-free: 692/692
+axiom-free: 693/693
 ok
 ```
 
@@ -360,6 +360,7 @@ $\Delta'_C$.
 - Rocq:
   - `Concurrent.Reduction.concurrent_retraction`
   - `Concurrent.ParentDependency`
+  - `Concurrent.Merge.merge_parentDependency_iff`
 - File: theories/Concurrent.v
 - Axiom audit: some names
 

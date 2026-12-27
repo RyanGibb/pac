@@ -732,6 +732,7 @@ Concurrent.Merge.merge
 Concurrent.Merge.merge_functionalInName
 Concurrent.Merge.picked_mergedVS
 Concurrent.Merge.merge_resolution_iff
+Concurrent.Merge.merge_parentDependency_iff
 PeerDependency.Merge.merge
 PeerDependency.Merge.mergePeers
 PeerDependency.Merge.mem_asDeps
