@@ -4,12 +4,13 @@ Each numbered definition and theorem of the thesis *A unifying semantics for
 package managers*, and the Rocq that backs it, chapter by chapter; then the
 evaluation's tables and figures and the scripts and runs that produce them.
 
-The tests of test/example/ run the extracted reductions on the instances of
-the thesis's figures: extensions.t on those of Chapter 4's extensions and
-§5.1, and debian.t, debian-multiarch.t, opam.t, alpine.t and cargo.t on those
-of Chapter 6, the two Debian tests with one more dependency each. Fig. 5.4 is
-checked in test/theories/CrossingExamples.v. Figs. 2.2, 3.1 and 4.4 have no
-test.
+The tests of test/example/ run the extracted reductions on the instances of the
+thesis's figures: extensions.t on those of Chapter 4's extensions and §5.1, and
+debian.t, debian-multiarch.t, opam.t, alpine.t and cargo.t on those of Chapter
+6, the two Debian tests with one more dependency each. Fig. 5.4 is checked in
+test/theories/CrossingExamples.v. calculus.t runs PubGrub on the instance of
+Figs. 2.2 and 3.1, which resolves as Fig. 2.2 shows, and on Fig. 4.4's, which
+has no resolution.
 
 ## Reading an item
 

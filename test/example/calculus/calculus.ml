@@ -16,7 +16,8 @@ module PG =
       let pp = Format.pp_print_int
     end)
 
-let fig1 =
+(* fig.resolution and fig.calculus *)
+let calculus =
   {
     Core.packages =
       [ ("A", 1); ("B", 1); ("C", 1); ("D", 1); ("D", 2); ("D", 3) ];
@@ -31,13 +32,27 @@ let fig1 =
 
 let extended =
   {
-    Core.packages = fig1.packages @ [ ("E", 1) ];
+    Core.packages = calculus.packages @ [ ("E", 1) ];
     edges =
-      fig1.edges @ [ (("D", 3), ("E", [ 1 ])); (("E", 1), ("D", [ 1; 2 ])) ];
+      calculus.edges
+      @ [ (("D", 3), ("E", [ 1 ])); (("E", 1), ("D", [ 1; 2 ])) ];
   }
 
 let missing =
-  { fig1 with packages = List.filter (( <> ) ("D", 2)) fig1.packages }
+  { calculus with packages = List.filter (( <> ) ("D", 2)) calculus.packages }
+
+(* fig.diamond *)
+let diamond =
+  {
+    Core.packages = [ ("A", 1); ("B", 1); ("C", 1); ("D", 1); ("D", 3) ];
+    edges =
+      [
+        (("A", 1), ("B", [ 1 ]));
+        (("A", 1), ("C", [ 1 ]));
+        (("B", 1), ("D", [ 1 ]));
+        (("C", 1), ("D", [ 3 ]));
+      ];
+  }
 
 let self =
   {
@@ -118,6 +133,8 @@ let solve (h : _ Order.hooks) (i : _ Core.t) =
 
 let () =
   match Sys.argv with
+  | [| _; "calculus" |] -> solve (Order.make ()) calculus
+  | [| _; "diamond" |] -> solve (Order.make ()) diamond
   | [| _; "extended" |] ->
       solve
         (Order.make
@@ -128,4 +145,4 @@ let () =
         extended
   | [| _; "missing" |] -> solve (Order.make ()) missing
   | [| _; "self" |] -> solve (Order.make ()) self
-  | _ -> invalid_arg "calculus (extended | missing | self)"
+  | _ -> invalid_arg "calculus (calculus | diamond | extended | missing | self)"
