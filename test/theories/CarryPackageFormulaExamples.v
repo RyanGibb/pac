@@ -41,39 +41,42 @@ Module PFExamples.
   Definition cS (l : list C.Package.t) := C.PackageSet.ofList l.
   Definition wS (l : list Wide.Package.t) := Wide.PackageSet.ofList l.
 
-  (* (a) A reduction: (1,1) needs 2 or 3, and not both, each at 1.  The
-     lift is the embedded normal form: the negated conjunction becomes a
-     disjunction of negations.  W's resolution {(1,1), (2,1)} encodes to
-     the core's, which holds both witnesses and the absent 3, and that
-     decodes back. *)
-  Definition pfI : PF.Inst :=
-    mkPF [(1, 1); (2, 1); (3, 1)]
-      [((1, 1), PF.FDisj (at1 2) (at1 3));
-       ((1, 1), PF.FNeg (PF.FConj (at1 2) (at1 3)))] (1, 1).
-  Definition pfA := reduce pfI.
-  Definition nA := [PF.FNeg (at1 2); PF.FNeg (at1 3)].
+  (* (a) The reduction of fig.package-formula's instance, writing A, B, C as 1,
+     2, 3: (1,1) needs (2 at 2 and 3 at 1) or (2 at 1 and not 3 at 1).  The lift
+     is the embedded normal form, here the instance.  W's resolution {(1,1),
+     (2,1)} encodes to the core's, which takes the second alternative and the
+     absent 3, and that decodes back; (2,1) beside (3,1) is excluded on both
+     sides. *)
+  Definition sA := [PF.FConj (PF.FAtom 2 (PF.VSet.singleton 2)) (at1 3);
+                    PF.FConj (at1 2) (PF.FNeg (at1 3))].
+  Definition fig4_9 : PF.Inst :=
+    mkPF [(1, 1); (2, 1); (2, 2); (3, 1)]
+      [((1, 1), PF.FDisj (PF.FConj (PF.FAtom 2 (PF.VSet.singleton 2)) (at1 3))
+                  (PF.FConj (at1 2) (PF.FNeg (at1 3))))] (1, 1).
+  Definition pfA := reduce fig4_9.
   Definition liftA := Lift.lift tt pfA.
   Example pfA_lift :
-    sameW liftA (embedW (Lifting.normalForm pfI)) = true.
+    sameW liftA (embedW (Lifting.normalForm fig4_9)) = true.
   Proof. vm_compute; reflexivity. Qed.
   Example pfA_w : wOK liftA [o 1 1; o 2 1] = true.
   Proof. vm_compute; reflexivity. Qed.
-  Example pfA_w_both : wOK liftA [o 1 1; o 2 1; o 3 1] = false.
+  Example pfA_w_0 : wOK liftA [o 1 1; o 2 2; o 3 1] = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example pfA_w_excl : wOK liftA [o 1 1; o 2 1; o 3 1] = false.
   Proof. vm_compute; reflexivity. Qed.
   Example pfA_w_none : wOK liftA [o 1 1] = false.
   Proof. vm_compute; reflexivity. Qed.
-  Example pfA_core :
-    coreOK pfA [o 1 1; o 2 1; dj dA 0; dj nA 1; bot 3] = true.
+  Example pfA_core : coreOK pfA [o 1 1; o 2 1; dj sA 1; bot 3] = true.
   Proof. vm_compute; reflexivity. Qed.
   Example pfA_encode : sameC (encodeW liftA (wS [o 1 1; o 2 1]))
-    (cS [o 1 1; o 2 1; dj dA 0; dj nA 1; bot 3]) = true.
+    (cS [o 1 1; o 2 1; dj sA 1; bot 3]) = true.
   Proof. vm_compute; reflexivity. Qed.
   Example pfA_decode : sameWS
-    (decodeW liftA (cS [o 1 1; o 2 1; dj dA 0; dj nA 1; bot 3]))
+    (decodeW liftA (cS [o 1 1; o 2 1; dj sA 1; bot 3]))
     (wS [o 1 1; o 2 1]) = true.
   Proof. vm_compute; reflexivity. Qed.
-  Example pfA_core_both :
-    coreOK pfA [o 1 1; o 2 1; o 3 1; dj dA 0; dj nA 0] = false.
+  Example pfA_core_excl :
+    coreOK pfA [o 1 1; o 2 1; o 3 1; dj sA 1] = false.
   Proof. vm_compute; reflexivity. Qed.
 
   (* (b) Both sides have {(1,10), (2,20)}, and the encoding pads
