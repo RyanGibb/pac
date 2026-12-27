@@ -1336,7 +1336,7 @@ Module Examples.
   Proof. reflexivity. Qed.
   Example a_lift :
     Wide.DependencyRel.equal (Wide.inst_deps (Lift.lift c0 Ca))
-      (Wide.inst_deps (embedW (Lift.normalForm fig4_10))) = true.
+      (Wide.inst_deps (embedW fig4_10)) = true.
   Proof. reflexivity. Qed.
 
   (* (b) No synthetic name: (1,10) needs 2 at 20.  It is not a reduction

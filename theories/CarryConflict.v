@@ -795,7 +795,7 @@ Module Examples.
   Definition cfA := reduce fig4_3.
   Definition cfA_lift := Lift.lift tt cfA.
   Example cfA_round :
-    sameW cfA_lift (embedW (Lifting.normalForm fig4_3)) = true.
+    sameW cfA_lift (embedW fig4_3) = true.
   Proof. reflexivity. Qed.
 
   (* (b) No synthetic name: (1,10) needs 2 at 20.  No name has its ⊥, so

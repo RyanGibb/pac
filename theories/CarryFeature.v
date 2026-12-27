@@ -1160,7 +1160,7 @@ Module Examples.
     (1, 1).
   Definition featA := reduce fig4_8.
   Example featA_lift :
-    sameW (Lift.lift tt featA) (embedW (Lifting.normalForm fig4_8)) = true.
+    sameW (Lift.lift tt featA) (embedW fig4_8) = true.
   Proof. reflexivity. Qed.
 
   (* (d) A feature package with no edge to its own package: the root needs

@@ -56,7 +56,7 @@ Module PFExamples.
   Definition pfA := reduce fig4_9.
   Definition liftA := Lift.lift tt pfA.
   Example pfA_lift :
-    sameW liftA (embedW (Lifting.normalForm fig4_9)) = true.
+    sameW liftA (embedW fig4_9) = true.
   Proof. vm_compute; reflexivity. Qed.
   Example pfA_w : wOK liftA [o 1 1; o 2 1] = true.
   Proof. vm_compute; reflexivity. Qed.
