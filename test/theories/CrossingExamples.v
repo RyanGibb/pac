@@ -1,23 +1,24 @@
 From Stdlib Require Import MSets List.
 From PackageCalculus Require Import Prelude Core PackageFormula
-  ConcurrentFeature Crossing.
+  ConcurrentFeature Conflict Crossing.
 Import ListNotations.
 
 (* The figure: a Package Formula instance I_Psi, a Concurrent Feature
-   instance I_CF and a second Package Formula instance I_Psi', joined as
-   Sum (Sum I_Psi I_CF) I_Psi', with crossings on the shared names
+   instance I_CF and a Conflict instance I_Gamma, joined as
+   Sum (Sum I_Psi I_CF) I_Gamma, with crossings on the shared names
    d_alpha = 0 and d_beta = 1. *)
 Module PF := PackageFormula Nat_as_OT Nat_as_OT.
 Module CF := ConcurrentFeature Nat_as_OT Nat_as_OT BoolOT Nat_as_OT.
+Module Conf := Conflict Nat_as_OT Nat_as_OT.
 Module PC := Sum
   PF.Reduction.ReducedN_OT PF.Reduction.ReducedV_OT PF.Reduction.Reduced
   PF.AsReduction PF.AsRepresentative
   CF.Reduction.ReducedN_OT Nat_as_OT CF.Reduction.Reduced
   CF.AsReduction CF.AsRepresentative.
-Module PCP := Sum PC.N PC.V PC.C PC.AsReduction PC.AsRepresentative
-  PF.Reduction.ReducedN_OT PF.Reduction.ReducedV_OT PF.Reduction.Reduced
-  PF.AsReduction PF.AsRepresentative.
-Module K := Crossing PCP.N PCP.V PCP.C PCP.AsReduction PCP.AsRepresentative
+Module PCC := Sum PC.N PC.V PC.C PC.AsReduction PC.AsRepresentative
+  Nat_as_OT Conf.Reduction.ReducedV_OT Conf.Reduction.Reduced
+  Conf.AsReduction Conf.AsRepresentative.
+Module K := Crossing PCC.N PCC.V PCC.C PCC.AsReduction PCC.AsRepresentative
   Nat_as_OT Nat_as_OT.
 
 Ltac memsimpl :=
@@ -32,6 +33,7 @@ Ltac memsimpl :=
     | rewrite CF.Feature.ParameterisedDependencyRel.mem_ofList in *
     | rewrite CF.ParentRel.mem_ofList in *
     | rewrite CF.VSet.mem_ofList in *
+    | rewrite Conf.PackageSet.mem_ofList in *
     | rewrite K.VSetK.mem_ofList in * ];
   cbn [List.In] in *.
 
@@ -48,8 +50,8 @@ Ltac done_in :=
   repeat split; cbn [List.In]; repeat (first [left; reflexivity | right]).
 
 Ltac dom_simpl :=
-  cbv beta iota delta [PCP.AsRepresentative.dom PC.AsRepresentative.dom
-    CF.AsRepresentative.dom PF.AsRepresentative.dom fst snd].
+  cbv beta iota delta [PCC.AsRepresentative.dom PC.AsRepresentative.dom
+    CF.AsRepresentative.dom Conf.AsRepresentative.dom fst snd].
 
 (* I_Psi: r = 0, a = 1, b = 2. *)
 Definition I_Psi : PF.Inst :=
@@ -71,19 +73,19 @@ Definition I_CF : CF.Inst :=
     (fun v => v)
     (0, 1).
 
-(* I_Psi': r'' = 0, l = 1. *)
-Definition I_Psi' : PF.Inst :=
-  PF.MkInst (PF.PackageSet.ofList [(0, 1); (1, 2)]) PF.DependencyRel.empty
-    (0, 1).
+(* I_Gamma: r'' = 0, l = 1. *)
+Definition I_Gamma : Conf.Inst :=
+  Conf.MkInst (Conf.PackageSet.ofList [(0, 1); (1, 2)])
+    Conf.Source.DependencyRel.empty Conf.ConflictRel.empty (0, 1).
 
-Definition I_X : PCP.AsReduction.Inst := ((I_Psi, I_CF), I_Psi').
+Definition I_X : PCC.AsReduction.Inst := ((I_Psi, I_CF), I_Gamma).
 
 Definition crossings :
-    list (PCP.AsRepresentative.Package * (nat * K.VSetK.t)) :=
+    list (PCC.AsRepresentative.Package * (nat * K.VSetK.t)) :=
   [(inl (inl (1, 1)), (0, K.VSetK.ofList [1]));
    (inl (inl (2, 1)), (1, K.VSetK.ofList [1]))].
 
-Definition provides : list (PCP.AsRepresentative.Package * (nat * nat)) :=
+Definition provides : list (PCC.AsRepresentative.Package * (nat * nat)) :=
   [(inl (inr (1, 1)), (0, 1)); (inl (inr (2, 1)), (1, 1));
    (inr (1, 2), (1, 1))].
 
@@ -101,18 +103,21 @@ Proof.
   - intros n v v' H H'; memsimpl; intuition congruence.
 Qed.
 
-Lemma psi'_resolution : forall l,
+Lemma gamma_resolution : forall l,
     (forall n v, List.In (n, v) l -> List.In (n, v) [(0, 1); (1, 2)]) ->
     List.In (0, 1) l ->
     (forall n v v', List.In (n, v) l -> List.In (n, v') l -> v = v') ->
-    PF.IsResolution I_Psi' (PF.PackageSet.ofList l).
+    Conf.IsResolution I_Gamma (Conf.PackageSet.ofList l).
 Proof.
-  intros l Hsub Hroot Huniq; unfold I_Psi'; constructor;
-    cbn [PF.inst_real PF.inst_deps PF.inst_root].
+  intros l Hsub Hroot Huniq; unfold I_Gamma; constructor;
+    [constructor |]; cbn [Conf.inst_real Conf.inst_deps Conf.inst_conf
+      Conf.inst_root Conf.Source.inst_real Conf.Source.inst_deps
+      Conf.Source.inst_root].
   - intros [n v] Hx; memsimpl; exact (Hsub _ _ Hx).
   - memsimpl; exact Hroot.
-  - intros p _ psi Hd; destruct (PF.DependencyRel.empty_spec Hd).
+  - intros p _ n vs Hd; destruct (Conf.Source.DependencyRel.empty_spec Hd).
   - intros n v v' H H'; memsimpl; exact (Huniq _ _ _ H H').
+  - intros p _ n vs Hg; destruct (Conf.ConflictRel.empty_spec Hg).
 Qed.
 
 Ltac cf_dep v :=
@@ -151,8 +156,8 @@ Definition S_CF_i : CF.AsReduction.Resolution :=
       ((3, 1), CF.Feature.FSet.ofList [false]);
       ((3, 2), CF.Feature.FSet.ofList [true])],
    CF.ParentRel.ofList [((3, 1), (1, 1)); ((3, 2), (2, 1))]).
-Definition S_i : PCP.AsReduction.Resolution :=
-  ((S_Psi, S_CF_i), PF.PackageSet.ofList [(0, 1)]).
+Definition S_i : PCC.AsReduction.Resolution :=
+  ((S_Psi, S_CF_i), Conf.PackageSet.ofList [(0, 1)]).
 
 (* (ii): l provides d_beta, and q_b is not selected. *)
 Definition S_CF_ii : CF.AsReduction.Resolution :=
@@ -160,8 +165,8 @@ Definition S_CF_ii : CF.AsReduction.Resolution :=
      [((0, 1), CF.Feature.FSet.empty); ((1, 1), CF.Feature.FSet.empty);
       ((3, 1), CF.Feature.FSet.ofList [false])],
    CF.ParentRel.ofList [((3, 1), (1, 1))]).
-Definition S_ii : PCP.AsReduction.Resolution :=
-  ((S_Psi, S_CF_ii), PF.PackageSet.ofList [(0, 1); (1, 2)]).
+Definition S_ii : PCC.AsReduction.Resolution :=
+  ((S_Psi, S_CF_ii), Conf.PackageSet.ofList [(0, 1); (1, 2)]).
 
 Lemma crossing_i : K.IsResolution I_X crossings provides S_i.
 Proof.
@@ -171,7 +176,8 @@ Proof.
     + cbv beta iota delta [CF.AsReduction.IsResolution I_X S_i S_CF_i
         fst snd].
       cf_resolution.
-    + apply psi'_resolution; intros; cbn [List.In] in *; intuition congruence.
+    + apply gamma_resolution; intros; cbn [List.In] in *;
+        intuition congruence.
   - intros p n vs Hk Hp; unfold crossings in Hk; cbn [List.In] in Hk.
     destruct Hk as [E | [E | []]]; injection E as <- <- <-.
     + exists (inl (inr (1, 1))), 1; split; [| unfold provides; memsimpl;
@@ -192,7 +198,8 @@ Proof.
     + cbv beta iota delta [CF.AsReduction.IsResolution I_X S_ii S_CF_ii
         fst snd].
       cf_resolution.
-    + apply psi'_resolution; intros; cbn [List.In] in *; intuition congruence.
+    + apply gamma_resolution; intros; cbn [List.In] in *;
+        intuition congruence.
   - intros p n vs Hk Hp; unfold crossings in Hk; cbn [List.In] in Hk.
     destruct Hk as [E | [E | []]]; injection E as <- <- <-.
     + exists (inl (inr (1, 1))), 1; split; [| unfold provides; memsimpl;
@@ -216,17 +223,17 @@ Proof.
   exact (K.crossing_completeness _ _ _ _ (conj (conj I I) I) crossing_ii).
 Qed.
 
-(* The representatives, as packages of Sum (Sum I_Psi I_CF) I_Psi'. *)
-Definition psi (n v : nat) : PCP.C.Package.t :=
+(* The representatives, as packages of Sum (Sum I_Psi I_CF) I_Gamma. *)
+Definition psi (n v : nat) : PCC.C.Package.t :=
   (inl (inl (PF.Reduction.ReducedN.Orig n)),
    inl (inl (PF.Reduction.ReducedV.Orig v))).
-Definition cf (n v : nat) : PCP.C.Package.t :=
+Definition cf (n v : nat) : PCC.C.Package.t :=
   (inl (inr (CF.Reduction.ReducedN.GranularOrig n v)), inl (inr v)).
-Definition psi' (n v : nat) : PCP.C.Package.t :=
-  (inr (PF.Reduction.ReducedN.Orig n), inr (PF.Reduction.ReducedV.Orig v)).
+Definition gamma (n v : nat) : PCC.C.Package.t :=
+  (inr n, inr (Conf.Reduction.ReducedV.Orig v)).
 
 Definition sel (n : nat) : K.ReducedN.t := K.Selector n (K.VSetK.ofList [1]).
-Definition on (p : PCP.C.Package.t) : K.Reduced.Dependee.t :=
+Definition on (p : PCC.C.Package.t) : K.Reduced.Dependee.t :=
   (K.TN.tag (fst p), K.Reduced.VSet.singleton (K.TV.tag (snd p))).
 
 (* The thesis's Delta_K for the figure, the root's edges included. *)
@@ -236,22 +243,25 @@ Definition delta_K : list K.Reduced.DependencyElt.t :=
    ((sel 0, K.Provider (cf 1 1) 1), on (cf 1 1));
    (K.S.tagPkg (psi 2 1),
     (sel 1, K.Reduced.VSet.ofList
-              [K.Provider (cf 2 1) 1; K.Provider (psi' 1 2) 1]));
+              [K.Provider (cf 2 1) 1; K.Provider (gamma 1 2) 1]));
    ((sel 1, K.Provider (cf 2 1) 1), on (cf 2 1));
-   ((sel 1, K.Provider (psi' 1 2) 1), on (psi' 1 2));
+   ((sel 1, K.Provider (gamma 1 2) 1), on (gamma 1 2));
    (K.S.tagPkg (psi 0 1), on (cf 0 1));
-   (K.S.tagPkg (psi 0 1), on (psi' 0 1))].
+   (K.S.tagPkg (psi 0 1), on (gamma 0 1))].
 
 (* Every other edge is one of an instance's own reduction. *)
 Definition pfDeps (I : PF.Inst) : PF.Reduction.Reduced.DependencyRel.t :=
   PF.Reduction.Reduced.inst_deps (PF.AsReduction.reduce I).
 Definition cfDeps (I : CF.Inst) : CF.Reduction.Reduced.DependencyRel.t :=
   CF.Reduction.Reduced.inst_deps (CF.AsReduction.reduce I).
+Definition confDeps (I : Conf.Inst) :
+    Conf.Reduction.Reduced.DependencyRel.t :=
+  Conf.Reduction.Reduced.inst_deps (Conf.AsReduction.reduce I).
 Definition instanceDeps : K.Reduced.DependencyRel.t :=
-  K.S.tagDeps (PCP.C.DependencyRel.union
-    (PCP.S1.tagDeps (PC.C.DependencyRel.union
+  K.S.tagDeps (PCC.C.DependencyRel.union
+    (PCC.S1.tagDeps (PC.C.DependencyRel.union
        (PC.S1.tagDeps (pfDeps I_Psi)) (PC.S2.tagDeps (cfDeps I_CF))))
-    (PCP.S2.tagDeps (pfDeps I_Psi'))).
+    (PCC.S2.tagDeps (confDeps I_Gamma))).
 
 Example reduced_dependencies :
   K.Reduced.DependencyRel.equal (K.reduceDeps I_X crossings provides)
@@ -271,5 +281,5 @@ Proof. vm_compute; reflexivity. Qed.
 
 Example choose_ii :
   K.chooseSelector I_X provides S_ii 1 (K.VSetK.ofList [1]) =
-  Some (K.Provider (psi' 1 2) 1).
+  Some (K.Provider (gamma 1 2) 1).
 Proof. vm_compute; reflexivity. Qed.
