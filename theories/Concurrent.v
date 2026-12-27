@@ -1039,27 +1039,6 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
         split; [exact HD | split; reflexivity].
       Qed.
 
-      Theorem versions_lookupOrig : forall I n,
-          Reduced.versions (reduceReal I) (ReducedN.Orig n) =
-            Reduced.VSet.empty.
-      Proof.
-        intros I n; apply Reduced.VSet.ext; intro y.
-        rewrite Reduced.mem_versions, mem_reduceReal; split; intro H;
-          [inversion H | destruct (Reduced.VSet.empty_spec H)].
-      Qed.
-
-      Theorem dependees_lookupOrig : forall I n v,
-          Reduced.dependees (reduceDeps I) (ReducedN.Orig n, v) =
-          Reduced.DependeeSet.empty.
-      Proof.
-        intros I n v; apply Reduced.dependees_empty_iff; intros [m vs] H.
-        apply mem_reduceDeps in H; inversion H.
-      Qed.
-
-      Theorem reduceDeps_not_orig : forall I q n vs,
-          ~ Reduced.DependencyRel.In (q, (ReducedN.Orig n, vs)) (reduceDeps I).
-      Proof. intros I q n vs H; apply mem_reduceDeps in H; inversion H. Qed.
-
     End Locality.
 
     Module Lifting.

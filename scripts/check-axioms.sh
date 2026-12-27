@@ -102,11 +102,8 @@ Concurrent.Reduction.Lifting.concurrent_lift_resolutions
 Concurrent.Reduction.Lifting.normalForm
 Concurrent.Reduction.Locality.dependees_lookupGranular
 Concurrent.Reduction.Locality.dependees_lookupIntermediate
-Concurrent.Reduction.Locality.dependees_lookupOrig
 Concurrent.Reduction.Locality.versions_lookupGranular
 Concurrent.Reduction.Locality.versions_lookupIntermediate
-Concurrent.Reduction.Locality.versions_lookupOrig
-Concurrent.Reduction.Locality.reduceDeps_not_orig
 Concurrent.Reduction.concurrentResolution
 Concurrent.Reduction.concurrent_completeness
 Concurrent.Reduction.concurrent_retraction
@@ -125,12 +122,8 @@ PeerDependency.Reduction.Lifting.peer_lift_idempotent
 PeerDependency.Reduction.Lifting.peer_lift_resolutions
 PeerDependency.Reduction.Locality.dependees_lookupGranular
 PeerDependency.Reduction.Locality.dependees_lookupIntermediate
-PeerDependency.Reduction.Locality.dependees_lookupIntermediateGran
-PeerDependency.Reduction.Locality.dependees_lookupOrig
 PeerDependency.Reduction.Locality.versions_lookupGranular
 PeerDependency.Reduction.Locality.versions_lookupIntermediate
-PeerDependency.Reduction.Locality.versions_lookupOrig
-PeerDependency.Reduction.Locality.reduceDeps_not_orig
 PeerDependency.Reduction.peer_completeness
 PeerDependency.Reduction.peer_retraction
 PeerDependency.Reduction.peer_soundness
@@ -154,12 +147,9 @@ Visibility.Reduction.Lifting.visibility_lift_resolutions
 Visibility.Reduction.Locality.dependees_lookupAgreement
 Visibility.Reduction.Locality.dependees_lookupIntermediate
 Visibility.Reduction.Locality.dependees_lookupOccurrence
-Visibility.Reduction.Locality.dependees_lookupOrig
 Visibility.Reduction.Locality.versions_lookupAgreement
 Visibility.Reduction.Locality.versions_lookupIntermediate
 Visibility.Reduction.Locality.versions_lookupOccurrence
-Visibility.Reduction.Locality.versions_lookupOrig
-Visibility.Reduction.Locality.reduceDeps_not_orig
 Visibility.Reduction.reduce
 Visibility.Reduction.reduceDeps
 Visibility.Reduction.reduceDepsIntermediateToAgreement
