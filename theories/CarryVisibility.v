@@ -332,23 +332,6 @@ Module CarryVisibility (N V : UsualOrderedType).
         cbn beta iota; rewrite !unembedPkg_embed; reflexivity.
     Qed.
 
-    Lemma origS_embS : forall S, origS (embS S) = S.
-    Proof.
-      intro S; apply PackageSet.ext; intro p.
-      rewrite mem_origS, mem_embS; reflexivity.
-    Qed.
-
-    Lemma origPi_embPi : forall pi, origPi (embPi pi) = pi.
-    Proof.
-      intro pi; apply ParentRel.ext; intros [c p].
-      rewrite mem_origPi, mem_embPi; split.
-      - intros (c0 & p0 & H & E).
-        assert (Ec := f_equal fst E); assert (Ep := f_equal snd E).
-        cbn [fst snd] in Ec, Ep; apply embedPkg_inj in Ec, Ep.
-        subst; exact H.
-      - intro H; exists c, p; auto.
-    Qed.
-
     Lemma mem_unembed_real : forall J p0,
         PackageSet.In p0 (inst_real (unembed J)) <->
         Wide.PackageSet.In (embedPkg p0) (Wide.inst_real J).
@@ -443,17 +426,6 @@ Module CarryVisibility (N V : UsualOrderedType).
              | intro H; left; exact H].
     Qed.
 
-    Theorem encodeW_embedW : forall I S pi,
-        encodeSP (embedW I) (embS S) (embPi pi) = coreResolution I S pi.
-    Proof.
-      intros I S pi; unfold encodeSP.
-      rewrite (carried_orig _ _ _ (embS_orig S)), unembed_embedW, origS_embS,
-        origPi_embPi.
-      apply C.PackageSet.ext; intro x; rewrite C.PackageSet.union_spec.
-      split; [intros [H | H]; [exact H | destruct (C.PackageSet.empty_spec H)]
-             | intro H; left; exact H].
-    Qed.
-
     Lemma origins_normal : forall I,
         origins (Lifting.normalForm I) = origins I.
     Proof.
@@ -475,63 +447,6 @@ Module CarryVisibility (N V : UsualOrderedType).
       exact (Lifting.soleOriginb_true I Hs q HR Hp).
     Qed.
 
-    Lemma inSub_mem : forall I S pi q x,
-        IsResolution I S pi -> PackageSet.In q S ->
-        InSub (inst_pub I) pi q x -> PackageSet.In x S.
-    Proof.
-      intros I S pi q x Hres Hq H.
-      assert (Hps := Vis.Concurrent.res_parent_subset _ _ _
-                       (res_concurrent _ _ _ Hres)).
-      induction H as [| n v He | q' n v _ IH He _];
-        [exact Hq | exact (proj1 (Hps _ _ He)) | exact (proj1 (Hps _ _ He))].
-    Qed.
-
-    Lemma isOrigin_mem_S : forall I S pi q,
-        IsResolution I S pi ->
-        IsOrigin (inst_deps I) (inst_pub I) (inst_root I) S q ->
-        PackageSet.In q S.
-    Proof.
-      intros I S pi q Hres Ho; apply (isOrigin_mem _ _ _ _ _ Ho).
-      exact (Vis.Concurrent.res_root_mem _ _ _ (res_concurrent _ _ _ Hres)).
-    Qed.
-
-    Lemma isOrigin_normal : forall I S pi q,
-        IsResolution I S pi ->
-        IsOrigin (Lifting.normalDeps I) (Lifting.normalPub I) (inst_root I)
-          S q <->
-        IsOrigin (inst_deps I) (inst_pub I) (inst_root I) S q.
-    Proof.
-      intros I S pi q Hres; unfold IsOrigin.
-      assert (Hsub := Vis.Concurrent.res_subset _ _ _
-                        (res_concurrent _ _ _ Hres)).
-      destruct (Package.eq_dec q (inst_root I)) as [-> | Hne];
-        [split; intros _; left; reflexivity |].
-      split; (intros [E | [HS Hp]]; [contradiction | right; split;
-        [exact HS |]]);
-        [apply (Lifting.priv_normal I q (Hsub _ HS) Hne) |
-         apply (Lifting.priv_normal I q (Hsub _ HS) Hne)]; exact Hp.
-    Qed.
-
-    Lemma inSub_normal : forall I pi q x,
-        Vis.Concurrent.ParentDependency
-          (Vis.Concurrent.MkInst (inst_real I) (inst_deps I) (fun v => v)
-             (inst_root I)) pi ->
-        PackageSet.In q (origins I) ->
-        InSub (Lifting.normalPub I) pi q x <-> InSub (inst_pub I) pi q x.
-    Proof.
-      intros I pi q x Hdep Hq; split; intro H.
-      - induction H as [| n v He | q' n v H IH He Hm];
-          [apply Self | apply Children; exact He |].
-        apply Lifting.mem_normalPub in Hm; destruct Hm as [_ [Hm | [Hs E]]];
-          [exact (PublicPropagation _ _ _ q' n v IH He Hm) |].
-        rewrite E, <- (sole_origin I q Hs Hq) in He.
-        apply Children; exact He.
-      - apply (Lifting.inSub_mono (inst_pub I)); [| exact H].
-        intros [m u] n v He Hm; destruct (Hdep _ _ _ _ He) as [vs [HD _]].
-        apply Lifting.mem_normalPub; split;
-          [exists vs; exact HD | left; exact Hm].
-    Qed.
-
     Lemma carried_normal : forall I q p m vs,
         PackageSet.In q (origins I) ->
         Source.DependencyRel.In (p, (m, vs)) (inst_deps I) ->
@@ -543,93 +458,6 @@ Module CarryVisibility (N V : UsualOrderedType).
         right; rewrite E; symmetry; exact (sole_origin I q Hs Hq).
       - intros [H | E]; [left; split; [exists vs; exact HD | left; exact H] |].
         right; exact E.
-    Qed.
-
-    (* Outside Parent Dependency a parent edge can read publicity that the
-       normal form drops (enc_normal in
-       test/theories/CarryVisibilityExamples.v). *)
-    Theorem coreResolution_normal : forall I S pi,
-        IsResolution I S pi ->
-        Vis.Concurrent.ParentDependency
-          (Vis.Concurrent.MkInst (inst_real I) (inst_deps I) (fun v => v)
-             (inst_root I)) pi ->
-        coreResolution (Lifting.normalForm I) S pi = coreResolution I S pi.
-    Proof.
-      intros I S pi Hres Hdep.
-      assert (Hsub := Vis.Concurrent.res_subset _ _ _
-                        (res_concurrent _ _ _ Hres)).
-      apply C.PackageSet.ext; intro x; rewrite !mem_coreResolution.
-      split; intro H.
-      - destruct H as [n v q HS Hq Ho Hins | n v m vs q u HD Hq Hu Ho Hins Hc
-                      Hpi | n v m vs u HD Hu HS Hpi];
-          try rewrite origins_normal in Hq;
-          cbn [Lifting.normalForm inst_real inst_deps inst_pub inst_root]
-            in *.
-        + apply (isOrigin_normal I S pi q Hres) in Ho.
-          apply (inSub_normal I pi q _ Hdep Hq) in Hins.
-          apply CoreOccurrence; assumption.
-        + apply (isOrigin_normal I S pi q Hres) in Ho.
-          apply (inSub_normal I pi q _ Hdep Hq) in Hins.
-          assert (HnS := inSub_mem I S pi q _ Hres
-                           (isOrigin_mem_S I S pi q Hres Ho) Hins).
-          apply (Lifting.normalDeps_real I _ _ _ (Hsub _ HnS)) in HD.
-          apply (carried_normal I q _ _ _ Hq HD) in Hc.
-          eapply CoreIntermediate; eassumption.
-        + apply (Lifting.normalDeps_real I _ _ _ (Hsub _ HS)) in HD.
-          eapply CoreAgreement; eassumption.
-      - destruct H as [n v q HS Hq Ho Hins | n v m vs q u HD Hq Hu Ho Hins Hc
-                      Hpi | n v m vs u HD Hu HS Hpi].
-        + apply CoreOccurrence; [exact HS | rewrite origins_normal; exact Hq
-            | |]; cbn [Lifting.normalForm inst_deps inst_pub inst_root].
-          * apply (isOrigin_normal I S pi q Hres); exact Ho.
-          * apply (inSub_normal I pi q _ Hdep Hq); exact Hins.
-        + assert (HnS := inSub_mem I S pi q _ Hres
-                           (isOrigin_mem_S I S pi q Hres Ho) Hins).
-          apply (CoreIntermediate _ _ _ n v m vs q u);
-            [| rewrite origins_normal; exact Hq | exact Hu | | | |
-             exact Hpi]; cbn [Lifting.normalForm inst_deps inst_pub inst_root].
-          * apply (Lifting.normalDeps_real I _ _ _ (Hsub _ HnS)); exact HD.
-          * apply (isOrigin_normal I S pi q Hres); exact Ho.
-          * apply (inSub_normal I pi q _ Hdep Hq); exact Hins.
-          * apply (carried_normal I q _ _ _ Hq HD); exact Hc.
-        + apply (CoreAgreement _ _ _ n v m vs u); [| exact Hu | exact HS
-            | exact Hpi]; cbn [Lifting.normalForm inst_deps].
-          apply (Lifting.normalDeps_real I _ _ _ (Hsub _ HS)); exact HD.
-    Qed.
-
-    Theorem encodeW_normal : forall I Sp,
-        AsReduction.IsResolution I Sp ->
-        OriginVisibility I (fst Sp) (snd Sp) /\
-        Concurrent.ParentDependency
-          (Concurrent.MkInst (inst_real I) (inst_deps I) (fun v => v)
-             (inst_root I)) (snd Sp) ->
-        encodeSP (embedW (Lifting.normalForm I)) (embS (fst Sp))
-          (embPi (snd Sp)) =
-        AsReduction.encode I Sp.
-    Proof.
-      intros I [S pi] Hres [_ Hdep]; cbn [fst snd] in *.
-      rewrite encodeW_embedW; exact (coreResolution_normal I S pi Hres Hdep).
-    Qed.
-
-    Lemma visibilityResolution_normal : forall I S',
-        visibilityResolution (Lifting.normalForm I) S' =
-        visibilityResolution I S'.
-    Proof.
-      intros I S'; apply PackageSet.ext; intros [n v].
-      rewrite !mem_visibilityResolution, origins_normal; reflexivity.
-    Qed.
-
-    Lemma parents_normal : forall I S',
-        parents (Lifting.normalForm I) S' = parents I S'.
-    Proof.
-      intros I S'; apply ParentRel.ext; intros [[m u] [n v]].
-      rewrite !mem_parents, visibilityResolution_normal.
-      cbn [Lifting.normalForm inst_deps].
-      split; intros (vs & HD & Hu & Hnv & Ha); exists vs;
-        (split; [| exact (conj Hu (conj Hnv Ha))]);
-        apply mem_visibilityResolution in Hnv; destruct Hnv as [HR _];
-        [apply (Lifting.normalDeps_real I _ _ _ HR) |
-         apply (Lifting.normalDeps_real I _ _ _ HR)]; exact HD.
     Qed.
 
     Lemma carriesb_iff : forall D p m,
@@ -855,19 +683,6 @@ Module CarryVisibility (N V : UsualOrderedType).
       rewrite Wide.ParentRel.union_spec.
       split; [intros [H | H]; [exact H | destruct (Wide.ParentRel.empty_spec H)]
              | intro H; left; exact H].
-    Qed.
-
-    Theorem decodeW_normal : forall I S',
-        C.PackageSet.Subset S' (C.inst_real (reduce I)) ->
-        decodeW (embedW (Lifting.normalForm I)) S' =
-        (embS (fst (AsReduction.decode I S')),
-         embPi (snd (AsReduction.decode I S'))).
-    Proof.
-      intros I S' Hsub.
-      unfold AsReduction.decode; cbn [fst snd].
-      rewrite decodeW_embedW, visibilityResolution_normal, parents_normal;
-        [reflexivity |].
-      rewrite reduceReal_normal; exact Hsub.
     Qed.
 
   End Codec.
@@ -1524,18 +1339,6 @@ Module CarryVisibility (N V : UsualOrderedType).
         | exact (conj (carry_sound I') (carry_complete I'))].
     Qed.
 
-    Lemma rootOfCore_spec : forall r' r,
-        rootOfCore r' = Some r <-> r' = embedRoot r.
-    Proof.
-      intros r' r; split.
-      - destruct r' as [[n0 | n q | n v m q | n v m] v']; cbn [rootOfCore];
-          try discriminate.
-        destruct (PackageEqb.eqb q (n, v')) eqn:E; [| discriminate].
-        intro H; injection H as <-.
-        apply PackageEqb.eqb_true_iff in E; subst q; reflexivity.
-      - intros ->; apply rootOfCore_embedRoot.
-    Qed.
-
     Lemma imageb_spec : forall r I',
         imageb r I' = true <-> reduce (Lifting.lift r I') = I'.
     Proof.
@@ -1548,114 +1351,6 @@ Module CarryVisibility (N V : UsualOrderedType).
         (proj2 (C.DependencyRel.equal_spec _ _) (fun _ => iff_refl _)),
         (proj2 (ceqb_iff _ _) eq_refl).
       reflexivity.
-    Qed.
-
-    Theorem lift_spec : forall z I',
-        (exists r, C.inst_root I' = embedRoot r /\
-           reduce (Lifting.lift r I') = I' /\
-           lift z I' = embedW (Lifting.lift r I')) \/
-        ((forall r, C.inst_root I' = embedRoot r ->
-            reduce (Lifting.lift r I') <> I') /\
-         lift z I' = carryCore I').
-    Proof.
-      intros z I'; unfold lift.
-      destruct (rootOfCore (C.inst_root I')) as [r |] eqn:Er.
-      - apply rootOfCore_spec in Er; unfold liftImage.
-        destruct (imageb r I') eqn:Ei.
-        + left; exists r; split; [exact Er |].
-          split; [apply imageb_spec; exact Ei | reflexivity].
-        + right; split; [| reflexivity].
-          intros r' Ex' Hr; rewrite Er in Ex'.
-          assert (E : r = r').
-          { pose proof (f_equal rootOfCore Ex') as E.
-            rewrite !rootOfCore_embedRoot in E; injection E; auto. }
-          subst r'; apply imageb_spec in Hr; congruence.
-      - right; split; [| reflexivity].
-        intros r Ex; rewrite Ex, rootOfCore_embedRoot in Er; discriminate Er.
-    Qed.
-
-    Lemma mem_liftReal : forall R' n v,
-        PackageSet.In (n, v) (Lifting.liftReal R') <->
-        exists q, C.PackageSet.In (ReducedN.Occurrence n q, v) R'.
-    Proof.
-      intros R' n v; unfold Lifting.liftReal.
-      rewrite Lifting.SOtp.mem_filterMap; split.
-      - intros [[x w] [Hx Hf]]; cbn beta iota in Hf.
-        destruct x as [| n' q | | ]; try discriminate Hf.
-        injection Hf as E1 E2; subst; exists q; exact Hx.
-      - intros [q Hq]; exists (ReducedN.Occurrence n q, v).
-        split; [exact Hq | reflexivity].
-    Qed.
-
-    Lemma mem_carriedDeps : forall D' n v m vs,
-        Source.DependencyRel.In ((n, v), (m, vs)) (Lifting.carriedDeps D')
-        <-> exists q n' v' q' ws,
-          C.DependencyRel.In ((ReducedN.Occurrence n q, v),
-            (ReducedN.Intermediate n' v' m q', ws)) D' /\
-          vs = Lifting.decodeVS ws.
-    Proof.
-      intros D' n v m vs; unfold Lifting.carriedDeps.
-      rewrite Lifting.SOtdd.mem_filterMap; split.
-      - intros [[[x w] [y ws]] [He Hf]]; unfold Lifting.tryInvDep in Hf.
-        destruct x as [| n1 q | | ]; destruct y as [| | n2 v2 m2 q2 | ];
-          cbn beta iota in Hf; try discriminate Hf.
-        injection Hf as E1 E2 E3 E4; subst.
-        exists q, n2, v2, q2, ws; split; [exact He | reflexivity].
-      - intros (q & n' & v' & q' & ws & He & ->).
-        exists ((ReducedN.Occurrence n q, v),
-                (ReducedN.Intermediate n' v' m q', ws)).
-        split; [exact He | reflexivity].
-    Qed.
-
-    Lemma soleb_spec : forall r R',
-        Lifting.soleb r R' = true <->
-        forall n q v, C.PackageSet.In (ReducedN.Occurrence n q, v) R' -> q = r.
-    Proof.
-      intros r R'; unfold Lifting.soleb.
-      rewrite Bool.negb_true_iff, <- Bool.not_true_iff_false,
-        C.PackageSet.exists_spec'; split.
-      - intros H n q v Hq; destruct (PackageEqb.eqb q r) eqn:E;
-          [apply PackageEqb.eqb_true_iff; exact E |].
-        exfalso; apply H; exists (ReducedN.Occurrence n q, v); split;
-          [exact Hq |].
-        cbn beta iota; rewrite E; reflexivity.
-      - intros H [[x v] [Hq Hb]]; destruct x as [| n q | | ];
-          cbn beta iota in Hb; try discriminate Hb.
-        rewrite (H n q v Hq), PackageEqb.eqb_refl in Hb; discriminate Hb.
-    Qed.
-
-    Lemma mem_liftPub : forall r R' D' n v m,
-        PublicDependencyRel.In ((n, v), m) (Lifting.liftPub r R' D') <->
-        exists q n' v' q' ws,
-          C.DependencyRel.In ((ReducedN.Occurrence n q, v),
-            (ReducedN.Intermediate n' v' m q', ws)) D' /\
-          (q <> (n, v) \/ (Lifting.soleb r R' = true /\ q = r)).
-    Proof.
-      intros r R' D' n v m; unfold Lifting.liftPub.
-      rewrite Lifting.SOtdu.mem_filterMap; split.
-      - intros [[[x w] [y ws]] [He Hf]]; unfold Lifting.tryInvPub in Hf.
-        destruct x as [| n1 q | | ]; destruct y as [| | n2 v2 m2 q2 | ];
-          cbn beta iota in Hf; try discriminate Hf.
-        destruct (orb (negb (PackageEqb.eqb q (n1, w)))
-                    (andb (Lifting.soleb r R') (PackageEqb.eqb q r))) eqn:Hb;
-          [| discriminate Hf].
-        injection Hf as E1 E2 E3; subst.
-        exists q, n2, v2, q2, ws; split; [exact He |].
-        rewrite Bool.orb_true_iff, Bool.negb_true_iff,
-          PackageEqb.eqb_false_iff, Bool.andb_true_iff,
-          PackageEqb.eqb_true_iff in Hb.
-        exact Hb.
-      - intros (q & n' & v' & q' & ws & He & Hb).
-        exists ((ReducedN.Occurrence n q, v),
-                (ReducedN.Intermediate n' v' m q', ws)).
-        split; [exact He |]; unfold Lifting.tryInvPub; cbn beta iota.
-        replace (orb (negb (PackageEqb.eqb q (n, v)))
-                   (andb (Lifting.soleb r R') (PackageEqb.eqb q r)))
-          with true; [reflexivity |].
-        symmetry; rewrite Bool.orb_true_iff, Bool.negb_true_iff,
-          PackageEqb.eqb_false_iff, Bool.andb_true_iff,
-          PackageEqb.eqb_true_iff.
-        exact Hb.
     Qed.
   End Lift.
 

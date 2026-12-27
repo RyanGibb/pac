@@ -333,58 +333,6 @@ Module CarryVariableFormula (N V : UsualOrderedType)
     reflexivity.
   Qed.
 
-  Lemma mem_liftAtoms_any : forall Y_x R' D' p psi,
-      DependencyRel.In (p, psi) (Lifting.liftAtoms Y_x R' D') <->
-      exists h chi, Reduced.DependencyRel.In (embedPkg p, h) D' /\
-        Lifting.FCLifting.liftDependee
-          (FC.Source.versions (Lifting.FCLifting.liftReal R')) h = Some chi /\
-        psi = Lifting.decodeFormula Y_x (fst p) chi.
-  Proof.
-    intros Y_x R' D' p psi; unfold Lifting.liftAtoms.
-    rewrite Lifting.SOal.mem_filterMap; split.
-    - intros [[[[m | x] [v | y]] chi] [Hin E]]; cbn beta iota in E;
-        try discriminate E.
-      injection E as <- <-.
-      unfold Lifting.FCLifting.liftAtoms in Hin; cbv zeta in Hin.
-      apply Lifting.FCLifting.SOdl.mem_filterMap in Hin.
-      destruct Hin as [[q' h] [Hd E]]; cbn beta iota in E.
-      destruct (FC.Reduction.tryInvPkg q') as [q |] eqn:Eq;
-        [| discriminate E].
-      destruct (Lifting.FCLifting.liftDependee _ h) as [a |] eqn:El;
-        [| discriminate E].
-      injection E as -> ->.
-      apply FC.Reduction.tryInvPkg_some in Eq; subst q'.
-      exists h, chi; split; [exact Hd | split; [exact El | reflexivity]].
-    - intros [h [chi [Hd [El ->]]]]; destruct p as [m v].
-      exists (liftPkg (m, v), chi); split.
-      + unfold Lifting.FCLifting.liftAtoms; cbv zeta.
-        apply Lifting.FCLifting.SOdl.mem_filterMap.
-        exists (embedPkg (m, v), h); split; [exact Hd |].
-        cbv beta iota; unfold embedPkg.
-        rewrite FC.Reduction.tryInvPkg_embed, El; reflexivity.
-      + reflexivity.
-  Qed.
-
-  Lemma mem_normalForm_deps : forall I p psi',
-      DependencyRel.In (p, psi') (inst_deps (Lifting.normalForm I)) <->
-      exists psi chi, DependencyRel.In (p, psi) (inst_deps I) /\
-        FC.PackageFormulaSet.In chi
-          (Lifting.FCLifting.atoms
-             (liftOracle (inst_dom I) (Source.versions (inst_real I)))
-             (liftFormula (inst_dom I) psi)) /\
-        psi' = Lifting.decodeFormula (inst_dom I) (fst p) chi.
-  Proof.
-    intros I p psi'; unfold Lifting.normalForm; cbn [inst_deps].
-    rewrite Lifting.SOdd.mem_unionMap; split.
-    - intros [[p0 psi] [Hd Hin]]; cbn beta iota in Hin.
-      apply Lifting.SOfd.mem_map in Hin; destruct Hin as [chi [Hc E]].
-      injection E as -> ->.
-      exists psi, chi; split; [exact Hd | split; [exact Hc | reflexivity]].
-    - intros [psi [chi [Hd [Hc ->]]]]; exists (p, psi).
-      split; [exact Hd |]; cbn beta iota.
-      apply Lifting.SOfd.mem_map; exists chi; split; [exact Hc | reflexivity].
-  Qed.
-
   Module Codec <: Signatures.CarryingCodec Reduced.AsCalculus AsReduction.
     Module Wide :=
       VariableFormula FC.Reduction.ReducedN_OT FC.Reduction.ReducedV_OT X Y.
@@ -1041,34 +989,6 @@ Module CarryVariableFormula (N V : UsualOrderedType)
       intros I' n; unfold markerNames; rewrite NS.filter_spec'.
       rewrite Bool.negb_true_iff, <- Bool.not_true_iff_false,
         Reduced.PackageSet.mem_spec; reflexivity.
-    Qed.
-
-    Lemma mem_allNames : forall I' n,
-        NS.In n (allNames I') <->
-        (exists w, Reduced.PackageSet.In (n, w) (Reduced.inst_real I')) \/
-        (exists w h, Reduced.DependencyRel.In ((n, w), h)
-                       (Reduced.inst_deps I')) \/
-        (exists q ws, Reduced.DependencyRel.In (q, (n, ws))
-                        (Reduced.inst_deps I')) \/
-        (exists x, n = ReducedN.Orig (inr x)).
-    Proof.
-      intros I' n; unfold allNames.
-      rewrite !NS.union_spec, SOpn.mem_map, !SOdn.mem_map, NS.mem_ofList,
-        List.in_map_iff.
-      split.
-      - intros [[[a w] [Hq ->]] | [[[[a w] h] [He ->]] |
-                [[[q [a ws]] [He ->]] | [x [<- _]]]]].
-        + left; exists w; exact Hq.
-        + right; left; exists w, h; exact He.
-        + right; right; left; exists q, ws; exact He.
-        + right; right; right; exists x; reflexivity.
-      - intros [[w Hq] | [[w [h He]] | [[q [ws He]] | [x ->]]]].
-        + left; exists (n, w); split; [exact Hq | reflexivity].
-        + right; left; exists ((n, w), h); split; [exact He | reflexivity].
-        + right; right; left; exists (q, (n, ws)); split;
-            [exact He | reflexivity].
-        + right; right; right; exists x; split;
-            [reflexivity | apply X.enum_complete].
     Qed.
 
     Section CarryAll.

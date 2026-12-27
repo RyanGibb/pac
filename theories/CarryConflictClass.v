@@ -204,72 +204,6 @@ Module CarryConflictClass (N V : UsualOrderedType).
         reflexivity.
     Qed.
 
-    Lemma mem_embedCls : forall I n v k,
-        Wide.ConflictClassRel.In ((NW.Orig n, VW.Orig v), NW.Orig k)
-          (Wide.inst_cls (embedW I))
-        <-> CC.ConflictClassRel.In ((n, v), k) (CC.inst_cls I).
-    Proof.
-      intros I n v k; unfold embedW; cbn [Wide.inst_cls]; rewrite SOc.mem_map.
-      split.
-      - intros [[[n' v'] k'] [Hc E]]; cbn beta iota in E.
-        unfold embedPkgW in E; cbn [fst snd] in E.
-        injection E as -> -> ->; exact Hc.
-      - intro Hc; exists ((n, v), k); split; [exact Hc | reflexivity].
-    Qed.
-
-    Lemma mem_embedSetW : forall (T : CC.PackageSet.t) n v,
-        Wide.PackageSet.In (NW.Orig n, VW.Orig v) (SOp.map embedPkgW T) <->
-        CC.PackageSet.In (n, v) T.
-    Proof.
-      intros T n v; rewrite SOp.mem_map; split.
-      - intros [[n' v'] [Hp E]]; unfold embedPkgW in E; cbn [fst snd] in E.
-        injection E as -> ->; exact Hp.
-      - intro Hp; exists (n, v); split; [exact Hp | reflexivity].
-    Qed.
-
-    Theorem encodeW_embedW : forall I (T : CC.PackageSet.t),
-        encodeW (embedW I) (SOp.map embedPkgW T) = coreResolution I T.
-    Proof.
-      intros I T; apply C.PackageSet.ext; intro q.
-      rewrite mem_encodeW; unfold coreResolution; rewrite mem_reduceReal.
-      cbn [CC.inst_real CC.inst_cls]; split.
-      - intros [[p [Hp ->]] | [n [v [k [Hc [Hp ->]]]]]].
-        + apply SOp.mem_map in Hp; destruct Hp as [p' [Hp' ->]].
-          left; exists p'; split; [exact Hp' | apply toCore_embedPkgW].
-        + right; exists n, v, k; split; [apply mem_embedCls; exact Hc |].
-          split; [apply mem_embedSetW; exact Hp | reflexivity].
-      - intros [[p [Hp ->]] | [n [v [k [Hc [Hp ->]]]]]].
-        + left; exists (embedPkgW p); split;
-            [apply SOp.mem_map; exists p; auto
-            | symmetry; apply toCore_embedPkgW].
-        + right; exists n, v, k; split; [apply mem_embedCls; exact Hc |].
-          split; [apply mem_embedSetW; exact Hp | reflexivity].
-    Qed.
-
-    Theorem decodeW_embedW : forall I (U : C.PackageSet.t),
-        C.PackageSet.Subset U (C.inst_real (reduce I)) ->
-        decodeW (embedW I) U = SOp.map embedPkgW (conflictClassResolution U).
-    Proof.
-      intros I U Hsub; apply Wide.PackageSet.ext; intro p.
-      unfold decodeW; rewrite mem_keepBy, SOp.mem_map; split.
-      - intros [Hp Hr]; pose proof (Hsub _ Hp) as Hq.
-        unfold reduce in Hq; cbn [C.inst_real] in Hq.
-        apply mem_reduceReal in Hq.
-        destruct Hq as [[q [_ E]] | [n [v [k [Hc [_ E]]]]]].
-        + exists q; split; [apply mem_conflictClassResolution; rewrite <- E;
-                            exact Hp |].
-          rewrite <- (fromCore_toCore p), E; apply fromCore_embedPkg.
-        + exfalso; rewrite <- (fromCore_toCore p), E in Hr.
-          specialize (Hr k n eq_refl).
-          assert (Ht : recognised (embedW I) k = true)
-            by (apply recognised_spec; exists (NW.Orig n, VW.Orig v);
-                apply mem_embedCls; exact Hc).
-          congruence.
-      - intros [q [Hq ->]]; apply mem_conflictClassResolution in Hq.
-        split; [rewrite toCore_embedPkgW; exact Hq |].
-        intros k n E; destruct q; discriminate E.
-    Qed.
-
     Lemma fromVS_embedVS : forall vs, fromVS (embedVS vs) = SOv.map VW.Orig vs.
     Proof.
       intro vs; apply Wide.VSet.ext; intro w'.
@@ -759,14 +693,6 @@ Module CarryConflictClass (N V : UsualOrderedType).
         by (rewrite EL; reflexivity).
       rewrite <- Er; cbn [lift Wide.inst_root reduce C.inst_root].
       apply fromCore_embedPkg.
-    Qed.
-
-    Corollary embedW_correct : forall I,
-        K.Sound (embedW I) (reduce I) /\ K.Complete (embedW I) (reduce I).
-    Proof.
-      intro I; pose proof (lift_round_trip I Logic.I) as E.
-      change (lift tt (reduce I) = embedW I) in E; rewrite <- E.
-      split; [apply lift_sound | apply lift_complete].
     Qed.
   End Lift.
 End CarryConflictClass.

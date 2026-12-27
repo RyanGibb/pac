@@ -2,9 +2,9 @@ From Stdlib Require Import List Bool PeanoNat.
 From PackageCalculus Require Import CarryVisibility.
 Import ListNotations.
 
-(* encodeW_normal needs Parent Dependency: (1,0) is public on 2 with no
-   dependency on 2, and the normal form drops that publicity, so (2,0)
-   is no longer seen from the root. *)
+(* Outside Parent Dependency the normal form can change the encoding:
+   (1,0) is public on 2 with no dependency on 2, and the normal form drops
+   that publicity, so (2,0) is no longer seen from the root. *)
 Module CodecExamples.
   Import NatCarry Vis.Reduction Codec.
 

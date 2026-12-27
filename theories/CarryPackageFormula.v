@@ -189,17 +189,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       rewrite IH; reflexivity.
     Qed.
 
-    Lemma takenDisj_negTail : forall S b,
-        takenDisj S (negTail b) = takenConjNeg S b.
-    Proof.
-      intros S b; induction b as [m vs | b1 _ b2 IH | b1 _ b2 _ | b1 _];
-        try reflexivity.
-      rewrite negTail_conj, takenDisj_disj_eq, IH, takenConjNeg_conj_eq.
-      change (PF.satisfiesb S (PF.FNeg b1)) with (negb (PF.satisfiesb S b1)).
-      change (witnessSet S (PF.FNeg b1)) with (witnessSetNeg S b1).
-      destruct (PF.satisfiesb S b1); reflexivity.
-    Qed.
-
     Lemma fnames_negTail : forall b, fnames (negTail b) = fnames b.
     Proof.
       intro b; induction b as [m vs | b1 _ b2 IH | b1 _ b2 _ | b1 _];
@@ -213,18 +202,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Proof.
       intros p a b; rewrite unspine_negSpine; cbn [arisingPkgs arisingNeg].
       rewrite spine_negTail, arisingDisj_negTail; reflexivity.
-    Qed.
-
-    Lemma witnessSetNeg_conj : forall S a b,
-        witnessSetNeg S (PF.FConj a b) =
-        witnessSet S (Lifting.unspine (PF.FNeg a) (negSpine b)).
-    Proof.
-      intros S a b; rewrite unspine_negSpine, witnessSet_disj_eq,
-        witnessSetNeg_conj_eq, takenDisj_disj_eq, takenConjNeg_conj_eq,
-        spine_negTail, takenDisj_negTail.
-      change (PF.satisfiesb S (PF.FNeg a)) with (negb (PF.satisfiesb S a)).
-      change (witnessSet S (PF.FNeg a)) with (witnessSetNeg S a).
-      destruct (PF.satisfiesb S a); reflexivity.
     Qed.
 
     Lemma fnames_conj : forall a b,
@@ -292,20 +269,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
         (fun f => C.PackageSet.In q (arisingNeg p f)) _ _ _ _ _ _ psi));
         intros; try (rewrite <- arisingNeg_conj; reflexivity);
         cbn [arisingPkgs arisingNeg];
-        rewrite ?C.PackageSet.union_spec; reflexivity.
-    Qed.
-
-    Lemma witness_atoms : forall Vq S psi q,
-        C.PackageSet.In q (witnessSet S psi) <->
-        exists a, PF.PackageFormulaSet.In a (Lifting.atoms Vq psi) /\
-          C.PackageSet.In q (witnessSet S a).
-    Proof.
-      intros Vq S psi q.
-      refine (proj1 (atoms_gen Vq
-        (fun f => C.PackageSet.In q (witnessSet S f))
-        (fun f => C.PackageSet.In q (witnessSetNeg S f)) _ _ _ _ _ _ psi));
-        intros; try (rewrite <- witnessSetNeg_conj; reflexivity);
-        cbn [witnessSet witnessSetNeg];
         rewrite ?C.PackageSet.union_spec; reflexivity.
     Qed.
 
@@ -409,10 +372,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       - exact (IHa n).
     Qed.
 
-    Lemma embedPkg_inj : forall p q : PF.Package.t,
-        embedPkgW p = embedPkgW q -> p = q.
-    Proof. exact embedPkg_injective. Qed.
-
     Lemma mem_embedReal : forall I p,
         Wide.PackageSet.In p (Wide.inst_real (embedW I)) <->
         exists q, PF.PackageSet.In q (PF.inst_real I) /\ p = embedPkgW q.
@@ -456,27 +415,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           exists (embedPkgW q), (embedF a); split.
           * apply mem_embedDeps; exists q, a; auto.
           * apply mem_fnamesW; exists m; auto.
-    Qed.
-
-    Lemma embed_no_bot : forall I m,
-        ~ Wide.PackageSet.In (ReducedN.Orig m, ReducedV.Bot)
-          (Wide.inst_real (embedW I)).
-    Proof.
-      intros I m H; apply mem_embedReal in H; destruct H as [[n v] [_ E]].
-      discriminate E.
-    Qed.
-
-    Lemma mem_embedSet : forall T p,
-        Wide.PackageSet.In (embedPkgW p) (SOp.map embedPkgW T) <->
-        PF.PackageSet.In p T.
-    Proof. intros T p; apply SOp.mem_map_inj, embedPkg_inj. Qed.
-
-    Lemma origPart_embed : forall T, origPart (SOp.map embedPkgW T) = T.
-    Proof.
-      intro T; apply PF.PackageSet.ext; intro p; unfold origPart.
-      rewrite (SOwo.mem_filterMap_inv tryInvPkg embedPkg tryInvPkg_embed
-                 tryInvPkg_some).
-      apply mem_embedSet.
     Qed.
 
     Lemma mem_encodeW : forall J S q,
@@ -525,50 +463,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
           apply Wide.PackageSet.mem_spec in E; contradiction.
     Qed.
 
-    Theorem encodeW_embedW : forall I (T : PF.PackageSet.t),
-        encodeW (embedW (Lifting.normalForm I)) (SOp.map embedPkgW T) =
-        coreResolution I T.
-    Proof.
-      intros I T; apply C.PackageSet.ext; intro y.
-      rewrite mem_encodeW, mem_coreResolution, origPart_embed; split.
-      - intros [Hy | [[p [psi [a [Hd [Hp [Ha Hy]]]]]] |
-                      [m [Hn [Hnone [_ ->]]]]]].
-        + left; apply SOp.mem_map in Hy; destruct Hy as [q [Hq ->]].
-          exists q; auto.
-        + right; left; apply mem_embedDeps in Hd.
-          destruct Hd as [q [b [Hd [-> ->]]]].
-          rewrite fromWF_embedF in Ha; injection Ha as <-.
-          apply mem_nfDeps in Hd; destruct Hd as [psi [Hd Hb]].
-          exists q, psi; split; [exact Hd |].
-          split; [apply mem_embedSet; exact Hp |].
-          apply (witness_atoms (PF.Source.versions (PF.inst_real I))).
-          exists b; auto.
-        + right; right; apply mem_wNames_embed in Hn.
-          destruct Hn as [m' [E Hm]]; injection E as <-.
-          exists m; split; [apply instNames_nf; exact Hm |].
-          split; [reflexivity |]; split; [| reflexivity].
-          intros u Hu; apply (Hnone (ReducedV.Orig u)).
-          apply (mem_embedSet T (m, u)); exact Hu.
-      - intros [[q [Hq ->]] | [[q [psi [Hd [Hq Hy]]]] |
-                                [m [Hm [_ [Hnone ->]]]]]].
-        + left; apply SOp.mem_map; exists q; auto.
-        + right; left.
-          apply (witness_atoms (PF.Source.versions (PF.inst_real I))) in Hy.
-          destruct Hy as [b [Hb Hy]].
-          exists (embedPkgW q), (embedF b), b; split.
-          * apply mem_embedDeps; exists q, b; split; [| auto].
-            apply mem_nfDeps; exists psi; auto.
-          * split; [apply mem_embedSet; exact Hq |].
-            split; [apply fromWF_embedF | exact Hy].
-        + right; right; exists m; split.
-          * apply mem_wNames_embed; exists m; split; [reflexivity |].
-            apply instNames_nf; exact Hm.
-          * split; [| split; [apply embed_no_bot | reflexivity]].
-            intros u Hu; apply SOp.mem_map in Hu.
-            destruct Hu as [[n v] [Hq E]]; unfold embedPkgW, embedPkg in E.
-            injection E as -> E; subst u; exact (Hnone v Hq).
-    Qed.
-
     Lemma recDisj_spec : forall J chis,
         recDisj J chis = true <->
         exists p psi a q, Wide.DependencyRel.In (p, psi) (Wide.inst_deps J) /\
@@ -593,45 +487,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
                  (ReducedN.Disjunct chis))
           with Eq by (symmetry; apply ReducedN.compare_eq_iff; reflexivity).
         reflexivity.
-    Qed.
-
-    Theorem decodeW_embedW : forall I (U : C.PackageSet.t),
-        C.PackageSet.Subset U (C.inst_real (reduce I)) ->
-        decodeW (embedW (Lifting.normalForm I)) U =
-        SOp.map embedPkgW (packageFormulaResolution U).
-    Proof.
-      intros I U Hsub; apply Wide.PackageSet.ext; intro y.
-      unfold decodeW; rewrite SOd'.mem_filterMap, SOp.mem_map; split.
-      - intros [q [Hq Hf]]; pose proof (Hsub _ Hq) as HR.
-        unfold reduce in HR; cbn [C.inst_real] in HR.
-        apply mem_reduceReal in HR.
-        destruct HR as [[p [_ ->]] | [[p [psi [Hd Hp]]] | [m [Hm [_ ->]]]]].
-        + destruct p as [m v]; cbn in Hf; injection Hf as <-.
-          exists (m, v); split; [| reflexivity].
-          apply mem_packageFormulaResolution; exact Hq.
-        + exfalso; destruct q as [n v].
-          destruct (proj1 (arisingPkgs_name_classify_aux psi) _ _ _ Hp)
-            as [chis Ec]; subst n.
-          assert (Hr : recDisj (embedW (Lifting.normalForm I)) chis = true).
-          { apply recDisj_spec.
-            apply (arising_atoms (PF.Source.versions (PF.inst_real I))) in Hp.
-            destruct Hp as [a [Ha Hp]].
-            exists (embedPkgW p), (embedF a), a, (ReducedN.Disjunct chis, v).
-            split; [apply mem_embedDeps; exists p, a; split; [| auto] |].
-            - apply mem_nfDeps; exists psi; auto.
-            - split; [apply fromWF_embedF |]; split; [exact Hp | reflexivity]. }
-          rewrite Hr in Hf; discriminate Hf.
-        + exfalso.
-          assert (Hp : padded (embedW (Lifting.normalForm I)) m = true).
-          { unfold padded; apply andb_true_iff; split.
-            - apply Wide.Source.NSet.mem_spec, mem_wNames_embed.
-              exists m; split; [reflexivity |]; apply instNames_nf; exact Hm.
-            - apply negb_true_iff, Bool.not_true_iff_false; intro H.
-              apply Wide.PackageSet.mem_spec in H; exact (embed_no_bot _ _ H). }
-          cbn beta iota in Hf; rewrite Hp in Hf; discriminate Hf.
-      - intros [p [Hp ->]]; apply mem_packageFormulaResolution in Hp.
-        exists (embedPkg p); split; [exact Hp |].
-        destruct p as [m v]; reflexivity.
     Qed.
 
     Lemma mem_origPart : forall S p,
@@ -1665,80 +1520,6 @@ Module CarryPackageFormula (N V : UsualOrderedType).
     Proof.
       intros z I' e; unfold lift; cbn [Wide.inst_deps].
       rewrite Wide.DependencyRel.union_spec; reflexivity.
-    Qed.
-
-    Lemma mem_lift_deps : forall z I' s psi,
-        Wide.DependencyRel.In (s, psi) (Wide.inst_deps (lift z I')) <->
-        (exists h, C.DependencyRel.In (s, h) (C.inst_deps I') /\
-           dropped I' s = false /\
-           ((exists m ws, h = (ReducedN.Orig m, ws) /\
-               C.VSet.In ReducedV.Bot ws /\ BotRecP I' m /\
-               psi = embedF (PF.FNeg (PF.FAtom m
-                       (PF.VSet.diff (liftVq (C.inst_real I') m)
-                          (Lifting.decodeVS ws))))) \/
-            (exists m ws, h = (ReducedN.Orig m, ws) /\
-               ~ (C.VSet.In ReducedV.Bot ws /\ BotRecP I' m) /\
-               psi = Wide.FAtom (ReducedN.Orig m) (toWVS ws)) \/
-            (exists chis ws psi', h = (ReducedN.Disjunct chis, ws) /\
-               dnName I' (ReducedN.Disjunct chis) = true /\
-               unspineL chis = Some psi' /\ psi = embedF psi') \/
-            (exists chis ws, h = (ReducedN.Disjunct chis, ws) /\
-               (dnName I' (ReducedN.Disjunct chis) = false \/
-                unspineL chis = None) /\
-               psi = Wide.FAtom (ReducedN.Disjunct chis) (toWVS ws)))) \/
-        (exists m, s = (ReducedN.Orig m, ReducedV.Bot) /\
-           Wide.Source.NSet.In (ReducedN.Orig m) (names0 I') /\
-           ~ C.PackageSet.In s (C.inst_real I') /\
-           psi = Wide.FAtom (ReducedN.Orig m) Wide.VSet.empty).
-    Proof.
-      intros z I' s psi; unfold lift; cbn [Wide.inst_deps].
-      rewrite Wide.DependencyRel.union_spec, mem_depsW, mem_placeholderDeps,
-        mem_placeholders.
-      split.
-      - intros [(h & He & Hd & ->) | [(m & -> & Hn & HR) ->]].
-        + left; exists h; split; [exact He |]; split; [exact Hd |].
-          destruct h as [[m | chis] ws]; cbn [liftFormula].
-          * destruct (C.VSet.mem ReducedV.Bot ws && botRec I' m) eqn:B.
-            -- left; exists m, ws; apply andb_true_iff in B.
-               destruct B as [B1 B2]; split; [reflexivity |].
-               split; [apply C.VSet.mem_spec; exact B1 |].
-               split; [apply botRec_spec; exact B2 | reflexivity].
-            -- right; left; exists m, ws; split; [reflexivity |].
-               split; [| reflexivity]; intros [H1 H2].
-               rewrite (proj2 (C.VSet.mem_spec _ _) H1),
-                 (proj2 (botRec_spec _ _) H2) in B; discriminate B.
-          * destruct (dnName I' (ReducedN.Disjunct chis)) eqn:Dn;
-              destruct (unspineL chis) as [u |] eqn:Hu.
-            -- right; right; left; exists chis, ws, u.
-               split; [reflexivity | split; [exact Dn |]].
-               split; [exact Hu | reflexivity].
-            -- right; right; right; exists chis, ws.
-               split; [reflexivity | split; [right; exact Hu | reflexivity]].
-            -- right; right; right; exists chis, ws.
-               split; [reflexivity | split; [left; exact Dn | reflexivity]].
-            -- right; right; right; exists chis, ws.
-               split; [reflexivity | split; [left; exact Dn | reflexivity]].
-        + right; exists m; split; [reflexivity |].
-          split; [exact Hn | split; [exact HR | reflexivity]].
-      - intros [(h & He & Hd & Hc) | (m & -> & Hn & HR & ->)].
-        + left; exists h; split; [exact He |]; split; [exact Hd |].
-          destruct Hc as [(m & ws & -> & Hb & Hr & ->)
-                         | [(m & ws & -> & Hn & ->)
-                         | [(chis & ws & u & -> & Dn & Hu & ->)
-                         | (chis & ws & -> & Hn & ->)]]];
-            cbn [liftFormula].
-          * rewrite (proj2 (C.VSet.mem_spec _ _) Hb),
-              (proj2 (botRec_spec _ _) Hr); reflexivity.
-          * destruct (C.VSet.mem ReducedV.Bot ws && botRec I' m) eqn:B;
-              [| reflexivity].
-            exfalso; apply Hn; apply andb_true_iff in B.
-            destruct B as [B1 B2]; split;
-              [apply C.VSet.mem_spec; exact B1 | apply botRec_spec; exact B2].
-          * rewrite Dn, Hu; reflexivity.
-          * destruct Hn as [Hn | Hn]; rewrite Hn; [reflexivity |].
-            destruct (dnName I' (ReducedN.Disjunct chis)); reflexivity.
-        + right; split; [| reflexivity].
-          exists m; split; [reflexivity | split; assumption].
     Qed.
 
     Lemma botRecognised_spec : forall I' m,
@@ -2823,35 +2604,10 @@ Module CarryPackageFormula (N V : UsualOrderedType).
       unfold lift; rewrite Er, Ed; reflexivity.
     Qed.
 
-    Lemma lift_reduce : forall I,
-        lift tt (reduce I) = embedW (Lifting.normalForm I).
-    Proof. intro I; exact (lift_round_trip I Logic.I). Qed.
-
-    Theorem lift_encode_agrees : forall I T,
-        encodeW (lift tt (reduce I)) (SOp.map embedPkgW T) =
-        coreResolution I T.
-    Proof. intros I T; rewrite lift_reduce; apply encodeW_embedW. Qed.
-
-    Theorem lift_decode_agrees : forall I U,
-        C.PackageSet.Subset U (C.inst_real (reduce I)) ->
-        decodeW (lift tt (reduce I)) U =
-        SOp.map embedPkgW (packageFormulaResolution U).
-    Proof.
-      intros I U H; rewrite lift_reduce; exact (decodeW_embedW I U H).
-    Qed.
-
     Theorem lift_correct : forall z I',
         K.Sound (lift z I') I' /\ K.Complete (lift z I') I'.
     Proof.
       intros z I'; split; [apply lift_sound | apply lift_complete].
-    Qed.
-
-    Corollary embedW_correct : forall I,
-        K.Sound (embedW (Lifting.normalForm I)) (reduce I) /\
-        K.Complete (embedW (Lifting.normalForm I)) (reduce I).
-    Proof.
-      intro I; rewrite <- lift_reduce.
-      split; [apply lift_sound | apply lift_complete].
     Qed.
   End Lift.
 End CarryPackageFormula.

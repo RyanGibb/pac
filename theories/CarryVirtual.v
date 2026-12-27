@@ -161,33 +161,6 @@ Module CarryVirtual (N V : UsualOrderedType).
     Lemma backTop_embed : forall v, backTop (embedTop v) = Some v.
     Proof. intros [u |]; reflexivity. Qed.
 
-    Lemma backS_embed : forall S, backS (embedSW S) = S.
-    Proof.
-      intro S; apply Vt.PackageSet.ext; intro p.
-      unfold backS, embedSW; rewrite SOws.mem_filterMap; split.
-      - intros [q [Hq E]]; apply SOsw.mem_map in Hq.
-        destruct Hq as [p0 [Hp0 ->]]; rewrite tryInvPkg_embedW in E.
-        injection E as <-; exact Hp0.
-      - intro Hp; exists (embedPkgW p); split; [| apply tryInvPkg_embedW].
-        apply SOsw.mem_map; exists p; split; [exact Hp | reflexivity].
-    Qed.
-
-    Lemma backDeps_embed : forall D, backDeps (embedDepsW D) = D.
-    Proof.
-      intro D; apply Vt.Source.DependencyRel.ext; intros [p [n vs]].
-      unfold backDeps, embedDepsW; rewrite SOwd.mem_filterMap; split.
-      - intros [[p' [n' ws]] [Hin Hf]]; apply SOdw.mem_map in Hin.
-        destruct Hin as [[p0 [n0 vs0]] [Hin E]]; cbn beta iota in E.
-        injection E as E1 E2 E3; subst p' n' ws.
-        cbn beta iota in Hf; rewrite tryInvPkg_embedW in Hf.
-        injection Hf as E1 E2 E3; rewrite backVS_embed in E3; subst.
-        exact Hin.
-      - intro Hin; exists (embedPkgW p, (ReducedN.Orig n, embedVSW vs)); split.
-        + apply SOdw.mem_map; exists (p, (n, vs)); split;
-            [exact Hin | reflexivity].
-        + cbn beta iota; rewrite tryInvPkg_embedW, backVS_embed; reflexivity.
-    Qed.
-
     Lemma backProv_embed : forall Pi, backProv (embedProvW Pi) = Pi.
     Proof.
       intro Pi; apply Vt.ProvidesRel.ext; intros [q [n v]].
@@ -203,84 +176,6 @@ Module CarryVirtual (N V : UsualOrderedType).
         + cbn beta iota; rewrite tryInvPkg_embedW, backTop_embed; reflexivity.
     Qed.
 
-    Lemma toCore_embedSW : forall S, SOe.map toCore (embedSW S) = embedSet S.
-    Proof.
-      intro S; apply C.PackageSet.ext; intro q; unfold embedSW, embedSet.
-      rewrite SOe.mem_map, SOsp.mem_map; split.
-      - intros [p [Hp ->]]; apply SOsw.mem_map in Hp.
-        destruct Hp as [p0 [Hp0 ->]]; exists p0.
-        split; [exact Hp0 | exact (embedPkgW_embedPkg p0)].
-      - intros [p0 [Hp0 ->]]; exists (embedPkgW p0); split.
-        + apply SOsw.mem_map; exists p0; split; [exact Hp0 | reflexivity].
-        + symmetry; exact (embedPkgW_embedPkg p0).
-    Qed.
-
-    Lemma prov_restrictRead : forall D Pi p n vs,
-        Vt.Source.DependencyRel.In (p, (n, vs)) D ->
-        Prov (Lifting.restrictRead D Pi) n vs <-> Prov Pi n vs.
-    Proof.
-      intros D Pi p n vs HD; unfold Prov; split.
-      - intros (q & v & HP & Hm); apply Lifting.mem_restrictRead in HP.
-        exists q, v; split; [exact (proj1 HP) | exact Hm].
-      - intros (q & v & HP & Hm); exists q, v; split; [| exact Hm].
-        apply Lifting.mem_restrictRead; split; [exact HP | exists p, vs; auto].
-    Qed.
-
-    Lemma chooseSelector_restrictRead : forall S D Pi p n vs,
-        Vt.Source.DependencyRel.In (p, (n, vs)) D ->
-        chooseSelector S (Lifting.restrictRead D Pi) n vs =
-        chooseSelector S Pi n vs.
-    Proof.
-      intros S D Pi p n vs HD; unfold chooseSelector.
-      assert (E : candidateProvides S (Lifting.restrictRead D Pi) n vs =
-                  candidateProvides S Pi n vs).
-      { apply Vt.ProvidesRel.ext; intros [q [n' v]].
-        rewrite !mem_candidateProvides; split.
-        - intros (HP & HqS & -> & Hm).
-          apply Lifting.mem_restrictRead in HP; destruct HP as [HP _].
-          auto.
-        - intros (HP & HqS & -> & Hm); split; [| auto].
-          apply Lifting.mem_restrictRead; split; [exact HP |].
-          exists p, vs; auto. }
-      rewrite E; reflexivity.
-    Qed.
-
-    Lemma coreResolution_normalForm : forall I S,
-        coreResolution (Lifting.normalForm I) S = coreResolution I S.
-    Proof.
-      intros I S; apply C.PackageSet.ext; intro q.
-      rewrite !mem_coreResolution.
-      cbn [Lifting.normalForm Vt.inst_deps Vt.inst_prov Vt.inst_real].
-      split; intro H; destruct H as [n v HS | p n vs c HD HpS Hb Ec];
-        try (constructor; exact HS).
-      - rewrite (chooseSelector_restrictRead _ _ (Vt.inst_prov I) _ _ _ HD)
-          in Ec.
-        apply (prov_restrictRead _ (Vt.inst_prov I) _ _ _ HD) in Hb.
-        exact (CoreSelector _ _ _ p n vs c HD HpS Hb Ec).
-      - rewrite <- (chooseSelector_restrictRead _ _ (Vt.inst_prov I) _ _ _ HD)
-          in Ec.
-        apply (prov_restrictRead _ (Vt.inst_prov I) _ _ _ HD) in Hb.
-        exact (CoreSelector _ _ _ p n vs c HD HpS Hb Ec).
-    Qed.
-
-    Theorem encodeW_embedW_nf : forall I S,
-        encodeW (embedW (Lifting.normalForm I)) (embedSW S) =
-        coreResolution (Lifting.normalForm I) S.
-    Proof.
-      intros I S; unfold encodeW, embedW;
-        cbn [Wide.inst_deps Wide.inst_prov].
-      rewrite backDeps_embed, backProv_embed, backS_embed, toCore_embedSW.
-      reflexivity.
-    Qed.
-
-    Theorem encodeW_embedW : forall I S,
-        encodeW (embedW (Lifting.normalForm I)) (embedSW S) =
-        coreResolution I S.
-    Proof.
-      intros I S; rewrite encodeW_embedW_nf.
-      exact (coreResolution_normalForm I S).
-    Qed.
-
     Lemma recognised_spec : forall J n vs,
         recognised J n vs = true <->
         (exists p, Vt.Source.DependencyRel.In (p, (n, vs))
@@ -294,48 +189,6 @@ Module CarryVirtual (N V : UsualOrderedType).
         apply DEqb.eqb_true_iff in Hb; subst h; exists p; exact Hin.
       - intros [p Hin]; exists (p, (n, vs)); split; [exact Hin |].
         cbn beta iota; apply DEqb.eqb_refl.
-    Qed.
-
-    Lemma recognised_embedW_nf : forall I p n vs,
-        Vt.Source.DependencyRel.In (p, (n, vs)) (Vt.inst_deps I) ->
-        Prov (Vt.inst_prov I) n vs ->
-        recognised (embedW (Lifting.normalForm I)) n vs = true.
-    Proof.
-      intros I p n vs HD Hb; apply recognised_spec.
-      unfold embedW; cbn [Wide.inst_deps Wide.inst_prov].
-      rewrite backDeps_embed, backProv_embed.
-      cbn [Lifting.normalForm Vt.inst_deps Vt.inst_prov Vt.inst_real].
-      split; [exists p; exact HD |].
-      exact (proj2 (prov_restrictRead _ _ _ _ _ HD) Hb).
-    Qed.
-
-    Theorem decodeW_embedW : forall I S',
-        C.PackageSet.Subset S' (C.inst_real (reduce I)) ->
-        decodeW (embedW (Lifting.normalForm I)) S' =
-        embedSW (virtualResolution S').
-    Proof.
-      intros I S' Hsub; unfold decodeW.
-      apply Wide.PackageSet.ext; intro p.
-      rewrite SOd'.mem_filterMap; unfold embedSW; rewrite SOsw.mem_map.
-      split.
-      - intros [q [Hq Hf]].
-        pose proof (Hsub _ Hq) as Hr; unfold reduce in Hr;
-          cbn [C.inst_real] in Hr.
-        apply mem_reduceReal in Hr.
-        inversion Hr as [n v HR | p0 n vs m w v HD HP Hm
-                        | p0 n vs u HD Hb Hu HR]; subst;
-          cbn beta iota in Hf.
-        + injection Hf as <-; exists (n, v); split; [| reflexivity].
-          apply mem_virtualResolution; exact Hq.
-        + exfalso.
-          assert (Hpr : Prov (Vt.inst_prov I) n vs)
-            by (exists (m, w), v; split; assumption).
-          rewrite (recognised_embedW_nf I p0 n vs HD Hpr) in Hf.
-          discriminate Hf.
-        + exfalso; rewrite (recognised_embedW_nf I p0 n vs HD Hb) in Hf.
-          discriminate Hf.
-      - intros [[n v] [Hp ->]]; apply mem_virtualResolution in Hp.
-        exists (embedPkg (n, v)); split; [exact Hp | reflexivity].
     Qed.
   End Codec.
 
@@ -1851,72 +1704,6 @@ Module CarryVirtual (N V : UsualOrderedType).
         + apply mem_selNames, Hsel, Hm.
         + apply localb_iff; destruct (HG m Hm) as [H1 [H2 _]].
           split; assumption.
-    Qed.
-
-    Lemma mem_lift_real : forall z I' q,
-        Wide.PackageSet.In q (Wide.inst_real (lift z I')) <->
-        C.PackageSet.In q (C.inst_real I') /\
-        ~ (exists n vs w, q = (ReducedN.Selector n vs, w) /\
-             recN I' n = true /\
-             HasSelector (C.inst_deps I') n vs).
-    Proof.
-      intros z I' q; unfold lift, liftX; cbn [Wide.inst_real].
-      rewrite mem_liftRealX; apply and_iff_compat_l.
-      rewrite <- not_true_iff_false, droppedX_iff; reflexivity.
-    Qed.
-
-    Lemma mem_lift_deps : forall z I' q h ws,
-        Wide.Source.DependencyRel.In (q, (h, ws))
-          (Wide.inst_deps (lift z I')) <->
-        (exists p n vs ws0,
-           C.DependencyRel.In (embedPkg p, (ReducedN.Selector n vs, ws0))
-             (C.inst_deps I') /\
-           recN I' n = true /\ q = embedPkgW p /\
-           h = ReducedN.Orig n /\ ws = embedVSW vs) \/
-        (exists ws0,
-           C.DependencyRel.In (q, (h, ws0)) (C.inst_deps I') /\
-           ws = cvW ws0 /\
-           ~ (exists n vs w, q = (ReducedN.Selector n vs, w) /\
-                recN I' n = true /\
-                HasSelector (C.inst_deps I') n vs) /\
-           ~ (exists n vs, h = ReducedN.Selector n vs /\ recN I' n = true)).
-    Proof.
-      intros z I' q h ws; unfold lift, liftX; cbn [Wide.inst_deps].
-      pose proof (recN_good I') as HG.
-      rewrite mem_liftDepsX; apply or_iff_compat_l; split.
-      - intros (ws0 & He & -> & Hd & Hown); exists ws0.
-        split; [exact He | split; [reflexivity |]].
-        split; [rewrite <- droppedX_iff, Hd; discriminate |].
-        intros (n & vs & -> & Hr).
-        destruct (HG n Hr) as [H1 _].
-        destruct (H1 _ _ _ He) as [[p Eq] _].
-        rewrite (Hown p n vs Eq eq_refl) in Hr; discriminate Hr.
-      - intros (ws0 & He & -> & Hd & Hs); exists ws0.
-        split; [exact He | split; [reflexivity |]].
-        split; [apply not_true_iff_false; rewrite droppedX_iff; exact Hd |].
-        intros p n vs _ Eh; destruct (recN I' n) eqn:Hr; [| reflexivity].
-        exfalso; apply Hs; exists n, vs; split; [exact Eh | exact Hr].
-    Qed.
-
-    Lemma mem_lift_prov : forall z I' q h v,
-        Wide.ProvidesRel.In (q, (h, v)) (Wide.inst_prov (lift z I')) <->
-        exists p n vs ws m w v0,
-          C.DependencyRel.In (embedPkg p, (ReducedN.Selector n vs, ws))
-            (C.inst_deps I') /\
-          C.VSet.In (ReducedV.Provider m w v0) ws /\
-          recN I' n = true /\
-          q = embedPkgW (m, w) /\ h = ReducedN.Orig n /\ v = embedTop v0.
-    Proof.
-      intros z I' q h v; unfold lift, liftX; cbn [Wide.inst_prov].
-      rewrite mem_embedProvW; split.
-      - intros (m & u & n & v0 & Hin & -> & -> & ->).
-        apply mem_liftProvX in Hin; destruct Hin as [Hr Hin].
-        apply mem_liftProv in Hin; destruct Hin as (p & vs & ws & He & Hw).
-        exists p, n, vs, ws, m, u, v0; auto 8.
-      - intros (p & n & vs & ws & m & u & v0 & He & Hw & Hr & -> & -> & ->).
-        exists m, u, n, v0; split; [| auto].
-        apply mem_liftProvX; split; [exact Hr |].
-        apply mem_liftProv; exists p, vs, ws; auto.
     Qed.
   End Lift.
 End CarryVirtual.

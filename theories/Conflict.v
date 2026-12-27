@@ -582,51 +582,6 @@ Module Conflict (N V : UsualOrderedType).
           exact (Havoid p Hp n vs HG (ex_intro _ v (conj Hv HvS))).
       Qed.
 
-      Lemma complementVS_inter : forall R n vs,
-          complementVS R n (VSet.inter vs (Source.versions R n)) =
-          complementVS R n vs.
-      Proof.
-        intros R n vs; unfold complementVS; do 2 f_equal.
-        apply VSet.ext; intro v.
-        rewrite !VSet.diff_spec, VSet.inter_spec; tauto.
-      Qed.
-
-      Theorem conflict_reduce_lift_reduce : forall I,
-          reduceReal (normalForm I) = reduceReal I /\
-          reduceDeps (normalForm I) = reduceDeps I.
-      Proof.
-        intro I; split.
-        - assert (Hn : forall n, NSet.In n (instNames (normalForm I))
-                                 <-> NSet.In n (instNames I)).
-          { intro n; rewrite !mem_instNames;
-              cbn [normalForm inst_real inst_deps inst_conf].
-            unfold restrictReal.
-            split; (intros [H | [H | (p & vs & H)]];
-                    [left; exact H | right; left; exact H | right; right]).
-            - apply SOcc.mem_map in H.
-              destruct H as [[q [m us]] [HG E]]; cbn beta iota in E.
-              injection E as E1 E2 E3; subst; eauto.
-            - exists p, (VSet.inter vs (Source.versions (inst_real I) n)).
-              apply SOcc.mem_map; exists (p, (n, vs)); auto. }
-          apply Reduced.PackageSet.ext; intro q; rewrite !mem_reduceReal.
-          cbn [normalForm inst_real].
-          split; (intros [H | (n & H & E)];
-                  [left; exact H | right; exists n; split; [| exact E]]);
-            apply Hn; exact H.
-        - apply Reduced.DependencyRel.ext; intro y; rewrite !mem_reduceDeps.
-          cbn [normalForm inst_real inst_deps inst_conf].
-          split; (intros [H | (p & n & vs & HG & ->)]; [left; exact H | right]).
-          + unfold restrictReal in HG; apply SOcc.mem_map in HG.
-            destruct HG as [[q [m us]] [HG E]]; cbn beta iota in E.
-            injection E as E1 E2 E3; subst.
-            do 3 eexists; split; [exact HG |].
-            rewrite complementVS_inter; reflexivity.
-          + exists p, n, (VSet.inter vs (Source.versions (inst_real I) n)).
-            rewrite complementVS_inter; split; [| reflexivity].
-            unfold restrictReal; apply SOcc.mem_map.
-            exists (p, (n, vs)); auto.
-      Qed.
-
       Theorem conflict_lift_idempotent : forall I,
           normalForm (normalForm I) = normalForm I.
       Proof.
