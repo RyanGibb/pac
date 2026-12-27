@@ -1,6 +1,6 @@
 From Stdlib Require Import Orders.
 From PackageCalculus Require Import Prelude Core.
-From PackageCalculus Require Signatures.
+From PackageCalculus Require Signatures Crossing.
 
 Create HintDb cmp_conf.
 Create Rewrite HintDb cmp_conf.
@@ -666,4 +666,31 @@ Module Conflict (N V : UsualOrderedType).
     Definition completeness I S (_ : CompletenessHyp I) :=
       Reduction.conflict_completeness I S.
   End AsReduction.
+
+  Module AsRepresentative <: Crossing.Representative N Reduction.ReducedV_OT
+      Reduction.Reduced AsReduction.
+    Definition Package := Package.t.
+    Definition dom (S : PackageSet.t) (p : Package.t) : Prop :=
+      PackageSet.In p S.
+    Definition rep (_ : Inst) : Package.t -> Reduction.Reduced.Package.t :=
+      Reduction.embedPkg.
+
+    Lemma decoded : forall I S p,
+        Reduction.Reduced.IsResolution (AsReduction.reduce I) S ->
+        dom (AsReduction.decode I S) p <->
+        Reduction.Reduced.PackageSet.In (rep I p) S.
+    Proof. intros I S p _; apply Reduction.mem_conflictResolution. Qed.
+
+    Lemma encoded : forall I S_Gamma p,
+        AsReduction.IsResolution I S_Gamma ->
+        dom S_Gamma p <->
+        Reduction.Reduced.PackageSet.In (rep I p)
+          (AsReduction.encode I S_Gamma).
+    Proof.
+      intros I S_Gamma p _; unfold rep, AsReduction.encode.
+      rewrite <- Reduction.mem_conflictResolution,
+        Reduction.conflict_retraction.
+      reflexivity.
+    Qed.
+  End AsRepresentative.
 End Conflict.

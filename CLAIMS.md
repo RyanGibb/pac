@@ -44,7 +44,7 @@ runs `Print Assumptions` on every name `scripts/check-axioms.sh` lists, each
 in a `coqtop` that loads only its own module, and prints
 
 ```
-axiom-free: 804/804
+axiom-free: 806/806
 ok
 ```
 
@@ -892,10 +892,13 @@ Completeness hold for every core instance (`lift_correct`).
   - `PackageFormula.AsRepresentative.encoded`
   - `ConcurrentFeature.AsRepresentative.decoded`
   - `ConcurrentFeature.AsRepresentative.encoded`
+  - `Conflict.AsRepresentative.decoded`
+  - `Conflict.AsRepresentative.encoded`
 - Files:
   - theories/Crossing.v
   - theories/PackageFormula.v
   - theories/ConcurrentFeature.v
+  - theories/Conflict.v
 - Axiom audit: some names
 
 ### Def. 5.4.2 Crossing

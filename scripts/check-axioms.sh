@@ -62,6 +62,8 @@ VersionFormula.Reduction.reduce
 VersionFormula.Reduction.reduceDeps
 VersionFormula.Reduction.version_formula_correct
 
+Conflict.AsRepresentative.decoded
+Conflict.AsRepresentative.encoded
 Conflict.Reduction.Lifting.conflict_lift_idempotent
 Conflict.Reduction.Lifting.conflict_lift_resolutions
 Conflict.Reduction.Lifting.conflict_reduce_lift_reduce
