@@ -58,24 +58,29 @@ Module CoExamples.
     Wide.PackageSet.equal (fst x) (Wide.PackageSet.ofList Sl) &&
     Wide.ParentRel.equal (snd x) (Wide.ParentRel.ofList Pl).
 
-  (* (a) Each side has a resolution per branch; the cross one is excluded
-     on both. *)
-  Example a_w_10 :
-    wOK (L A) [o 1 10; o 2 10] [(o 2 10, o 1 10)] = true.
+  (* (a) fig.concurrent: each side has the resolution where (2,10) takes 4 at 21
+     and (3,10) at 30; (2,10) taking 21 and (3,10) 20, of one granularity,
+     is excluded on both. *)
+  Definition aS := [o 1 10; o 2 10; o 3 10; o 4 21; o 4 30].
+  Definition aP :=
+    [(o 2 10, o 1 10); (o 3 10, o 1 10); (o 4 21, o 2 10); (o 4 30, o 3 10)].
+  Definition aCore :=
+    [e 1 10; e 2 10; e 3 10; i 2 10 4 2; e 4 21; i 3 10 4 3; e 4 30].
+  Example a_w : wOK (L A) aS aP = true.
   Proof. reflexivity. Qed.
-  Example a_w_both : wOK (L A) [o 1 10; o 2 10; o 2 20]
-    [(o 2 10, o 1 10); (o 2 20, o 1 10)] = false.
+  Example a_w_cross : wOK (L A) [o 1 10; o 2 10; o 3 10; o 4 20; o 4 21]
+    [(o 2 10, o 1 10); (o 3 10, o 1 10); (o 4 21, o 2 10); (o 4 20, o 3 10)]
+    = false.
   Proof. reflexivity. Qed.
-  Example a_core_10 : coreOK A [e 1 10; i 1 10 2 1; e 2 10] = true.
+  Example a_core : coreOK A aCore = true.
   Proof. reflexivity. Qed.
-  Example a_core_cross : coreOK A [e 1 10; i 1 10 2 1; e 2 20] = false.
+  Example a_core_cross : coreOK A
+    [e 1 10; e 2 10; e 3 10; i 2 10 4 2; i 3 10 4 2; e 4 20; e 4 21] = false.
   Proof. reflexivity. Qed.
-  Example a_encode : encodeL (L A) [o 1 10; o 2 10]
-    [(o 2 10, o 1 10)] = C.PackageSet.elements
-      (C.PackageSet.ofList [e 1 10; i 1 10 2 1; e 2 10]).
+  Example a_encode : encodeL (L A) aS aP =
+    C.PackageSet.elements (C.PackageSet.ofList aCore).
   Proof. reflexivity. Qed.
-  Example a_decode : decodeOK (L A) [e 1 10; i 1 10 2 1; e 2 10]
-    [o 1 10; o 2 10] [(o 2 10, o 1 10)] = true.
+  Example a_decode : decodeOK (L A) aCore aS aP = true.
   Proof. reflexivity. Qed.
 
   (* (b) Both sides have {(1,10), (2,20)}. *)

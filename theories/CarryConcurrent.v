@@ -1868,12 +1868,17 @@ Module Examples.
 
   Definition L (I' : C.Inst) : Wide.Inst := Lift.lift g I'.
 
-  (* (a) A reduction: (1,10) needs 2 at 10 or 20, of two granularities,
-     so through intermediates.  The lift is the embedding. *)
-  Definition Ia := mkConc [(1, 10); (2, 10); (2, 20)]
-    [((1, 10), (2, sv [10; 20]))] (1, 10).
-  Definition A := reduce Ia.
-  Example a_lift : sameW (L A) (embedW Ia) = true.
+  (* (a) The reduction of fig.concurrent's instance, writing A to D as 1 to 4
+     and x.0.z as 10x + z, so that g is x: (1,10) needs 2 at 10 and 3 at 10,
+     (2,10) needs 4 at 10, 20 or 21, and (3,10) needs 4 at 20, 21 or 30.  The
+     lift is the embedding. *)
+  Definition fig4_5 := mkConc
+    [(1, 10); (2, 10); (3, 10); (4, 10); (4, 20); (4, 21); (4, 30)]
+    [((1, 10), (2, sv [10])); ((1, 10), (3, sv [10]));
+     ((2, 10), (4, sv [10; 20; 21])); ((3, 10), (4, sv [20; 21; 30]))]
+    (1, 10).
+  Definition A := reduce fig4_5.
+  Example a_lift : sameW (L A) (embedW fig4_5) = true.
   Proof. reflexivity. Qed.
 
   (* (b) No intermediate: (1,10) needs granular name (2, 2) at 20 or 30.
