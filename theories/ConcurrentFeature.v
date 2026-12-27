@@ -2270,9 +2270,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
         (FM.Addl.merge (inst_depsA I)) (inst_gran I) (inst_root I).
 
     Theorem merge_functionalInName : forall I,
-        Feature.Reduction.Lifting.ParameterisedFunctionalInName
+        Feature.Merge.ParameterisedFunctionalInName
           (inst_depsF (merge I)) /\
-        Feature.Reduction.Lifting.AdditionalFunctionalInName
+        Feature.Merge.AdditionalFunctionalInName
           (inst_depsA (merge I)).
     Proof.
       intro I; split; intros k n vs fs vs' fs'.

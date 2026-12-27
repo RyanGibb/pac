@@ -83,8 +83,9 @@ $N$ and $V$ are the functor's parameters; $R$ is `inst_real`.
 - File: theories/Core.v
 - Axiom audit: some names
 
-Functional in name is not part of `Core.Inst`: a theorem that needs it takes it
-as a hypothesis. `merge` is proved to make it hold and to keep the resolutions.
+Functional in name is not part of `Core.Inst`, and no theorem here assumes it.
+`merge` is proved to make it hold and to keep the resolutions; the Concurrent
+and Feature reductions reduce the merged instance (Defs. 4.3.3 and 4.6.4).
 
 ### Def. 3.1.3 Resolution
 
@@ -492,6 +493,10 @@ hypothesis of Feature Soundness alone.
 - File: theories/Feature.v
 - Axiom audit: every name
 
+`reduce` reduces the merged instance (`Feature.Merge.merge`): unmerged, two
+dependencies on one name and version set would pool their required features,
+which the lift (Def. A.7.1) cannot part.
+
 ### Thm 4.6.5 Feature Soundness
 
 - Rocq:
@@ -806,6 +811,9 @@ merged instance; merging reads only a depender's own dependencies.
 - File: theories/Feature.v
 - Axiom audit: every name
 
+As for Thm 5.2.4, the lookups are of what `reduce` applies to the merged
+instance.
+
 ### Thm 5.2.8 Package Formula Locality
 
 - Rocq:
@@ -1059,8 +1067,11 @@ Resolutions assumes Origin Visibility and Parent Dependency, as §A.6 says.
 - Files: theories/CarryFeature.v, theories/Feature.v
 - Axiom audit: every name
 
-Round-Trip assumes the root has no features and $\Delta_f$, $\Delta_a$
-functional in name, as §A.7 says.
+Round-Trip assumes the root has no features, as §A.7 says. The normal form
+(`Feature.Reduction.Lifting.normalForm`) is that of the merged instance, which
+the reduction reduces (Def. 4.6.4), so Round-Trip needs $\Delta_f$ and
+$\Delta_a$ functional in name nowhere, where §A.7 assumes them.
+`merge_lift_correct` is §A.7's merged lift, correct with the same codec.
 
 ### Def. A.8.1 Package Formula Lift
 

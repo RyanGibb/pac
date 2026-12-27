@@ -219,9 +219,7 @@ Module CarryFeature (N V F : UsualOrderedType).
     Import Fe.Reduction Codec.
 
     Definition RoundTripHyp (I : Fe.AsReduction.Inst) :=
-      (forall f, ~ Fe.SupportRel.In (Fe.inst_root I, f) (Fe.inst_support I))
-      /\ Lifting.ParameterisedFunctionalInName (Fe.inst_depsF I)
-      /\ Lifting.AdditionalFunctionalInName (Fe.inst_depsA I).
+      forall f, ~ Fe.SupportRel.In (Fe.inst_root I, f) (Fe.inst_support I).
     Definition ResolutionsHyp (_ : Fe.AsReduction.Inst)
         (_ : Fe.AsReduction.Resolution) := True.
     Definition normalForm := Lifting.normalForm.
@@ -1400,9 +1398,9 @@ Module CarryFeature (N V F : UsualOrderedType).
         lift (carryInput I) (Fe.AsReduction.reduce I) =
         embedW (normalForm I).
     Proof.
-      intros I [Hr [Hf Ha]]; pose proof (recB_reduce I Hr) as Hall.
+      intros I Hr; pose proof (recB_reduce I Hr) as Hall.
       change (lift tt (reduce I) = embedW (Lifting.normalForm I)).
-      rewrite <- (Lifting.feature_lift_round_trip I Hf Ha).
+      rewrite <- (Lifting.feature_lift_round_trip I).
       unfold lift, liftR, embedW, Lifting.lift.
       rewrite (mainReal_all _ _ Hall), (mainDeps_all _ _ Hall),
         (carriedReal_all _ _ _ Hall), (carriedF_all _ _ _ Hall),
@@ -1428,9 +1426,9 @@ Module CarryFeature (N V F : UsualOrderedType).
        codec: decode reads only the support, which merging keeps, and
        encode reads nothing of J. *)
     Theorem merge_lift_functionalInName : forall z I',
-        Wide.Reduction.Lifting.ParameterisedFunctionalInName
+        Wide.Merge.ParameterisedFunctionalInName
           (Wide.inst_depsF (Wide.Merge.merge (lift z I'))) /\
-        Wide.Reduction.Lifting.AdditionalFunctionalInName
+        Wide.Merge.AdditionalFunctionalInName
           (Wide.inst_depsA (Wide.Merge.merge (lift z I'))).
     Proof. intros z I'; apply Wide.Merge.merge_functionalInName. Qed.
 

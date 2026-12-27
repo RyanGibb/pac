@@ -4179,9 +4179,9 @@ Module CarryConcurrentFeature (N V F G : UsualOrderedType).
        (merge_lift_correct_own), though encode and decode's parents read
        each dependency's version and feature sets, which merging changes. *)
     Theorem merge_lift_functionalInName : forall g I',
-        Wide.Feature.Reduction.Lifting.ParameterisedFunctionalInName
+        Wide.Feature.Merge.ParameterisedFunctionalInName
           (Wide.inst_depsF (Wide.Merge.merge (lift g I'))) /\
-        Wide.Feature.Reduction.Lifting.AdditionalFunctionalInName
+        Wide.Feature.Merge.AdditionalFunctionalInName
           (Wide.inst_depsA (Wide.Merge.merge (lift g I'))).
     Proof. intros g I'; apply Wide.Merge.merge_functionalInName. Qed.
 

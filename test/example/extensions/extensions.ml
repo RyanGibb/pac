@@ -516,14 +516,16 @@ module Features = struct
         ((("D", "1"), "β"), dep "F" [ "1" ] []);
       ]
 
+  (* reduce reduces the merged instance. *)
   let i =
-    {
-      M.inst_real = r;
-      inst_support = sup;
-      inst_depsF = df;
-      inst_depsA = da;
-      inst_root = ("A", "1");
-    }
+    M.Merge.merge
+      {
+        M.inst_real = r;
+        inst_support = sup;
+        inst_depsF = df;
+        inst_depsA = da;
+        inst_root = ("A", "1");
+      }
 
   let root = R.embedPkg i.M.inst_root
 

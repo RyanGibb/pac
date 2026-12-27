@@ -831,8 +831,10 @@ Feature.Merge.Param.mem_mergedVS
 Feature.Merge.Param.mem_mergedFS
 Feature.Merge.Param.mem_merge
 Feature.Merge.Param.merge_functional
+Feature.Merge.Param.merge_fin
 Feature.Merge.Param.closure_merge
 Feature.Merge.Addl.merge
+Feature.Merge.Addl.merge_fin
 Feature.Merge.Addl.closure_merge
 Concurrent.Merge.merge
 Concurrent.Merge.merge_functionalInName
