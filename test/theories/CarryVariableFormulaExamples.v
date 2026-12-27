@@ -34,20 +34,33 @@ Module VFExamples.
     List.forallb (fun x => Wide.YSet.mem (sigma x) (Wide.inst_dom J x))
       BoolFinite.enum.
 
-  (* (a) *)
+  (* (a) fig.variable-formula: W has {(1,1), (2,1)} with os = linux, and {(1,1)}
+     with os = macos; (1,1) alone with os = linux is excluded.  Each
+     encodes to a core resolution or not likewise, and decodes back. *)
   Example a_w : wOK (Lift.lift c0 Ca) (embedRes Sa) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_w_macos :
+    wOK (Lift.lift c0 Ca) (Wide.PackageSet.ofList [o 1 1], fun _ => 2) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_w_excl :
+    wOK (Lift.lift c0 Ca) (Wide.PackageSet.ofList [o 1 1], fun _ => 1) = false.
   Proof. vm_compute; reflexivity. Qed.
   Example a_core :
     coreOK Ca (encodeW (Lift.lift c0 Ca) (embedRes Sa)) = true.
   Proof. vm_compute; reflexivity. Qed.
-  Example a_core_x2 :
-    coreOK Ca (Reduced.PackageSet.ofList
-      [o 0 0; (ReducedN.Orig (inr false), ReducedV.Orig (inr 2))]) = true.
+  Example a_core_macos :
+    coreOK Ca (encodeW (Lift.lift c0 Ca)
+      (Wide.PackageSet.ofList [o 1 1], fun _ => 2)) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_core_excl :
+    coreOK Ca (encodeW (Lift.lift c0 Ca)
+      (Wide.PackageSet.ofList [o 1 1], fun _ => 1)) = false.
   Proof. vm_compute; reflexivity. Qed.
   Example a_decode :
-    wOK (Lift.lift c0 Ca) (decodeW (Lift.lift c0 Ca)
-      (Reduced.PackageSet.ofList
-         [o 0 0; (ReducedN.Orig (inr false), ReducedV.Orig (inr 2))])) = true.
+    let x := decodeW (Lift.lift c0 Ca)
+               (encodeW (Lift.lift c0 Ca) (embedRes Sa)) in
+    wOK (Lift.lift c0 Ca) x &&
+    Wide.PackageSet.equal (fst x) (fst (embedRes Sa)) = true.
   Proof. vm_compute; reflexivity. Qed.
 
   (* (b) *)
@@ -101,6 +114,12 @@ Module VFExamples.
 
   (* (d) x <= 2, and x = 1 or x = 2, over {1, 2}: one value set, but
      their reductions differ, and so do their lifts; each is recognised. *)
+  Definition I1 : AsReduction.Inst :=
+    MkInst (PackageSet.singleton (0, 0))
+      (DependencyRel.singleton ((0, 0), FVarCmp false OpLe 2)) dom (0, 0).
+  Definition C1 := AsReduction.reduce I1.
+  Definition S1 : AsReduction.Resolution :=
+    (PackageSet.singleton (0, 0), fun _ => 1).
   Definition I2 : AsReduction.Inst :=
     MkInst (PackageSet.singleton (0, 0))
       (DependencyRel.singleton
@@ -111,13 +130,13 @@ Module VFExamples.
     instEqb (AsReduction.reduce (Lifting.lift dom (0, 0) C2)) C2 = true.
   Proof. vm_compute; reflexivity. Qed.
   Example d_lifts_differ :
-    Wide.DependencyRel.equal (Wide.inst_deps (Lift.lift c0 Ca))
+    Wide.DependencyRel.equal (Wide.inst_deps (Lift.lift c0 C1))
       (Wide.inst_deps (Lift.lift c0 C2)) = false.
   Proof. vm_compute; reflexivity. Qed.
   Example d_core :
-    coreOK C2 (encodeW (Lift.lift c0 C2) (embedRes Sa)) = true.
+    coreOK C2 (encodeW (Lift.lift c0 C2) (embedRes S1)) = true.
   Proof. vm_compute; reflexivity. Qed.
-  Example d_w : wOK (Lift.lift c0 C2) (embedRes Sa) = true.
+  Example d_w : wOK (Lift.lift c0 C2) (embedRes S1) = true.
   Proof. vm_compute; reflexivity. Qed.
 
   (* (e) A variable with no value: (0,0) alone, every value set empty.
@@ -148,8 +167,8 @@ Module VFExamples.
 
   (* (f) The normal form keeps comparisons: x <= 2 over {1, 2} stays one,
      x >= 1, and x = 1 or x = 2 is read back as x = 1 or x <> 1. *)
-  Example f_Ia :
-    DependencyRel.equal (inst_deps (Lift.normalForm Ia))
+  Example f_I1 :
+    DependencyRel.equal (inst_deps (Lift.normalForm I1))
       (DependencyRel.singleton ((0, 0), FVarCmp false OpGe 1)) = true.
   Proof. vm_compute; reflexivity. Qed.
   Example f_I2 :

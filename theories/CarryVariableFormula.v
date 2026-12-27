@@ -1318,20 +1318,25 @@ Module Examples.
   Definition dom (_ : bool) : YSet.t := YSet.ofList [1; 2].
   Definition c0 : CarryInput := dom.
 
-  (* (a) The reduction of a small instance: (0,0) needs x <= 2. *)
-  Definition Ia : AsReduction.Inst :=
-    MkInst (PackageSet.singleton (0, 0))
-      (DependencyRel.singleton ((0, 0), FVarCmp false OpLe 2)) dom (0, 0).
-  Definition Ca := AsReduction.reduce Ia.
+  (* (a) The reduction of fig.variable-formula's instance, writing A and B as 1
+     and 2, os as the variable false, and linux and macos as 1 and 2: (1,1)
+     needs not (os = linux), or 2 at 1.  The variable true, which no formula
+     reads, is there only because the variables are the booleans. *)
+  Definition fig4_10 : AsReduction.Inst :=
+    MkInst (PackageSet.ofList [(1, 1); (2, 1)])
+      (DependencyRel.singleton
+         ((1, 1), FDisj (FNeg (FVarCmp false OpEq 1))
+                    (FAtom 2 (VSet.singleton 1)))) dom (1, 1).
+  Definition Ca := AsReduction.reduce fig4_10.
   Definition Sa : AsReduction.Resolution :=
-    (PackageSet.singleton (0, 0), fun _ => 1).
+    (PackageSet.ofList [(1, 1); (2, 1)], fun _ => 1).
 
   Example a_recognised :
-    instEqb (AsReduction.reduce (Lifting.lift dom (0, 0) Ca)) Ca = true.
+    instEqb (AsReduction.reduce (Lifting.lift dom (1, 1) Ca)) Ca = true.
   Proof. reflexivity. Qed.
   Example a_lift :
     Wide.DependencyRel.equal (Wide.inst_deps (Lift.lift c0 Ca))
-      (Wide.inst_deps (embedW (Lift.normalForm Ia))) = true.
+      (Wide.inst_deps (embedW (Lift.normalForm fig4_10))) = true.
   Proof. reflexivity. Qed.
 
   (* (b) No synthetic name: (1,10) needs 2 at 20.  It is not a reduction
