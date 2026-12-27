@@ -919,7 +919,10 @@ the crossings and provides; the k-ary statement itself is not mechanised.
 `Sum`'s root depends on its second instance's root, so the first root depends
 on every other. `Smoke.v` applies `Sum` to the Package Formula and Concurrent
 Feature Reductions and `Crossing` to the result;
-the crossing examples take k = 3.
+the crossing examples take k = 3. A provider version pairs a package of the
+summed core, in $(\biguplus_i N'_i) \times (\biguplus_i V'_i)$, with a shared
+version; only representatives occur there, as in the thesis's
+$\biguplus_i (N'_i \times V'_i)$. $K$ and $\Pi_K$ are finite lists.
 
 ### Thm 5.4.5 Crossing Soundness
 
