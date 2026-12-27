@@ -1430,6 +1430,7 @@ instance.
   - `Alpine.Reduction.coreVersions`, `Alpine.Reduction.coreDependees`
   - `Alpine.Reduction.Locality.versions_lookupOrigCore`
   - `Alpine.Reduction.Locality.versions_lookupDisjunctCore`
+  - `Alpine.Reduction.Locality.dependees_lookupOrig`
   - `Alpine.Reduction.Locality.dependees_lookupOrigCore`
   - `Alpine.Reduction.Locality.dependees_lookupProvCore`
   - `Alpine.Reduction.Locality.dependees_lookupDisjunctCore`
@@ -1526,6 +1527,7 @@ the lookups alone.
   - `Cargo.Reduction.Locality.versions_reduceRealDecision`
   - `Cargo.Reduction.Locality.versions_reduceRealClass`
   - `Cargo.Reduction.Locality.dependees_reduceDeps`
+  - `Cargo.Reduction.Locality.dependees_reduceDepsInert`
 - File: theories/Cargo.v
 - Axiom audit: every name
 
