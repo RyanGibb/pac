@@ -373,7 +373,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
 
     Lemma decodeSetW_embedW : forall I S',
-        C.PackageSet.Subset S' (C.inst_real (reduce I)) ->
+        C.PackageSet.Subset S' (reduceReal I) ->
         decodeSetW (embedW I) S' =
         embedSetW (concurrentResolution (CN.inst_gran I) S').
     Proof.
@@ -381,7 +381,6 @@ Module CarryConcurrent (N V G : UsualOrderedType).
       apply Wide.PackageSet.ext; intro p; unfold decodeSetW.
       rewrite SOcw.mem_filterMap, mem_embedSetW; split.
       - intros [q [Hq Hd]]; pose proof (Hsub _ Hq) as Hr.
-        unfold reduce in Hr; cbn [C.inst_real] in Hr.
         apply mem_reduceReal in Hr.
         destruct Hr as [n v Hnv | n v m vs u Hd' Hs Hu].
         + cbn [decodePkg] in Hd.
@@ -406,7 +405,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Qed.
 
     Theorem decodeW_embedW : forall I S',
-        C.PackageSet.Subset S' (C.inst_real (reduce I)) ->
+        C.PackageSet.Subset S' (reduceReal I) ->
         decodeSetW (embedW I) S' =
           embedSetW (concurrentResolution (CN.inst_gran I) S') /\
         decodeParW (embedW I) S' = embedParW (parents I S').
@@ -458,8 +457,7 @@ Module CarryConcurrent (N V G : UsualOrderedType).
   Module Lift <: K.IsLift.
     Import CN.Reduction Codec.
 
-    Definition RoundTripHyp (I : CN.AsReduction.Inst) :=
-      CN.Source.FunctionalInName (CN.inst_deps I).
+    Definition RoundTripHyp (_ : CN.AsReduction.Inst) := True.
     Definition ResolutionsHyp (_ : CN.AsReduction.Inst)
         (_ : CN.AsReduction.Resolution) := True.
     Definition normalForm := Lifting.normalForm.
@@ -2057,14 +2055,16 @@ Module CarryConcurrent (N V G : UsualOrderedType).
     Theorem lift_round_trip : forall I, RoundTripHyp I ->
         lift (carryInput I) (CN.AsReduction.reduce I) =
         embedW (normalForm I).
-    Proof. intros I H; exact (lift_round_trip_at I H). Qed.
+    Proof.
+      intros I _; exact (lift_round_trip_at (CN.Merge.merge I)
+                           (CN.Merge.merge_functionalInName I)).
+    Qed.
 
     Theorem embedW_correct : forall I, RoundTripHyp I ->
-        K.Sound (embedW I) (CN.AsReduction.reduce I) /\
-        K.Complete (embedW I) (CN.AsReduction.reduce I).
+        K.Sound (embedW (normalForm I)) (CN.AsReduction.reduce I) /\
+        K.Complete (embedW (normalForm I)) (CN.AsReduction.reduce I).
     Proof.
-      intros I H; change (embedW I) with (embedW (normalForm I)).
-      rewrite <- (lift_round_trip I H).
+      intros I H; rewrite <- (lift_round_trip I H).
       destruct (CN.AsReduction.reduce I) as [R' D' r']; split.
       - intros [S pi] H'; exact (lift_sound _ R' D' r' S pi H').
       - intros S' H'; exact (lift_complete _ R' D' r' S' H').

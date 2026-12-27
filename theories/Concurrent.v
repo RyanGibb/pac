@@ -46,6 +46,53 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
       exists vs, Source.DependencyRel.In ((n, v), (m, vs)) (inst_deps I) /\
         VSet.In u vs.
 
+  (* A depender's parents pick one version of a name, so merging its
+     dependencies keeps every resolution, with the same parents. *)
+  Module Merge.
+    Definition merge (I : Inst) : Inst :=
+      MkInst (inst_real I) (Source.Merge.merge (inst_deps I)) (inst_gran I)
+        (inst_root I).
+
+    Theorem merge_functionalInName : forall I,
+        Source.FunctionalInName (inst_deps (merge I)).
+    Proof. intro I; apply Source.Merge.merge_functionalInName. Qed.
+
+    Lemma picked_mergedVS : forall I S pi q n v,
+        IsResolution I S pi ->
+        PackageSet.In q S -> ParentRel.In ((n, v), q) pi ->
+        (exists us, Source.DependencyRel.In (q, (n, us)) (inst_deps I)) ->
+        VSet.In v (Source.Merge.mergedVS (inst_deps I) q n).
+    Proof.
+      intros I S pi q n v [_ _ Hpar Hpf _ _] Hq Hp Hex.
+      apply Source.Merge.mem_mergedVS; split; [exact Hex |].
+      intros us Hd; destruct (Hpar q Hq n us Hd) as [v' [Hv' [_ Hp']]].
+      rewrite (Hpf _ _ _ _ Hp Hp'); exact Hv'.
+    Qed.
+
+    Theorem merge_resolution_iff : forall I S pi,
+        IsResolution (merge I) S pi <-> IsResolution I S pi.
+    Proof.
+      intros [R D g r] S pi; unfold merge;
+        cbn [inst_real inst_deps inst_gran inst_root].
+      split; intros Hres; pose proof Hres as Hres';
+        destruct Hres' as [Hsub Hroot Hpar Hpf Hgr Hps]; constructor;
+        cbn [inst_real inst_deps inst_gran inst_root] in *; try assumption.
+      - intros p Hp n vs Hd.
+        destruct (Hpar p Hp n (Source.Merge.mergedVS D p n))
+          as [v [Hv HS]];
+          [apply Source.Merge.mem_merge; split; [exists vs; exact Hd |];
+           reflexivity |].
+        exists v; split; [| exact HS].
+        exact (proj2 (proj1 (Source.Merge.mem_mergedVS _ _ _ _) Hv) vs Hd).
+      - intros p Hp n vs Hd.
+        apply Source.Merge.mem_merge in Hd; destruct Hd as [[vs0 H0] ->].
+        destruct (Hpar p Hp n vs0 H0) as [v [Hv [HS Hpi]]].
+        exists v; split; [| split; [exact HS | exact Hpi]].
+        exact (picked_mergedVS (MkInst R D g r) S pi p n v Hres Hp Hpi
+                 (ex_intro _ vs0 H0)).
+    Qed.
+  End Merge.
+
   Module Reduction.
     Definition IsSplit (g : V.t -> G.t) (vs : VSet.t) : Prop :=
       exists u u', VSet.In u vs /\ VSet.In u' vs /\ g u <> g u'.
@@ -560,20 +607,27 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
           (reduceDeps I).
     Proof. intros; apply mem_reduceDeps, EdgeEmpty; assumption. Qed.
 
+    (* Reduced unmerged, a depender's two dependencies on one name could
+       be met by two versions, of two granularities. *)
     Definition reduce (I : Inst) : Reduced.Inst :=
-      Reduced.MkInst (reduceReal I) (reduceDeps I)
+      Reduced.MkInst (reduceReal (Merge.merge I)) (reduceDeps (Merge.merge I))
         (embedPkg (inst_gran I) (inst_root I)).
 
     Theorem concurrent_soundness :
       forall I (S : Reduced.PackageSet.t),
-        Source.FunctionalInName (inst_deps I) ->
         Reduced.IsResolution (reduce I) S ->
-        IsResolution I (concurrentResolution (inst_gran I) S) (parents I S).
+        IsResolution I (concurrentResolution (inst_gran I) S)
+          (parents (Merge.merge I) S).
     Proof.
-      intros I S Hfunc Hres.
+      intros I0 S Hres; apply Merge.merge_resolution_iff.
+      pose proof (Merge.merge_functionalInName I0) as Hfunc.
+      unfold reduce in Hres.
+      change (inst_gran I0) with (inst_gran (Merge.merge I0)) in *.
+      change (inst_root I0) with (inst_root (Merge.merge I0)) in Hres.
+      revert Hres Hfunc; generalize (Merge.merge I0); clear I0.
+      intros I Hres Hfunc.
       destruct Hres as [Hsub Hroot Hdep Huniq].
-      unfold reduce in *;
-        cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root] in *.
+      cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root] in *.
       constructor.
       - intros p Hp; apply mem_concurrentResolution in Hp.
         exact (embedPkg_mem_reduceReal I p (Hsub _ Hp)).
@@ -733,11 +787,15 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
     Theorem concurrent_completeness :
       forall I (S : PackageSet.t) (pi : ParentRel.t),
         IsResolution I S pi ->
-        Reduced.IsResolution (reduce I) (coreResolution I S pi).
+        Reduced.IsResolution (reduce I) (coreResolution (Merge.merge I) S pi).
     Proof.
-      intros I S pi Hres.
+      intros I0 S pi Hres; apply Merge.merge_resolution_iff in Hres.
+      unfold reduce.
+      change (inst_gran I0) with (inst_gran (Merge.merge I0)).
+      change (inst_root I0) with (inst_root (Merge.merge I0)).
+      revert Hres; generalize (Merge.merge I0); clear I0; intros I Hres.
       destruct Hres as [Hsub Hroot Hpc Hpif Hvg Hps].
-      unfold reduce; constructor;
+      constructor;
         cbn [Reduced.inst_real Reduced.inst_deps Reduced.inst_root].
       - intros q Hq; apply mem_reduceReal; apply mem_coreResolution in Hq.
         destruct Hq as [n v Hnv | n v m vs u HD Hnv Hs Hmu Hu Hpi];
@@ -853,10 +911,24 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
 
     Theorem concurrent_retraction : forall I S pi,
         IsResolution I S pi -> ParentDependency I pi ->
-        concurrentResolution (inst_gran I) (coreResolution I S pi) = S /\
-        parents I (coreResolution I S pi) = pi.
+        concurrentResolution (inst_gran I)
+          (coreResolution (Merge.merge I) S pi) = S /\
+        parents (Merge.merge I) (coreResolution (Merge.merge I) S pi) = pi.
     Proof.
-      intros I S pi Hres Hdep.
+      intros I0 S pi Hres0 Hdep0.
+      assert (Hdep : ParentDependency (Merge.merge I0) pi).
+      { intros m u n v Hpi.
+        destruct (res_parent_subset _ _ _ Hres0 _ _ Hpi) as [_ Hnv].
+        destruct (Hdep0 _ _ _ _ Hpi) as [vs [Hd _]].
+        exists (Source.Merge.mergedVS (inst_deps I0) (n, v) m); split.
+        - apply Source.Merge.mem_merge; split; [exists vs; exact Hd |].
+          reflexivity.
+        - exact (Merge.picked_mergedVS _ _ _ _ _ _ Hres0 Hnv Hpi
+                   (ex_intro _ vs Hd)). }
+      apply Merge.merge_resolution_iff in Hres0.
+      change (inst_gran I0) with (inst_gran (Merge.merge I0)).
+      revert Hres0 Hdep; generalize (Merge.merge I0); clear I0 Hdep0.
+      intros I Hres Hdep.
       split; [apply concurrentResolution_coreResolution |].
       apply ParentRel.ext; intros [[m u] [n v]].
       rewrite (parents_coreResolution_iff _ _ _ Hres).
@@ -1009,80 +1081,40 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
     End Locality.
 
     Module Lifting.
-      Definition normalForm (I : Inst) : Inst := I.
+      Definition normalForm (I : Inst) : Inst := Merge.merge I.
 
       Theorem concurrent_lift_resolutions : forall I S pi,
           IsResolution (normalForm I) S pi <-> IsResolution I S pi.
-      Proof. intros I S pi; apply iff_refl. Qed.
+      Proof. exact Merge.merge_resolution_iff. Qed.
 
       Theorem concurrent_lift_idempotent : forall I,
           normalForm (normalForm I) = normalForm I.
-      Proof. intro I; reflexivity. Qed.
+      Proof.
+        intro I; unfold normalForm, Merge.merge;
+          cbn [inst_real inst_deps inst_gran inst_root].
+        rewrite (Source.Merge.merge_fin _
+                   (Source.Merge.merge_functionalInName _)).
+        reflexivity.
+      Qed.
     End Lifting.
   End Reduction.
-
-  (* A depender's parents pick one version of a name, so merging its
-     dependencies keeps every resolution, with the same parents. *)
-  Module Merge.
-    Definition merge (I : Inst) : Inst :=
-      MkInst (inst_real I) (Source.Merge.merge (inst_deps I)) (inst_gran I)
-        (inst_root I).
-
-    Theorem merge_functionalInName : forall I,
-        Source.FunctionalInName (inst_deps (merge I)).
-    Proof. intro I; apply Source.Merge.merge_functionalInName. Qed.
-
-    Lemma picked_mergedVS : forall I S pi q n v,
-        IsResolution I S pi ->
-        PackageSet.In q S -> ParentRel.In ((n, v), q) pi ->
-        (exists us, Source.DependencyRel.In (q, (n, us)) (inst_deps I)) ->
-        VSet.In v (Source.Merge.mergedVS (inst_deps I) q n).
-    Proof.
-      intros I S pi q n v [_ _ Hpar Hpf _ _] Hq Hp Hex.
-      apply Source.Merge.mem_mergedVS; split; [exact Hex |].
-      intros us Hd; destruct (Hpar q Hq n us Hd) as [v' [Hv' [_ Hp']]].
-      rewrite (Hpf _ _ _ _ Hp Hp'); exact Hv'.
-    Qed.
-
-    Theorem merge_resolution_iff : forall I S pi,
-        IsResolution (merge I) S pi <-> IsResolution I S pi.
-    Proof.
-      intros [R D g r] S pi; unfold merge;
-        cbn [inst_real inst_deps inst_gran inst_root].
-      split; intros Hres; pose proof Hres as Hres';
-        destruct Hres' as [Hsub Hroot Hpar Hpf Hgr Hps]; constructor;
-        cbn [inst_real inst_deps inst_gran inst_root] in *; try assumption.
-      - intros p Hp n vs Hd.
-        destruct (Hpar p Hp n (Source.Merge.mergedVS D p n))
-          as [v [Hv HS]];
-          [apply Source.Merge.mem_merge; split; [exists vs; exact Hd |];
-           reflexivity |].
-        exists v; split; [| exact HS].
-        exact (proj2 (proj1 (Source.Merge.mem_mergedVS _ _ _ _) Hv) vs Hd).
-      - intros p Hp n vs Hd.
-        apply Source.Merge.mem_merge in Hd; destruct Hd as [[vs0 H0] ->].
-        destruct (Hpar p Hp n vs0 H0) as [v [Hv [HS Hpi]]].
-        exists v; split; [| split; [exact HS | exact Hpi]].
-        exact (picked_mergedVS (MkInst R D g r) S pi p n v Hres Hp Hpi
-                 (ex_intro _ vs0 H0)).
-    Qed.
-  End Merge.
 
   Module AsReduction <: Signatures.Reduction Reduction.Reduced.AsCalculus.
     Definition Inst := Inst.
     Definition Resolution := (PackageSet.t * ParentRel.t)%type.
     Definition IsResolution (I : Inst) (Sp : Resolution) :=
       IsResolution I (fst Sp) (snd Sp).
-    Definition SoundnessHyp (I : Inst) := Source.FunctionalInName (inst_deps I).
+    Definition SoundnessHyp (_ : Inst) := True.
     Definition CompletenessHyp (_ : Inst) := True.
     Definition reduce := Reduction.reduce.
     Definition decode (I : Inst) (S : Reduction.Reduced.PackageSet.t) :
         Resolution :=
-      (Reduction.concurrentResolution (inst_gran I) S, Reduction.parents I S).
+      (Reduction.concurrentResolution (inst_gran I) S,
+       Reduction.parents (Merge.merge I) S).
     Definition encode (I : Inst) (Sp : Resolution) :=
-      Reduction.coreResolution I (fst Sp) (snd Sp).
-    Definition soundness I S (H : SoundnessHyp I) :=
-      Reduction.concurrent_soundness I S H.
+      Reduction.coreResolution (Merge.merge I) (fst Sp) (snd Sp).
+    Definition soundness I S (_ : SoundnessHyp I) :=
+      Reduction.concurrent_soundness I S.
     Definition completeness I Sp (_ : CompletenessHyp I) :=
       Reduction.concurrent_completeness I (fst Sp) (snd Sp).
   End AsReduction.

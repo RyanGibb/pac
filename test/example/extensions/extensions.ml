@@ -270,13 +270,15 @@ module Concurrent = struct
         (("C", "1.0.0"), ("D", vs [ "2.0.0"; "2.0.1"; "3.0.0" ]));
       ]
 
+  (* reduce reduces the merged instance. *)
   let i =
-    {
-      M.inst_real = r;
-      inst_deps = d;
-      inst_gran = g;
-      inst_root = ("A", "1.0.0");
-    }
+    M.Merge.merge
+      {
+        M.inst_real = r;
+        inst_deps = d;
+        inst_gran = g;
+        inst_root = ("A", "1.0.0");
+      }
 
   let root = R.embedPkg g i.M.inst_root
 

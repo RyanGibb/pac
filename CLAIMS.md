@@ -193,9 +193,8 @@ satisfiability does not depend on the order.
 A module type, instantiated by each calculus's `AsReduction`. Its Soundness and
 Completeness take hypotheses of the calculus's own (`SoundnessHyp`,
 `CompletenessHyp`), which the definition does not have, since the thesis makes
-each an assumption of every instance (functional in name, Def. 3.1.2; the root
-without features; $R_M$'s type; Def. 6.3.1); they are `True` but where the items
-below say otherwise.
+each an assumption of every instance (the root without features; $R_M$'s type;
+Def. 6.3.1); they are `True` but where the items below say otherwise.
 
 ### Def. 4.1.1 Conflict Class
 
@@ -318,6 +317,10 @@ The granularity is the instance's `inst_gran`, into the functor's parameter $G$.
 - File: theories/Concurrent.v
 - Axiom audit: every name
 
+`reduce` reduces the merged instance (`Concurrent.Merge.merge`), where
+Def. 4.3.2 assumes $\Delta_C$ functional in name: unmerged, a depender's two
+dependencies on one name could be met by two versions of two granularities.
+
 ### Thm 4.3.4 Concurrent Soundness
 
 - Rocq:
@@ -327,8 +330,8 @@ The granularity is the instance's `inst_gran`, into the functor's parameter $G$.
 - File: theories/Concurrent.v
 - Axiom audit: some names
 
-The Rocq assumes $\Delta_C$ functional in name, as Def. 4.3.2 does; merging
-keeps the resolutions (`Concurrent.Merge.merge_resolution_iff`).
+The Rocq holds for every instance: `parents` is read off the merged instance,
+whose resolutions are the instance's (`Concurrent.Merge.merge_resolution_iff`).
 
 ### Thm 4.3.5 Concurrent Completeness
 
@@ -337,6 +340,8 @@ keeps the resolutions (`Concurrent.Merge.merge_resolution_iff`).
   - `Concurrent.Reduction.coreResolution`
 - File: theories/Concurrent.v
 - Axiom audit: some names
+
+`coreResolution` is read off the merged instance.
 
 ### Thm 4.3.6 Concurrent Retraction
 
@@ -766,6 +771,9 @@ alone.
 - File: theories/Concurrent.v
 - Axiom audit: every name
 
+The lookups are of `reduceReal` and `reduceDeps`, which `reduce` applies to the
+merged instance; merging reads only a depender's own dependencies.
+
 ### Thm 5.2.5 Peer Dependency Locality
 
 - Rocq:
@@ -1001,7 +1009,10 @@ and Idempotent are the calculus's own `Reduction.Lifting` lemmas, which
 - Files: theories/CarryConcurrent.v, theories/Concurrent.v
 - Axiom audit: every name
 
-Round-Trip assumes $\Delta_C$ functional in name, as §A.4 says.
+The normal form is the merged instance
+(`Concurrent.Reduction.Lifting.normalForm`), which the reduction reduces
+(Def. 4.3.3), so Round-Trip holds for every instance, where §A.4 takes the
+instance itself and assumes $\Delta_C$ functional in name.
 
 ### Def. A.5.1 Peer Dependency Lift
 
