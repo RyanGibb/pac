@@ -1381,14 +1381,19 @@ Module Examples.
   Definition p0 : nat * nat := (1, 0).
   Definition xN := ReducedN.Intermediate 5 5 5 (5, 5).
 
-  (* (a) The reduction of a small instance with a private dependency: the
-     root (0,0) needs 1 at 0 and 2 at 1; (1,0) needs 2 at 0, privately. *)
-  Definition aI : Vis.Inst :=
-    mkVis [(0, 0); (1, 0); (2, 0); (2, 1)]
-      [((0, 0), (1, vsl [0])); ((0, 0), (2, vsl [1]));
-       ((1, 0), (2, vsl [0]))] [] r0.
-  Definition aCore := reduce aI.
-  Example a_root : Lift.rootOfCore (C.inst_root aCore) = Some r0.
+  (* (a) The reduction of fig.visibility's instance, writing A to E as 1 to 5:
+     the root (1,1) needs 2 at 1, 3 at 1 or 2 and 4 at 1; (2,1) needs 3 at
+     1; (4,1) needs 3 at 2 and 5 at 1.  Every dependency is public but
+     (4,1)'s on 3. *)
+  Definition fig4_7 : Vis.Inst :=
+    mkVis [(1, 1); (2, 1); (3, 1); (3, 2); (4, 1); (5, 1)]
+      [((1, 1), (2, vsl [1])); ((1, 1), (3, vsl [1; 2]));
+       ((1, 1), (4, vsl [1])); ((2, 1), (3, vsl [1]));
+       ((4, 1), (3, vsl [2])); ((4, 1), (5, vsl [1]))]
+      [((1, 1), 2); ((1, 1), 3); ((1, 1), 4); ((2, 1), 3); ((4, 1), 5)]
+      (1, 1).
+  Definition aCore := reduce fig4_7.
+  Example a_root : Lift.rootOfCore (C.inst_root aCore) = Some (1, 1).
   Proof. reflexivity. Qed.
 
   (* Roots of other shapes: an Occurrence at another origin, and the

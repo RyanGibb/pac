@@ -85,16 +85,39 @@ Module VisExamples.
 
   Definition lift := Lift.lift tt.
 
-  (* (a) passes the image test, and the lift is the instance. *)
+  (* (a) fig.visibility passes the image test, and the lift is the instance.
+     Its resolution, where (1,1) and (2,1) agree on 3 at 1 and (4,1) takes
+     3 at 2, corresponds on both sides, writing a for (1,1) and d for
+     (4,1); (1,1) taking 3 at 2 beside (2,1)'s 3 at 1 is excluded on
+     both. *)
   Definition aEnc :=
-    [occ 0 r0 0; occ 1 r0 0; occ 2 r0 1; occ 1 p0 0; occ 2 p0 0;
-     itm 0 0 1 r0 0; itm 0 0 2 r0 1; itm 1 0 2 p0 0;
-     agr 0 0 1 0; agr 0 0 2 1; agr 1 0 2 0].
-  Example a_image : Lift.imageb r0 aCore = true.
+    let a := (1, 1) in let d := (4, 1) in
+    [occ 1 a 1; occ 2 a 1; occ 3 a 1; occ 3 d 2; occ 4 a 1; occ 4 d 1;
+     occ 5 a 1; occ 5 d 1;
+     itm 1 1 2 a 1; itm 1 1 3 a 1; itm 1 1 4 a 1; itm 2 1 3 a 1;
+     itm 4 1 3 d 2; itm 4 1 5 a 1; itm 4 1 5 d 1;
+     agr 1 1 2 1; agr 1 1 3 1; agr 1 1 4 1; agr 2 1 3 1; agr 4 1 3 2;
+     agr 4 1 5 1].
+  Example a_image : Lift.imageb (1, 1) aCore = true.
   Proof. vm_compute; reflexivity. Qed.
-  Example a_lift : sameW (lift aCore) (embedW aI) = true.
+  Example a_lift : sameW (lift aCore) (embedW fig4_7) = true.
   Proof. vm_compute; reflexivity. Qed.
   Example a_dec : decOK (lift aCore) aCore aEnc = true.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_w_excl : wOK (lift aCore)
+    (map embedPkg [(1, 1); (2, 1); (3, 1); (3, 2); (4, 1); (5, 1)])
+    (map (fun '(c, p) => (embedPkg c, embedPkg p))
+       [((2, 1), (1, 1)); ((3, 2), (1, 1)); ((3, 1), (2, 1));
+        ((3, 2), (4, 1)); ((4, 1), (1, 1)); ((5, 1), (4, 1))]) = false.
+  Proof. vm_compute; reflexivity. Qed.
+  Example a_core_excl : coreOK aCore
+    (let a := (1, 1) in let d := (4, 1) in
+     [occ 1 a 1; occ 2 a 1; occ 3 a 1; occ 3 a 2; occ 3 d 2; occ 4 a 1;
+      occ 4 d 1; occ 5 a 1; occ 5 d 1;
+      itm 1 1 2 a 1; itm 1 1 3 a 2; itm 1 1 4 a 1; itm 2 1 3 a 1;
+      itm 4 1 3 d 2; itm 4 1 5 a 1; itm 4 1 5 d 1;
+      agr 1 1 2 1; agr 1 1 3 2; agr 1 1 4 1; agr 2 1 3 1; agr 4 1 3 2;
+      agr 4 1 5 1]) = false.
   Proof. vm_compute; reflexivity. Qed.
 
   (* (k) aCore's smaller sibling, plus one unrelated package: the
@@ -181,10 +204,10 @@ Module VisExamples.
   Definition xCore :=
     C.MkInst (C.PackageSet.add (x7 1) (C.PackageSet.add (x7 2)
                 (C.inst_real aCore)))
-      (C.DependencyRel.add (occ 0 r0 0, (ReducedN.Orig 7, cvs [1; 2]))
+      (C.DependencyRel.add (occ 1 (1, 1) 1, (ReducedN.Orig 7, cvs [1; 2]))
          (C.inst_deps aCore))
       (C.inst_root aCore).
-  Example x_image : Lift.imageb r0 xCore = false.
+  Example x_image : Lift.imageb (1, 1) xCore = false.
   Proof. vm_compute; reflexivity. Qed.
   Example x_carried :
     Wide.PackageSet.mem (fromCore (x7 1)) (Wide.inst_real (lift xCore))
