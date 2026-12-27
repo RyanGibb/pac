@@ -1741,15 +1741,17 @@ Module Examples.
     C.MkInst (C.PackageSet.ofList Rl) (C.DependencyRel.ofList Dl) r.
   Definition cvs (l : list ReducedV.t) := C.VSet.ofList l.
 
-  (* (a) A reduction: (1,10) needs 5 at 1, provided by (2,20) and also real
-     as (5,1), and needs 3 at 30, which nothing provides.  The lift gives
-     the embedded instance back. *)
-  Definition Ia := mkV [(1, 10); (2, 20); (5, 1); (3, 30)]
-    [((1, 10), (5, vs [1])); ((1, 10), (3, vs [30]))]
-    [((2, 20), (5, Vt.VTVal 1))] (1, 10).
-  Definition aCore := reduce Ia.
+  (* (a) The reduction of fig.virtual's instance, writing A to F as 1 to 6:
+     (1,1) needs 4 at 1, which (2,1) and (3,1) provide and no package is,
+     and 5 at 1, which (6,1) provides and (5,1) is.  The lift gives the
+     embedded instance back. *)
+  Definition fig4_11 := mkV [(1, 1); (2, 1); (3, 1); (5, 1); (6, 1)]
+    [((1, 1), (4, vs [1])); ((1, 1), (5, vs [1]))]
+    [((2, 1), (4, Vt.VTVal 1)); ((3, 1), (4, Vt.VTVal 1));
+     ((6, 1), (5, Vt.VTVal 1))] (1, 1).
+  Definition aCore := reduce fig4_11.
   Definition aJ := Lift.lift tt aCore.
-  Example a_lift : sameW aJ (embedW Ia) = true.
+  Example a_lift : sameW aJ (embedW fig4_11) = true.
   Proof. reflexivity. Qed.
 
   (* (h) The root needs 5 at 1, provided by (2,20), through the selector

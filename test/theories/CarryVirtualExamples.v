@@ -41,28 +41,31 @@ Module VExamples.
   Definition decOK (J : Wide.Inst) (Sl : list C.Package.t) : bool :=
     wOK J (Wide.PackageSet.elements (decodeW J (C.PackageSet.ofList Sl))).
 
-  (* (a) Each side has two resolutions, by the provider and by (5,1), and
+  (* (a) fig.virtual: each side has a resolution by providers alone, (2,1)
+     for 4 and (6,1) for 5, and one by (3,1) for 4 and (5,1) itself, and
      they correspond through encodeW and decodeW; neither has one without
-     name 5. *)
-  Definition aProv := [o 1 10; o 2 20; o 3 30; sel 5 [1] (pv 2 20 1)].
-  Definition aDir := [o 1 10; o 5 1; o 3 30; sel 5 [1] (ov 1)].
-  Definition aProvW := [o 1 10; o 2 20; o 3 30].
-  Definition aDirW := [o 1 10; o 5 1; o 3 30].
+     name 4. *)
+  Definition aProv :=
+    [o 1 1; o 2 1; o 6 1; sel 4 [1] (pv 2 1 1); sel 5 [1] (pv 6 1 1)].
+  Definition aDir :=
+    [o 1 1; o 3 1; o 5 1; sel 4 [1] (pv 3 1 1); sel 5 [1] (ov 1)].
+  Definition aProvW := [o 1 1; o 2 1; o 6 1].
+  Definition aDirW := [o 1 1; o 3 1; o 5 1].
 
-  Example a_rec : Lift.recN aCore 5 = true.
+  Example a_rec : Lift.recN aCore 4 && Lift.recN aCore 5 = true.
   Proof. reflexivity. Qed.
   Example a_w_prov : wOK aJ aProvW = true.
   Proof. reflexivity. Qed.
   Example a_w_dir : wOK aJ aDirW = true.
   Proof. reflexivity. Qed.
-  Example a_w_excl : wOK aJ [o 1 10; o 3 30] = false.
+  Example a_w_excl : wOK aJ [o 1 1; o 5 1] = false.
   Proof. reflexivity. Qed.
   Example a_core_prov : coreOK aCore aProv = true.
   Proof. reflexivity. Qed.
   Example a_core_dir : coreOK aCore aDir = true.
   Proof. reflexivity. Qed.
   Example a_core_excl :
-    coreOK aCore [o 1 10; o 3 30; sel 5 [1] (pv 2 20 1)] = false.
+    coreOK aCore [o 1 1; o 5 1; sel 5 [1] (ov 1)] = false.
   Proof. reflexivity. Qed.
   Example a_enc_prov : encOK aJ aCore aProvW = true.
   Proof. reflexivity. Qed.
