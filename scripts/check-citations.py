@@ -8,8 +8,10 @@ theories/ module or a driver's alias of one (Locality.versions_lookupOrig,
 Reduction.versions, MultiarchDebian.Debian.vtMatchb), a name the Rocq naming
 scheme alone produces (snake prefix, camel suffix: dependees_reduceDepsInert),
 a name after Lemma/Theorem/Definition, or a file X.v.  A trailing * is a
-prefix glob and must match at least one name.  Only comments are read, so the
-extracted code itself is checked by the compiler, not here.
+prefix glob and must match at least one name.  An example is checked
+against test/theories/: a file test/theories/X.v, or a name X.name of one.
+Only comments are read, so the extracted code itself is checked by the
+compiler, not here.
 
 usage: check-citations.py [ROOT]   (ROOT defaults to the script's parent's parent)
 """
@@ -20,6 +22,8 @@ import sys
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1
                        else os.path.join(os.path.dirname(__file__), ".."))
 THEORIES = os.path.join(ROOT, "theories")
+# Examples, cited by file (test/theories/X.v) or by name (X.name).
+EXAMPLES = os.path.join(ROOT, "test", "theories")
 SCAN = ["lib", "bin", "eval", "test"]
 # Harness data, not prose.
 SKIP_DIRS = {"baseline", "_build", "node_modules"}
@@ -36,14 +40,14 @@ CTOR = re.compile(r"(?:^|:=|\|)\s*\|?\s*([A-Z][\w']*)\s*(?::|\||$|\()")
 FIELD = re.compile(r"[{;]\s*([A-Za-z_][\w']*)\s*:(?!=)")
 
 
-def rocq_names():
+def rocq_names(root=THEORIES):
     names, modules, files, byfile, includes = set(), set(), set(), {}, {}
-    for f in sorted(os.listdir(THEORIES)):
+    for f in sorted(os.listdir(root)):
         if not f.endswith(".v"):
             continue
         files.add(f[:-2])
         modules.add(f[:-2])
-        text = strip_rocq_comments(open(os.path.join(THEORIES, f)).read())
+        text = strip_rocq_comments(open(os.path.join(root, f)).read())
         in_ind = False
         mine = byfile.setdefault(f[:-2], set())
         before = set(names)
@@ -290,6 +294,7 @@ def claims_audited():
 
 def main():
     names, modules, files, byfile = rocq_names()
+    _, _, xfiles, xbyfile = rocq_names(EXAMPLES)
     # Short or generic Rocq module names (C, T, Version) collide with OCaml's;
     # only distinctive ones anchor a qualified citation.
     OCAML = {"List", "Option", "Hashtbl", "String", "Map", "Set", "Array",
@@ -310,6 +315,7 @@ def main():
     keyword = re.compile(r"\b(?:[Ll]emma|[Tt]heorem|[Cc]orollary|[Dd]efinition|Fixpoint)s?\s+"
                          r"[`\[]?([A-Za-z_][\w']*[_A-Z][\w']*\*?)")
     vfile = re.compile(r"\b(?:theories/)?([A-Z]\w*)\.v\b(?![\w.])")
+    xvfile = re.compile(r"\btest/theories/([A-Z]\w*)\.v\b(?![\w.])")
 
     # Foo.v, Cargo.toml: files, not definitions.
     EXTS = {"v", "vo", "ml", "mli", "py", "sh", "t", "toml", "lock", "json",
@@ -331,7 +337,15 @@ def main():
             cited, seen = [], set()
             for pre, last in qual.findall(t):
                 last = re.sub(r"'s$", "", last)
-                if last in EXTS or pre.split(".")[0] not in heads:
+                h = pre.split(".")[0]
+                if last not in EXTS and h in xfiles:
+                    seen.add(last)
+                    if not exists(last, xbyfile[h]):
+                        print(f"{rel}:{n}: {pre + last}: not defined in "
+                              f"test/theories/{h}.v")
+                        bad += 1
+                    continue
+                if last in EXTS or h not in heads:
                     continue
                 seen.add(last)
                 f = home(pre)
@@ -347,7 +361,11 @@ def main():
                     seen.add(m)
                     print(f"{rel}:{n}: {m}: not defined in theories/")
                     bad += 1
-            for m in vfile.findall(t):
+            for m in xvfile.findall(t):
+                if m not in xfiles:
+                    print(f"{rel}:{n}: {m}.v: no such file in test/theories/")
+                    bad += 1
+            for m in vfile.findall(xvfile.sub("", t)):
                 if m not in files:
                     print(f"{rel}:{n}: {m}.v: no such file in theories/")
                     bad += 1
