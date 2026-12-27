@@ -1147,15 +1147,20 @@ Module Examples.
   Definition mkCore Rl Dl r : C.Inst :=
     C.MkInst (C.PackageSet.ofList Rl) (C.DependencyRel.ofList Dl) r.
 
-  (* (a) A reduction: the root (1,1) needs 2 with feature 0, and feature 0
-     of (2,1) needs 3.  Every feature name is recognised and the lift is
-     featI embedded. *)
-  Definition featI := mkFe [(1, 1); (2, 1); (3, 1)] [((2, 1), 0)]
-    [((1, 1), (2, (vs [1], fs [0])))]
-    [(((2, 1), 0), (3, (vs [1], fs [])))] (1, 1).
-  Definition featA := reduce featI.
+  (* (a) The reduction of fig.features's instance, writing A to F as 1 to 6 and
+     α, β as 0, 1: the root (1,1) needs 2 and 3; (2,1) needs 4 with 0 and
+     1, and (3,1) with 1; feature 0 of (4,1) needs 5, and feature 1 needs
+     6.  Every feature name is recognised and the lift is the instance
+     embedded. *)
+  Definition fig4_8 := mkFe [(1, 1); (2, 1); (3, 1); (4, 1); (5, 1); (6, 1)]
+    [((4, 1), 0); ((4, 1), 1)]
+    [((1, 1), (2, (vs [1], fs []))); ((1, 1), (3, (vs [1], fs [])));
+     ((2, 1), (4, (vs [1], fs [0; 1]))); ((3, 1), (4, (vs [1], fs [1])))]
+    [(((4, 1), 0), (5, (vs [1], fs []))); (((4, 1), 1), (6, (vs [1], fs [])))]
+    (1, 1).
+  Definition featA := reduce fig4_8.
   Example featA_lift :
-    sameW (Lift.lift tt featA) (embedW (Lifting.normalForm featI)) = true.
+    sameW (Lift.lift tt featA) (embedW (Lifting.normalForm fig4_8)) = true.
   Proof. reflexivity. Qed.
 
   (* (d) A feature package with no edge to its own package: the root needs

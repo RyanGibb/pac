@@ -53,19 +53,24 @@ Module FeExamples.
   Definition encEq J Tl (Sl : list C.Package.t) : bool :=
     C.PackageSet.equal (encodeW J (wres Tl)) (C.PackageSet.ofList Sl).
 
-  (* (a) W's one resolution has (2,1) with {0}; the core's has the feature
-     package instead. *)
+  (* (a) fig.features: W's one resolution has (4,1) with {0, 1}; the core's
+     has its two feature packages instead.  Without feature 0, neither side
+     has one. *)
   Definition featAres : list (C.Package.t * list nat) :=
-    [(o 1 1, []); (o 2 1, [0]); (o 3 1, [])].
-  Definition featAcore := [o 1 1; o 2 1; fp 2 0 1; o 3 1].
+    [(o 1 1, []); (o 2 1, []); (o 3 1, []); (o 4 1, [0; 1]); (o 5 1, []);
+     (o 6 1, [])].
+  Definition featAcore :=
+    [o 1 1; o 2 1; o 3 1; o 4 1; fp 4 0 1; fp 4 1 1; o 5 1; o 6 1].
   Example featA_w : wOK (Lift.lift tt featA) featAres = true.
   Proof. reflexivity. Qed.
   Example featA_w_nofeat : wOK (Lift.lift tt featA)
-    [(o 1 1, []); (o 2 1, []); (o 3 1, [])] = false.
+    [(o 1 1, []); (o 2 1, []); (o 3 1, []); (o 4 1, [1]); (o 6 1, [])]
+    = false.
   Proof. reflexivity. Qed.
   Example featA_core : coreOK featA featAcore = true.
   Proof. reflexivity. Qed.
-  Example featA_core_nofeat : coreOK featA [o 1 1; o 2 1; o 3 1] = false.
+  Example featA_core_nofeat :
+    coreOK featA [o 1 1; o 2 1; o 3 1; o 4 1; fp 4 1 1; o 6 1] = false.
   Proof. reflexivity. Qed.
   Example featA_dec :
     decEq (Lift.lift tt featA) featAcore featAres = true.
@@ -83,10 +88,12 @@ Module FeExamples.
      (((2, 1), 0), (2, (vs [1], fs [])))]
     (1, 1).
   Example featA'_lift : sameW (Lift.lift tt (reduce featI'))
-    (embedW featI) = true.
+    (embedW (Lifting.normalForm featI')) = true.
   Proof. reflexivity. Qed.
   Example featA'_nf : sameW (embedW (Lifting.normalForm featI'))
-    (embedW featI) = true.
+    (embedW (mkFe [(1, 1); (2, 1); (3, 1)] [((2, 1), 0)]
+       [((1, 1), (2, (vs [1], fs [0])))]
+       [(((2, 1), 0), (3, (vs [1], fs [])))] (1, 1))) = true.
   Proof. reflexivity. Qed.
 
   (* (b) No synthetic name: (1,1) needs 2 at 1.  Both sides have
