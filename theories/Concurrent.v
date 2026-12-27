@@ -1007,15 +1007,6 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
             (split; [assumption | reflexivity]).
       Qed.
 
-      Theorem dependees_lookupGranularGran : forall I n (w w' : G.t),
-          Reduced.dependees (reduceDeps I)
-            (ReducedN.Granular n w, ReducedV.Gran w') =
-          Reduced.DependeeSet.empty.
-      Proof.
-        intros I n w w'; apply Reduced.dependees_empty_iff; intros [m vs] H.
-        apply mem_reduceDeps in H; inversion H.
-      Qed.
-
       Theorem versions_lookupIntermediate : forall I n v m,
           Reduced.versions (reduceReal I) (ReducedN.Intermediate n v m) =
           Reduced.versions (reduceReal (intermediateSubInst I n v m))
@@ -1046,15 +1037,6 @@ Module Concurrent (N V : UsualOrderedType) (G : UsualOrderedType).
         apply EdgeSplitFanout; try assumption.
         apply DependencyRelFibred.mem_endsFibre.
         split; [exact HD | split; reflexivity].
-      Qed.
-
-      Theorem dependees_lookupIntermediateOrig : forall I n v m u,
-          Reduced.dependees (reduceDeps I)
-            (ReducedN.Intermediate n v m, ReducedV.Orig u) =
-          Reduced.DependeeSet.empty.
-      Proof.
-        intros I n v m u; apply Reduced.dependees_empty_iff; intros [m0 vs] H.
-        apply mem_reduceDeps in H; inversion H.
       Qed.
 
       Theorem versions_lookupOrig : forall I n,

@@ -101,9 +101,7 @@ Concurrent.Reduction.Lifting.concurrent_lift_idempotent
 Concurrent.Reduction.Lifting.concurrent_lift_resolutions
 Concurrent.Reduction.Lifting.normalForm
 Concurrent.Reduction.Locality.dependees_lookupGranular
-Concurrent.Reduction.Locality.dependees_lookupGranularGran
 Concurrent.Reduction.Locality.dependees_lookupIntermediate
-Concurrent.Reduction.Locality.dependees_lookupIntermediateOrig
 Concurrent.Reduction.Locality.dependees_lookupOrig
 Concurrent.Reduction.Locality.versions_lookupGranular
 Concurrent.Reduction.Locality.versions_lookupIntermediate
