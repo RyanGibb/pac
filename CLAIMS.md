@@ -1578,7 +1578,7 @@ Chapter 7's claims about the mechanisation:
 - Axiom audit: every name
 
 The frontend's other obligations, and the resolver's half of the contract, are
-not proved, as §7.3 says.
+not mechanised, as §7.3 says.
 
 ### Evaluation (§7.5)
 
