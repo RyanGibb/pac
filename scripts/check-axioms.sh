@@ -41,7 +41,6 @@ Complexity.Encoding.sat_encoding_soundness
 Complexity.Reduction.assignment
 Complexity.Reduction.coreResolution
 Complexity.Reduction.reduceDeps
-Complexity.Reduction.reduceDeps_functionalInName
 Complexity.Reduction.reduceReal
 Complexity.Reduction.three_sat_completeness
 Complexity.Reduction.three_sat_correct

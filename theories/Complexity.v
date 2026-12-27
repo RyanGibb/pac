@@ -365,16 +365,6 @@ Module Complexity (N V : UsualOrderedType) (X : UsualOrderedType).
           split; [reflexivity | exact Hl].
     Qed.
 
-    Theorem reduceDeps_functionalInName : forall cs,
-        Reduced.FunctionalInName (reduceDeps cs).
-    Proof.
-      intros cs p n vs1 vs2 H1 H2; apply mem_reduceDeps in H1, H2.
-      unfold root in *.
-      destruct H1 as [c1 [_ [E1 | [x1 [b1 [_ E1]]]]]],
-               H2 as [c2 [_ [E2 | [x2 [b2 [_ E2]]]]]];
-        congruence.
-    Qed.
-
     Definition assignment (S : Reduced.PackageSet.t) (x : X.t) : bool :=
       Reduced.PackageSet.mem (ReducedN.Var x, ReducedV.Truth true) S.
 
