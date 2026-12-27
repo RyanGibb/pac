@@ -318,9 +318,9 @@ The granularity is the instance's `inst_gran`, into the functor's parameter $G$.
 - File: theories/Concurrent.v
 - Axiom audit: every name
 
-`reduce` reduces the merged instance (`Concurrent.Merge.merge`), where
-Def. 4.3.2 assumes $\Delta_C$ functional in name: unmerged, a depender's two
-dependencies on one name could be met by two versions of two granularities.
+`reduce` reduces the merged instance (`Concurrent.Merge.merge`), as the
+thesis's $\Delta'_C$: unmerged, a depender's two dependencies on one name could
+be met by two versions of two granularities.
 
 ### Thm 4.3.4 Concurrent Soundness
 
@@ -331,8 +331,9 @@ dependencies on one name could be met by two versions of two granularities.
 - File: theories/Concurrent.v
 - Axiom audit: some names
 
-The Rocq holds for every instance: `parents` is read off the merged instance,
-whose resolutions are the instance's (`Concurrent.Merge.merge_resolution_iff`).
+`parents` reads the merged dependencies, as the thesis's $\pi$ reads
+$\Delta'_C$; the merged instance's resolutions are the instance's
+(`Concurrent.Merge.merge_resolution_iff`).
 
 ### Thm 4.3.5 Concurrent Completeness
 
@@ -342,7 +343,8 @@ whose resolutions are the instance's (`Concurrent.Merge.merge_resolution_iff`).
 - File: theories/Concurrent.v
 - Axiom audit: some names
 
-`coreResolution` is read off the merged instance.
+`coreResolution` reads the merged dependencies, as the thesis's encode reads
+$\Delta'_C$.
 
 ### Thm 4.3.6 Concurrent Retraction
 
@@ -360,9 +362,6 @@ whose resolutions are the instance's (`Concurrent.Merge.merge_resolution_iff`).
   - `PeerDependency.Merge.merge_resolution_iff`
 - File: theories/PeerDependency.v
 - Axiom audit: some names
-
-No peer theorem needs the dependencies or the peer dependencies functional in
-name.
 
 ### Def. 4.4.2 Peer Dependency Resolution
 
@@ -472,8 +471,6 @@ name.
 - File: theories/Feature.v
 - Axiom audit: some names
 
-No feature theorem needs the dependencies functional in name.
-
 ### Def. 4.6.3 Feature Resolution
 
 - Rocq: `Feature.Inst`, `Feature.IsResolution`
@@ -493,9 +490,10 @@ hypothesis of Feature Soundness alone.
 - File: theories/Feature.v
 - Axiom audit: every name
 
-`reduce` reduces the merged instance (`Feature.Merge.merge`): unmerged, two
-dependencies on one name and version set would pool their required features,
-which the lift (Def. A.7.1) cannot part.
+`reduce` reduces the merged instance (`Feature.Merge.merge`), as the thesis's
+$\Delta'_f$ and $\Delta'_a$: unmerged, two dependencies on one name and version
+set would pool their required features, which the lift (Def. A.7.1) cannot
+part.
 
 ### Thm 4.6.5 Feature Soundness
 
@@ -1019,9 +1017,9 @@ and Idempotent are the calculus's own `Reduction.Lifting` lemmas, which
 - Axiom audit: every name
 
 The normal form is the merged instance
-(`Concurrent.Reduction.Lifting.normalForm`), which the reduction reduces
-(Def. 4.3.3), so Round-Trip holds for every instance, where §A.4 takes the
-instance itself and assumes $\Delta_C$ functional in name.
+(`Concurrent.Reduction.Lifting.normalForm`), as §A.4 gives it, so Round-Trip
+holds for every instance. The lift's decode and encode read the lifted
+instance's $\Delta_C$ unmerged (`encodeW`, `decodeW`).
 
 ### Def. A.5.1 Peer Dependency Lift
 
@@ -1065,9 +1063,8 @@ Resolutions assumes Origin Visibility and Parent Dependency, as §A.6 says.
 - Axiom audit: every name
 
 Round-Trip assumes the root has no features, as §A.7 says. The normal form
-(`Feature.Reduction.Lifting.normalForm`) is that of the merged instance, which
-the reduction reduces (Def. 4.6.4), so Round-Trip needs $\Delta_f$ and
-$\Delta_a$ functional in name nowhere, where §A.7 assumes them.
+(`Feature.Reduction.Lifting.normalForm`) is that of the merged instance, as
+§A.7 gives it.
 
 ### Def. A.8.1 Package Formula Lift
 
