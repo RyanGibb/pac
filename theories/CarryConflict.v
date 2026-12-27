@@ -787,17 +787,15 @@ Module Examples.
   (* A carried name's marker. *)
   Definition mk (n : nat) := (b n, (n, wvs [])).
 
-  (* (a) The reduction of a small instance: (2,20) needs 1 at 10 or 11 and
-     conflicts with (1,11); (1,10) conflicts with 3 at 30, which is not
-     real.  Every name is recognised, and the lift is the normal form read
-     in W. *)
-  Definition cfI := mkCf [(1, 10); (1, 11); (2, 20)]
-    [((2, 20), (1, vs [10; 11]))]
-    [((2, 20), (1, vs [11])); ((1, 10), (3, vs [30]))] (2, 20).
-  Definition cfA := reduce cfI.
+  (* (a) The reduction of fig.conflict's instance, writing A and B as 1 and 2:
+     (1,1) conflicts with 2 at 2.  Every name is recognised, and the lift
+     is the normal form read in W. *)
+  Definition fig4_3 := mkCf [(1, 1); (2, 1); (2, 2)] []
+    [((1, 1), (2, vs [2]))] (1, 1).
+  Definition cfA := reduce fig4_3.
   Definition cfA_lift := Lift.lift tt cfA.
   Example cfA_round :
-    sameW cfA_lift (embedW (Lifting.normalForm cfI)) = true.
+    sameW cfA_lift (embedW (Lifting.normalForm fig4_3)) = true.
   Proof. reflexivity. Qed.
 
   (* (b) No synthetic name: (1,10) needs 2 at 20.  No name has its ⊥, so

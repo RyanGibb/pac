@@ -41,19 +41,22 @@ Module CfExamples.
   Definition dec (J : Wide.Inst) (Sl : list C.Package.t) :=
     Wide.PackageSet.elements (decodeW J (C.PackageSet.ofList Sl)).
 
-  (* (a) W's one resolution is {(2,20), (1,10)}; the core's adds ⊥3. *)
-  Example cfA_w : wOK cfA_lift [o 2 20; o 1 10] = true.
+  (* (a) fig.conflict: W has {(1,1)} and {(1,1), (2,1)}; the core's
+     resolution of the first adds ⊥2.  Choosing (2,2) is excluded on both
+     sides. *)
+  Example cfA_w : wOK cfA_lift [o 1 1] = true.
   Proof. reflexivity. Qed.
-  Example cfA_w_conf : wOK cfA_lift [o 2 20; o 1 11] = false.
+  Example cfA_w_21 : wOK cfA_lift [o 1 1; o 2 1] = true.
   Proof. reflexivity. Qed.
-  Example cfA_core : coreOK cfA [o 2 20; o 1 10; b 3] = true.
+  Example cfA_w_conf : wOK cfA_lift [o 1 1; o 2 2] = false.
   Proof. reflexivity. Qed.
-  Example cfA_core_conf : coreOK cfA [o 2 20; o 1 11; b 3] = false.
+  Example cfA_core : coreOK cfA [o 1 1; b 2] = true.
   Proof. reflexivity. Qed.
-  Example cfA_enc :
-    enc cfA_lift [o 2 20; o 1 10] = [o 1 10; o 2 20; b 3].
+  Example cfA_core_conf : coreOK cfA [o 1 1; o 2 2] = false.
   Proof. reflexivity. Qed.
-  Example cfA_dec : dec cfA_lift [o 2 20; o 1 10; b 3] = [o 1 10; o 2 20].
+  Example cfA_enc : enc cfA_lift [o 1 1] = [o 1 1; b 2].
+  Proof. reflexivity. Qed.
+  Example cfA_dec : dec cfA_lift [o 1 1; b 2] = [o 1 1].
   Proof. reflexivity. Qed.
 
   (* (b) Both sides have {(1,10), (2,20)}, and encode adds nothing. *)
