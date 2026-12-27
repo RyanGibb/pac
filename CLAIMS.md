@@ -25,6 +25,8 @@ Each item is headed by its printed number and title in the thesis, then:
   (`scripts/check-axioms.sh`) runs `Print Assumptions` on, to confirm they
   rest on no axiom: every name, some names or none. For a definition, none is
   normal: a definition is covered by the theorems that use it.
+- **Examples**, if any: a file of `test/theories/` that checks the item on
+  an instance of the thesis's; `dune test` runs it, and it is not audited.
 
 A paragraph after the list, if there is one, is a note: where the thesis
 states the item differently from the Rocq, what differs; where the Rocq is
@@ -927,6 +929,7 @@ functor's parameters `NK` and `VK`.
   - `Sum.AsRepresentative.encoded`
 - File: theories/Crossing.v
 - Axiom audit: every name
+- Examples: test/theories/CrossingExamples.v
 
 For any given k, the k-instance Crossing Resolution and Reduction are
 mechanised as k − 1 applications of `Sum`, each joining two reductions with
@@ -940,6 +943,17 @@ Reductions and `Crossing` to the result. A provider version pairs a package of
 the summed core, in $(\biguplus_i N'_i) \times (\biguplus_i V'_i)$, with a
 shared version; only representatives occur there, as in the thesis's
 $\biguplus_i (N'_i \times V'_i)$. $K$ and $\Pi_K$ are finite lists.
+
+The examples are Fig. 5.4: $I_\Psi$, $I_{CF}$ and $I_\Gamma$, instances of the
+Package Formula Calculus, the Concurrent Feature Package Calculus and the
+Conflict Package Calculus, joined as `Sum (Sum I_Psi I_CF) I_Gamma`. They
+prove its two Crossing Resolutions, satisfying $d_\beta$ from $I_{CF}$ and from
+$I_\Gamma$ (`CrossingExamples.crossing_i`, `CrossingExamples.crossing_ii`),
+and their core resolutions by Crossing Completeness (`CrossingExamples.core_i`,
+`CrossingExamples.core_ii`), and compute $\Delta_K$
+(`CrossingExamples.reduced_dependencies`), the root
+(`CrossingExamples.reduced_root`) and the version of $d_\beta$'s selector name
+each chooses (`CrossingExamples.choose_i`, `CrossingExamples.choose_ii`).
 
 ### Thm 5.4.5 Crossing Soundness
 
