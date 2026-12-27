@@ -108,36 +108,36 @@ Module PDExamples.
     coreOK I' (C.PackageSet.elements
       (S.encodeW' J (W.PackageSet.ofList Sl) (W.ParentRel.ofList pil))).
 
-  (* (a) The reduction of a small instance: (1,1) needs 2 at {1,2} and 3 at
-     {1,2}, and (2,1) peers on 3 at {1}.  The lift is the instance, read in
-     the wider names.  Its resolution with (2,1) and (3,1) and the core's
-     with their intermediates correspond; with (3,2) in place of (3,1),
-     neither side has one. *)
-  Definition pdA := mkPD [(1, 1); (2, 1); (2, 2); (3, 1); (3, 2)]
-    [((1, 1), (2, vs [1; 2])); ((1, 1), (3, vs [1; 2]))]
-    [((2, 1), (3, vs [1]))] (1, 1).
-  Definition coreA := R.reduce pdA.
+  (* (a) The reduction of fig.peer-dependency's instance, writing A, B, C as 1,
+     2, 3: (1,1) needs 2 at {1} and 3 at {2,3}, and (2,1) peers on 3 at {1,2}.
+     The lift is the instance, read in the wider names.  Its resolution with
+     (2,1) and (3,2) and the core's with their intermediates correspond; with
+     (3,3) in place of (3,2), neither side has one. *)
+  Definition fig4_6 := mkPD [(1, 1); (2, 1); (3, 1); (3, 2); (3, 3)]
+    [((1, 1), (2, vs [1])); ((1, 1), (3, vs [2; 3]))]
+    [((2, 1), (3, vs [1; 2]))] (1, 1).
+  Definition coreA := R.reduce fig4_6.
   Definition e := S.embedPkgW.
-  Example a_lift : sameW (lift coreA) (S.embedW pdA) = true.
+  Example a_lift : sameW (lift coreA) (S.embedW fig4_6) = true.
   Proof. reflexivity. Qed.
   Example a_core :
-    coreOK coreA [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 1; gr 3 1] = true.
+    coreOK coreA [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 2; gr 3 2] = true.
   Proof. reflexivity. Qed.
   Example a_dec : decOK (lift coreA)
-    [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 1; gr 3 1] = true.
+    [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 2; gr 3 2] = true.
   Proof. reflexivity. Qed.
-  Example a_w : wOK (lift coreA) [e (1, 1); e (2, 1); e (3, 1)]
-    [(e (2, 1), e (1, 1)); (e (3, 1), e (1, 1))] = true.
+  Example a_w : wOK (lift coreA) [e (1, 1); e (2, 1); e (3, 2)]
+    [(e (2, 1), e (1, 1)); (e (3, 2), e (1, 1))] = true.
   Proof. reflexivity. Qed.
   Example a_enc : encOK coreA (lift coreA)
-    [e (1, 1); e (2, 1); e (3, 1)]
-    [(e (2, 1), e (1, 1)); (e (3, 1), e (1, 1))] = true.
+    [e (1, 1); e (2, 1); e (3, 2)]
+    [(e (2, 1), e (1, 1)); (e (3, 2), e (1, 1))] = true.
   Proof. reflexivity. Qed.
   Example a_core_peer :
-    coreOK coreA [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 2; gr 3 2] = false.
+    coreOK coreA [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 3; gr 3 3] = false.
   Proof. reflexivity. Qed.
-  Example a_w_peer : wOK (lift coreA) [e (1, 1); e (2, 1); e (3, 2)]
-    [(e (2, 1), e (1, 1)); (e (3, 2), e (1, 1))] = false.
+  Example a_w_peer : wOK (lift coreA) [e (1, 1); e (2, 1); e (3, 3)]
+    [(e (2, 1), e (1, 1)); (e (3, 3), e (1, 1))] = false.
   Proof. reflexivity. Qed.
 
   (* (b) No intermediate, no edge: the reduction of the instance with the
@@ -250,7 +250,7 @@ Module PDExamples.
       (C.DependencyRel.add (gr 1 1, (R.ReducedN.Granular 9 9, cvs [9]))
          (C.inst_deps coreA)) (gr 1 1).
   Definition liftF : W.Inst :=
-    let J := S.embedW pdA in
+    let J := S.embedW fig4_6 in
     W.MkInst (W.PackageSet.add (S.fromCore (gr 9 9)) (W.inst_real J))
       (W.Source.DependencyRel.add
          (e (1, 1), (S.NW.Carried (R.ReducedN.Granular 9 9),
@@ -260,27 +260,27 @@ Module PDExamples.
   Example F_lift : sameW (lift coreF) liftF = true.
   Proof. reflexivity. Qed.
   Definition resF :=
-    [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 1; gr 3 1; gr 9 9].
+    [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 2; gr 3 2; gr 9 9].
   Example F_core : coreOK coreF resF = true.
   Proof. reflexivity. Qed.
   Example F_dec : decOK (lift coreF) resF = true.
   Proof. reflexivity. Qed.
   Example F_w : wOK (lift coreF)
-    [e (1, 1); e (2, 1); e (3, 1); S.fromCore (gr 9 9)]
-    [(e (2, 1), e (1, 1)); (e (3, 1), e (1, 1));
+    [e (1, 1); e (2, 1); e (3, 2); S.fromCore (gr 9 9)]
+    [(e (2, 1), e (1, 1)); (e (3, 2), e (1, 1));
      (S.fromCore (gr 9 9), e (1, 1))] = true.
   Proof. reflexivity. Qed.
   Example F_enc : encOK coreF (lift coreF)
-    [e (1, 1); e (2, 1); e (3, 1); S.fromCore (gr 9 9)]
-    [(e (2, 1), e (1, 1)); (e (3, 1), e (1, 1));
+    [e (1, 1); e (2, 1); e (3, 2); S.fromCore (gr 9 9)]
+    [(e (2, 1), e (1, 1)); (e (3, 2), e (1, 1));
      (S.fromCore (gr 9 9), e (1, 1))] = true.
   Proof. reflexivity. Qed.
   Example F_core_peer : coreOK coreF
-    [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 2; gr 3 2; gr 9 9] = false.
+    [gr 1 1; it 1 1 2 1; gr 2 1; it 1 1 3 3; gr 3 3; gr 9 9] = false.
   Proof. reflexivity. Qed.
   Example F_w_peer : wOK (lift coreF)
-    [e (1, 1); e (2, 1); e (3, 2); S.fromCore (gr 9 9)]
-    [(e (2, 1), e (1, 1)); (e (3, 2), e (1, 1));
+    [e (1, 1); e (2, 1); e (3, 3); S.fromCore (gr 9 9)]
+    [(e (2, 1), e (1, 1)); (e (3, 3), e (1, 1));
      (S.fromCore (gr 9 9), e (1, 1))] = false.
   Proof. reflexivity. Qed.
 
