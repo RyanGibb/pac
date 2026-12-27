@@ -113,26 +113,59 @@ Module CFExamples.
 
   Definition lift0 := L.lift g0.
 
-  (* (a) A reduction: (1,1) needs 2 at 1 with feature true; (2,1)
-     supports true, and with it needs 3 at 1.  Everything is recognised:
-     the lift is the embedded instance. *)
-  Definition Ia := mkCF [(1, 1); (2, 1); (3, 1)] [((2, 1), true)]
-    [((1, 1), (2, (vs [1], fs [true])))]
-    [(((2, 1), true), (3, (vs [1], fs [])))] g0 (1, 1).
-  Definition ca := R.reduce Ia.
-  Example a_lift : sameW (lift0 ca) (S.embedW Ia) = true.
+  (* (a) The reduction of fig.concurrent-feature's instance,
+     fig.concurrent-feature-reduction, writing A to D and F as 1 to 4 and 6, α
+     and γ as false, and β and δ as true, with g the identity: (1,1) needs 2 and
+     3 at 1; (2,1) needs 4 at 1 or 2 with false, and (3,1) at 2 or 3 with true;
+     false of (4,1) needs 6 at 1 with false, and true of (4,1) with true.
+     Everything is recognised: the lift is the embedded instance. *)
+  Definition fig5_1 :=
+    mkCF [(1, 1); (2, 1); (3, 1); (4, 1); (4, 2); (4, 3); (6, 1)]
+      [((4, 1), false); ((4, 2), false); ((4, 1), true); ((4, 2), true);
+       ((4, 3), true); ((6, 1), false); ((6, 1), true)]
+      [((1, 1), (2, (vs [1], fs []))); ((1, 1), (3, (vs [1], fs [])));
+       ((2, 1), (4, (vs [1; 2], fs [false])));
+       ((3, 1), (4, (vs [2; 3], fs [true])))]
+      [(((4, 1), false), (6, (vs [1], fs [false])));
+       (((4, 1), true), (6, (vs [1], fs [true])))] (fun v => v) (1, 1).
+  Definition ca := R.reduce fig5_1.
+  Example a_lift : sameW (L.lift (fun v => v) ca) (S.embedW fig5_1) = true.
   Proof. vm_compute; reflexivity. Qed.
-  Example a_agree : agree (lift0 ca) ca
-    [o 1 1; it 1 1 2 1; itF 1 1 2 true 1; o 2 1; fp 2 true 1; it 2 1 3 1;
-     o 3 1]
-    (mkW [(wo 1 1, []); (wo 2 1, [true]); (wo 3 1, [])]
-       [(wo 2 1, wo 1 1); (wo 3 1, wo 2 1)]) = true.
+  (* Its resolution: (2,1) takes (4,2) with false, and (3,1) takes (4,3)
+     with true. *)
+  Definition aCore :=
+    let go n v := (R.ReducedN.GranularOrig n v, v) in
+    let gf n f v := (R.ReducedN.GranularFeaturePackage n f v, v) in
+    [go 1 1; it 1 1 2 1; it 1 1 3 1; go 2 1; go 3 1;
+     it 2 1 4 2; itF 2 1 4 false 2; gf 4 false 2; go 4 2;
+     it 3 1 4 3; itF 3 1 4 true 3; gf 4 true 3; go 4 3].
+  Definition aW :=
+    mkW [(wo 1 1, []); (wo 2 1, []); (wo 3 1, []); (wo 4 2, [false]);
+         (wo 4 3, [true])]
+      [(wo 2 1, wo 1 1); (wo 3 1, wo 1 1); (wo 4 2, wo 2 1);
+       (wo 4 3, wo 3 1)].
+  Example a_agree : agree (L.lift (fun v => v) ca) ca aCore aW = true.
   Proof. vm_compute; reflexivity. Qed.
-  (* Without the feature, neither side has a resolution with (2,1). *)
+  Example a_codec :
+    let J := L.lift (fun v => v) ca in
+    C.PackageSet.equal (S.encodeW J aW) (C.PackageSet.ofList aCore) &&
+    WF.FeaturedSet.equal (fst (S.decodeW J (C.PackageSet.ofList aCore)))
+      (fst aW) &&
+    W.ParentRel.equal (snd (S.decodeW J (C.PackageSet.ofList aCore)))
+      (snd aW) = true.
+  Proof. vm_compute; reflexivity. Qed.
+  (* Without false on (4,2), neither side has a resolution with it. *)
   Example a_nofeat :
-    coreOK ca [o 1 1; it 1 1 2 1; itF 1 1 2 true 1; o 2 1] = false /\
-    wOK (lift0 ca) (mkW [(wo 1 1, []); (wo 2 1, [])] [(wo 2 1, wo 1 1)])
-      = false.
+    coreOK ca (let go n v := (R.ReducedN.GranularOrig n v, v) in
+               let gf n f v := (R.ReducedN.GranularFeaturePackage n f v, v) in
+               [go 1 1; it 1 1 2 1; it 1 1 3 1; go 2 1; go 3 1;
+                it 2 1 4 2; go 4 2;
+                it 3 1 4 3; itF 3 1 4 true 3; gf 4 true 3; go 4 3]) = false /\
+    wOK (L.lift (fun v => v) ca)
+      (mkW [(wo 1 1, []); (wo 2 1, []); (wo 3 1, []); (wo 4 2, []);
+            (wo 4 3, [true])]
+         [(wo 2 1, wo 1 1); (wo 3 1, wo 1 1); (wo 4 2, wo 2 1);
+          (wo 4 3, wo 3 1)]) = false.
   Proof. split; vm_compute; reflexivity. Qed.
 
   (* (b) No intermediate: two originals, no edge.  Both are recognised,
