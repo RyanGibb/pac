@@ -889,7 +889,7 @@ $\mathit{inl}(m)$ in the `negNames` of $\psi$'s lift (`liftFormula`).
 
 The module type `IsLift` of the functor `Carrying`, with `lift_round_trip`,
 `lift_resolutions`, `lift_idempotent` and `lift_correct` (Soundness and
-Completeness); each lift instantiates it (Defs. 5.3.2 and 5.3.4, Appendix A).
+Completeness); each lift instantiates it (Defs. 5.3.2 and 5.3.3, Appendix A).
 The definition leaves two things to the thesis's standing assumptions (the root
 without features; every $Y_x$ non-empty) and to each lift's definition, which
 states the rest: the lift takes what the reduction erases (the granularity,
@@ -903,146 +903,23 @@ Completeness hold for every core instance (`lift_correct`).
   - `CarryVersionFormula.NatCarry.Lift.lift`
   - `CarryVersionFormula.NatCarry.Lift.lift_round_trip`
   - `CarryVersionFormula.NatCarry.Lift.lift_correct`
+  - `VersionFormula.Reduction.Lifting.normalForm`
   - `VersionFormula.Reduction.Lifting.version_formula_lift_resolutions`
   - `VersionFormula.Reduction.Lifting.version_formula_lift_idempotent`
 - Files: theories/CarryVersionFormula.v, theories/VersionFormula.v
 - Axiom audit: every name
 
-### Def. 5.3.3 Version Formula Normal Form
-
-- Rocq:
-  - `VersionFormula.Reduction.Lifting.normalForm`
-  - `CarryVersionFormula.NatCarry.Lift.lift_round_trip`
-  - `VersionFormula.Reduction.Lifting.version_formula_lift_resolutions`
-  - `VersionFormula.Reduction.Lifting.version_formula_lift_idempotent`
-- Files: theories/VersionFormula.v, theories/CarryVersionFormula.v
-- Axiom audit: every name
-
-### Def. 5.3.4 Conflict Class Lift
+### Def. 5.3.3 Conflict Class Lift
 
 - Rocq:
   - `CarryConflictClass.NatCarry.Lift.lift`
   - `CarryConflictClass.NatCarry.Lift.recog_spec`
   - `CarryConflictClass.NatCarry.Lift.lift_round_trip`
   - `CarryConflictClass.NatCarry.Lift.lift_correct`
+  - `ConflictClass.Reduction.Lifting.normalForm`
   - `ConflictClass.Reduction.Lifting.conflict_class_lift_resolutions`
   - `ConflictClass.Reduction.Lifting.conflict_class_lift_idempotent`
 - Files: theories/CarryConflictClass.v, theories/ConflictClass.v
-- Axiom audit: every name
-
-### Def. 5.3.5 Conflict Class Normal Form
-
-- Rocq:
-  - `ConflictClass.Reduction.Lifting.normalForm`
-  - `CarryConflictClass.NatCarry.Lift.lift_round_trip`
-  - `ConflictClass.Reduction.Lifting.conflict_class_lift_resolutions`
-  - `ConflictClass.Reduction.Lifting.conflict_class_lift_idempotent`
-- Files: theories/ConflictClass.v, theories/CarryConflictClass.v
-- Axiom audit: every name
-
-### Def. 5.3.6 Conflict Normal Form
-
-- Rocq:
-  - `Conflict.Reduction.Lifting.normalForm`
-  - `CarryConflict.NatCarry.Lift.lift_round_trip`
-  - `Conflict.Reduction.Lifting.conflict_lift_resolutions`
-  - `Conflict.Reduction.Lifting.conflict_lift_idempotent`
-- Files: theories/Conflict.v, theories/CarryConflict.v
-- Axiom audit: every name
-
-### Def. 5.3.7 Concurrent Normal Form
-
-- Rocq:
-  - `Concurrent.Reduction.Lifting.normalForm`
-  - `CarryConcurrent.NatCarry.Lift.lift_round_trip`
-  - `Concurrent.Reduction.Lifting.concurrent_lift_resolutions`
-  - `Concurrent.Reduction.Lifting.concurrent_lift_idempotent`
-- Files: theories/Concurrent.v, theories/CarryConcurrent.v
-- Axiom audit: every name
-
-The normal form is the merged instance.
-
-### Def. 5.3.8 Peer Dependency Normal Form
-
-- Rocq:
-  - `PeerDependency.Reduction.Lifting.normalForm`
-  - `CarryPeerDependency.NatCarry.Lift.lift_round_trip`
-  - `PeerDependency.Reduction.Lifting.peer_lift_resolutions`
-  - `PeerDependency.Reduction.Lifting.peer_lift_idempotent`
-- Files: theories/PeerDependency.v, theories/CarryPeerDependency.v
-- Axiom audit: every name
-
-Resolutions assumes Parent Dependency, as the remark after the definition
-says.
-
-### Def. 5.3.9 Visibility Normal Form
-
-- Rocq:
-  - `Visibility.Reduction.Lifting.normalForm`
-  - `Visibility.Reduction.Lifting.exactb`
-  - `Visibility.Reduction.Locality.depRange`
-  - `CarryVisibility.NatCarry.Lift.lift_round_trip`
-  - `Visibility.Reduction.Lifting.visibility_lift_resolutions`
-  - `Visibility.Reduction.Lifting.visibility_lift_idempotent`
-- Files: theories/Visibility.v, theories/CarryVisibility.v
-- Axiom audit: every name
-
-Resolutions assumes Origin Visibility and Parent Dependency, as the remark
-after the definition says. The thesis's exact is `exactb`.
-
-### Def. 5.3.10 Feature Normal Form
-
-- Rocq:
-  - `Feature.Reduction.Lifting.normalForm`
-  - `CarryFeature.NatCarry.Lift.lift_round_trip`
-  - `Feature.Reduction.Lifting.feature_lift_resolutions`
-  - `Feature.Reduction.Lifting.feature_lift_idempotent`
-- Files: theories/Feature.v, theories/CarryFeature.v
-- Axiom audit: every name
-
-The normal form is that of the merged instance.
-
-### Def. 5.3.11 Package Formula Normal Form
-
-- Rocq:
-  - `PackageFormula.Reduction.Lifting.normalForm`
-  - `PackageFormula.Reduction.Lifting.atoms`
-  - `PackageFormula.Reduction.Lifting.atomsNeg`
-  - `CarryPackageFormula.NatCarry.Lift.lift_round_trip`
-  - `PackageFormula.Reduction.Lifting.package_formula_lift_resolutions`
-  - `PackageFormula.Reduction.Lifting.package_formula_lift_idempotent`
-- Files: theories/PackageFormula.v, theories/CarryPackageFormula.v
-- Axiom audit: every name
-
-### Def. 5.3.12 Variable Formula Normal Form
-
-- Rocq:
-  - `VariableFormula.Reduction.Lifting.normalForm`
-  - `VariableFormula.Reduction.Lifting.decodeFormula`
-  - `CarryVariableFormula.NatCarry.Lift.lift_round_trip`
-  - `VariableFormula.Reduction.Lifting.variable_formula_lift_resolutions`
-  - `VariableFormula.Reduction.Lifting.variable_formula_lift_idempotent`
-- Files: theories/VariableFormula.v, theories/CarryVariableFormula.v
-- Axiom audit: every name
-
-### Def. 5.3.13 Virtual Package Normal Form
-
-- Rocq:
-  - `Virtual.Reduction.Lifting.normalForm`
-  - `CarryVirtual.NatCarry.Lift.lift_round_trip`
-  - `Virtual.Reduction.Lifting.virtual_lift_resolutions`
-  - `Virtual.Reduction.Lifting.virtual_lift_idempotent`
-- Files: theories/Virtual.v, theories/CarryVirtual.v
-- Axiom audit: every name
-
-### Def. 5.3.14 Concurrent Feature Normal Form
-
-- Rocq:
-  - `ConcurrentFeature.Reduction.Lifting.normalForm`
-  - `CarryConcurrentFeature.NatCarry.Lift.lift_round_trip`
-  - `ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_resolutions`
-  - `ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_idempotent`
-- Files: theories/ConcurrentFeature.v, theories/CarryConcurrentFeature.v
 - Axiom audit: every name
 
 ### Def. 5.4.1 Representative
@@ -1165,9 +1042,10 @@ IsResolution and Parent Dependency.
 
 Each lift is the module `Lift` of a `theories/Carry<Calculus>.v`, with its
 recognition, Round-Trip (`lift_round_trip`) and Soundness and Completeness
-(`lift_correct`); Resolutions
-and Idempotent are the calculus's own `Reduction.Lifting` lemmas, which
-`lift_resolutions` and `lift_idempotent` restate.
+(`lift_correct`). The normal form is the calculus's own
+`Reduction.Lifting.normalForm`, and Resolutions and Idempotent are its
+`Reduction.Lifting` lemmas, which `lift_resolutions` and `lift_idempotent`
+restate.
 
 ### Def. A.2.1 Conflict Lift
 
@@ -1176,6 +1054,7 @@ and Idempotent are the calculus's own `Reduction.Lifting` lemmas, which
   - `CarryConflict.NatCarry.Lift.recog_spec`
   - `CarryConflict.NatCarry.Lift.lift_round_trip`
   - `CarryConflict.NatCarry.Lift.lift_correct`
+  - `Conflict.Reduction.Lifting.normalForm`
   - `Conflict.Reduction.Lifting.conflict_lift_resolutions`
   - `Conflict.Reduction.Lifting.conflict_lift_idempotent`
 - Files: theories/CarryConflict.v, theories/Conflict.v
@@ -1189,15 +1068,16 @@ and Idempotent are the calculus's own `Reduction.Lifting` lemmas, which
   - `CarryConcurrent.NatCarry.Lift.recInt_spec`
   - `CarryConcurrent.NatCarry.Lift.lift_round_trip`
   - `CarryConcurrent.NatCarry.Lift.lift_correct`
+  - `Concurrent.Reduction.Lifting.normalForm`
   - `Concurrent.Reduction.Lifting.concurrent_lift_resolutions`
   - `Concurrent.Reduction.Lifting.concurrent_lift_idempotent`
 - Files: theories/CarryConcurrent.v, theories/Concurrent.v
 - Axiom audit: every name
 
 The normal form is the merged instance
-(`Concurrent.Reduction.Lifting.normalForm`), as Def. 5.3.7 gives it, so
-Round-Trip holds for every instance. The lift's decode and encode read the lifted
-instance's $\Delta_C$ unmerged (`encodeW`, `decodeW`).
+(`Concurrent.Reduction.Lifting.normalForm`), so Round-Trip holds for every
+instance. The lift's decode and encode read the lifted instance's $\Delta_C$
+unmerged (`encodeW`, `decodeW`).
 
 ### Def. A.4.1 Peer Dependency Lift
 
@@ -1207,6 +1087,7 @@ instance's $\Delta_C$ unmerged (`encodeW`, `decodeW`).
   - `CarryPeerDependency.NatCarry.Lift.okD_spec`
   - `CarryPeerDependency.NatCarry.Lift.lift_round_trip`
   - `CarryPeerDependency.NatCarry.Lift.lift_correct`
+  - `PeerDependency.Reduction.Lifting.normalForm`
   - `PeerDependency.Reduction.Lifting.peer_lift_resolutions`
   - `PeerDependency.Reduction.Lifting.peer_lift_idempotent`
 - Files: theories/CarryPeerDependency.v, theories/PeerDependency.v
@@ -1221,12 +1102,16 @@ Resolutions assumes Parent Dependency, as §A.4 says.
   - `CarryVisibility.NatCarry.Lift.imageb_spec`
   - `CarryVisibility.NatCarry.Lift.lift_round_trip`
   - `CarryVisibility.NatCarry.Lift.lift_correct`
+  - `Visibility.Reduction.Lifting.normalForm`
+  - `Visibility.Reduction.Lifting.exactb`
+  - `Visibility.Reduction.Locality.depRange`
   - `Visibility.Reduction.Lifting.visibility_lift_resolutions`
   - `Visibility.Reduction.Lifting.visibility_lift_idempotent`
 - Files: theories/CarryVisibility.v, theories/Visibility.v
 - Axiom audit: every name
 
 Resolutions assumes Origin Visibility and Parent Dependency, as §A.5 says.
+The thesis's exact is `exactb`.
 
 ### Def. A.6.1 Feature Lift
 
@@ -1235,14 +1120,14 @@ Resolutions assumes Origin Visibility and Parent Dependency, as §A.5 says.
   - `CarryFeature.NatCarry.Lift.recB_spec`
   - `CarryFeature.NatCarry.Lift.lift_round_trip`
   - `CarryFeature.NatCarry.Lift.lift_correct`
+  - `Feature.Reduction.Lifting.normalForm`
   - `Feature.Reduction.Lifting.feature_lift_resolutions`
   - `Feature.Reduction.Lifting.feature_lift_idempotent`
 - Files: theories/CarryFeature.v, theories/Feature.v
 - Axiom audit: every name
 
 Round-Trip assumes the root has no features, as §A.6 says. The normal form
-(`Feature.Reduction.Lifting.normalForm`) is that of the merged instance, as
-Def. 5.3.10 gives it.
+(`Feature.Reduction.Lifting.normalForm`) is that of the merged instance.
 
 ### Def. A.7.1 Package Formula Lift
 
@@ -1250,6 +1135,9 @@ Def. 5.3.10 gives it.
   - `CarryPackageFormula.NatCarry.Lift.lift`
   - `CarryPackageFormula.NatCarry.Lift.lift_round_trip`
   - `CarryPackageFormula.NatCarry.Lift.lift_correct`
+  - `PackageFormula.Reduction.Lifting.normalForm`
+  - `PackageFormula.Reduction.Lifting.atoms`
+  - `PackageFormula.Reduction.Lifting.atomsNeg`
   - `PackageFormula.Reduction.Lifting.package_formula_lift_resolutions`
   - `PackageFormula.Reduction.Lifting.package_formula_lift_idempotent`
 - Files: theories/CarryPackageFormula.v, theories/PackageFormula.v
@@ -1262,6 +1150,8 @@ Def. 5.3.10 gives it.
   - `CarryVariableFormula.NatCarry.Lift.hasValues_spec`
   - `CarryVariableFormula.NatCarry.Lift.lift_round_trip`
   - `CarryVariableFormula.NatCarry.Lift.lift_correct`
+  - `VariableFormula.Reduction.Lifting.normalForm`
+  - `VariableFormula.Reduction.Lifting.decodeFormula`
   - `VariableFormula.Reduction.Lifting.variable_formula_lift_resolutions`
   - `VariableFormula.Reduction.Lifting.variable_formula_lift_idempotent`
 - Files: theories/CarryVariableFormula.v, theories/VariableFormula.v
@@ -1277,6 +1167,7 @@ Round-Trip assumes every $Y_x$ non-empty, as §A.8 says.
   - `CarryVirtual.NatCarry.Lift.recN_greatest`
   - `CarryVirtual.NatCarry.Lift.lift_round_trip`
   - `CarryVirtual.NatCarry.Lift.lift_correct`
+  - `Virtual.Reduction.Lifting.normalForm`
   - `Virtual.Reduction.Lifting.virtual_lift_resolutions`
   - `Virtual.Reduction.Lifting.virtual_lift_idempotent`
 - Files: theories/CarryVirtual.v, theories/Virtual.v
@@ -1289,6 +1180,7 @@ Round-Trip assumes every $Y_x$ non-empty, as §A.8 says.
   - `CarryConcurrentFeature.NatCarry.Lift.lift_round_trip`
   - `CarryConcurrentFeature.NatCarry.Lift.lift_correct`
   - `CarryConcurrentFeature.EncodeAtI.encode_at_I_differs`
+  - `ConcurrentFeature.Reduction.Lifting.normalForm`
   - `ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_resolutions`
   - `ConcurrentFeature.Reduction.Lifting.concurrent_feature_lift_idempotent`
 - Files: theories/CarryConcurrentFeature.v, theories/ConcurrentFeature.v
