@@ -138,6 +138,8 @@ Visibility.Reduction.Lifting.liftDeps_reduceDeps
 Visibility.Reduction.Lifting.liftPub_reduceDeps
 Visibility.Reduction.Lifting.liftReal_reduceReal
 Visibility.Reduction.Lifting.normalForm
+Visibility.Reduction.Lifting.exactb
+Visibility.Reduction.Locality.depRange
 Visibility.Reduction.Lifting.visibility_lift_round_trip
 Visibility.Reduction.Lifting.visibility_lift_idempotent
 Visibility.Reduction.Lifting.visibility_lift_resolutions
@@ -246,6 +248,8 @@ PackageFormula.Reduction.Lifting.liftAtoms_reduceDeps
 PackageFormula.Reduction.Lifting.liftReal
 PackageFormula.Reduction.Lifting.liftReal_reduceReal
 PackageFormula.Reduction.Lifting.normalForm
+PackageFormula.Reduction.Lifting.atoms
+PackageFormula.Reduction.Lifting.atomsNeg
 PackageFormula.Reduction.Lifting.package_formula_lift_idempotent
 PackageFormula.Reduction.Lifting.package_formula_lift_resolutions
 PackageFormula.Reduction.Lifting.satisfies_iff_atoms
@@ -272,6 +276,7 @@ VariableFormula.Reduction.Lifting.liftAtoms_reduceDeps
 VariableFormula.Reduction.Lifting.liftReal
 VariableFormula.Reduction.Lifting.liftReal_reduceReal
 VariableFormula.Reduction.Lifting.normalForm
+VariableFormula.Reduction.Lifting.decodeFormula
 VariableFormula.Reduction.Lifting.satisfies_iff_atoms
 VariableFormula.Reduction.Lifting.variable_formula_lift_round_trip
 VariableFormula.Reduction.Lifting.variable_formula_lift_idempotent
