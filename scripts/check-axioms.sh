@@ -553,6 +553,7 @@ Sum.AsReduction.encode
 Sum.AsReduction.soundness
 Sum.AsReduction.completeness
 Sum.AsReduction.restrict_encode
+Sum.AsReduction.retraction
 Sum.AsRepresentative.decoded
 Sum.AsRepresentative.encoded
 Crossing.IsResolution

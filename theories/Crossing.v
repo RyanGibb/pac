@@ -381,6 +381,16 @@ Module Sum (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
         | apply C2.PackageSet.ext; intro q; rewrite S2.mem_restrict;
          apply mem_encode2].
     Qed.
+
+    Lemma retraction : forall I S,
+        X.decode (fst I) (X.encode (fst I) (fst S)) = fst S ->
+        Y.decode (snd I) (Y.encode (snd I) (snd S)) = snd S ->
+        decode I (encode I S) = S.
+    Proof.
+      intros I [Sx Sy] H1 H2; unfold decode.
+      destruct (restrict_encode I (Sx, Sy)) as [-> ->].
+      cbn [fst snd] in *; rewrite H1, H2; reflexivity.
+    Qed.
   End AsReduction.
 
   Module AsRepresentative <: Representative N V C AsReduction.

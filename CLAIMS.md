@@ -1023,16 +1023,16 @@ has q ∈ dom_j(S_j), which Encoded (Def. 5.4.1) makes the same.
   - `Crossing.crossing_retraction`
   - `Crossing.restrict_encode`
   - `Sum.AsReduction.restrict_encode`
+  - `Sum.AsReduction.retraction`
 - File: theories/Crossing.v
 - Axiom audit: every name
 
 `crossing_retraction`'s premise is X.decode I (X.encode I S_X) = S_X for the
 summed calculus X; `Crossing.restrict_encode` gives decode(encode(S_K)) =
-X.decode I (X.encode I S_K). `Sum.AsReduction.restrict_encode` splits `Sum`'s
-encoding into each side's, so the premise holds when each side's retraction
-does; that step, pairing the two, has no lemma of its own. Each side's
-retraction is its reduction's retraction theorem:
-`PackageFormula.Reduction.package_formula_retraction` and
+X.decode I (X.encode I S_K). `Sum.AsReduction.retraction` gives the premise for
+`Sum` from each side's, through `Sum.AsReduction.restrict_encode`, which splits
+`Sum`'s encoding into each side's. Each side's retraction is its reduction's
+retraction theorem: `PackageFormula.Reduction.package_formula_retraction` and
 `Conflict.Reduction.conflict_retraction`, which take no hypothesis, and
 `ConcurrentFeature.Reduction.concurrent_feature_retraction`, which takes
 IsResolution and Parent Dependency.
