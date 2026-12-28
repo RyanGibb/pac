@@ -17,7 +17,7 @@ Module Type Representative (N V : UsualOrderedType) (C : CoreOf N V)
 
   Parameter decoded : forall I S p,
       C.IsResolution (X.reduce I) S ->
-      dom (X.decode I S) p <-> C.PackageSet.In (rep I p) S.
+      C.PackageSet.In (rep I p) S <-> dom (X.decode I S) p.
   Parameter encoded : forall I S_X p,
       X.IsResolution I S_X ->
       dom S_X p <-> C.PackageSet.In (rep I p) (X.encode I S_X).
@@ -398,13 +398,15 @@ Module Sum (N1 V1 : UsualOrderedType) (C1 : CoreOf N1 V1)
 
     Lemma decoded : forall I S p,
         C.IsResolution (AsReduction.reduce I) S ->
-        dom (AsReduction.decode I S) p <-> C.PackageSet.In (rep I p) S.
+        C.PackageSet.In (rep I p) S <-> dom (AsReduction.decode I S) p.
     Proof.
       intros I S [p | q] Hres; cbn [dom rep AsReduction.decode fst snd].
-      - rewrite (RX.decoded _ _ _ (AsReduction.restrict1_resolution _ _ Hres)).
-        apply S1.mem_restrict.
-      - rewrite (RY.decoded _ _ _ (AsReduction.restrict2_resolution _ _ Hres)).
-        apply S2.mem_restrict.
+      - rewrite <- (RX.decoded _ _ _
+                      (AsReduction.restrict1_resolution _ _ Hres)).
+        symmetry; apply S1.mem_restrict.
+      - rewrite <- (RY.decoded _ _ _
+                      (AsReduction.restrict2_resolution _ _ Hres)).
+        symmetry; apply S2.mem_restrict.
     Qed.
 
     Lemma encoded : forall I S p,

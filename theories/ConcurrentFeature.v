@@ -2215,9 +2215,9 @@ Module ConcurrentFeature (N V F G : UsualOrderedType).
 
     Lemma decoded : forall I S p,
         Reduction.Reduced.IsResolution (AsReduction.reduce I) S ->
-        dom (AsReduction.decode I S) p <->
-        Reduction.Reduced.PackageSet.In (rep I p) S.
-    Proof. intros I S p _; apply dom_decode. Qed.
+        Reduction.Reduced.PackageSet.In (rep I p) S <->
+        dom (AsReduction.decode I S) p.
+    Proof. intros I S p _; symmetry; apply dom_decode. Qed.
 
     Lemma encoded : forall I Sp p,
         AsReduction.IsResolution I Sp ->

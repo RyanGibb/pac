@@ -632,9 +632,11 @@ Module Conflict (N V : UsualOrderedType).
 
     Lemma decoded : forall I S p,
         Reduction.Reduced.IsResolution (AsReduction.reduce I) S ->
-        dom (AsReduction.decode I S) p <->
-        Reduction.Reduced.PackageSet.In (rep I p) S.
-    Proof. intros I S p _; apply Reduction.mem_conflictResolution. Qed.
+        Reduction.Reduced.PackageSet.In (rep I p) S <->
+        dom (AsReduction.decode I S) p.
+    Proof.
+      intros I S p _; symmetry; apply Reduction.mem_conflictResolution.
+    Qed.
 
     Lemma encoded : forall I S_Gamma p,
         AsReduction.IsResolution I S_Gamma ->
