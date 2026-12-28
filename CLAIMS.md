@@ -909,6 +909,12 @@ Completeness hold for every core instance (`lift_correct`).
 - Files: theories/CarryVersionFormula.v, theories/VersionFormula.v
 - Axiom audit: every name
 
+The thesis gives ranges as the set of maximal ranges. The Rocq
+`VersionFormula.Reduction.Lifting.ranges` is a scan of the sorted real
+versions: `ranges_good` gives that every real version in a range it returns is
+in $vs$, and `ranges_complete` that every real version in $vs$ is in one. That
+the ranges are maximal is not proved.
+
 ### Def. 5.3.3 Conflict Class Lift
 
 - Rocq:
