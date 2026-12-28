@@ -889,7 +889,7 @@ $\mathit{inl}(m)$ in the `negNames` of $\psi$'s lift (`liftFormula`).
 
 The module type `IsLift` of the functor `Carrying`, with `lift_round_trip`,
 `lift_resolutions`, `lift_idempotent` and `lift_correct` (Soundness and
-Completeness); each lift instantiates it (Defs. 5.3.2 and 5.3.3, Appendix A).
+Completeness); each lift instantiates it (Defs. 5.3.2 and 5.3.4, Appendix A).
 The definition leaves two things to the thesis's standing assumptions (the root
 without features; every $Y_x$ non-empty) and to each lift's definition, which
 states the rest: the lift takes what the reduction erases (the granularity,
@@ -908,7 +908,17 @@ Completeness hold for every core instance (`lift_correct`).
 - Files: theories/CarryVersionFormula.v, theories/VersionFormula.v
 - Axiom audit: every name
 
-### Def. 5.3.3 Conflict Class Lift
+### Def. 5.3.3 Version Formula Normal Form
+
+- Rocq:
+  - `VersionFormula.Reduction.Lifting.normalForm`
+  - `CarryVersionFormula.NatCarry.Lift.lift_round_trip`
+  - `VersionFormula.Reduction.Lifting.version_formula_lift_resolutions`
+  - `VersionFormula.Reduction.Lifting.version_formula_lift_idempotent`
+- Files: theories/VersionFormula.v, theories/CarryVersionFormula.v
+- Axiom audit: every name
+
+### Def. 5.3.4 Conflict Class Lift
 
 - Rocq:
   - `CarryConflictClass.NatCarry.Lift.lift`
@@ -918,16 +928,6 @@ Completeness hold for every core instance (`lift_correct`).
   - `ConflictClass.Reduction.Lifting.conflict_class_lift_resolutions`
   - `ConflictClass.Reduction.Lifting.conflict_class_lift_idempotent`
 - Files: theories/CarryConflictClass.v, theories/ConflictClass.v
-- Axiom audit: every name
-
-### Def. 5.3.4 Version Formula Normal Form
-
-- Rocq:
-  - `VersionFormula.Reduction.Lifting.normalForm`
-  - `CarryVersionFormula.NatCarry.Lift.lift_round_trip`
-  - `VersionFormula.Reduction.Lifting.version_formula_lift_resolutions`
-  - `VersionFormula.Reduction.Lifting.version_formula_lift_idempotent`
-- Files: theories/VersionFormula.v, theories/CarryVersionFormula.v
 - Axiom audit: every name
 
 ### Def. 5.3.5 Conflict Class Normal Form
